@@ -1,0 +1,6 @@
+# Downloaded snapshot (raw pages, pictures, listings, logs) -- not source code
+data/
+
+__pycache__/
+*.pyc
+*.part
