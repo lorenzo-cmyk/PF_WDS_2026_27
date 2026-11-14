@@ -27,14 +27,13 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python models.py --check   # fail if schema/ is out of date
 ```
 
-Development: `.venv/bin/pip install -r requirements-dev.txt`, then
-`.venv/bin/black models.py parse_listings.py` and `.venv/bin/pylint models.py parse_listings.py`
-(settings in `pyproject.toml`). Open work: [TODO.md](TODO.md).
+Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black *.py`
+and `.venv/bin/pylint *.py` (settings in `pyproject.toml`).
 
 Useful options: `discover --heuristic` (fewer listing pages, see below),
 `discover --brand realme apple`, `discover --from 2024 --to 2026`,
 `discover --refresh` (pick up newly announced phones), `fetch --limit 50`,
-`fetch --brand samsung`, `fetch <slug|url|file> ...`, `fetch --refresh`,
+`fetch --brand samsung --brand apple`, `fetch <slug|url|file> ...`, `fetch --refresh`,
 `--offline` before any command (never contact any endpoint; work from saved files).
 
 The full run takes hours. In the background:
@@ -45,7 +44,9 @@ nohup sh -c 'python3 scrape.py discover && python3 scrape.py fetch' >> data/run.
 
 Phones are fetched oldest first (most likely to have a settled Wayback capture).
 Every command resumes where it stopped and never downloads a saved file twice, so
-after an interruption or a rate limit just run it again.
+after an interruption or a rate limit just run it again. Exit status: 0 done, 1 a
+fatal error, 2 rate-limited or phones left for later (re-run later), 3 `--offline`
+needed a file that is not saved.
 
 ## How it works
 
@@ -65,8 +66,9 @@ Devices count as announced in range by their listing's *Announced* date (*Oct 20
 *Q4 2026* or *2026*); rumored *Not announced yet* devices are skipped. The type comes
 from the listing blurb; gsmarena describes some watches as phones, so names with
 *Watch*/*Band*, and plain-"phone" devices on the brand's smartwatch filter, count as
-watches. Every device read goes into `all_devices.tsv`, those in range into
-`phones.tsv`; tablets and watches are listed but never fetched.
+watches. Devices in range go into `phones.tsv`; tablets and watches are listed but
+never fetched. This is the minimal parse the filters need; `parse_listings.py` parses
+the same saved pages fully and checks that it agrees with `phones.tsv`.
 
 **Datasheet pages** — for each phone, the newest successful Wayback Machine capture
 is used if it is a real spec page and either
@@ -80,20 +82,20 @@ otherwise the page is downloaded from gsmarena.com.
 falling back to the Wayback Machine.
 
 **Politeness** — one request at a time, throttled per host (gsmarena ≥ 6 s apart).
-A 429 or 403 from gsmarena defers the remaining gsmarena downloads to a later run; a 429
-from the Wayback Machine stops the run.
+A 429 or 403 from gsmarena defers the phones that need gsmarena to a later run (each
+one is logged); a 429 from the Wayback Machine stops the run. When the Wayback index
+is down, the lookup gives up after two attempts and gsmarena is used instead.
 
 ## Output (`data/`, not in git)
 
 | Path | Contents |
 |---|---|
-| `phones.tsv` | devices announced in range: slug, brand, kind (phone/tablet/watch), announced, name, type |
-| `all_devices.tsv` | every device on the listing pages read, any year, same columns |
+| `phones.tsv` | devices announced in range: slug, brand, kind (phone/tablet/watch), announced |
 | `phones/<slug>.html` | raw spec page, bytes as received |
 | `phones/<slug>.json` | provenance: source (`wayback`/`live`), snapshot, why, sha256, picture |
 | `images/<file>` (+ `.json`) | raw main picture, original file name |
 | `listings/` | raw brand index and listing pages used for discovery (+ `.json`) |
-| `failed.tsv` | what could not be fetched, and why |
+| `failed.tsv` | phones that could not be fetched, and why (latest failure each; cleared on success) |
 | `parsed/brands.jsonl` | brand index: id, slug, name, devices declared, position, site-menu link |
 | `parsed/pages.jsonl` | one per saved listing page: brand, page, devices, page bar, provenance |
 | `parsed/devices.jsonl` | one per device, any year, rumors included: identity, announcement, specs from the blurb, derived kind, where it appears; absent fields omitted, never null |

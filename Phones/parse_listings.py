@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 LISTINGS_DIR = DATA / "listings"
 OUT_DIR = DATA / "parsed"
+PHONES_TSV = DATA / "phones.tsv"  # written by scrape.py discover
 BASE = "https://www.gsmarena.com/"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 PLACEHOLDER_IMAGE = "/bigpic/smartphone.jpg"
@@ -685,6 +686,31 @@ def coverage(devs: list[dict]) -> dict[str, float]:
     return {k: 100 * sum(get(d, k) is not None for d in devs) / n for k in COVERAGE}
 
 
+def check_against_tsv(devices: list[dict]) -> list[str]:
+    """scrape.py classifies devices with its own minimal parse: check that phones.tsv
+    agrees with this parse on kind and announcement year, so the two can't drift."""
+    if not PHONES_TSV.exists():
+        return []
+    lines = PHONES_TSV.read_text(encoding="utf-8").splitlines()
+    header = lines[0].split("\t")
+    rows = [dict(zip(header, ln.split("\t"))) for ln in lines[1:] if ln]
+    by_slug = {d["slug"]: d for d in devices}
+    problems = []
+    for r in rows:
+        d = by_slug.get(r["slug"])
+        if d is None:
+            problems.append(f"phones.tsv: {r['slug']} is not on the parsed brand pages")
+        elif d["derived"]["kind"] != r["kind"]:
+            problems.append(
+                f"phones.tsv: {r['slug']} is a {r['kind']}, parsed as {d['derived']['kind']}"
+            )
+        elif str(get(d, "announcement.year")) != r["announced"].split(" ")[0]:
+            problems.append(
+                f"phones.tsv: {r['slug']} announced {r['announced']!r}, parsed otherwise"
+            )
+    return problems
+
+
 def report_counts(out: dict[str, list[dict]]):
     """Devices read per brand against the index count, and parser warnings."""
     devs = out["devices"]
@@ -751,6 +777,7 @@ def main() -> int:
     print(f"brands {len(out['brands'])}, pages {len(out['pages'])}, devices {len(out['devices'])}")
     for p in problems:
         print("problem:", p)
+    problems += check_against_tsv(out["devices"])
     out, errors = validate(out)
     print(f"validation errors (Pydantic models): {len(errors)}")
     for e in errors[:20]:
