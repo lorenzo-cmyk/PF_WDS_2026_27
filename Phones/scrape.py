@@ -4,7 +4,8 @@ Local snapshot of the raw GSMArena datasheet page + main picture of every phone
 announced in a year range (default 2023-2026). Python 3.10+, standard library only.
 No datasheet parsing: the deliverable is the bytes exactly as served. Brand pages are
 parsed only as far as the filters need (slug, kind, announcement date); the full,
-validated parse of the saved brand pages is parse_listings.py.
+validated parses of the saved pages are parse_listings.py (brand pages) and
+parse_datasheets.py (spec pages).
 
     python3 scrape.py discover                 # every listing page -> data/phones.tsv
     python3 scrape.py discover --heuristic     # fewer pages, stopping by announcement year
@@ -21,9 +22,8 @@ pages are taken from gsmarena.com in one pass (a listing shifts by one slot when
 a phone is announced). Each device's type comes from the listing blurb ("... Android
 smartphone. Announced Oct 2026. ..."); some watches are described as phones, so names
 with Watch/Band, and plain-"phone" devices on the brand's smartwatch filter, count as
-watches. Devices announced in the year
-range go into phones.tsv (rumored, undated ones are skipped). Tablets and watches are
-listed but never fetched.
+watches. Devices announced in the year range go into phones.tsv (rumored, undated ones
+are skipped). Tablets and watches are listed but never fetched.
 
 Datasheet pages, per phone:
   1. Look up the newest successful (HTTP 200) Wayback Machine capture. Use it if it
