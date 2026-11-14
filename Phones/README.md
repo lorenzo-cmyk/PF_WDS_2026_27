@@ -31,7 +31,8 @@ after an interruption or a rate limit just run it again.
 
 **Discovery** — gsmarena.com only, never the Wayback Machine. Reads the brand index,
 then each brand's listing pages (newest first, 50 devices per page), keeping devices
-whose listing says *Announced 2023–2026*. A brand is paged until a page has nothing
+whose listing says *Announced 2023–2026* (any of gsmarena's date forms: *Oct 2026*,
+*Q4 2026*, *2026*; rumored *Not announced yet* devices are skipped). A brand is paged until a page has nothing
 in range and something older, plus one safety page. All of a brand's pages are
 downloaded in one pass so they reflect the same moment. Tablets and smartwatches are
 recorded in `phones.tsv` (`kind` column) but not fetched.

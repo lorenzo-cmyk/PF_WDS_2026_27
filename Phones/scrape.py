@@ -279,21 +279,27 @@ def write_meta(path: Path, meta: dict):
 # --------------------------------------------------------------------------
 
 def brands_from_index(html: str) -> list[dict]:
+    # Keyed by brand id: the same brand can be linked under two spellings
+    # (e.g. ulefone-phones-124 in the table, ulefone_-phones-124 in the menu).
     brands = {}
     for m in re.finditer(r'<a href="?([^"\s>]+-phones-(\d+)\.php)"?>([^<]+)', html):
         href, bid, name = m.groups()
-        brands.setdefault(href, {"brand": href.split("-phones-")[0], "id": bid,
-                                 "name": unescape(name).strip(), "url": href})
+        brands.setdefault(bid, {"brand": href.split("-phones-")[0], "id": bid,
+                                "name": unescape(name).strip(), "url": href})
     return sorted(brands.values(), key=lambda b: b["name"].lower())
 
 
 def classify(blurb: str) -> tuple[str, str]:
     """('phone'|'tablet'|'watch', device word) from the blurb's first sentence, e.g.
     'Realme C01 Android smartphone.' -> ('phone', 'smartphone'),
-    'Nokia 105 4G (2023) feature phone.' -> ('phone', 'feature phone')."""
+    'Nokia 105 4G (2023) feature phone.' -> ('phone', 'feature phone'),
+    'Nokia 110 4G (2024) phone.' -> ('phone', 'phone')."""
     first = blurb.split(". Announced")[0].split(". ")[0].strip().rstrip(".")
     words = first.split()                                   # name first, device word last
-    type_words = " ".join(words[-2:]) if words[-1:] == ["phone"] else " ".join(words[-1:])
+    if words[-1:] == ["phone"]:                             # "feature phone", "(2024) phone"
+        type_words = "feature phone" if words[-2:-1] == ["feature"] else "phone"
+    else:
+        type_words = " ".join(words[-1:])
     low = type_words.lower()
     if "tablet" in low:
         return "tablet", type_words
@@ -309,7 +315,8 @@ def phones_from_listing(html: str) -> tuple[list[dict], int]:
         name = unescape(re.sub(r"<[^>]+>", " ", name)).strip()
         t = re.search(r'title="([^"]*)"', img)
         blurb = unescape(t.group(1)) if t else ""
-        ann = re.search(r"Announced (?:([A-Z][a-z]{2}) )?(\d{4})", blurb)
+        # "Announced Oct 2026." / "Announced Q4 2001." / "Announced  2000." / "Not announced yet."
+        ann = re.search(r"Announced\s+(?:([A-Z][a-z]{2}|Q[1-4]|[1-4]Q)\s+)?(\d{4})", blurb)
         kind, type_words = classify(blurb) if blurb else ("phone", "")
         phones.append({
             "slug": slug, "name": name, "kind": kind, "type": type_words,
@@ -359,7 +366,7 @@ def cmd_discover(net: Net, args):
             sys.exit(f"no such brand(s): {' '.join(args.brand)}")
     rows = read_tsv()
     log(f"{len(brands)} brand(s); keeping devices announced {args.from_year}-{args.to_year} "
-        f"(plus undated ones, e.g. rumored)")
+        f"(rumored, not-yet-announced devices are skipped)")
     for b in brands:
         # A brand's pages are only reused from disk if the whole brand finished in one
         # pass (marker file); otherwise all of them are downloaded again, together.
@@ -373,8 +380,10 @@ def cmd_discover(net: Net, args):
             phones, n = phones_from_listing(html)
             if page == 1:
                 pages = n
+            # Only devices with an announcement date in range. "Not announced yet" rumors are
+            # skipped: many are years old and never launched.
             in_range = [p for p in phones
-                        if p["year"] is None or args.from_year <= p["year"] <= args.to_year]
+                        if p["year"] is not None and args.from_year <= p["year"] <= args.to_year]
             kept += in_range
             older = any(p["year"] and p["year"] < args.from_year for p in phones)
             misses = misses + 1 if (not in_range and older) else 0
@@ -401,14 +410,17 @@ MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct No
 
 
 def settled_after(announced: str) -> datetime | None:
-    """'2023 Mar' -> 2024-04-01 (one year after the END of the announcement month).
-    Year-only '2023' -> 2025-01-01. Unknown -> None."""
+    """One year after the END of the announcement period: '2023 Mar' -> 2024-04-01,
+    '2023 Q2' -> 2024-07-01, '2023' -> 2025-01-01. Unknown -> None."""
     parts = (announced or "").split()
     if not parts or not parts[0].isdigit():
         return None
     year = int(parts[0])
-    if len(parts) > 1 and parts[1] in MONTHS:
-        month = MONTHS[parts[1]] + 1
+    period = parts[1] if len(parts) > 1 else ""
+    quarter = re.fullmatch(r"Q([1-4])|([1-4])Q", period)
+    if period in MONTHS or quarter:
+        last = MONTHS[period] if period in MONTHS else 3 * int(quarter.group(1) or quarter.group(2))
+        month = last + 1
         year, month = (year + 1, 1) if month == 13 else (year, month)
     else:
         year, month = year + 1, 1
