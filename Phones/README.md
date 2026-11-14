@@ -1,7 +1,7 @@
 # gsmarena-datasheets
 
 A local snapshot of the raw GSMArena datasheet page and main picture of every phone
-announced 2023–2026, and a parser for the brand pages. GSMArena is the source of
+announced 2023–2026, and parsers for the saved brand and spec pages. GSMArena is the source of
 truth; pages are kept byte-for-byte, so parsing can be redone without new requests.
 
 - `scrape.py` — downloads (Python 3.10+, standard library only). Parses only what its
@@ -9,6 +9,10 @@ truth; pages are kept byte-for-byte, so parsing can be redone without new reques
 - `parse_listings.py` — parses the saved brand pages into typed JSON Lines, as
   losslessly as possible; every document is validated with the Pydantic models in
   `models.py`, which also generate the JSON Schemas in `schema/`.
+- `parse_datasheets.py` (+ `datasheet_fields.py`) — parses the saved spec pages the same
+  way, validated with `datasheet_models.py` (→ `schema/datasheet.schema.json`). Only the
+  datasheet: what changes with the capture date (popularity, offers, news, opinions) is
+  ignored. A token check reports any word or number of a cell missing from the result.
 
 ## Usage
 
@@ -22,8 +26,9 @@ Parser (offline, needs a venv):
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python parse_listings.py   # brand pages -> data/parsed/*.jsonl, validated
-.venv/bin/python models.py           # regenerate schema/ from the models
+.venv/bin/python parse_listings.py   # brand pages -> data/parsed/{brands,pages,devices}.jsonl
+.venv/bin/python parse_datasheets.py # spec pages -> data/parsed/datasheets.jsonl (after the above)
+.venv/bin/python models.py           # regenerate schema/ from the models (both parsers')
 .venv/bin/python models.py --check   # fail if schema/ is out of date
 ```
 
@@ -99,3 +104,4 @@ is down, the lookup gives up after two attempts and gsmarena is used instead.
 | `parsed/brands.jsonl` | brand index: id, slug, name, devices declared, position, site-menu link |
 | `parsed/pages.jsonl` | one per saved listing page: brand, page, devices, page bar, provenance |
 | `parsed/devices.jsonl` | one per device, any year, rumors included: identity, announcement, specs from the blurb, derived kind, where it appears; absent fields omitted, never null |
+| `parsed/datasheets.jsonl` | one per saved spec page: the spec table and the note above it, typed; unparsed fragments in `notes`/`other`, unknown rows in `unrecognized_rows` |

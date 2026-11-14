@@ -596,18 +596,18 @@ def parse_listings(brands: list[dict]) -> tuple[list[dict], list[dict], list[str
 FLAGS = {"image_is_placeholder", "placeholder", "certified", "touchscreen"}  # only when true
 
 
-def prune(v):
+def prune(v, flags=frozenset(FLAGS)):
     """Drop what the page does not give: null values, empty lists/objects, and flags
     that are false. A field is either absent or set, never null."""
     if isinstance(v, dict):
-        v = {k: prune(x) for k, x in v.items()}
+        v = {k: prune(x, flags) for k, x in v.items()}
         return {
             k: x
             for k, x in v.items()
-            if x is not None and x not in ([], {}) and not (k in FLAGS and x is False)
+            if x is not None and x not in ([], {}) and not (k in flags and x is False)
         }
     if isinstance(v, list):
-        return [prune(x) for x in v]
+        return [prune(x, flags) for x in v]
     return v
 
 

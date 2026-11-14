@@ -1,0 +1,2275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gsmarena-datasheets:datasheet:1",
+  "$defs": {
+    "Announcement": {
+      "additionalProperties": false,
+      "description": "Launch > Announced: '2025, February 19'.",
+      "properties": {
+        "date": {
+          "$ref": "#/$defs/PartialDate",
+          "description": "absent: 'Not announced yet' and the like"
+        },
+        "notes": {
+          "description": "'Exp. announcement ...', second dates",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Announcement",
+      "type": "object"
+    },
+    "BandSet": {
+      "additionalProperties": false,
+      "description": "'HSDPA 850 / 900 / 2100 - India' / '1, 3, 5, 77, 78 SA/NSA/Sub6 - A3409'.",
+      "properties": {
+        "standard": {
+          "description": "GSM, HSDPA, CDMA, CDMA2000 1x, LTE...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "bands": {
+          "description": "band numbers or MHz as written: '1', '1700(AWS)', 'n78'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "modes": {
+          "description": "5G: SA, NSA, Sub6, mmWave",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "BandSet",
+      "type": "object"
+    },
+    "Battery": {
+      "additionalProperties": false,
+      "description": "Battery section.",
+      "properties": {
+        "type": {
+          "items": {
+            "$ref": "#/$defs/BatteryType"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "charging": {
+          "items": {
+            "$ref": "#/$defs/Charging"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "bypass_charging": {
+          "const": true,
+          "type": "boolean"
+        },
+        "notes": {
+          "description": "'Bypass Charging 2.0', footnotes, remarks",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Battery",
+      "type": "object"
+    },
+    "BatteryTest": {
+      "additionalProperties": false,
+      "description": "'Active use score 11:53h' (the 'v2' test) / 'Endurance rating 117h' (the old one).\nThe v2 popup values (data-battery2) are, in order, as in gsmarena's batterytest2.js:\ncalls, web, video, game; the score is 1 / (0.2/calls + 0.3/web + 0.3/video + 0.2/game).",
+      "properties": {
+        "score": {
+          "description": "'11:53h', '117h'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "calls": {
+          "description": "hours:minutes",
+          "pattern": "^\\d{1,3}:[0-5]\\d$",
+          "type": "string"
+        },
+        "web": {
+          "description": "hours:minutes",
+          "pattern": "^\\d{1,3}:[0-5]\\d$",
+          "type": "string"
+        },
+        "video": {
+          "description": "hours:minutes",
+          "pattern": "^\\d{1,3}:[0-5]\\d$",
+          "type": "string"
+        },
+        "game": {
+          "description": "hours:minutes",
+          "pattern": "^\\d{1,3}:[0-5]\\d$",
+          "type": "string"
+        },
+        "tested_mah": {
+          "description": "5th popup value: capacity of the version tested (not shown by gsmarena)",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "review": {
+          "$ref": "#/$defs/PageLink"
+        }
+      },
+      "required": [
+        "score"
+      ],
+      "title": "BatteryTest",
+      "type": "object"
+    },
+    "BatteryType": {
+      "additionalProperties": false,
+      "description": "'Si/C Li-Po 5000 mAh, removable' / '7500 mAh (Europe)'.",
+      "properties": {
+        "chemistry": {
+          "description": "Li-Po, Li-Ion, Si/C Li-Po",
+          "minLength": 1,
+          "type": "string"
+        },
+        "mah": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "removable": {
+          "const": true,
+          "type": "boolean"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "BatteryType",
+      "type": "object"
+    },
+    "Benchmark": {
+      "additionalProperties": false,
+      "description": "'AnTuTu: 1401105 (v10)' / 'GFXBench: 17fps (ES 3.1 onscreen)'.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "score": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "unit": {
+          "description": "fps",
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "description": "v10, Wild Life Extreme, ES 3.1 onscreen",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "score"
+      ],
+      "title": "Benchmark",
+      "type": "object"
+    },
+    "Bluetooth": {
+      "additionalProperties": false,
+      "description": "'5.3, A2DP, LE, aptX HD'.",
+      "properties": {
+        "present": {
+          "type": "boolean"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "features": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "present"
+      ],
+      "title": "Bluetooth",
+      "type": "object"
+    },
+    "Body": {
+      "additionalProperties": false,
+      "description": "Body section; the untitled row (data-spec bodyother) gives ingress, drop, MIL-STD, other.",
+      "properties": {
+        "dimensions": {
+          "items": {
+            "$ref": "#/$defs/Dimensions"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "weight": {
+          "items": {
+            "$ref": "#/$defs/Weight"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "build": {
+          "items": {
+            "$ref": "#/$defs/BuildPart"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "sim": {
+          "items": {
+            "$ref": "#/$defs/SimOption"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "ingress": {
+          "items": {
+            "$ref": "#/$defs/IngressRating"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "drop_resistance_m": {
+          "description": "'Drop resistant up to 1.5m'",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "military_standard": {
+          "description": "'MIL-STD-810H'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "other": {
+          "description": "remaining lines of the untitled Body row",
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Body",
+      "type": "object"
+    },
+    "Brightness": {
+      "additionalProperties": false,
+      "description": "'1600 nits (HBM)'.",
+      "properties": {
+        "nits": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "mode": {
+          "description": "typ, HBM, peak, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "footnote": {
+          "const": true,
+          "description": "'10000 nits (peak)*'",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "nits"
+      ],
+      "title": "Brightness",
+      "type": "object"
+    },
+    "BuildPart": {
+      "additionalProperties": false,
+      "description": "'Glass front (Gorilla Glass 5)', 'aluminum frame (7000 series)', 'eco leather back'.",
+      "properties": {
+        "part": {
+          "description": "front, back, frame, hinge, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "material": {
+          "description": "'glass', 'eco leather or plastic'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "detail": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "title": "BuildPart",
+      "type": "object"
+    },
+    "Camera": {
+      "additionalProperties": false,
+      "description": "Main or selfie camera.",
+      "properties": {
+        "count": {
+          "description": "the row label",
+          "enum": [
+            "No",
+            "Single",
+            "Dual",
+            "Triple",
+            "Quad",
+            "Penta"
+          ],
+          "type": "string"
+        },
+        "modules": {
+          "items": {
+            "$ref": "#/$defs/CameraModule"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "features": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "video": {
+          "items": {
+            "$ref": "#/$defs/VideoMode"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "video_present": {
+          "description": "Video: just 'Yes' / 'No'",
+          "type": "boolean"
+        }
+      },
+      "title": "Camera",
+      "type": "object"
+    },
+    "CameraModule": {
+      "additionalProperties": false,
+      "description": "'50 MP, f/1.8, 24mm (wide), 1/1.56\", 1.0µm, PDAF, OIS'.",
+      "properties": {
+        "label": {
+          "description": "'Cover camera' (from a 'Cover camera:' line)",
+          "minLength": 1,
+          "type": "string"
+        },
+        "description": {
+          "description": "a module with no MP figure: 'Auxiliary lens', 'Thermal camera'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "mp": {
+          "description": "absent: 'Auxiliary lens', 'QVGA'",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "resolution_name": {
+          "description": "VGA, QVGA, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "aperture": {
+          "description": "f/1.8 -> 1.8",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "aperture_max": {
+          "description": "variable aperture: f/1.4-4.0 -> 4.0",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "focal_length_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "field_of_view_deg": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "role": {
+          "description": "wide, ultrawide, telephoto, macro, depth, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "sensor_size": {
+          "description": "1/1.56\"",
+          "minLength": 1,
+          "type": "string"
+        },
+        "pixel_um": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "autofocus": {
+          "description": "AF, PDAF, dual pixel PDAF, Laser AF",
+          "minLength": 1,
+          "type": "string"
+        },
+        "autofocus_range": {
+          "description": "'10cm - ∞'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "ois": {
+          "const": true,
+          "type": "boolean"
+        },
+        "ois_type": {
+          "description": "'sensor-shift', 'gimbal', '(gen2)'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "under_display": {
+          "const": true,
+          "type": "boolean"
+        },
+        "optical_zoom": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "other": {
+          "description": "remaining comma items: 'Auxiliary lens', '4 infrared lights'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "title": "CameraModule",
+      "type": "object"
+    },
+    "CardSlot": {
+      "additionalProperties": false,
+      "description": "'microSDXC (uses shared SIM slot) - USA only' / 'No'.",
+      "properties": {
+        "present": {
+          "description": "absent when 'Unspecified'",
+          "type": "boolean"
+        },
+        "unspecified": {
+          "const": true,
+          "type": "boolean"
+        },
+        "type": {
+          "description": "microSDXC, Nano Memory, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "shared_with_sim": {
+          "const": true,
+          "type": "boolean"
+        },
+        "dedicated": {
+          "const": true,
+          "type": "boolean"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "CardSlot",
+      "type": "object"
+    },
+    "Charging": {
+      "additionalProperties": false,
+      "description": "One line: '80W wired, PD3.0, 50% in 26 min' / '10W reverse wired'.",
+      "properties": {
+        "method": {
+          "enum": [
+            "wired",
+            "wireless",
+            "reverse wired",
+            "reverse wireless",
+            "reverse unspecified",
+            "other"
+          ],
+          "type": "string"
+        },
+        "watts": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "standards": {
+          "description": "PD3.0, QC4, Qi2, MagSafe, ...",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "times": {
+          "description": "'50% in 26 min', '100% in 55 min'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "other": {
+          "description": "'or 10W' (alternative power), unrecognized items",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "title": "Charging",
+      "type": "object"
+    },
+    "Chipset": {
+      "additionalProperties": false,
+      "description": "'Qualcomm SM8650-AB Snapdragon 8 Gen 3 (4 nm) - International'.",
+      "properties": {
+        "vendor": {
+          "description": "first word: Qualcomm, Mediatek, Apple, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "description": "'SM8650-AB Snapdragon 8 Gen 3'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "process_nm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "description": "'* the chipset is not officially confirmed'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Chipset",
+      "type": "object"
+    },
+    "Comment": {
+      "additionalProperties": false,
+      "description": "The note above the table: 'Versions: ...', 'Previously rumored as ...', other lines.",
+      "properties": {
+        "versions": {
+          "items": {
+            "$ref": "#/$defs/Version"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "previously_rumored_as": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Comment",
+      "type": "object"
+    },
+    "Comms": {
+      "additionalProperties": false,
+      "description": "Comms section.",
+      "properties": {
+        "wlan": {
+          "$ref": "#/$defs/Wlan"
+        },
+        "bluetooth": {
+          "$ref": "#/$defs/Bluetooth"
+        },
+        "positioning": {
+          "$ref": "#/$defs/Positioning"
+        },
+        "nfc": {
+          "$ref": "#/$defs/Presence"
+        },
+        "infrared": {
+          "$ref": "#/$defs/Presence"
+        },
+        "radio": {
+          "$ref": "#/$defs/Presence"
+        },
+        "usb": {
+          "$ref": "#/$defs/Usb"
+        }
+      },
+      "title": "Comms",
+      "type": "object"
+    },
+    "Cpu": {
+      "additionalProperties": false,
+      "description": "'Octa-core (2x2.2 GHz Cortex-A76 & 6x2.0 GHz Cortex-A55)'.",
+      "properties": {
+        "cores": {
+          "description": "Octa-core -> 8",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "clusters": {
+          "items": {
+            "$ref": "#/$defs/CpuCluster"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Cpu",
+      "type": "object"
+    },
+    "CpuCluster": {
+      "additionalProperties": false,
+      "description": "'2x2.2 GHz Cortex-A76'.",
+      "properties": {
+        "cores": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "ghz": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "core": {
+          "description": "Cortex-A76, Taishan Big, ...",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "cores"
+      ],
+      "title": "CpuCluster",
+      "type": "object"
+    },
+    "Dimensions": {
+      "additionalProperties": false,
+      "description": "'163.6 x 75.6 x 8.4 mm (6.44 x 2.98 x 0.33 in)'; foldables give one per state.\nThe inch figures are a conversion and are not kept (the parser checks them).",
+      "properties": {
+        "state": {
+          "description": "'unfolded', 'folded', 'folded camera'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "height_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "width_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "thickness_mm": {
+          "description": "'8.4 or 8.6 mm', '8.7 / 8.9 mm', '3.6-4.8 mm' -> every value, in order",
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Dimensions",
+      "type": "object"
+    },
+    "Display": {
+      "additionalProperties": false,
+      "description": "Display section.",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/DisplayType"
+        },
+        "size": {
+          "$ref": "#/$defs/DisplaySize"
+        },
+        "resolution": {
+          "$ref": "#/$defs/Resolution"
+        },
+        "protection": {
+          "description": "'Corning Gorilla Glass 7i or Crystal Shield Glass'",
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "secondary": {
+          "items": {
+            "$ref": "#/$defs/SecondaryDisplay"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "other": {
+          "description": "untitled Display rows, except secondary displays: coatings, footnotes",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Display",
+      "type": "object"
+    },
+    "DisplaySize": {
+      "additionalProperties": false,
+      "description": "'6.7 inches, 110.2 cm2 (~88.6% screen-to-body ratio)'.",
+      "properties": {
+        "inches": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "area_cm2": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "screen_to_body_percent": {
+          "description": "as written: a few pages give more than 100",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "inches"
+      ],
+      "title": "DisplaySize",
+      "type": "object"
+    },
+    "DisplayType": {
+      "additionalProperties": false,
+      "description": "'LTPO OLED, 1B colors, 120Hz, 4320Hz PWM, Dolby Vision, HDR10+, 1600 nits (HBM)'.",
+      "properties": {
+        "technology": {
+          "description": "IPS LCD, AMOLED, LTPO OLED, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "colors": {
+          "description": "'1B', '16M', '68B'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "refresh_hz": {
+          "description": "'120Hz' -> [120]; '1-120Hz' -> [1, 120]",
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "pwm_hz": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "pwm": {
+          "const": true,
+          "description": "'PWM' with no frequency",
+          "type": "boolean"
+        },
+        "hdr": {
+          "description": "HDR10, HDR10+, Dolby Vision, HDR Vivid, ...",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "brightness": {
+          "items": {
+            "$ref": "#/$defs/Brightness"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "other": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "technology"
+      ],
+      "title": "DisplayType",
+      "type": "object"
+    },
+    "EuLabel": {
+      "additionalProperties": false,
+      "description": "'Class B' / '41:00h endurance, 1000 cycles' / 'Class C (90 falls)'.",
+      "properties": {
+        "energy_class": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F",
+            "G"
+          ],
+          "type": "string"
+        },
+        "battery_endurance": {
+          "description": "hours:minutes",
+          "pattern": "^\\d{1,3}:[0-5]\\d$",
+          "type": "string"
+        },
+        "battery_cycles": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "free_fall_class": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F",
+            "G"
+          ],
+          "type": "string"
+        },
+        "free_fall_falls": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "repairability_class": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F",
+            "G"
+          ],
+          "type": "string"
+        }
+      },
+      "title": "EuLabel",
+      "type": "object"
+    },
+    "Features": {
+      "additionalProperties": false,
+      "description": "Features section.",
+      "properties": {
+        "sensors": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "sensors_unspecified": {
+          "const": true,
+          "description": "'unspecified sensors'",
+          "type": "boolean"
+        },
+        "no_sensors": {
+          "const": true,
+          "description": "Sensors: 'No'",
+          "type": "boolean"
+        },
+        "other": {
+          "description": "untitled Features row: satellite, UWB, MP3 player...",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "messaging": {
+          "description": "old phones",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "games": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "java": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "title": "Features",
+      "type": "object"
+    },
+    "Gnss": {
+      "additionalProperties": false,
+      "description": "'GPS (L1+L5)'.",
+      "properties": {
+        "system": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "bands": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "title": "Gnss",
+      "type": "object"
+    },
+    "Gpu": {
+      "additionalProperties": false,
+      "description": "'Adreno 750 (1 GHz) - USA/Canada/China'.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "detail": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Gpu",
+      "type": "object"
+    },
+    "IngressRating": {
+      "additionalProperties": false,
+      "description": "'IP68/IP69 dust tight and water resistant (immersible up to 1.5m for 30 min)'.",
+      "properties": {
+        "ratings": {
+          "items": {
+            "pattern": "^IP[\\dX][\\dX]K?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "description": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "ratings"
+      ],
+      "title": "IngressRating",
+      "type": "object"
+    },
+    "Item": {
+      "additionalProperties": false,
+      "description": "One item of a comma-separated list: 'Fingerprint (under display, optical)'.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "detail": {
+          "description": "the parenthesis, without brackets",
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Item",
+      "type": "object"
+    },
+    "Launch": {
+      "additionalProperties": false,
+      "description": "Launch section.",
+      "properties": {
+        "announced": {
+          "$ref": "#/$defs/Announcement"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        }
+      },
+      "required": [
+        "announced",
+        "status"
+      ],
+      "title": "Launch",
+      "type": "object"
+    },
+    "Loudspeaker": {
+      "additionalProperties": false,
+      "description": "'Yes, with stereo speakers (with Dolby Atmos)'.",
+      "properties": {
+        "present": {
+          "type": "boolean"
+        },
+        "stereo": {
+          "const": true,
+          "type": "boolean"
+        },
+        "dual": {
+          "const": true,
+          "type": "boolean"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "present"
+      ],
+      "title": "Loudspeaker",
+      "type": "object"
+    },
+    "Memory": {
+      "additionalProperties": false,
+      "description": "Memory section.",
+      "properties": {
+        "card_slot": {
+          "items": {
+            "$ref": "#/$defs/CardSlot"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "internal": {
+          "items": {
+            "$ref": "#/$defs/MemoryOption"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "internal_unspecified": {
+          "const": true,
+          "description": "Internal: 'Unspecified'",
+          "type": "boolean"
+        },
+        "storage_type": {
+          "items": {
+            "$ref": "#/$defs/StorageType"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "phonebook": {
+          "description": "old phones",
+          "minLength": 1,
+          "type": "string"
+        },
+        "call_records": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Memory",
+      "type": "object"
+    },
+    "MemoryOption": {
+      "additionalProperties": false,
+      "description": "'256GB 8GB RAM'.",
+      "properties": {
+        "storage": {
+          "$ref": "#/$defs/Size"
+        },
+        "ram": {
+          "$ref": "#/$defs/Size"
+        }
+      },
+      "required": [
+        "storage"
+      ],
+      "title": "MemoryOption",
+      "type": "object"
+    },
+    "Misc": {
+      "additionalProperties": false,
+      "description": "Misc section.",
+      "properties": {
+        "colors": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "models": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "sar_us": {
+          "$ref": "#/$defs/Sar"
+        },
+        "sar_eu": {
+          "$ref": "#/$defs/Sar"
+        },
+        "price": {
+          "$ref": "#/$defs/Price"
+        }
+      },
+      "title": "Misc",
+      "type": "object"
+    },
+    "Money": {
+      "additionalProperties": false,
+      "description": "'$ 374.58', '€ 815.00', '₹ 24,999', 'About 150 EUR'.",
+      "properties": {
+        "currency": {
+          "description": "ISO 4217",
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        },
+        "amount": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "approximate": {
+          "const": true,
+          "description": "'About ...'",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "currency",
+        "amount"
+      ],
+      "title": "Money",
+      "type": "object"
+    },
+    "Network": {
+      "additionalProperties": false,
+      "description": "Network section.",
+      "properties": {
+        "technologies": {
+          "description": "'GSM / HSPA / LTE / 5G' split on '/'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "bands_2g": {
+          "items": {
+            "$ref": "#/$defs/BandSet"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "bands_3g": {
+          "items": {
+            "$ref": "#/$defs/BandSet"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "bands_4g": {
+          "items": {
+            "$ref": "#/$defs/BandSet"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "bands_5g": {
+          "items": {
+            "$ref": "#/$defs/BandSet"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "speed": {
+          "description": "'HSPA 42.2/11.5 Mbps', 'LTE (2CA)', '5G'",
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "gprs": {
+          "description": "old phones: Yes / No / class",
+          "minLength": 1,
+          "type": "string"
+        },
+        "edge": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "technologies"
+      ],
+      "title": "Network",
+      "type": "object"
+    },
+    "OperatingSystem": {
+      "additionalProperties": false,
+      "description": "'Android 14, up to 4 major Android upgrades, One UI 6.1'.",
+      "properties": {
+        "name": {
+          "description": "Android, iOS, HarmonyOS, KaiOS, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "detail": {
+          "description": "'Go edition', 'International'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "upgradable_to": {
+          "description": "'upgradable to Android 16'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "planned_upgrade_to": {
+          "description": "'planned upgrade to Android 15'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "major_upgrades": {
+          "description": "'up to 4 major Android upgrades'",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "skin": {
+          "description": "'One UI 6.1', 'HyperOS'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "OperatingSystem",
+      "type": "object"
+    },
+    "PageLink": {
+      "additionalProperties": false,
+      "description": "A link to another gsmarena page (review, test chapter, price page...).",
+      "properties": {
+        "path": {
+          "description": "relative to https://www.gsmarena.com/",
+          "pattern": "^[^\\s/]+\\.php[0-9]?(\\?[^\\s]*)?(#\\S*)?$",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "PageLink",
+      "type": "object"
+    },
+    "PartialDate": {
+      "additionalProperties": false,
+      "description": "'2025, February 19' / '2025, February' / '2025, Q1' / '2025'.",
+      "properties": {
+        "year": {
+          "maximum": 2100,
+          "minimum": 1990,
+          "type": "integer"
+        },
+        "quarter": {
+          "maximum": 4,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "day": {
+          "maximum": 31,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "year"
+      ],
+      "title": "PartialDate",
+      "type": "object"
+    },
+    "Picture": {
+      "additionalProperties": false,
+      "description": "Main picture of the spec page.",
+      "properties": {
+        "url": {
+          "pattern": "^https?://",
+          "type": "string"
+        },
+        "file": {
+          "description": "absent when the picture is not saved",
+          "pattern": "^images/.+",
+          "type": "string"
+        },
+        "pictures_page": {
+          "pattern": "^[^\\s/]+\\.php[0-9]?(\\?[^\\s]*)?(#\\S*)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "Picture",
+      "type": "object"
+    },
+    "Platform": {
+      "additionalProperties": false,
+      "description": "Platform section.",
+      "properties": {
+        "os": {
+          "$ref": "#/$defs/OperatingSystem"
+        },
+        "chipset": {
+          "items": {
+            "$ref": "#/$defs/Chipset"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "cpu": {
+          "items": {
+            "$ref": "#/$defs/Cpu"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "gpu": {
+          "items": {
+            "$ref": "#/$defs/Gpu"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Platform",
+      "type": "object"
+    },
+    "Positioning": {
+      "additionalProperties": false,
+      "description": "'GPS (L1+L5), GLONASS, ...' / 'No' / 'Unspecified'.",
+      "properties": {
+        "present": {
+          "description": "absent when 'Unspecified'",
+          "type": "boolean"
+        },
+        "unspecified": {
+          "const": true,
+          "type": "boolean"
+        },
+        "systems": {
+          "items": {
+            "$ref": "#/$defs/Gnss"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Positioning",
+      "type": "object"
+    },
+    "Presence": {
+      "additionalProperties": false,
+      "description": "NFC, radio, infrared: 'Yes (market/region dependent)' / 'FM radio, recording'.",
+      "properties": {
+        "present": {
+          "description": "absent when 'Unspecified'",
+          "type": "boolean"
+        },
+        "unspecified": {
+          "const": true,
+          "type": "boolean"
+        },
+        "detail": {
+          "description": "'Yes (market/region dependent)'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "features": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Presence",
+      "type": "object"
+    },
+    "Price": {
+      "additionalProperties": false,
+      "description": "'About 150 EUR' / '$ 374.58 / £ 383.00 / € 475.70' (linked to the price page).",
+      "properties": {
+        "amounts": {
+          "items": {
+            "$ref": "#/$defs/Money"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "page": {
+          "pattern": "^[^\\s/]+\\.php[0-9]?(\\?[^\\s]*)?(#\\S*)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amounts"
+      ],
+      "title": "Price",
+      "type": "object"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "'1080 x 2400 pixels, 20:9 ratio (~395 ppi density)'.",
+      "properties": {
+        "width_px": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height_px": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "aspect_ratio": {
+          "pattern": "^\\d+(\\.\\d+)?:\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "ppi": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "footnote": {
+          "const": true,
+          "description": "'pixels*'",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "width_px",
+        "height_px"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    },
+    "Sar": {
+      "additionalProperties": false,
+      "description": "'1.19 W/kg (head) 1.20 W/kg (body)'.",
+      "properties": {
+        "head_w_kg": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "body_w_kg": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "title": "Sar",
+      "type": "object"
+    },
+    "SecondaryDisplay": {
+      "additionalProperties": false,
+      "description": "'Cover display:' and the lines after it in the untitled Display row.",
+      "properties": {
+        "label": {
+          "description": "'Cover display', 'Secondary display on the back'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "technology": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "colors": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "inches": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "width_px": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height_px": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "aspect_ratio": {
+          "pattern": "^\\d+(\\.\\d+)?:\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "ppi": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "refresh_hz": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "pwm_hz": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "pwm": {
+          "const": true,
+          "type": "boolean"
+        },
+        "hdr": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "brightness": {
+          "items": {
+            "$ref": "#/$defs/Brightness"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "protection": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "other": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "SecondaryDisplay",
+      "type": "object"
+    },
+    "SimOption": {
+      "additionalProperties": false,
+      "description": "'Nano-SIM + Nano-SIM + eSIM (max 2 at a time; International)'.",
+      "properties": {
+        "slots": {
+          "description": "Nano-SIM, eSIM, ...",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "max_active": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "slots"
+      ],
+      "title": "SimOption",
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "description": "'256GB', '8GB'.",
+      "properties": {
+        "amount": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "KB",
+            "MB",
+            "GB",
+            "TB"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "unit"
+      ],
+      "title": "Size",
+      "type": "object"
+    },
+    "Sound": {
+      "additionalProperties": false,
+      "description": "Sound section.",
+      "properties": {
+        "loudspeaker": {
+          "$ref": "#/$defs/Loudspeaker"
+        },
+        "jack_3_5mm": {
+          "enum": [
+            "yes",
+            "no",
+            "unspecified"
+          ],
+          "type": "string"
+        },
+        "jack_notes": {
+          "description": "'dual jacks'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "other": {
+          "description": "'24-bit/192kHz Hi-Res audio', 'Tuned by JBL'",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Sound",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "description": "Provenance, copied from data/phones/<slug>.json.",
+      "properties": {
+        "file": {
+          "pattern": "^phones/.+\\.html$",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "wayback",
+            "live"
+          ],
+          "type": "string"
+        },
+        "snapshot": {
+          "description": "Wayback capture time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "type": "string"
+        },
+        "snapshot_url": {
+          "pattern": "^https://web\\.archive\\.org/",
+          "type": "string"
+        },
+        "accepted_because": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "downloaded_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "origin",
+        "downloaded_at",
+        "sha256"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "Status": {
+      "additionalProperties": false,
+      "description": "'Available. Released 2025, February 28' / 'Coming soon. Exp. release 2026, Q1'.",
+      "properties": {
+        "state": {
+          "enum": [
+            "available",
+            "coming_soon",
+            "discontinued",
+            "cancelled",
+            "rumored"
+          ],
+          "type": "string"
+        },
+        "released": {
+          "$ref": "#/$defs/PartialDate"
+        },
+        "expected_release": {
+          "$ref": "#/$defs/PartialDate"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "Status",
+      "type": "object"
+    },
+    "StorageType": {
+      "additionalProperties": false,
+      "description": "'UFS 4.0', 'UFS 3.1 - 128GB only'.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "StorageType",
+      "type": "object"
+    },
+    "Tests": {
+      "additionalProperties": false,
+      "description": "'Our Tests' section (gsmarena's own measurements).",
+      "properties": {
+        "performance": {
+          "items": {
+            "$ref": "#/$defs/Benchmark"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "display_nits": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "loudspeaker_lufs": {
+          "type": "number"
+        },
+        "loudspeaker_rating": {
+          "description": "Good, Very good, Excellent",
+          "minLength": 1,
+          "type": "string"
+        },
+        "battery": {
+          "$ref": "#/$defs/BatteryTest"
+        },
+        "battery_old": {
+          "$ref": "#/$defs/BatteryTest"
+        },
+        "camera_samples": {
+          "$ref": "#/$defs/PageLink"
+        },
+        "links": {
+          "description": "review chapters linked from the cells",
+          "items": {
+            "$ref": "#/$defs/PageLink"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Tests",
+      "type": "object"
+    },
+    "UnrecognizedRow": {
+      "additionalProperties": false,
+      "description": "A table row with a label the parser does not know, kept line by line.",
+      "properties": {
+        "section": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "spec": {
+          "description": "data-spec attribute",
+          "minLength": 1,
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "section",
+        "lines"
+      ],
+      "title": "UnrecognizedRow",
+      "type": "object"
+    },
+    "Usb": {
+      "additionalProperties": false,
+      "description": "'USB Type-C 3.2 Gen 2, DisplayPort 1.2, OTG'.",
+      "properties": {
+        "connector": {
+          "description": "USB Type-C, microUSB, Lightning",
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "features": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Usb",
+      "type": "object"
+    },
+    "Version": {
+      "additionalProperties": false,
+      "description": "'A3090 (International)' in the 'Versions:' note.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "Version",
+      "type": "object"
+    },
+    "VideoMode": {
+      "additionalProperties": false,
+      "description": "'4K@30/60fps (10-bit)' / 'gyro-EIS'.",
+      "properties": {
+        "resolution": {
+          "description": "8K, 4K, 1080p, ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "fps": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "detail": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "feature": {
+          "description": "items without a resolution: HDR, gyro-EIS",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "title": "VideoMode",
+      "type": "object"
+    },
+    "Weight": {
+      "additionalProperties": false,
+      "description": "'199 g (7.02 oz)' / '218 g or 225 g' / '190 g (glass), 186 g (leather)'.",
+      "properties": {
+        "grams": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "scope": {
+          "description": "market / model the value applies to",
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Weight",
+      "type": "object"
+    },
+    "Wlan": {
+      "additionalProperties": false,
+      "description": "'Wi-Fi 802.11 a/b/g/n/ac/6e, tri-band, Wi-Fi Direct'.",
+      "properties": {
+        "present": {
+          "type": "boolean"
+        },
+        "standards": {
+          "description": "a, b, g, n, ac, 6, 6e, 7",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "bands": {
+          "description": "dual-band, tri-band",
+          "minLength": 1,
+          "type": "string"
+        },
+        "features": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "notes": {
+          "description": "other lines: market variants",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "present"
+      ],
+      "title": "Wlan",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One device's GSMArena spec page.",
+  "properties": {
+    "_schema": {
+      "const": "gsmarena.datasheet/1",
+      "type": "string"
+    },
+    "slug": {
+      "pattern": "^[^\\s/\\\\\\\"'<>|?#.][^\\s/\\\\\\\"'<>|?#]*-[0-9]+$",
+      "type": "string"
+    },
+    "gsmarena_id": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "url": {
+      "pattern": "^https://www\\.gsmarena\\.com/.+\\.php[0-9]?$",
+      "type": "string"
+    },
+    "brand": {
+      "description": "from phones.tsv / the brand index",
+      "minLength": 1,
+      "type": "string"
+    },
+    "name": {
+      "description": "h1 'modelname', with the brand",
+      "minLength": 1,
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "picture": {
+      "$ref": "#/$defs/Picture"
+    },
+    "comment": {
+      "$ref": "#/$defs/Comment"
+    },
+    "network": {
+      "$ref": "#/$defs/Network"
+    },
+    "launch": {
+      "$ref": "#/$defs/Launch"
+    },
+    "body": {
+      "$ref": "#/$defs/Body"
+    },
+    "display": {
+      "$ref": "#/$defs/Display"
+    },
+    "platform": {
+      "$ref": "#/$defs/Platform"
+    },
+    "memory": {
+      "$ref": "#/$defs/Memory"
+    },
+    "main_camera": {
+      "$ref": "#/$defs/Camera"
+    },
+    "selfie_camera": {
+      "$ref": "#/$defs/Camera"
+    },
+    "sound": {
+      "$ref": "#/$defs/Sound"
+    },
+    "comms": {
+      "$ref": "#/$defs/Comms"
+    },
+    "features": {
+      "$ref": "#/$defs/Features"
+    },
+    "battery": {
+      "$ref": "#/$defs/Battery"
+    },
+    "misc": {
+      "$ref": "#/$defs/Misc"
+    },
+    "tests": {
+      "$ref": "#/$defs/Tests"
+    },
+    "eu_label": {
+      "$ref": "#/$defs/EuLabel"
+    },
+    "unrecognized_rows": {
+      "items": {
+        "$ref": "#/$defs/UnrecognizedRow"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "warnings": {
+      "description": "parser doubts: inconsistent conversions, unexpected markup",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_schema",
+    "slug",
+    "gsmarena_id",
+    "url",
+    "brand",
+    "name",
+    "source",
+    "launch"
+  ],
+  "title": "gsmarena.datasheet/1",
+  "type": "object"
+}

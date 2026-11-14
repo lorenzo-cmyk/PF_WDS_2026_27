@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Pydantic models of the documents written by parse_listings.py (data/parsed/*.jsonl),
-and the source of the formal JSON Schemas in schema/.
+Pydantic models of the documents written by parse_listings.py (brands, pages, devices
+in data/parsed/), and the writer of every JSON Schema in schema/, including the
+datasheet one from datasheet_models.py.
 
 Absent means "the page does not give it": optional fields are omitted, never null
 (dump with exclude_none=True; an explicit null is rejected). Flags
@@ -383,12 +384,15 @@ def json_schema(model: type[Model]) -> dict:
 
 
 def schema_files() -> dict[Path, str]:
-    """schema/ file -> content generated from the models."""
+    """schema/ file -> content generated from the models (these and datasheet_models.py)."""
+    from datasheet_models import Datasheet  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    models = [*DOCUMENTS.values(), ("datasheet", Datasheet)]
     return {
         SCHEMA_DIR
         / f"{file}.schema.json": json.dumps(json_schema(model), indent=2, ensure_ascii=False)
         + "\n"
-        for file, model in DOCUMENTS.values()
+        for file, model in models
     }
 
 
