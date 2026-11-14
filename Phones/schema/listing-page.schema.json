@@ -9,11 +9,11 @@
       "type": "string"
     },
     "file": {
-      "minLength": 1,
+      "pattern": "^listings/.+\\.html$",
       "type": "string"
     },
     "url": {
-      "minLength": 1,
+      "pattern": "^https://www\\.gsmarena\\.com/.+\\.php[0-9]?$",
       "type": "string"
     },
     "brand_id": {
@@ -46,7 +46,7 @@
       "type": "string"
     },
     "downloaded_at": {
-      "minLength": 1,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
       "type": "string"
     }
   },

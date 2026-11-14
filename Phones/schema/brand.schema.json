@@ -1,12 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gsmarena-datasheets:brand:1",
+  "$id": "urn:gsmarena-datasheets:brand:2",
   "$defs": {
+    "MenuLink": {
+      "additionalProperties": false,
+      "description": "The brand's link in the site menu, sometimes spelled differently from the index.",
+      "properties": {
+        "slug": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "name"
+      ],
+      "title": "MenuLink",
+      "type": "object"
+    },
     "Source": {
       "additionalProperties": false,
+      "description": "The saved page a document comes from.",
       "properties": {
         "file": {
-          "minLength": 1,
+          "pattern": "^listings/.+\\.html$",
           "type": "string"
         },
         "sha256": {
@@ -14,7 +35,7 @@
           "type": "string"
         },
         "downloaded_at": {
-          "minLength": 1,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
           "type": "string"
         }
       },
@@ -31,7 +52,7 @@
   "description": "A brand of GSMArena's brand index (makers.php3).",
   "properties": {
     "_schema": {
-      "const": "gsmarena.brand/1",
+      "const": "gsmarena.brand/2",
       "type": "string"
     },
     "id": {
@@ -48,13 +69,22 @@
       "type": "string"
     },
     "listing_url": {
-      "minLength": 1,
+      "pattern": "^https://www\\.gsmarena\\.com/.+\\.php[0-9]?$",
       "type": "string"
     },
     "devices_declared": {
-      "description": "'N devices' on the index; absent if the brand is only in the menu",
+      "description": "'N devices' on the index",
       "minimum": 0,
       "type": "integer"
+    },
+    "position": {
+      "description": "order on the brand index",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "menu": {
+      "$ref": "#/$defs/MenuLink",
+      "description": "present when the brand is in the site menu"
     },
     "source": {
       "$ref": "#/$defs/Source"
@@ -66,8 +96,10 @@
     "slug",
     "name",
     "listing_url",
+    "devices_declared",
+    "position",
     "source"
   ],
-  "title": "gsmarena.brand/1",
+  "title": "gsmarena.brand/2",
   "type": "object"
 }

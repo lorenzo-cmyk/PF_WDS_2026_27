@@ -1,10 +1,14 @@
 # gsmarena-datasheets
 
 A local snapshot of the raw GSMArena datasheet page and main picture of every phone
-announced 2023–2026. GSMArena is the source of truth; nothing is parsed yet, the
-pages are kept byte-for-byte for parsing later.
+announced 2023–2026, and a parser for the brand pages. GSMArena is the source of
+truth; pages are kept byte-for-byte, so parsing can be redone without new requests.
 
-Python 3.10+, standard library only.
+- `scrape.py` — downloads (Python 3.10+, standard library only). Parses only what its
+  filters need (TSV as working format).
+- `parse_listings.py` — parses the saved brand pages into typed JSON Lines, as
+  losslessly as possible; every document is validated with the Pydantic models in
+  `models.py`, which also generate the JSON Schemas in `schema/`.
 
 ## Usage
 
@@ -12,15 +16,20 @@ Python 3.10+, standard library only.
 python3 scrape.py discover        # find the phones   -> data/phones.tsv
 python3 scrape.py fetch           # download them     -> data/phones/, data/images/
 python3 scrape.py status          # progress: saved / missing, by source and brand
-python3 parse_listings.py         # discovery pages -> typed JSON Lines in data/parsed/ (offline)
 ```
 
-The document models are Pydantic classes in `models.py`, which also generates the JSON
-Schemas in `schema/` (in a venv: `python3 -m venv .venv && .venv/bin/pip install pydantic`):
+Parser (offline, needs a venv):
 
 ```sh
-.venv/bin/python models.py --check  # regenerate schema/ and validate data/parsed/ with the models
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python parse_listings.py   # brand pages -> data/parsed/*.jsonl, validated
+.venv/bin/python models.py           # regenerate schema/ from the models
+.venv/bin/python models.py --check   # fail if schema/ is out of date
 ```
+
+Development: `.venv/bin/pip install -r requirements-dev.txt`, then
+`.venv/bin/black models.py parse_listings.py` and `.venv/bin/pylint models.py parse_listings.py`
+(settings in `pyproject.toml`).
 
 Useful options: `discover --heuristic` (fewer listing pages, see below),
 `discover --brand realme apple`, `discover --from 2024 --to 2026`,
@@ -85,4 +94,6 @@ from the Wayback Machine stops the run.
 | `images/<file>` (+ `.json`) | raw main picture, original file name |
 | `listings/` | raw brand index and listing pages used for discovery (+ `.json`) |
 | `failed.tsv` | what could not be fetched, and why |
-| `parsed/{brands,pages,devices}.jsonl` | listing pages parsed into typed documents (absent fields omitted, never null), any year, rumors included; schemas in `schema/` |
+| `parsed/brands.jsonl` | brand index: id, slug, name, devices declared, position, site-menu link |
+| `parsed/pages.jsonl` | one per saved listing page: brand, page, devices, page bar, provenance |
+| `parsed/devices.jsonl` | one per device, any year, rumors included: identity, announcement, specs from the blurb, derived kind, where it appears; absent fields omitted, never null |

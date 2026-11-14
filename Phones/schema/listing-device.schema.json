@@ -112,6 +112,7 @@
     },
     "Battery": {
       "additionalProperties": false,
+      "description": "'5000 mAh battery'.",
       "properties": {
         "mah": {
           "minimum": 0,
@@ -126,6 +127,7 @@
     },
     "Camera": {
       "additionalProperties": false,
+      "description": "'50 MP primary camera' / 'Dual: 13 MP (f/2.0, ...) + 2 MP primary camera'.",
       "properties": {
         "mp": {
           "description": "first MP figure (main sensor)",
@@ -146,6 +148,7 @@
     },
     "Chipset": {
       "additionalProperties": false,
+      "description": "'Snapdragon 8 Elite chipset'.",
       "properties": {
         "name": {
           "minLength": 1,
@@ -262,6 +265,7 @@
     },
     "Ingress": {
       "additionalProperties": false,
+      "description": "'IP68 certified' / 'IPX5'.",
       "properties": {
         "rating": {
           "pattern": "^IP[\\dX][\\dX]$",
@@ -299,9 +303,10 @@
     },
     "Occurrence": {
       "additionalProperties": false,
+      "description": "Where the device appears in the brand listing.",
       "properties": {
         "file": {
-          "pattern": "^listings/.+-p[0-9]+\\.html$",
+          "pattern": "^listings/.+\\.html$",
           "type": "string"
         },
         "page": {
@@ -344,6 +349,7 @@
     },
     "Protection": {
       "additionalProperties": false,
+      "description": "Screen glass or coating, or a placeholder when none is named.",
       "properties": {
         "name": {
           "description": "screen glass or coating, e.g. 'Corning Gorilla Glass Victus 2'",
@@ -364,6 +370,7 @@
     },
     "Rugged": {
       "additionalProperties": false,
+      "description": "'MIL-STD-810H compliant'.",
       "properties": {
         "standard": {
           "description": "'MIL-STD-810H'",
@@ -379,6 +386,7 @@
     },
     "Size": {
       "additionalProperties": false,
+      "description": "'256 GB storage' / '1000 MB RAM'.",
       "properties": {
         "amount": {
           "exclusiveMinimum": 0,
@@ -478,7 +486,7 @@
     },
     "url": {
       "description": "https://www.gsmarena.com/<slug>.php",
-      "pattern": "^https://www\\.gsmarena\\.com/.+\\.php$",
+      "pattern": "^https://www\\.gsmarena\\.com/.+\\.php[0-9]?$",
       "type": "string"
     },
     "brand_id": {
