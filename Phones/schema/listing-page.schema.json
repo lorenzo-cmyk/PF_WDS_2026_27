@@ -1,9 +1,55 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "gsmarena.listing-page/1",
-  "title": "One saved GSMArena listing page",
-  "type": "object",
+  "$id": "urn:gsmarena-datasheets:listing-page:1",
   "additionalProperties": false,
+  "description": "One saved listing page.",
+  "properties": {
+    "_schema": {
+      "const": "gsmarena.listing-page/1",
+      "type": "string"
+    },
+    "file": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "url": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "brand_id": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "listing": {
+      "description": "the brand's full listing or its smartwatch filter",
+      "enum": [
+        "brand",
+        "watches"
+      ],
+      "type": "string"
+    },
+    "page": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "nav_max_page": {
+      "description": "highest page linked by the page bar (it rounds down)",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "device_count": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "downloaded_at": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
   "required": [
     "_schema",
     "file",
@@ -15,46 +61,6 @@
     "sha256",
     "downloaded_at"
   ],
-  "properties": {
-    "_schema": {
-      "const": "gsmarena.listing-page/1"
-    },
-    "file": {
-      "type": "string"
-    },
-    "url": {
-      "type": "string"
-    },
-    "brand_id": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "listing": {
-      "enum": [
-        "brand",
-        "watches"
-      ],
-      "description": "the brand's full listing or its smartwatch filter"
-    },
-    "page": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "nav_max_page": {
-      "type": "integer",
-      "minimum": 1,
-      "description": "highest page linked by the page bar (it rounds down)"
-    },
-    "device_count": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "sha256": {
-      "type": "string"
-    },
-    "downloaded_at": {
-      "type": "string"
-    }
-  },
-  "description": "Fields not in 'required' are omitted when the listing does not give them; no field is ever null."
+  "title": "gsmarena.listing-page/1",
+  "type": "object"
 }

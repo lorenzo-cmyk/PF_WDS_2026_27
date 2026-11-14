@@ -15,6 +15,13 @@ python3 scrape.py status          # progress: saved / missing, by source and bra
 python3 parse_listings.py         # discovery pages -> typed JSON Lines in data/parsed/ (offline)
 ```
 
+The document models are Pydantic classes in `models.py`, which also generates the JSON
+Schemas in `schema/` (in a venv: `python3 -m venv .venv && .venv/bin/pip install pydantic`):
+
+```sh
+.venv/bin/python models.py --check  # regenerate schema/ and validate data/parsed/ with the models
+```
+
 Useful options: `discover --heuristic` (fewer listing pages, see below),
 `discover --brand realme apple`, `discover --from 2024 --to 2026`,
 `discover --refresh` (pick up newly announced phones), `fetch --limit 50`,

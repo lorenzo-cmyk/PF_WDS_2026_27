@@ -1,64 +1,73 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "gsmarena.brand/1",
-  "title": "GSMArena brand (from the brand index, makers.php3)",
-  "type": "object",
+  "$id": "urn:gsmarena-datasheets:brand:1",
+  "$defs": {
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "downloaded_at": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "sha256",
+        "downloaded_at"
+      ],
+      "title": "Source",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
+  "description": "A brand of GSMArena's brand index (makers.php3).",
+  "properties": {
+    "_schema": {
+      "const": "gsmarena.brand/1",
+      "type": "string"
+    },
+    "id": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "slug": {
+      "description": "URL prefix, e.g. 'acer' in acer-phones-59.php",
+      "minLength": 1,
+      "type": "string"
+    },
+    "name": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "listing_url": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "devices_declared": {
+      "description": "'N devices' on the index; absent if the brand is only in the menu",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    }
+  },
   "required": [
     "_schema",
     "id",
     "slug",
     "name",
     "listing_url",
-    "devices_declared",
     "source"
   ],
-  "properties": {
-    "_schema": {
-      "const": "gsmarena.brand/1"
-    },
-    "id": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "slug": {
-      "type": "string",
-      "minLength": 1,
-      "description": "URL prefix, e.g. 'acer' in acer-phones-59.php"
-    },
-    "name": {
-      "type": "string",
-      "minLength": 1
-    },
-    "listing_url": {
-      "type": "string",
-      "minLength": 1
-    },
-    "devices_declared": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "'N devices' on the index; absent if the brand is only in the menu"
-    },
-    "source": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "file",
-        "sha256",
-        "downloaded_at"
-      ],
-      "properties": {
-        "file": {
-          "type": "string"
-        },
-        "sha256": {
-          "type": "string"
-        },
-        "downloaded_at": {
-          "type": "string"
-        }
-      }
-    }
-  },
-  "description": "Fields not in 'required' are omitted when the listing does not give them; no field is ever null."
+  "title": "gsmarena.brand/1",
+  "type": "object"
 }

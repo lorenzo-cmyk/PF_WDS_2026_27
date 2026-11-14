@@ -46,7 +46,7 @@ _REST = r"(?:\s+(?P<ann>(?!Features\b)[^.]*?)\.)?(?:\s+Features\s+(?P<feat>.*?)\
 BLURB_RES = [re.compile(r"^(?P<first>.*?\b(?:smartphone|phone|tablet|watch))\." + _REST, re.S),
              re.compile(r"^(?P<first>.*?)\." + _REST, re.S)]
 ANN_RE = re.compile(r"Announced\s+(?:(?P<period>[A-Z][a-z]{2}|Q[1-4]|[1-4]Q)\s+)?(?P<year>\d{4})")
-DEVICE_WORDS = ("feature phone", "smartphone", "phone", "tablet", "watch")
+DEVICE_WORDS = ("smartphone", "phone", "tablet", "watch")       # all that gsmarena uses here
 OS_WORDS = ("Android", "Windows Mobile", "Symbian", "Bada OS")   # all that gsmarena uses here
 
 NUM = r"\d+(?:\.\d+)?"
@@ -157,6 +157,7 @@ def parse_display(hit: dict, warnings: list) -> dict:
     desc = " ".join(hit["description"].split()) or None
     d = {"inches": num(hit["inches"]) if hit["inches"] else None, "technology": None,
          "colors": None, "color_mode": None, "shades": None, "touchscreen": None,
+         "touchscreen_type": None,
          "description": desc}
     if desc is None:
         return d
@@ -174,8 +175,9 @@ def parse_display(hit: dict, warnings: list) -> dict:
                        "color" if d["colors"] or re.search(r"\bcolou?r", low) else None)
     s = re.search(r"(\d+)\s+shades", desc)
     d["shades"] = int(s.group(1)) if s else None
-    if re.search(r"to?uchscreen", low):
-        d["touchscreen"] = "resistive" if "resistive" in low else "unspecified"
+    if re.search(r"tou?chscreen", low):
+        d["touchscreen"] = True
+        d["touchscreen_type"] = "resistive" if "resistive" in low else None
     return d
 
 
@@ -247,11 +249,13 @@ def parse_first_sentence(first: str, warnings: list) -> dict:
     first = " ".join(first.split())
     word = next((w for w in DEVICE_WORDS if first.endswith(" " + w)), None)
     if word is None:
-        warnings.append(f"device_word: unrecognized first sentence {first!r}")
-        return {"full_name": first, "os": None, "device_word": None}
+        warnings.append(f"blurb_type: unrecognized first sentence {first!r}")
+        return {"full_name": first, "os": None, "blurb_type": None}
     rest = first[:-len(word)].strip()
+    if rest.endswith(" feature"):                    # never seen; would need a new device word
+        warnings.append(f"blurb_type: unexpected 'feature {word}'")
     os_ = next((o for o in OS_WORDS if rest.endswith(" " + o)), None)
-    return {"full_name": rest[:-len(os_)].strip() if os_ else rest, "os": os_, "device_word": word}
+    return {"full_name": rest[:-len(os_)].strip() if os_ else rest, "os": os_, "blurb_type": word}
 
 
 def parse_announcement(ann: str | None) -> dict:
@@ -294,9 +298,9 @@ def announcement_text(a: dict) -> str | None:
 
 
 def parse_blurb(blurb: str | None) -> tuple[dict, list[str]]:
-    """-> ({full_name, os, device_word, announcement, specs}, warnings)."""
+    """-> ({full_name, os, blurb_type, announcement, specs}, warnings)."""
     warnings: list[str] = []
-    out = {"full_name": None, "os": None, "device_word": None,
+    out = {"full_name": None, "os": None, "blurb_type": None,
            "announcement": parse_announcement(None), "specs": empty_specs()}
     if blurb is None:
         return out, ["blurb: missing"]
@@ -322,7 +326,7 @@ def parse_blurb(blurb: str | None) -> tuple[dict, list[str]]:
     if specs["other"]:
         warnings.append(f"features: unrecognized {specs['other']}")
     # lossless check: rebuild the whole blurb from the typed fields
-    first = " ".join(x for x in (out["full_name"], out["os"], out["device_word"]) if x)
+    first = " ".join(x for x in (out["full_name"], out["os"], out["blurb_type"]) if x)
     parts = [first + "."]
     if announcement_text(ann):
         parts.append(announcement_text(ann) + ".")
@@ -404,15 +408,15 @@ def main():
             kind, _ = classify(blurb or "", name)
             gid = re.search(r"-(\d+)$", slug)
             devices[slug] = {
-                "_schema": "gsmarena.listing-device/3", "slug": slug,
+                "_schema": "gsmarena.listing-device/4", "slug": slug,
                 "gsmarena_id": int(gid.group(1)) if gid else None,
-                "url": f"{BASE}{slug}.php", "brand_id": int(b["id"]),
+                "url": f"{BASE}{slug}.php", "brand_id": int(b["id"]), "brand": b["name"],
                 "name": name, "full_name": parsed["full_name"],
                 "image_url": img, "image_is_placeholder": bool(img and PLACEHOLDER_IMAGE in img),
-                "os": parsed["os"], "device_word": parsed["device_word"],
+                "os": parsed["os"], "blurb_type": parsed["blurb_type"],
                 "announcement": parsed["announcement"], "specs": parsed["specs"],
                 "derived": {"kind": kind, "kind_reason": "blurb" if kind != "watch" or
-                            parsed["device_word"] == "watch" else "name",
+                            parsed["blurb_type"] == "watch" else "name",
                             "in_smartwatch_filter": None},
                 "occurrences": [occ], "warnings": warnings, "_brand": brand,
             }
@@ -462,10 +466,16 @@ TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": 
 def check(v, s: dict, path: str, root: dict, errs: list):
     if "$ref" in s:
         s = root["$defs"][s["$ref"].rsplit("/", 1)[-1]]
-    if "anyOf" in s:
-        if all(_errs(v, sub, root) for sub in s["anyOf"]):
-            errs.append(f"{path}: matches none of anyOf")
-        return
+    if "anyOf" in s and all(_errs(v, sub, root) for sub in s["anyOf"]):
+        errs.append(f"{path}: matches none of anyOf")
+    if "oneOf" in s and sum(not _errs(v, sub, root) for sub in s["oneOf"]) != 1:
+        errs.append(f"{path}: does not match exactly one of oneOf")
+    for sub in s.get("allOf", []):
+        check(v, sub, path, root, errs)
+    if "if" in s and not _errs(v, s["if"], root) and "then" in s:
+        check(v, s["then"], path, root, errs)
+    if "not" in s and not _errs(v, s["not"], root):
+        errs.append(f"{path}: matches a 'not' schema")
     t = s.get("type")
     if t:
         ts = t if isinstance(t, list) else [t]
@@ -482,8 +492,15 @@ def check(v, s: dict, path: str, root: dict, errs: list):
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         if "minimum" in s and v < s["minimum"] or "maximum" in s and v > s["maximum"]:
             errs.append(f"{path}: {v} out of range")
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and "exclusiveMinimum" in s \
+            and v <= s["exclusiveMinimum"]:
+        errs.append(f"{path}: {v} out of range")
     if isinstance(v, str) and "minLength" in s and len(v) < s["minLength"]:
         errs.append(f"{path}: empty string")
+    if isinstance(v, str) and "pattern" in s and not re.search(s["pattern"], v):
+        errs.append(f"{path}: {v!r} does not match {s['pattern']}")
+    if isinstance(v, list) and len(v) < s.get("minItems", 0):
+        errs.append(f"{path}: too few items")
     if isinstance(v, dict):
         for k in s.get("required", []):
             if k not in v:
@@ -521,7 +538,7 @@ def get(d: dict, path: str):
     return d
 
 
-COVERAGE = ["full_name", "os", "device_word", "image_url", "announcement.year",
+COVERAGE = ["full_name", "os", "blurb_type", "image_url", "announcement.year",
             "announcement.month", "specs.display", "specs.display.inches", "specs.chipset",
             "specs.chipset.vendor", "specs.primary_camera", "specs.front_camera", "specs.battery",
             "specs.storage", "specs.ram", "specs.protection", "specs.rugged", "specs.ingress"]
@@ -560,7 +577,7 @@ def report(out: dict, problems: list, errors: list):
 
     disp = [get(d, "specs.display") for d in devs if get(d, "specs.display")]
     old = [x for x in disp if "description" in x]
-    typed = ("technology", "colors", "color_mode", "shades", "touchscreen")
+    typed = ("technology", "colors", "color_mode", "shades", "touchscreen", "touchscreen_type")
     print(f"\ndisplays described in words: {len(old)}; typed: "
           + ", ".join(f"{k} {sum(k in x for x in old)}" for k in typed))
     print("  with nothing typed:", Counter(x["description"] for x in old
