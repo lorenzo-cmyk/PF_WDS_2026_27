@@ -13,7 +13,8 @@ No datasheet parsing: the deliverable is the bytes exactly as served.
 
 Discovery. Brand listing pages run (roughly) newest-first, so each brand is paged
 only until a page has nothing in range and something older, plus one more page as a
-safety margin. All of a brand's listing pages are taken from gsmarena.com in one pass
+safety margin. The last page breaks that order (it collects stragglers), so a brand
+that stopped early also has its tail read backwards until a page has nothing in range. All of a brand's listing pages are taken from gsmarena.com in one pass
 (a listing shifts by one slot whenever a phone is announced, so pages from different
 times could skip a phone). Each device's type comes from the listing's own blurb
 ("... Android smartphone. Announced Oct 2026. ..."): tablets and smartwatches are
@@ -390,14 +391,29 @@ def cmd_discover(net: Net, args):
             if misses == 2:                      # the stopping page + one safety page
                 break
             page += 1
+        head = min(page, pages)
+        # The last page does not follow the date order: it collects stragglers (e.g. the
+        # 2020 HTC Wildfire R70 after 2006 phones). If we stopped early, read the tail
+        # backwards until a page has nothing in range.
+        tail = pages
+        while tail > head:
+            path = f'{b["brand"]}-phones-f-{b["id"]}-0-p{tail}.php'
+            phones, _ = phones_from_listing(listing(net, path, f'{b["brand"]}-p{tail}', refresh))
+            in_range = [p for p in phones
+                        if p["year"] is not None and args.from_year <= p["year"] <= args.to_year]
+            kept += in_range
+            if not in_range:
+                break
+            tail -= 1
+        read = f"{head} of {pages}" + (f", tail p{tail}-p{pages}" if head < pages else "")
         for p in kept:
             rows[p["slug"]] = {"slug": p["slug"], "brand": b["brand"], "kind": p["kind"],
                                "announced": p["announced"], "name": p["name"], "type": p["type"]}
         write_tsv(rows)
-        marker.write_text(f"{iso(utcnow())}\tpages read: {min(page, pages)} of {pages}\n")
+        marker.write_text(f"{iso(utcnow())}\tpages read: {read}\n")
         counts = {k: sum(p["kind"] == k for p in kept) for k in ("phone", "tablet", "watch")}
         log(f'  {b["name"]}: {counts["phone"]} phones, {counts["tablet"]} tablets, '
-            f'{counts["watch"]} watches; read {min(page, pages)} of {pages} page(s)')
+            f'{counts["watch"]} watches; pages read: {read}')
     phones = sum(r["kind"] == "phone" for r in rows.values())
     log(f"data/phones.tsv: {len(rows)} devices, {phones} phones")
 
