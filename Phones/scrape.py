@@ -14,9 +14,10 @@ No datasheet parsing: the deliverable is the bytes exactly as served.
 Discovery. Brand listing pages run (roughly) newest-first, so each brand is paged
 only until a page has nothing in range and something older, plus one more page as a
 safety margin. The last page breaks that order (it collects stragglers), so a brand
-that stopped early also has its tail read backwards until a page has nothing in range. All of a brand's listing pages are taken from gsmarena.com in one pass
-(a listing shifts by one slot whenever a phone is announced, so pages from different
-times could skip a phone). Each device's type comes from the listing's own blurb
+that stopped early also has its tail read backwards until a page has nothing in range
+(--all-pages reads everything). A brand's listing pages are taken from gsmarena.com
+in one pass (a listing shifts by one slot whenever a phone is announced, so pages
+from different times could skip a phone). Each device's type comes from the listing's own blurb
 ("... Android smartphone. Announced Oct 2026. ..."): tablets and smartwatches are
 recorded in phones.tsv but not fetched.
 
@@ -40,7 +41,7 @@ Layout:
 
 A saved file is never downloaded again unless you pass --refresh; every command
 resumes where the last one stopped. Requests are sequential and throttled per host.
-If gsmarena answers 429 during `fetch`, the run carries on with Wayback-only pages
+If gsmarena answers 429 or 403 during `fetch`, the run carries on with Wayback-only pages
 and leaves the rest for later; a 429 from the Wayback Machine stops the run.
 """
 from __future__ import annotations
@@ -109,7 +110,8 @@ class WaybackRateLimited(Exception):
 
 
 class LiveBlocked(Exception):
-    """gsmarena answered 429 or a block page: no more gsmarena requests this run."""
+    """gsmarena answered 429/403 or a block page (or --wayback-only): no more gsmarena
+    requests this run."""
 
 
 class Unavailable(Exception):
@@ -201,7 +203,7 @@ class Net:
         try:
             data, _ = self._open("live", url, LIVE_HEADERS, timeout=30)
         except HTTPError as e:
-            if e.code == 429:
+            if e.code in (403, 429):              # rate limit / bot challenge: stop asking
                 self.live_blocked = True
                 raise LiveBlocked()
             raise Unavailable(f"gsmarena HTTP {e.code}")
@@ -309,10 +311,16 @@ def classify(blurb: str) -> tuple[str, str]:
     return "phone", type_words
 
 
+SLUG_RE = re.compile(r"[a-z0-9_()+.&%-]+-\d+")      # also guards the file names we write
+
+
 def phones_from_listing(html: str) -> tuple[list[dict], int]:
     phones = []
     for m in re.finditer(r'<li><a href="([^"]+?)\.php">(<img[^>]*>)<strong><span>(.*?)</span>', html, re.S):
         slug, img, name = m.groups()
+        if not SLUG_RE.fullmatch(slug):
+            log(f"    skipping unexpected listing link: {slug!r}")
+            continue
         name = unescape(re.sub(r"<[^>]+>", " ", name)).strip()
         t = re.search(r'title="([^"]*)"', img)
         blurb = unescape(t.group(1)) if t else ""
@@ -410,6 +418,9 @@ def cmd_discover(net: Net, args):
             tail -= 1
         read = f"{head} of {pages}" + (f", tail p{tail}-p{pages}" if head < pages else "")
         kept = list({p["slug"]: p for p in kept}.values())   # a device can show up twice
+        # The brand was read in full: its rows are replaced, so devices that left the
+        # listing or the year range don't linger.
+        rows = {k: v for k, v in rows.items() if v["brand"] != b["brand"]}
         for p in kept:
             rows[p["slug"]] = {"slug": p["slug"], "brand": b["brand"], "kind": p["kind"],
                                "announced": p["announced"], "name": p["name"], "type": p["type"]}
@@ -449,28 +460,36 @@ def settled_after(announced: str) -> datetime | None:
 
 def fetch_page(net: Net, slug: str, announced: str, max_age: timedelta) -> tuple[bytes, dict]:
     url = f"{BASE}{slug}.php"
+    settled = settled_after(announced)
+
+    def acceptable(ts: datetime) -> str | None:
+        if utcnow() - ts <= max_age:
+            return f"capture <= {max_age.days} days old"
+        if settled and ts >= settled:
+            return f"capture taken >= 1 year after announcement ({announced})"
+        return None
+
     ts = net.newest_capture(url)
     note = "no wayback capture"
     if ts:
-        age, settled = utcnow() - ts, settled_after(announced)
-        why = (f"capture <= {max_age.days} days old" if age <= max_age else
-               f"capture taken >= 1 year after announcement ({announced})"
-               if settled and ts >= settled else None)
+        age, why = utcnow() - ts, acceptable(ts)
         if why:
             stamp = ts.strftime("%Y%m%d%H%M%S")
             try:
                 data, final = net.wayback(url, stamp)
             except Unavailable as e:
                 data, note = None, str(e)
-            if data is not None and is_phone_page(text(data)):
-                served = re.search(r"/web/(\d{14})id_/", final)    # Wayback may serve a neighbour
-                if served:
-                    ts = datetime.strptime(served.group(1), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+            served = re.search(r"/web/(\d{14})id_/", final) if data is not None else None
+            if served:                                # Wayback may serve a neighbouring capture
+                ts = datetime.strptime(served.group(1), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+                why = acceptable(ts)
+            if data is not None and why and is_phone_page(text(data)):
                 return data, {"url": url, "source": "wayback", "snapshot": iso(ts),
                               "snapshot_url": final.replace("id_/", "/", 1),
                               "accepted_because": why}
             if data is not None:
-                note = f"wayback capture {iso(ts)} is not a spec page"
+                note = (f"wayback served capture {iso(ts)}, "
+                        + ("not a spec page" if why else "which fails the age rules"))
         else:
             note = (f"newest wayback capture is {age.days} days old (limit {max_age.days})"
                     + (f" and was taken before {settled:%Y-%m-%d}, < 1 year after announcement"
@@ -504,7 +523,7 @@ def ensure_picture(net: Net, slug: str, html: str, meta: dict, refresh: bool) ->
 
 def to_slug(s: str) -> str:
     s = s.strip().split("#")[0].split("?")[0].rstrip("/").rsplit("/", 1)[-1].removesuffix(".php")
-    if not re.fullmatch(r"[a-z0-9_()+.&%-]+-\d+", s):
+    if not SLUG_RE.fullmatch(s):
         raise ValueError(s)
     return s
 
@@ -574,16 +593,16 @@ def cmd_fetch(net: Net, args):
             except LiveBlocked:
                 stats["deferred"] += 1
                 if stats["deferred"] == 1:
-                    log(f"{tag}: gsmarena is rate-limiting us; continuing with Wayback-only pages")
+                    why = ("--wayback-only and no acceptable capture" if net.wayback_only
+                           else "gsmarena is blocking us")
+                    log(f"{tag}: {why}; leaving such phones for later, continuing with Wayback")
             except Unavailable as e:
                 stats["failed"] += 1
                 failures.append((slug, str(e)))
                 log(f"{tag}: FAILED ({e})")
-    except WaybackRateLimited:
-        log("\nThe Wayback Machine is rate-limiting us (HTTP 429). Stopping; re-run later to resume.")
     finally:
         log(f"\nthis run: {stats['wayback']} pages from Wayback, {stats['live']} from gsmarena, "
-            f"{stats['failed']} failed, {stats['deferred']} left for later (gsmarena 429)")
+            f"{stats['failed']} failed, {stats['deferred']} left for later (needed gsmarena)")
         if failures:
             with FAILED_TSV.open("a", encoding="utf-8") as fh:
                 for slug, why in failures:
@@ -649,7 +668,7 @@ def main():
         log("\nThe Wayback Machine is rate-limiting us (HTTP 429). Re-run later to resume.")
         sys.exit(2)
     except LiveBlocked:
-        log("\ngsmarena is rate-limiting us (HTTP 429). Saved files are kept; re-run later.")
+        log("\ngsmarena is blocking us (HTTP 429/403). Saved files are kept; re-run later.")
         sys.exit(2)
     except Unavailable as e:
         log(f"\n{e}")

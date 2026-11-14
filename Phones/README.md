@@ -53,7 +53,7 @@ otherwise the page is downloaded from gsmarena.com.
 falling back to the Wayback Machine.
 
 **Politeness** — one request at a time, throttled per host (gsmarena ≥ 6 s apart).
-A 429 from gsmarena defers the remaining gsmarena downloads to a later run; a 429
+A 429 or 403 from gsmarena defers the remaining gsmarena downloads to a later run; a 429
 from the Wayback Machine stops the run.
 
 ## Output (`data/`, not in git)
