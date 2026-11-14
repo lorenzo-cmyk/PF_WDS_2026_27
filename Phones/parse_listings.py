@@ -426,12 +426,15 @@ def source(f: Path, meta: dict) -> dict:
     }
 
 
-def parse_brand_index() -> list[dict]:
-    """Brands of the brand index table, with their site-menu link when there is one."""
+def parse_brand_index() -> tuple[list[dict], list[str]]:
+    """Brands of the brand index table, with their site-menu link when there is one;
+    and problems (a menu brand missing from the table would be lost)."""
     f = LISTINGS_DIR / "makers.html"
     html, meta = load(f)
     start = html.find('class="st-text"')
     end = html.find("</table>", start)
+    if start < 0 or end < 0:
+        raise SystemExit(f"{f}: brand table not found")
     table = html[start:end]
     menu = {}
     for slug, bid, name, _ in BRAND_LINK_RE.findall(html[:start] + html[end:]):
@@ -451,7 +454,19 @@ def parse_brand_index() -> list[dict]:
                 "source": source(f, meta),
             }
         )
-    return brands
+    in_table = {b["id"] for b in brands}
+    problems = [
+        f"brand {m['name']} ({bid}) is in the menu but not in the table"
+        for bid, m in menu.items()
+        if bid not in in_table
+    ]
+    return brands, problems
+
+
+def count_list_items(html: str) -> int:
+    """<li> elements in the page's device list (to catch items parse_items would skip)."""
+    m = re.search(r'class="makers">\s*<ul>(.*?)</ul>', html, re.S)
+    return len(re.findall(r"<li>", m.group(1))) if m else 0
 
 
 def parse_items(html: str) -> list[tuple[str, str | None, str | None, str]]:
@@ -519,7 +534,7 @@ def listing_files(brands: list[dict]) -> tuple[list[dict], list[str]]:
     return files, problems
 
 
-def page_doc(entry: dict, html: str, meta: dict) -> dict:
+def page_doc(entry: dict, html: str, meta: dict, items: list) -> dict:
     """A listing page document."""
     nav = re.search(r'class="nav-pages">(.*?)</div>', html, re.S)
     nav_pages = [int(p) for p in re.findall(r"-p(\d+)\.php", nav.group(1))] if nav else []
@@ -530,19 +545,22 @@ def page_doc(entry: dict, html: str, meta: dict) -> dict:
         "listing": "watches" if entry["watches"] else "brand",
         "page": entry["page"],
         "nav_max_page": max(nav_pages, default=None),
-        "device_count": len(parse_items(html)),
+        "device_count": len(items),
         **source(entry["file"], meta),
     }
 
 
-def apply_watch_filter(devices: dict[str, dict], watch_sets: dict[int, set[str]]):
-    """Mark devices on their brand's smartwatch filter; plain phones there are watches."""
+def apply_watch_filter(devices: dict[str, dict], watch_sets: dict[int, set[str]]) -> list[str]:
+    """Mark devices on their brand's smartwatch filter; plain phones there are watches.
+    -> problems (filter devices that are on no brand page would be lost)."""
+    lost = sorted(set().union(*watch_sets.values()) - set(devices)) if watch_sets else []
     for d in devices.values():
         ws = watch_sets.get(d["brand_id"])
         if ws is not None:
             d["derived"]["in_smartwatch_filter"] = d["slug"] in ws
             if d["slug"] in ws and d["derived"]["kind"] == "phone":
                 d["derived"].update(kind="watch", kind_reason="smartwatch_filter")
+    return [f"{slug} is on a smartwatch filter page but on no brand page" for slug in lost]
 
 
 def parse_listings(brands: list[dict]) -> tuple[list[dict], list[dict], list[str]]:
@@ -551,8 +569,12 @@ def parse_listings(brands: list[dict]) -> tuple[list[dict], list[dict], list[str
     pages, devices, watch_sets = [], {}, {}
     for entry in files:
         html, meta = load(entry["file"])
-        pages.append(page_doc(entry, html, meta))
         items = parse_items(html)
+        if len(items) != count_list_items(html):
+            problems.append(
+                f"{entry['file'].name}: {count_list_items(html)} list items, {len(items)} parsed"
+            )
+        pages.append(page_doc(entry, html, meta, items))
         if entry["watches"]:
             watch_sets.setdefault(entry["brand"]["id"], set()).update(i[0] for i in items)
             continue
@@ -562,7 +584,7 @@ def parse_listings(brands: list[dict]) -> tuple[list[dict], list[dict], list[str
             devices[slug]["occurrences"].append(
                 {"file": f"listings/{entry['file'].name}", "page": entry["page"], "position": pos}
             )
-    apply_watch_filter(devices, watch_sets)
+    problems += apply_watch_filter(devices, watch_sets)
     return pages, list(devices.values()), problems
 
 
@@ -663,15 +685,25 @@ def coverage(devs: list[dict]) -> dict[str, float]:
     return {k: 100 * sum(get(d, k) is not None for d in devs) / n for k in COVERAGE}
 
 
-def report(out: dict[str, list[dict]]):
-    """Warnings, per-field coverage, and what the free-text fields hold."""
+def report_counts(out: dict[str, list[dict]]):
+    """Devices read per brand against the index count, and parser warnings."""
     devs = out["devices"]
+    read = Counter(d["brand_id"] for d in devs)
+    short = [
+        f"{b['name']} {read[b['id']]}/{b['devices_declared']}"
+        for b in out["brands"]
+        if read[b["id"]] != b["devices_declared"]
+    ]
+    print(f"brands whose devices differ from the index count: {', '.join(short) or 'none'}")
     w = Counter(x.split(":")[0] for d in devs for x in d.get("warnings", []))
     print(f"devices with warnings: {sum('warnings' in d for d in devs)}", dict(w))
     for d in devs:
         for x in d.get("warnings", []):
             print(f"  {d['slug']}: {x}")
 
+
+def report_coverage(devs: list[dict]):
+    """Per-field coverage: all devices, the year range, phones in the year range."""
     in_range = [d for d in devs if YEARS[0] <= (get(d, "announcement.year") or 0) <= YEARS[1]]
     phones = [d for d in in_range if d["derived"]["kind"] == "phone"]
     span = f"{YEARS[0]}-{YEARS[1]}"
@@ -686,6 +718,9 @@ def report(out: dict[str, list[dict]]):
         print(f"  {k:26}" + "".join(f"{v[k]:19.1f}{'*' if v[k] >= 90 else ' '}" for _, v in cols))
     print("  (* = 90% or more)")
 
+
+def report_free_text(devs: list[dict]):
+    """What the old-display descriptions and the chipset names hold."""
     old = [x for d in devs if "description" in (x := get(d, "specs.display") or {})]
     typed = ("technology", "colors", "color_mode", "shades", "touchscreen", "touchscreen_type")
     print(
@@ -699,10 +734,18 @@ def report(out: dict[str, list[dict]]):
     print("  no vendor:", Counter(c["name"] for c in chips if "vendor" not in c).most_common(40))
 
 
+def report(out: dict[str, list[dict]]):
+    """Everything worth checking after a parse."""
+    report_counts(out)
+    report_coverage(out["devices"])
+    report_free_text(out["devices"])
+
+
 def main() -> int:
     """Parse, validate, write, report."""
-    brands = parse_brand_index()
-    pages, devices, problems = parse_listings(brands)
+    brands, problems = parse_brand_index()
+    pages, devices, more = parse_listings(brands)
+    problems += more
     out = {"brands": brands, "pages": pages, "devices": devices}
     out = {k: [prune(d) for d in docs] for k, docs in out.items()}
     print(f"brands {len(out['brands'])}, pages {len(out['pages'])}, devices {len(out['devices'])}")

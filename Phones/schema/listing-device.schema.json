@@ -115,7 +115,7 @@
       "description": "'5000 mAh battery'.",
       "properties": {
         "mah": {
-          "minimum": 0,
+          "exclusiveMinimum": 0,
           "type": "integer"
         }
       },
@@ -421,7 +421,7 @@
       "properties": {
         "display": {
           "$ref": "#/$defs/Display",
-          "description": "absent for 4 old phones whose blurb says just 'display'"
+          "description": "absent when the blurb says just 'display' (a few old phones)"
         },
         "chipset": {
           "$ref": "#/$defs/Chipset"

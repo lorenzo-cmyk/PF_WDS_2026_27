@@ -44,7 +44,7 @@ PosNumber = Annotated[
 class Model(BaseModel):
     """Base: unknown fields and explicit nulls are errors."""
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="before")
     @classmethod
@@ -175,7 +175,7 @@ class Camera(Model):
 class Battery(Model):
     """'5000 mAh battery'."""
 
-    mah: Annotated[int, Field(ge=0)]
+    mah: Annotated[int, Field(gt=0)]
 
 
 class Size(Model):
@@ -212,7 +212,7 @@ class Specs(Model):
     """The blurb's 'Features ...' list, one field per item."""
 
     display: Display | None = Field(
-        None, description="absent for 4 old phones whose blurb says just 'display'"
+        None, description="absent when the blurb says just 'display' (a few old phones)"
     )
     chipset: Chipset | None = None
     primary_camera: Camera | None = None

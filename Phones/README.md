@@ -29,7 +29,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 Development: `.venv/bin/pip install -r requirements-dev.txt`, then
 `.venv/bin/black models.py parse_listings.py` and `.venv/bin/pylint models.py parse_listings.py`
-(settings in `pyproject.toml`).
+(settings in `pyproject.toml`). Open work: [TODO.md](TODO.md).
 
 Useful options: `discover --heuristic` (fewer listing pages, see below),
 `discover --brand realme apple`, `discover --from 2024 --to 2026`,
