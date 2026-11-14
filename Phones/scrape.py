@@ -18,8 +18,10 @@ that stopped early also has its tail read backwards until a page has nothing in 
 (--all-pages reads everything). A brand's listing pages are taken from gsmarena.com
 in one pass (a listing shifts by one slot whenever a phone is announced, so pages
 from different times could skip a phone). Each device's type comes from the listing's own blurb
-("... Android smartphone. Announced Oct 2026. ..."): tablets and smartwatches are
-recorded in phones.tsv but not fetched.
+("... Android smartphone. Announced Oct 2026. ..."); some watches are described as
+phones, so names with Watch/Band, and plain-"phone" devices listed on the brand's
+smartwatch filter, count as watches. Tablets and watches are recorded in phones.tsv
+but not fetched.
 
 Datasheet pages, per phone:
   1. Look up the newest successful (HTTP 200) Wayback Machine capture. Use it if it
@@ -292,11 +294,13 @@ def brands_from_index(html: str) -> list[dict]:
     return sorted(brands.values(), key=lambda b: b["name"].lower())
 
 
-def classify(blurb: str) -> tuple[str, str]:
+def classify(blurb: str, name: str = "") -> tuple[str, str]:
     """('phone'|'tablet'|'watch', device word) from the blurb's first sentence, e.g.
     'Realme C01 Android smartphone.' -> ('phone', 'smartphone'),
     'Nokia 105 4G (2023) feature phone.' -> ('phone', 'feature phone'),
-    'Nokia 110 4G (2024) phone.' -> ('phone', 'phone')."""
+    'Nokia 110 4G (2024) phone.' -> ('phone', 'phone').
+    Some watches are described as phones ('Huawei Watch Fit 4 phone.'), so a device
+    named "... Watch ..." or "... Band ..." is a watch whatever the blurb says."""
     first = blurb.split(". Announced")[0].split(". ")[0].strip().rstrip(".")
     words = first.split()                                   # name first, device word last
     if words[-1:] == ["phone"]:                             # "feature phone", "(2024) phone"
@@ -306,8 +310,8 @@ def classify(blurb: str) -> tuple[str, str]:
     low = type_words.lower()
     if "tablet" in low:
         return "tablet", type_words
-    if "watch" in low:
-        return "watch", type_words
+    if "watch" in low or re.search(r"\b(watch|band)\b", name, re.I):
+        return "watch", "watch" if "watch" not in low else type_words
     return "phone", type_words
 
 
@@ -326,7 +330,7 @@ def phones_from_listing(html: str) -> tuple[list[dict], int]:
         blurb = unescape(t.group(1)) if t else ""
         # "Announced Oct 2026." / "Announced Q4 2001." / "Announced  2000." / "Not announced yet."
         ann = re.search(r"Announced\s+(?:([A-Z][a-z]{2}|Q[1-4]|[1-4]Q)\s+)?(\d{4})", blurb)
-        kind, type_words = classify(blurb) if blurb else ("phone", "")
+        kind, type_words = classify(blurb, name) if blurb else ("phone", "")
         phones.append({
             "slug": slug, "name": name, "kind": kind, "type": type_words,
             "year": int(ann.group(2)) if ann else None,
@@ -364,6 +368,20 @@ def listing(net: Net, path: str, name: str, refresh: bool) -> str:
     write_meta(f.with_suffix(".json"), {"url": url, "source": "live",
                                         "downloaded_at": iso(utcnow()), "sha256": sha256(data)})
     return text(data)
+
+
+def smartwatch_slugs(net: Net, b: dict, refresh: bool) -> set[str]:
+    """Slugs on the brand's own "Show only the smartwatches" filter (all its pages)."""
+    slugs, path, n = set(), f'{b["brand"]}-phones-f-{b["id"]}-20.php', 1
+    while path:
+        try:
+            html = listing(net, path, f'{b["brand"]}-watches-p{n}', refresh)
+        except Unavailable:                     # an empty filter page has no device list
+            break
+        slugs |= {p["slug"] for p in phones_from_listing(html)[0]}
+        nxt = re.search(r'href="([^"]+)" class="prevnextbutton" title="Next page"', html)
+        path, n = (nxt.group(1), n + 1) if nxt else (None, n)
+    return slugs
 
 
 def in_year_range(phones: list[dict], args) -> list[dict]:
@@ -418,6 +436,13 @@ def cmd_discover(net: Net, args):
             tail -= 1
         read = f"{head} of {pages}" + (f", tail p{tail}-p{pages}" if head < pages else "")
         kept = list({p["slug"]: p for p in kept}.values())   # a device can show up twice
+        # A plain "phone" blurb can hide a watch (e.g. Xiaomi Black Shark GS3): check
+        # those against the brand's smartwatch filter.
+        if any(p["kind"] == "phone" and p["type"] == "phone" for p in kept):
+            watches = smartwatch_slugs(net, b, refresh)
+            for p in kept:
+                if p["kind"] == "phone" and p["slug"] in watches:
+                    p["kind"], p["type"] = "watch", "watch"
         # The brand was read in full: its rows are replaced, so devices that left the
         # listing or the year range don't linger.
         rows = {k: v for k, v in rows.items() if v["brand"] != b["brand"]}

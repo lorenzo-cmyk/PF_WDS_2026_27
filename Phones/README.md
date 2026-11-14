@@ -38,8 +38,10 @@ paged until a page has nothing in range and something older, plus one safety pag
 The last page breaks the date order (it collects stragglers), so for a brand that
 stopped early the tail is also read backwards until a page has nothing in range.
 All of a brand's pages are downloaded in one pass so they reflect the same moment.
-Tablets and smartwatches are recorded in `phones.tsv` (`kind` column) but not
-fetched.
+The device type comes from the listing's blurb; gsmarena describes some watches as
+phones, so names with *Watch*/*Band*, and plain-"phone" devices that appear on the
+brand's smartwatch filter, count as watches. Tablets and smartwatches are recorded
+in `phones.tsv` (`kind` column) but not fetched.
 
 **Datasheet pages** — for each phone, the newest successful Wayback Machine capture
 is used if it is a real spec page and either
