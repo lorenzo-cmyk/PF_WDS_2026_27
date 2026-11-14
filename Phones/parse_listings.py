@@ -6,8 +6,8 @@ Parse the saved discovery pages (data/listings/) into typed JSON Lines, offline:
     data/parsed/pages.jsonl     one document per saved listing page
     data/parsed/devices.jsonl   one document per device, any year, rumors included
 
-Every device document has the same shape: each field is always present, typed, and
-null (or an empty list) when the listing does not give it. Nothing is kept as raw
+Fields the listing does not give are omitted, never null; flags (placeholder,
+certified) appear only when true. A field that is present always has the same type. Nothing is kept as raw
 text except what could not be recognized (specs.other) and free-text descriptions
 that have no fixed structure (old display types, camera details). Each blurb is
 rebuilt from the parsed fields and compared with the original, so a parse that loses
@@ -404,7 +404,7 @@ def main():
             kind, _ = classify(blurb or "", name)
             gid = re.search(r"-(\d+)$", slug)
             devices[slug] = {
-                "_schema": "gsmarena.listing-device/2", "slug": slug,
+                "_schema": "gsmarena.listing-device/3", "slug": slug,
                 "gsmarena_id": int(gid.group(1)) if gid else None,
                 "url": f"{BASE}{slug}.php", "brand_id": int(b["id"]),
                 "name": name, "full_name": parsed["full_name"],
@@ -425,6 +425,7 @@ def main():
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = {"brands": brand_docs, "pages": pages, "devices": list(devices.values())}
+    out = {k: [prune(d) for d in docs] for k, docs in out.items()}
     for name, docs in out.items():
         with (OUT_DIR / f"{name}.jsonl.part").open("w", encoding="utf-8") as fh:
             for d in docs:
@@ -434,6 +435,21 @@ def main():
     errors = validate_all(out)
     report(out, problems, errors)
     return 1 if errors or problems else 0
+
+
+FLAGS = {"image_is_placeholder", "placeholder", "certified"}     # present only when true
+
+
+def prune(v):
+    """Drop what the listing does not give: null values, empty lists/objects, and flags
+    that are false. A field is either absent or set, never null."""
+    if isinstance(v, dict):
+        v = {k: prune(x) for k, x in v.items()}
+        return {k: x for k, x in v.items() if x is not None and x != [] and x != {}
+                and not (k in FLAGS and x is False)}
+    if isinstance(v, list):
+        return [prune(x) for x in v]
+    return v
 
 
 # --------------------------------------------------------------------------
@@ -499,26 +515,22 @@ def validate_all(out: dict) -> list[str]:
     return errs
 
 
+def get(d: dict, path: str):
+    for k in path.split("."):
+        d = d.get(k) if isinstance(d, dict) else None
+    return d
+
+
+COVERAGE = ["full_name", "os", "device_word", "image_url", "announcement.year",
+            "announcement.month", "specs.display", "specs.display.inches", "specs.chipset",
+            "specs.chipset.vendor", "specs.primary_camera", "specs.front_camera", "specs.battery",
+            "specs.storage", "specs.ram", "specs.protection", "specs.rugged", "specs.ingress"]
+
+
 def coverage(devs: list[dict]) -> dict[str, float]:
-    """Share of devices with each field set (not null / not empty)."""
+    """Share of devices with each field present."""
     n = len(devs) or 1
-    fields = {
-        "full_name": lambda d: d["full_name"], "os": lambda d: d["os"],
-        "device_word": lambda d: d["device_word"],
-        "image (not placeholder)": lambda d: d["image_url"] and not d["image_is_placeholder"],
-        "announcement.year": lambda d: d["announcement"]["year"],
-        "announcement.month": lambda d: d["announcement"]["month"],
-        "display": lambda d: d["specs"]["display"],
-        "display.inches": lambda d: (d["specs"]["display"] or {}).get("inches"),
-        "chipset": lambda d: d["specs"]["chipset"],
-        "chipset.vendor": lambda d: (d["specs"]["chipset"] or {}).get("vendor"),
-        "primary_camera": lambda d: d["specs"]["primary_camera"],
-        "front_camera": lambda d: d["specs"]["front_camera"],
-        "battery": lambda d: d["specs"]["battery"], "storage": lambda d: d["specs"]["storage"],
-        "ram": lambda d: d["specs"]["ram"], "protection": lambda d: d["specs"]["protection"],
-        "rugged": lambda d: d["specs"]["rugged"], "ingress": lambda d: d["specs"]["ingress"],
-    }
-    return {k: 100 * sum(bool(f(d)) for d in devs) / n for k, f in fields.items()}
+    return {k: 100 * sum(get(d, k) is not None for d in devs) / n for k in COVERAGE}
 
 
 def report(out: dict, problems: list, errors: list):
@@ -530,14 +542,13 @@ def report(out: dict, problems: list, errors: list):
         print("  ", e)
     for p in problems:
         print("  problem:", p)
-    w = Counter(x.split(":")[0] for d in devs for x in d["warnings"])
-    print(f"devices with warnings: {sum(bool(d['warnings']) for d in devs)}", dict(w))
+    w = Counter(x.split(":")[0] for d in devs for x in d.get("warnings", []))
+    print(f"devices with warnings: {sum('warnings' in d for d in devs)}", dict(w))
     for d in devs:
-        for x in d["warnings"]:
+        for x in d.get("warnings", []):
             print(f"  {d['slug']}: {x}")
 
-    in_range = [d for d in devs if d["announcement"]["year"] and
-                YEARS[0] <= d["announcement"]["year"] <= YEARS[1]]
+    in_range = [d for d in devs if YEARS[0] <= (get(d, "announcement.year") or 0) <= YEARS[1]]
     phones = [d for d in in_range if d["derived"]["kind"] == "phone"]
     cols = [("all", coverage(devs)), (f"{YEARS[0]}-{YEARS[1]}", coverage(in_range)),
             (f"{YEARS[0]}-{YEARS[1]} phones", coverage(phones))]
@@ -547,17 +558,16 @@ def report(out: dict, problems: list, errors: list):
         print(f"  {k:26}" + "".join(f"{v[k]:19.1f}{'*' if v[k] >= 90 else ' '}" for _, v in cols))
     print("  (* = 90% or more)")
 
-    disp = [d["specs"]["display"] for d in devs if d["specs"]["display"]]
-    old = [x for x in disp if x["description"]]
+    disp = [get(d, "specs.display") for d in devs if get(d, "specs.display")]
+    old = [x for x in disp if "description" in x]
+    typed = ("technology", "colors", "color_mode", "shades", "touchscreen")
     print(f"\ndisplays described in words: {len(old)}; typed: "
-          + ", ".join(f"{k} {sum(x[k] is not None for x in old)}"
-                      for k in ("technology", "colors", "color_mode", "shades", "touchscreen")))
-    print("  with nothing typed:", Counter(x["description"] for x in old if not any(
-        x[k] for k in ("technology", "colors", "color_mode", "shades", "touchscreen"))).most_common())
-    chips = [d["specs"]["chipset"] for d in devs if d["specs"]["chipset"]]
-    print(f"chipset vendors: {dict(Counter(c['vendor'] for c in chips).most_common())}")
-    print("  no vendor:", Counter(c["name"] for c in chips if not c["vendor"]).most_common(40))
-
+          + ", ".join(f"{k} {sum(k in x for x in old)}" for k in typed))
+    print("  with nothing typed:", Counter(x["description"] for x in old
+                                         if not any(k in x for k in typed)).most_common())
+    chips = [get(d, "specs.chipset") for d in devs if get(d, "specs.chipset")]
+    print(f"chipset vendors: {dict(Counter(c.get('vendor') for c in chips).most_common())}")
+    print("  no vendor:", Counter(c["name"] for c in chips if "vendor" not in c).most_common(40))
 
 if __name__ == "__main__":
     sys.exit(main())

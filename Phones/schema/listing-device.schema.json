@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "gsmarena.listing-device/2",
+  "$id": "gsmarena.listing-device/3",
   "title": "One device as described on GSMArena's brand listing pages",
-  "description": "Every field is always present; null (or []) when the listing does not give it.",
+  "description": "Fields not in 'required' are omitted when the listing does not give them; no field is ever null. Flags (image_is_placeholder, placeholder, certified) appear only when true.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,28 +14,22 @@
     "name",
     "full_name",
     "image_url",
-    "image_is_placeholder",
-    "os",
     "device_word",
     "announcement",
     "specs",
     "derived",
-    "occurrences",
-    "warnings"
+    "occurrences"
   ],
   "properties": {
     "_schema": {
-      "const": "gsmarena.listing-device/2"
+      "const": "gsmarena.listing-device/3"
     },
     "slug": {
       "type": "string",
       "minLength": 1
     },
     "gsmarena_id": {
-      "type": [
-        "integer",
-        "null"
-      ],
+      "type": "integer",
       "minimum": 1
     },
     "url": {
@@ -51,30 +45,24 @@
       "description": "name under the picture, without the brand; often shortened"
     },
     "full_name": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": "string",
       "description": "model name from the blurb, with the brand"
     },
     "image_url": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "image_is_placeholder": {
-      "type": "boolean"
+      "type": "boolean",
+      "const": true
     },
     "os": {
       "enum": [
         "Android",
         "Windows Mobile",
         "Symbian",
-        "Bada OS",
-        null
+        "Bada OS"
       ],
-      "description": "only when the blurb states it (Apple, Huawei, feature phones: null)"
+      "description": "only when the blurb states it (absent for Apple, Huawei, feature phones)"
     },
     "device_word": {
       "enum": [
@@ -82,20 +70,14 @@
         "smartphone",
         "phone",
         "tablet",
-        "watch",
-        null
+        "watch"
       ]
     },
     "announcement": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "status",
-        "year",
-        "quarter",
-        "month",
-        "precision",
-        "text"
+        "status"
       ],
       "properties": {
         "status": {
@@ -108,27 +90,18 @@
           ]
         },
         "year": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "minimum": 1990,
           "maximum": 2100
         },
         "quarter": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "minimum": 1,
           "maximum": 4,
           "description": "also set when the month is known"
         },
         "month": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "minimum": 1,
           "maximum": 12
         },
@@ -136,15 +109,11 @@
           "enum": [
             "month",
             "quarter",
-            "year",
-            null
+            "year"
           ]
         },
         "text": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": "string",
           "description": "original wording, only when status is 'other' or the date uses a rare spelling"
         }
       }
@@ -152,295 +121,184 @@
     "specs": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "display",
-        "chipset",
-        "primary_camera",
-        "front_camera",
-        "battery",
-        "storage",
-        "ram",
-        "rugged",
-        "ingress",
-        "protection",
-        "other"
-      ],
+      "required": [],
       "properties": {
         "display": {
-          "anyOf": [
-            {
-              "type": "null"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "inches": {
+              "type": "number",
+              "minimum": 0
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "inches",
-                "technology",
-                "colors",
-                "color_mode",
-                "shades",
-                "touchscreen",
-                "description"
+            "technology": {
+              "type": "string",
+              "description": "TFT, CSTN, STN, OLED, ... (old displays only)"
+            },
+            "colors": {
+              "type": "integer",
+              "minimum": 2,
+              "description": "65K colors -> 65536"
+            },
+            "color_mode": {
+              "enum": [
+                "color",
+                "grayscale",
+                "monochrome"
+              ]
+            },
+            "shades": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "touchscreen": {
+              "enum": [
+                "resistive",
+                "unspecified"
               ],
-              "properties": {
-                "inches": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "minimum": 0
-                },
-                "technology": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "TFT, CSTN, STN, OLED, ... (old displays only)"
-                },
-                "colors": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "minimum": 2,
-                  "description": "65K colors -> 65536"
-                },
-                "color_mode": {
-                  "enum": [
-                    "color",
-                    "grayscale",
-                    "monochrome",
-                    null
-                  ]
-                },
-                "shades": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "minimum": 2
-                },
-                "touchscreen": {
-                  "enum": [
-                    "resistive",
-                    "unspecified",
-                    null
-                  ],
-                  "description": "only when the description mentions one"
-                },
-                "description": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "old displays: the words the fields above come from"
-                }
-              }
+              "description": "only when the description mentions one"
+            },
+            "description": {
+              "type": "string",
+              "description": "old displays: the words the fields above come from"
             }
-          ]
+          }
         },
         "chipset": {
-          "anyOf": [
-            {
-              "type": "null"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "name",
-                "vendor"
-              ],
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "vendor": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "derived from the name"
-                }
-              }
+            "vendor": {
+              "type": "string",
+              "description": "derived from the name"
             }
-          ]
+          }
         },
         "primary_camera": {
-          "anyOf": [
-            {
-              "type": "null"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mp"
+          ],
+          "properties": {
+            "mp": {
+              "type": "number",
+              "minimum": 0,
+              "description": "first MP figure (main sensor)"
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "mp",
-                "description"
-              ],
-              "properties": {
-                "mp": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "minimum": 0,
-                  "description": "first MP figure (main sensor)"
-                },
-                "description": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "full text when it says more than '<mp> MP'"
-                }
-              }
+            "description": {
+              "type": "string",
+              "description": "full text when it says more than '<mp> MP'"
             }
-          ]
+          }
         },
         "front_camera": {
-          "anyOf": [
-            {
-              "type": "null"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mp"
+          ],
+          "properties": {
+            "mp": {
+              "type": "number",
+              "minimum": 0,
+              "description": "first MP figure (main sensor)"
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "mp",
-                "description"
-              ],
-              "properties": {
-                "mp": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "minimum": 0,
-                  "description": "first MP figure (main sensor)"
-                },
-                "description": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "full text when it says more than '<mp> MP'"
-                }
-              }
+            "description": {
+              "type": "string",
+              "description": "full text when it says more than '<mp> MP'"
             }
-          ]
+          }
         },
         "battery": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "mah"
-              ],
-              "properties": {
-                "mah": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              }
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mah"
+          ],
+          "properties": {
+            "mah": {
+              "type": "integer",
+              "minimum": 0
             }
-          ]
+          }
         },
         "storage": {
-          "anyOf": [
-            {
-              "type": "null"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "amount",
+            "unit",
+            "mb"
+          ],
+          "properties": {
+            "amount": {
+              "type": "number",
+              "minimum": 0
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "amount",
-                "unit",
-                "mb"
-              ],
-              "properties": {
-                "amount": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "unit": {
-                  "enum": [
-                    "KB",
-                    "MB",
-                    "GB",
-                    "TB"
-                  ]
-                },
-                "mb": {
-                  "type": "number",
-                  "minimum": 0,
-                  "description": "amount in MB (1 GB = 1024 MB)"
-                }
-              }
+            "unit": {
+              "enum": [
+                "KB",
+                "MB",
+                "GB",
+                "TB"
+              ]
+            },
+            "mb": {
+              "type": "number",
+              "minimum": 0,
+              "description": "amount in MB (1 GB = 1024 MB)"
             }
-          ]
+          }
         },
         "ram": {
-          "anyOf": [
-            {
-              "type": "null"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "amount",
+            "unit",
+            "mb"
+          ],
+          "properties": {
+            "amount": {
+              "type": "number",
+              "minimum": 0
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "amount",
-                "unit",
-                "mb"
-              ],
-              "properties": {
-                "amount": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "unit": {
-                  "enum": [
-                    "KB",
-                    "MB",
-                    "GB",
-                    "TB"
-                  ]
-                },
-                "mb": {
-                  "type": "number",
-                  "minimum": 0,
-                  "description": "amount in MB (1 GB = 1024 MB)"
-                }
-              }
+            "unit": {
+              "enum": [
+                "KB",
+                "MB",
+                "GB",
+                "TB"
+              ]
+            },
+            "mb": {
+              "type": "number",
+              "minimum": 0,
+              "description": "amount in MB (1 GB = 1024 MB)"
             }
-          ]
+          }
         },
         "rugged": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "standard"
-              ],
-              "properties": {
-                "standard": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "standard"
+          ],
+          "properties": {
+            "standard": {
+              "type": "string",
+              "minLength": 1
             }
-          ]
+          }
         },
         "ingress": {
           "type": "array",
@@ -448,8 +306,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "rating",
-              "certified"
+              "rating"
             ],
             "properties": {
               "rating": {
@@ -457,35 +314,29 @@
                 "minLength": 4
               },
               "certified": {
-                "type": "boolean"
+                "type": "boolean",
+                "const": true
               }
             }
           }
         },
         "protection": {
-          "anyOf": [
-            {
-              "type": "null"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "name",
-                "placeholder"
-              ],
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "placeholder": {
-                  "type": "boolean",
-                  "description": "true when gsmarena only says Yes / Unspecified / To be confirmed"
-                }
-              }
+            "placeholder": {
+              "type": "boolean",
+              "description": "true when gsmarena only says Yes / Unspecified / To be confirmed",
+              "const": true
             }
-          ]
+          }
         },
         "other": {
           "type": "array",
@@ -503,8 +354,7 @@
       "additionalProperties": false,
       "required": [
         "kind",
-        "kind_reason",
-        "in_smartwatch_filter"
+        "kind_reason"
       ],
       "properties": {
         "kind": {
@@ -522,11 +372,8 @@
           ]
         },
         "in_smartwatch_filter": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "null: the brand's smartwatch filter page was not read"
+          "type": "boolean",
+          "description": "absent: the brand's smartwatch filter page was not read"
         }
       }
     },

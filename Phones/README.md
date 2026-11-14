@@ -78,4 +78,4 @@ from the Wayback Machine stops the run.
 | `images/<file>` (+ `.json`) | raw main picture, original file name |
 | `listings/` | raw brand index and listing pages used for discovery (+ `.json`) |
 | `failed.tsv` | what could not be fetched, and why |
-| `parsed/{brands,pages,devices}.jsonl` | listing pages parsed into typed documents of fixed shape (null when absent), any year, rumors included; schemas in `schema/` |
+| `parsed/{brands,pages,devices}.jsonl` | listing pages parsed into typed documents (absent fields omitted, never null), any year, rumors included; schemas in `schema/` |
