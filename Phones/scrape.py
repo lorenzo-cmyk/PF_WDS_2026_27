@@ -484,7 +484,7 @@ def read_brand(net: Net, b: dict, args, refresh: bool) -> tuple[list[dict], str,
 
 
 def cmd_discover(net: Net, args):
-    brands = brands_from_index(listing(net, "makers.php3", "makers", args.refresh))
+    brands = brands_from_index(listing(net, "makers.php3", "makers", args.refresh and not net.offline))
     if args.brand:
         want = {b.lower() for b in args.brand}
         brands = [b for b in brands if b["brand"] in want or b["name"].lower() in want]
@@ -500,6 +500,8 @@ def cmd_discover(net: Net, args):
         # pass (marker file); otherwise all of them are downloaded again, together.
         marker = LISTINGS_DIR / f'{b["brand"]}.done'
         refresh = (args.refresh or not marker.exists()) and not net.offline
+        if refresh:          # dropped first: an interrupted refresh must not mix old and new
+            marker.unlink(missing_ok=True)
         try:
             devices, note, missing = read_brand(net, b, args, refresh)
         except Offline as e:                    # not even page 1 is saved
@@ -511,12 +513,11 @@ def cmd_discover(net: Net, args):
             # read after the others can only repeat a device, never miss one).
             incomplete.append(f'{b["name"]}: {missing}')
             note += f"; INCOMPLETE, not saved locally: {missing}"
-        else:
-            marker.unlink(missing_ok=True)
         kept = in_year_range(devices, args)
         in_range_slugs = {p["slug"] for p in kept}
         # A plain "phone" blurb can hide a watch (e.g. Xiaomi Black Shark GS3): check
-        # those against the brand's smartwatch filter.
+        # those against the brand's smartwatch filter. Only in-range devices trigger the
+        # extra request; older plain-"phone" devices are feature phones (checked by hand).
         if any(p["kind"] == "phone" and p["type"] == "phone" for p in kept):
             watches = smartwatch_slugs(net, b, refresh)
             if watches is None:
@@ -646,7 +647,7 @@ def ensure_picture(net: Net, slug: str, html: str, meta: dict, refresh: bool) ->
 
 def to_slug(s: str) -> str:
     s = s.strip().split("#")[0].split("?")[0].rstrip("/").rsplit("/", 1)[-1].removesuffix(".php")
-    if not SLUG_RE.fullmatch(s):
+    if not valid_slug(s):
         raise ValueError(s)
     return s
 
