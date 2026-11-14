@@ -18,10 +18,10 @@ validated parse of the saved brand pages is parse_listings.py.
 Discovery. Reads the brand index, then every page of each brand's listing (50
 devices a page; see BrandReader for the unlinked last page and --heuristic). A brand's
 pages are taken from gsmarena.com in one pass (a listing shifts by one slot whenever
-a phone is announced). Each device's type comes
-from the listing blurb ("... Android smartphone. Announced Oct 2026. ..."); some
-watches are described as phones, so names with Watch/Band, and plain-"phone" devices
-on the brand's smartwatch filter, count as watches. Devices announced in the year
+a phone is announced). Each device's type comes from the listing blurb ("... Android
+smartphone. Announced Oct 2026. ..."); some watches are described as phones, so names
+with Watch/Band, and plain-"phone" devices on the brand's smartwatch filter, count as
+watches. Devices announced in the year
 range go into phones.tsv (rumored, undated ones are skipped). Tablets and watches are
 listed but never fetched.
 
@@ -47,9 +47,9 @@ Layout:
 
 A saved file is never downloaded again unless you pass --refresh; commands resume
 where they stopped; --offline never contacts any endpoint. Requests are sequential
-and throttled per host. If gsmarena answers 429 or 403 during `fetch`,
-the run carries on with Wayback-only pages, leaves the rest for later and exits with
-status 2 so you know to re-run; a 429 from the Wayback Machine stops the run.
+and throttled per host. If gsmarena answers 429 or 403 during `fetch`, the run
+carries on with Wayback-only pages, leaves the rest for later and exits with status 2
+so you know to re-run; a 429 from the Wayback Machine stops the run.
 """
 
 from __future__ import annotations
@@ -895,7 +895,7 @@ def cmd_fetch(net: Net, args):
         if failed:
             log(f"{len(failed)} phone(s) failing, see {FAILED_TSV.relative_to(DATA.parent)}")
     if stats["deferred"]:
-        raise LiveBlocked()
+        raise LiveBlocked(f"{stats['deferred']} phone(s) left for later")
 
 
 def cmd_status(_net: Net, _args):
@@ -909,7 +909,7 @@ def cmd_status(_net: Net, _args):
         if not (PHONES_DIR / f"{s}.html").exists() or not mf.exists():
             missing.append(s)
             continue
-        m = json.loads(mf.read_text())
+        m = json.loads(mf.read_text(encoding="utf-8"))
         src[m.get("source", "live")] += 1
         if not m.get("picture") or not (DATA / m["picture"]["file"]).exists():
             no_pic.append(s)
@@ -978,11 +978,10 @@ def main():
     except WaybackRateLimited:
         log("\nThe Wayback Machine is rate-limiting us (HTTP 429). Re-run later to resume.")
         sys.exit(2)
-    except LiveBlocked:
-        log(
-            "\ngsmarena is blocking us (HTTP 429/403), or --wayback-only found no acceptable"
-            " capture: some phones were left for later. Saved files are kept; re-run later."
-        )
+    except LiveBlocked as e:
+        why = "--wayback-only" if net.wayback_only else "gsmarena is blocking us (HTTP 429/403)"
+        left = f": {e.args[0]}" if e.args else ""
+        log(f"\n{why}{left}. Saved files are kept; re-run later.")
         sys.exit(2)
     except Offline as e:
         log(f"\n--offline: stopped before requesting {e.args[0]}")
