@@ -14,10 +14,11 @@ python3 scrape.py fetch           # download them     -> data/phones/, data/imag
 python3 scrape.py status          # progress: saved / missing, by source and brand
 ```
 
-Useful options: `discover --brand realme apple`, `discover --from 2024 --to 2026`,
-`discover --refresh` (pick up newly announced phones), `discover --all-pages`
-(read every listing page, no early stop), `fetch --limit 50`,
-`fetch --brand samsung`, `fetch <slug|url|file> ...`, `fetch --refresh`.
+Useful options: `discover --heuristic` (fewer listing pages, see below),
+`discover --brand realme apple`, `discover --from 2024 --to 2026`,
+`discover --refresh` (pick up newly announced phones), `fetch --limit 50`,
+`fetch --brand samsung`, `fetch <slug|url|file> ...`, `fetch --refresh`,
+`--offline` before any command (never contact any endpoint; work from saved files).
 
 The full run takes hours. In the background:
 
@@ -31,17 +32,23 @@ after an interruption or a rate limit just run it again.
 ## How it works
 
 **Discovery** — gsmarena.com only, never the Wayback Machine. Reads the brand index,
-then each brand's listing pages (newest first, 50 devices per page), keeping devices
-whose listing says *Announced 2023–2026* (any of gsmarena's date forms: *Oct 2026*,
-*Q4 2026*, *2026*; rumored *Not announced yet* devices are skipped). A brand is
-paged until a page has nothing in range and something older, plus one safety page.
-The last page breaks the date order (it collects stragglers), so for a brand that
-stopped early the tail is also read backwards until a page has nothing in range.
-All of a brand's pages are downloaded in one pass so they reflect the same moment.
-The device type comes from the listing's blurb; gsmarena describes some watches as
-phones, so names with *Watch*/*Band*, and plain-"phone" devices that appear on the
-brand's smartwatch filter, count as watches. Tablets and smartwatches are recorded
-in `phones.tsv` (`kind` column) but not fetched.
+then each brand's listing pages (newest first, 50 devices per page). Two modes:
+
+- *all pages* (default): every page of every brand. gsmarena's page bar rounds the
+  page count down and leaves the last page unlinked (Samsung: 1,472 devices, 29
+  pages linked, a 30th with 22), so the count is taken from the brand index total.
+  Devices read are checked against that total.
+- `--heuristic`: a brand is paged until a page has nothing in range and something
+  older, plus one safety page; then the tail is read backwards until a page has
+  nothing in range, because the last page collects stragglers out of date order.
+
+A brand's pages are downloaded in one pass, so they reflect the same moment.
+Devices count as announced in range by their listing's *Announced* date (*Oct 2026*,
+*Q4 2026* or *2026*); rumored *Not announced yet* devices are skipped. The type comes
+from the listing blurb; gsmarena describes some watches as phones, so names with
+*Watch*/*Band*, and plain-"phone" devices on the brand's smartwatch filter, count as
+watches. Every device read goes into `all_devices.tsv`, those in range into
+`phones.tsv`; tablets and watches are listed but never fetched.
 
 **Datasheet pages** — for each phone, the newest successful Wayback Machine capture
 is used if it is a real spec page and either
@@ -62,7 +69,8 @@ from the Wayback Machine stops the run.
 
 | Path | Contents |
 |---|---|
-| `phones.tsv` | slug, brand, kind (phone/tablet/watch), announced, name, type |
+| `phones.tsv` | devices announced in range: slug, brand, kind (phone/tablet/watch), announced, name, type |
+| `all_devices.tsv` | every device on the listing pages read, any year, same columns |
 | `phones/<slug>.html` | raw spec page, bytes as received |
 | `phones/<slug>.json` | provenance: source (`wayback`/`live`), snapshot, why, sha256, picture |
 | `images/<file>` (+ `.json`) | raw main picture, original file name |

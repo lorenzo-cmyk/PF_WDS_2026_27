@@ -4,24 +4,28 @@ Local snapshot of the raw GSMArena datasheet page + main picture of every phone
 announced in a year range (default 2023-2026). Python 3.10+, standard library only.
 No datasheet parsing: the deliverable is the bytes exactly as served.
 
-    python3 scrape.py discover                 # brand index + listings -> data/phones.tsv
+    python3 scrape.py discover                 # every listing page -> data/phones.tsv
+    python3 scrape.py discover --heuristic     # fewer pages, stopping by announcement year
     python3 scrape.py discover --brand realme  # only some brands
+    python3 scrape.py --offline discover       # re-derive everything from saved pages
     python3 scrape.py fetch                    # every phone in data/phones.tsv (+ its picture)
     python3 scrape.py fetch --limit 50         # ...or a few at a time
     python3 scrape.py fetch realme_c01-15025   # ...or specific slugs / URLs / files of them
     python3 scrape.py status                   # what is saved, from where, what is missing
 
-Discovery. Brand listing pages run (roughly) newest-first, so each brand is paged
-only until a page has nothing in range and something older, plus one more page as a
-safety margin. The last page breaks that order (it collects stragglers), so a brand
-that stopped early also has its tail read backwards until a page has nothing in range
-(--all-pages reads everything). A brand's listing pages are taken from gsmarena.com
-in one pass (a listing shifts by one slot whenever a phone is announced, so pages
-from different times could skip a phone). Each device's type comes from the listing's own blurb
-("... Android smartphone. Announced Oct 2026. ..."); some watches are described as
-phones, so names with Watch/Band, and plain-"phone" devices listed on the brand's
-smartwatch filter, count as watches. Tablets and watches are recorded in phones.tsv
-but not fetched.
+Discovery. Reads the brand index, then every page of each brand's listing (50
+devices a page). The page bar rounds the count down, leaving the last page unlinked
+(a brand with 1,472 devices links 29 pages; the 30th holds 22), so the page count
+also comes from the index total. With --heuristic, a brand is paged only until a page
+has nothing in range and something older (listings run roughly newest-first), plus a
+safety page, and its tail is then read backwards, because the last page collects
+stragglers out of date order. A brand's pages are taken from gsmarena.com in one pass
+(a listing shifts by one slot whenever a phone is announced). Each device's type comes
+from the listing blurb ("... Android smartphone. Announced Oct 2026. ..."); some
+watches are described as phones, so names with Watch/Band, and plain-"phone" devices
+on the brand's smartwatch filter, count as watches. Every device read goes into
+all_devices.tsv; those announced in the year range into phones.tsv. Tablets and
+watches are listed but never fetched.
 
 Datasheet pages, per phone:
   1. Look up the newest successful (HTTP 200) Wayback Machine capture. Use it if it
@@ -34,7 +38,9 @@ Picture: the main image linked from the spec page (fdn2.gsmarena.com/vv/bigpic/.
 from gsmarena's CDN, falling back to the Wayback Machine.
 
 Layout:
-    data/phones.tsv              slug, brand, kind, announced, name, blurb type
+    data/phones.tsv              devices announced in the range: slug, brand, kind,
+                                 announced, name, type (only kind=phone is fetched)
+    data/all_devices.tsv         every device on the listing pages read, any year
     data/phones/<slug>.html      raw datasheet page (bytes as received)
     data/phones/<slug>.json      provenance: source, snapshot, sha256, picture file, ...
     data/images/<file>           raw main pictures (original file names; shared by variants)
@@ -42,9 +48,10 @@ Layout:
     data/failed.tsv              what could not be fetched, and why (appended per run)
 
 A saved file is never downloaded again unless you pass --refresh; every command
-resumes where the last one stopped. Requests are sequential and throttled per host.
-If gsmarena answers 429 or 403 during `fetch`, the run carries on with Wayback-only pages
-and leaves the rest for later; a 429 from the Wayback Machine stops the run.
+resumes where the last one stopped; --offline never contacts any endpoint. Requests
+are sequential and throttled per host. If gsmarena answers 429 or 403 during `fetch`,
+the run carries on with Wayback-only pages and leaves the rest for later; a 429 from
+the Wayback Machine stops the run.
 """
 from __future__ import annotations
 
@@ -72,6 +79,7 @@ PHONES_DIR = DATA / "phones"
 IMAGES_DIR = DATA / "images"
 LISTINGS_DIR = DATA / "listings"
 PHONES_TSV = DATA / "phones.tsv"
+ALL_DEVICES_TSV = DATA / "all_devices.tsv"
 FAILED_TSV = DATA / "failed.tsv"
 TSV_COLUMNS = ["slug", "brand", "kind", "announced", "name", "type"]
 
@@ -120,6 +128,10 @@ class Unavailable(Exception):
     """No source produced a valid file (reason in args[0])."""
 
 
+class Offline(Exception):
+    """--offline and the file is not on disk (url in args[0])."""
+
+
 # --------------------------------------------------------------------------
 # Page checks (no parsing beyond these, the brand listings and the picture URL)
 # --------------------------------------------------------------------------
@@ -148,7 +160,7 @@ def is_phone_page(html: str) -> bool:
 def is_listing_page(html: str) -> bool:
     if is_phone_page(html) or is_blocked(html):
         return False
-    brand_page = 'class="makers"' in html and "<strong><span>" in html
+    brand_page = 'class="makers"' in html          # may be empty (e.g. a filter with no devices)
     brand_index = re.search(r"<span>\d+ devices</span>", html) is not None
     return brand_page or brand_index
 
@@ -166,7 +178,8 @@ def picture_url(html: str) -> str | None:
 # --------------------------------------------------------------------------
 
 class Net:
-    def __init__(self, wayback_only: bool = False):
+    def __init__(self, wayback_only: bool = False, offline: bool = False):
+        self.offline = offline
         self.wayback_only = wayback_only
         self.live_blocked = wayback_only
         self._last = dict.fromkeys(DELAYS, 0.0)
@@ -179,6 +192,8 @@ class Net:
 
     def _open(self, host: str, url: str, headers: dict, timeout: int = 60):
         """-> (bytes, final url). Raises HTTPError for 4xx; retries network errors and 5xx."""
+        if self.offline:
+            raise Offline(url)
         for attempt in range(4):
             self._throttle(host)
             try:
@@ -284,13 +299,17 @@ def write_meta(path: Path, meta: dict):
 # --------------------------------------------------------------------------
 
 def brands_from_index(html: str) -> list[dict]:
-    # Keyed by brand id: the same brand can be linked under two spellings
-    # (e.g. ulefone-phones-124 in the table, ulefone_-phones-124 in the menu).
+    """Brands from makers.php3 with their device count ("N devices"; None if only in
+    the menu). Keyed by brand id: the same brand can be linked under two spellings
+    (e.g. ulefone-phones-124 in the table, ulefone_-phones-124 in the menu)."""
     brands = {}
-    for m in re.finditer(r'<a href="?([^"\s>]+-phones-(\d+)\.php)"?>([^<]+)', html):
-        href, bid, name = m.groups()
-        brands.setdefault(bid, {"brand": href.split("-phones-")[0], "id": bid,
-                                "name": unescape(name).strip(), "url": href})
+    pattern = r'<a href="?([^"\s>]+-phones-(\d+)\.php)"?>([^<]+)(?:<br><span>(\d+) devices)?'
+    for m in re.finditer(pattern, html):
+        href, bid, name, count = m.groups()
+        b = brands.setdefault(bid, {"brand": href.split("-phones-")[0], "id": bid,
+                                    "name": unescape(name).strip(), "url": href, "devices": None})
+        if count and b["devices"] is None:
+            b["devices"] = int(count)
     return sorted(brands.values(), key=lambda b: b["name"].lower())
 
 
@@ -315,14 +334,22 @@ def classify(blurb: str, name: str = "") -> tuple[str, str]:
     return "phone", type_words
 
 
-SLUG_RE = re.compile(r"[a-z0-9_()+.&%-]+-\d+")      # also guards the file names we write
+# Slugs become file names: anything gsmarena uses (e.g. samsung_ch@t_333-5634,
+# vivo_y51_(2020,_december)-10621) except path separators, quotes, spaces and "..".
+SLUG_RE = re.compile(r"""[^\s/\\"'<>|?#]+-\d+""")
+
+
+def valid_slug(slug: str) -> bool:
+    return bool(SLUG_RE.fullmatch(slug)) and ".." not in slug and not slug.startswith(".")
 
 
 def phones_from_listing(html: str) -> tuple[list[dict], int]:
+    """All devices on one listing page, plus the highest page number the bar links to."""
     phones = []
     for m in re.finditer(r'<li><a href="([^"]+?)\.php">(<img[^>]*>)<strong><span>(.*?)</span>', html, re.S):
         slug, img, name = m.groups()
-        if not SLUG_RE.fullmatch(slug):
+        slug = unescape(slug)
+        if not valid_slug(slug):
             log(f"    skipping unexpected listing link: {slug!r}")
             continue
         name = unescape(re.sub(r"<[^>]+>", " ", name)).strip()
@@ -341,19 +368,19 @@ def phones_from_listing(html: str) -> tuple[list[dict], int]:
     return phones, max(pages, default=1)
 
 
-def read_tsv() -> dict[str, dict]:
-    if not PHONES_TSV.exists():
+def read_tsv(path: Path = PHONES_TSV) -> dict[str, dict]:
+    if not path.exists():
         return {}
-    lines = PHONES_TSV.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8").splitlines()
     header = lines[0].split("\t")
     return {r["slug"]: r for r in (dict(zip(header, ln.split("\t"))) for ln in lines[1:] if ln)}
 
 
-def write_tsv(rows: dict[str, dict]):
+def write_tsv(rows: dict[str, dict], path: Path = PHONES_TSV):
     out = ["\t".join(TSV_COLUMNS)]
     for r in sorted(rows.values(), key=lambda r: (r["brand"], r["slug"])):
         out.append("\t".join(str(r.get(c, "")).replace("\t", " ") for c in TSV_COLUMNS))
-    write_atomic(PHONES_TSV, ("\n".join(out) + "\n").encode())
+    write_atomic(path, ("\n".join(out) + "\n").encode())
 
 
 def listing(net: Net, path: str, name: str, refresh: bool) -> str:
@@ -370,14 +397,15 @@ def listing(net: Net, path: str, name: str, refresh: bool) -> str:
     return text(data)
 
 
-def smartwatch_slugs(net: Net, b: dict, refresh: bool) -> set[str]:
-    """Slugs on the brand's own "Show only the smartwatches" filter (all its pages)."""
+def smartwatch_slugs(net: Net, b: dict, refresh: bool) -> set[str] | None:
+    """Slugs on the brand's own "Show only the smartwatches" filter (all its pages);
+    None if that page is not available offline."""
     slugs, path, n = set(), f'{b["brand"]}-phones-f-{b["id"]}-20.php', 1
     while path:
         try:
             html = listing(net, path, f'{b["brand"]}-watches-p{n}', refresh)
-        except Unavailable:                     # an empty filter page has no device list
-            break
+        except Offline:
+            return None
         slugs |= {p["slug"] for p in phones_from_listing(html)[0]}
         nxt = re.search(r'href="([^"]+)" class="prevnextbutton" title="Next page"', html)
         path, n = (nxt.group(1), n + 1) if nxt else (None, n)
@@ -391,6 +419,70 @@ def in_year_range(phones: list[dict], args) -> list[dict]:
             if p["year"] is not None and args.from_year <= p["year"] <= args.to_year]
 
 
+def page_path(b: dict, page: int) -> str:
+    return b["url"] if page == 1 else f'{b["brand"]}-phones-f-{b["id"]}-0-p{page}.php'
+
+
+def read_brand(net: Net, b: dict, args, refresh: bool) -> tuple[list[dict], str, str | None]:
+    """Every device on the pages read for one brand, a note of which pages, and the
+    URL of the first page that was not available (--offline), if any.
+
+    The page bar rounds the page count down: a brand with 1,472 devices links 29 pages
+    and leaves the 30th (22 devices) unlinked. So the count is taken from the brand
+    index too. --heuristic stops paging once a page has nothing in range and something
+    older (plus a safety page), then reads the tail backwards, because the last page
+    collects stragglers out of date order."""
+    seen: list[dict] = []
+    first, linked = phones_from_listing(listing(net, page_path(b, 1), f'{b["brand"]}-p1', refresh))
+    pages = max(linked, -(-(b["devices"] or 0) // 50))
+
+    def read(page: int) -> list[dict] | None:
+        """Devices on `page`; None if it is an unlinked page that does not exist."""
+        try:
+            html = listing(net, page_path(b, page), f'{b["brand"]}-p{page}', refresh)
+        except Unavailable:
+            if page > linked:
+                return None
+            raise
+        return phones_from_listing(html)[0]
+
+    missing, head = None, None
+    page, misses, phones = 1, 0, first
+    try:
+        while True:
+            seen += phones
+            in_range = in_year_range(phones, args)
+            older = any(p["year"] and p["year"] < args.from_year for p in phones)
+            misses = misses + 1 if (not in_range and older) else 0
+            if (args.heuristic and misses == 2) or page == pages:  # stop page + safety page
+                break
+            page += 1
+            phones = read(page)
+            if phones is None:                  # the index total was off: no such page
+                pages = page = page - 1
+                break
+        head, tail = page, pages
+        while args.heuristic and tail > head:
+            phones = read(tail)
+            if phones is not None:
+                seen += phones
+                if not in_year_range(phones, args):
+                    break
+            tail -= 1
+    except Offline as e:
+        missing = str(e.args[0])
+        if head is None:                        # failed while paging forward: no tail read
+            head, tail = page - 1, pages + 1
+        else:                                   # failed in the tail: tail..pages not read
+            tail += 1
+    note = f"{head} of {pages}"
+    if args.heuristic and head < tail <= pages:
+        note += f", tail p{tail}-p{pages}"
+    if pages > linked:
+        note += f" (p{linked + 1}-p{pages} not linked by gsmarena)"
+    return list({p["slug"]: p for p in seen}.values()), note, missing
+
+
 def cmd_discover(net: Net, args):
     brands = brands_from_index(listing(net, "makers.php3", "makers", args.refresh))
     if args.brand:
@@ -398,64 +490,70 @@ def cmd_discover(net: Net, args):
         brands = [b for b in brands if b["brand"] in want or b["name"].lower() in want]
         if not brands:
             sys.exit(f"no such brand(s): {' '.join(args.brand)}")
-    rows = read_tsv()
-    log(f"{len(brands)} brand(s); keeping devices announced {args.from_year}-{args.to_year} "
-        f"(rumored, not-yet-announced devices are skipped)")
+    rows, catalog = read_tsv(PHONES_TSV), read_tsv(ALL_DEVICES_TSV)
+    mode = "heuristic (stop early by announcement year)" if args.heuristic else "all pages"
+    log(f"{len(brands)} brand(s), mode: {mode}; keeping devices announced "
+        f"{args.from_year}-{args.to_year} (rumored, not-yet-announced devices are skipped)")
+    incomplete, short = [], []
     for b in brands:
         # A brand's pages are only reused from disk if the whole brand finished in one
         # pass (marker file); otherwise all of them are downloaded again, together.
         marker = LISTINGS_DIR / f'{b["brand"]}.done'
-        refresh = args.refresh or not marker.exists()
-        marker.unlink(missing_ok=True)
-        kept, page, pages, misses = [], 1, 1, 0
-        while page <= pages:
-            path = b["url"] if page == 1 else f'{b["brand"]}-phones-f-{b["id"]}-0-p{page}.php'
-            html = listing(net, path, f'{b["brand"]}-p{page}', refresh)
-            phones, n = phones_from_listing(html)
-            if page == 1:
-                pages = n
-            in_range = in_year_range(phones, args)
-            kept += in_range
-            older = any(p["year"] and p["year"] < args.from_year for p in phones)
-            misses = misses + 1 if (not in_range and older) else 0
-            if misses == 2 and not args.all_pages:   # the stopping page + one safety page
-                break
-            page += 1
-        head = min(page, pages)
-        # The last page does not follow the date order: it collects stragglers (e.g. the
-        # 2020 HTC Wildfire R70 after 2006 phones). If we stopped early, read the tail
-        # backwards until a page has nothing in range.
-        tail = pages
-        while tail > head:
-            path = f'{b["brand"]}-phones-f-{b["id"]}-0-p{tail}.php'
-            phones, _ = phones_from_listing(listing(net, path, f'{b["brand"]}-p{tail}', refresh))
-            in_range = in_year_range(phones, args)
-            kept += in_range
-            if not in_range:
-                break
-            tail -= 1
-        read = f"{head} of {pages}" + (f", tail p{tail}-p{pages}" if head < pages else "")
-        kept = list({p["slug"]: p for p in kept}.values())   # a device can show up twice
+        refresh = (args.refresh or not marker.exists()) and not net.offline
+        try:
+            devices, note, missing = read_brand(net, b, args, refresh)
+        except Offline as e:                    # not even page 1 is saved
+            incomplete.append(f'{b["name"]}: {e.args[0]}')
+            log(f'  {b["name"]}: skipped, page 1 not saved locally')
+            continue
+        if missing:
+            # Keep the marker: once online, only the missing page needs downloading (pages
+            # read after the others can only repeat a device, never miss one).
+            incomplete.append(f'{b["name"]}: {missing}')
+            note += f"; INCOMPLETE, not saved locally: {missing}"
+        else:
+            marker.unlink(missing_ok=True)
+        kept = in_year_range(devices, args)
+        in_range_slugs = {p["slug"] for p in kept}
         # A plain "phone" blurb can hide a watch (e.g. Xiaomi Black Shark GS3): check
         # those against the brand's smartwatch filter.
         if any(p["kind"] == "phone" and p["type"] == "phone" for p in kept):
             watches = smartwatch_slugs(net, b, refresh)
-            for p in kept:
-                if p["kind"] == "phone" and p["slug"] in watches:
+            if watches is None:
+                incomplete.append(f'{b["name"]}: smartwatch filter page missing offline')
+            for p in devices:
+                if watches and p["kind"] == "phone" and p["slug"] in watches:
                     p["kind"], p["type"] = "watch", "watch"
         # The brand was read in full: its rows are replaced, so devices that left the
         # listing or the year range don't linger.
         rows = {k: v for k, v in rows.items() if v["brand"] != b["brand"]}
-        for p in kept:
-            rows[p["slug"]] = {"slug": p["slug"], "brand": b["brand"], "kind": p["kind"],
-                               "announced": p["announced"], "name": p["name"], "type": p["type"]}
-        write_tsv(rows)
-        marker.write_text(f"{iso(utcnow())}\tpages read: {read}\n")
+        catalog = {k: v for k, v in catalog.items() if v["brand"] != b["brand"]}
+        for p in devices:
+            row = {"slug": p["slug"], "brand": b["brand"], "kind": p["kind"],
+                   "announced": p["announced"], "name": p["name"], "type": p["type"]}
+            catalog[p["slug"]] = row
+            if p["slug"] in in_range_slugs:
+                rows[p["slug"]] = row
+        write_tsv(rows, PHONES_TSV)
+        write_tsv(catalog, ALL_DEVICES_TSV)
+        if not missing:
+            marker.write_text(f"{iso(utcnow())}\tpages read: {note}\n")
+        if not args.heuristic and not missing and b["devices"] is not None \
+                and len(devices) != b["devices"]:
+            short.append(f'{b["name"]} {len(devices)}/{b["devices"]}')
         counts = {k: sum(p["kind"] == k for p in kept) for k in ("phone", "tablet", "watch")}
         log(f'  {b["name"]}: {counts["phone"]} phones, {counts["tablet"]} tablets, '
-            f'{counts["watch"]} watches; pages read: {read}')
+            f'{counts["watch"]} watches in range; {len(devices)} devices read; pages read: {note}')
     phones = sum(r["kind"] == "phone" for r in rows.values())
-    log(f"data/phones.tsv: {len(rows)} devices, {phones} phones")
+    log(f"data/phones.tsv: {len(rows)} devices in range, {phones} phones")
+    log(f"data/all_devices.tsv: {len(catalog)} devices of any year"
+        + (" (partial: --heuristic skips pages)" if args.heuristic else ""))
+    if short:
+        log("devices read differ from the brand index count: " + ", ".join(short))
+    if incomplete:
+        log(f"{len(incomplete)} item(s) need the network:")
+        for i in incomplete:
+            log(f"  {i}")
 
 
 # --------------------------------------------------------------------------
@@ -665,14 +763,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--wayback-only", action="store_true",
                     help="fetch: never contact gsmarena (pages and pictures from Wayback only)")
+    ap.add_argument("--offline", action="store_true",
+                    help="never contact any endpoint; work only from files already saved")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("discover", help="find devices in the year range -> data/phones.tsv")
     p.add_argument("--from", dest="from_year", type=int, default=2023)
     p.add_argument("--to", dest="to_year", type=int, default=2026)
     p.add_argument("--brand", nargs="+")
     p.add_argument("--refresh", action="store_true", help="re-download listing pages")
-    p.add_argument("--all-pages", action="store_true",
-                   help="read every listing page instead of stopping early (slower, exhaustive)")
+    p.add_argument("--heuristic", action="store_true",
+                   help="read fewer listing pages: stop once pages hold only devices announced "
+                        "before --from (plus the tail); default: read every page")
     p = sub.add_parser("fetch", help="download raw phone pages and their main picture")
     p.add_argument("targets", nargs="*", help="slugs, URLs or files of them (default: data/phones.tsv)")
     p.add_argument("--brand", nargs="+")
@@ -686,7 +787,7 @@ def main():
         d.mkdir(parents=True, exist_ok=True)
     if args.wayback_only and args.cmd == "discover":
         sys.exit("discover reads brand listings from gsmarena only; drop --wayback-only.")
-    net = Net(args.wayback_only)
+    net = Net(args.wayback_only, args.offline)
     try:
         globals()[f"cmd_{args.cmd}"](net, args)
     except WaybackRateLimited:
@@ -695,6 +796,9 @@ def main():
     except LiveBlocked:
         log("\ngsmarena is blocking us (HTTP 429/403). Saved files are kept; re-run later.")
         sys.exit(2)
+    except Offline as e:
+        log(f"\n--offline: stopped before requesting {e.args[0]}")
+        sys.exit(3)
     except Unavailable as e:
         log(f"\n{e}")
         sys.exit(1)
