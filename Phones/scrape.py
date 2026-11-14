@@ -647,9 +647,14 @@ RELEASED_RE = re.compile(
 
 
 def add_months(dt: datetime, months: int) -> datetime:
-    """`dt` + whole months (the day is capped at 28, enough for these thresholds)."""
+    """`dt` + whole months; a day the target month lacks becomes the first of the next
+    month (Aug 31 + 6 months -> Mar 1), so the result is never early."""
     year, month = divmod(dt.month - 1 + months, 12)
-    return dt.replace(year=dt.year + year, month=month + 1, day=min(dt.day, 28))
+    year += dt.year
+    if dt.day > calendar.monthrange(year, month + 1)[1]:
+        year, month = (year + 1, 0) if month == 11 else (year, month + 1)
+        return dt.replace(year=year, month=month + 1, day=1)
+    return dt.replace(year=year, month=month + 1)
 
 
 def period_bounds(year: int, month: int | None, quarter: int | None) -> tuple[datetime, datetime]:
