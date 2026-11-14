@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Parse the saved spec pages (data/phones/<slug>.html) into typed JSON Lines, offline:
 
@@ -15,8 +14,8 @@ numbers of every cell with those of what was parsed from it, and reports what go
 lost. Every document is validated with the Pydantic model; if any is invalid nothing
 is written. Never contacts any endpoint.
 
-    .venv/bin/python parse_datasheets.py          # parse, validate, write, report
-    .venv/bin/python parse_datasheets.py SLUG...  # print the documents, write nothing
+    .venv/bin/python -m parsers.datasheets          # parse, validate, write, report
+    .venv/bin/python -m parsers.datasheets SLUG...  # print the documents, write nothing
 """
 
 from __future__ import annotations
@@ -30,16 +29,16 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from datasheet_models import Datasheet
-import datasheet_fields as F
-from datasheet_fields import NUM, item, items_of
-from parse_listings import prune, squash
+from . import datasheet_fields as F
+from .datasheet_fields import NUM, item, items_of
+from .datasheet_models import Datasheet
+from .text import prune, squash
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 PHONES_DIR = DATA / "phones"
 OUT_FILE = DATA / "parsed" / "datasheets.jsonl"
-DEVICES_JSONL = DATA / "parsed" / "devices.jsonl"  # written by parse_listings.py
+DEVICES_JSONL = DATA / "parsed" / "devices.jsonl"  # written by listings.py
 BASE = "https://www.gsmarena.com/"
 SCHEMA = "gsmarena.datasheet/1"
 # untitled rows that are fields of their own, not continuations of the row above
@@ -398,7 +397,7 @@ def parse_comment(lines: list[str]) -> dict | None:
 
 
 def load_brands() -> dict[str, str]:
-    """slug -> brand name, from parse_listings.py's devices.jsonl."""
+    """slug -> brand name, from listings.py's devices.jsonl."""
     with DEVICES_JSONL.open(encoding="utf-8") as fh:
         return {d["slug"]: d["brand"] for d in map(json.loads, fh)}
 
@@ -547,7 +546,7 @@ def report(docs: list[dict], stats):
 def main() -> int:
     """Parse, validate, write, report."""
     if not DEVICES_JSONL.exists():
-        print(f"{DEVICES_JSONL.relative_to(ROOT)} is missing: run parse_listings.py first")
+        print(f"{DEVICES_JSONL.relative_to(ROOT)} is missing: run python -m parsers.listings first")
         return 1
     brands = load_brands()
     stats = {

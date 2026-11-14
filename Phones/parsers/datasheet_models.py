@@ -1,8 +1,8 @@
 """
 Pydantic models of the datasheet documents (one per saved spec page, data/phones/*.html),
-and the source of schema/datasheet.schema.json (written by models.py).
+and the source of schema/datasheet.schema.json (written by schemas.py).
 
-Same rules as models.py: absent means "the page does not give it", so optional fields
+Same rules as base_models.py: absent means "the page does not give it", so optional fields
 are omitted, never null; flags appear only when true. Units are in the field names
 (_mm, _g, _hz, _nits, ...); numbers are kept as written (PosNumber).
 
@@ -23,7 +23,7 @@ from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field
 
-from models import (
+from .base_models import (
     GsmarenaUrl,
     Model,
     PosInt,

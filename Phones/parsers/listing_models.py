@@ -1,61 +1,20 @@
-#!/usr/bin/env python3
 """
-Pydantic models of the documents written by parse_listings.py (brands, pages, devices
-in data/parsed/), and the writer of every JSON Schema in schema/, including the
-datasheet one from datasheet_models.py.
+Pydantic models of the documents written by listings.py (brands, pages, devices in
+data/parsed/).
 
-Absent means "the page does not give it": optional fields are omitted, never null
-(dump with exclude_none=True; an explicit null is rejected). Flags
+Same rules as base_models.py: optional fields are omitted, never null. Flags
 (image_is_placeholder, placeholder, certified, touchscreen) appear only when true.
-
-    .venv/bin/python models.py            # write schema/*.schema.json from the models
-    .venv/bin/python models.py --check    # fail if schema/ is not what the models generate
 """
 
 from __future__ import annotations
 
-import json
-import sys
-from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
-from pydantic.json_schema import GenerateJsonSchema
+from pydantic import ConfigDict, Field, model_validator
 
-ROOT = Path(__file__).resolve().parent
-SCHEMA_DIR = ROOT / "schema"
-SCHEMA_ID = "urn:gsmarena-datasheets:{}"
+from .base_models import GsmarenaUrl, Model, PosInt, PosNumber, Sha256, Slug, Text, Timestamp
 
-PosInt = Annotated[int, Field(ge=1)]
-Text = Annotated[str, Field(min_length=1)]
-Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-Timestamp = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")]
-# gsmarena slugs: anything but path separators, quotes, spaces; no leading "." (and no
-# "..", checked by ListingDevice); they end with the device id
-Slug = Annotated[str, Field(pattern=r"^[^\s/\\\"'<>|?#.][^\s/\\\"'<>|?#]*-[0-9]+$")]
-GsmarenaUrl = Annotated[str, Field(pattern=r"^https://www\.gsmarena\.com/.+\.php[0-9]?$")]
 ListingFile = Annotated[str, Field(pattern=r"^listings/.+\.html$")]
-# A JSON number kept as written: 256 stays 256, 6.7 stays 6.7 (a plain float field
-# would turn 256 into 256.0)
-PosNumber = Annotated[
-    int | float, Field(gt=0), WithJsonSchema({"type": "number", "exclusiveMinimum": 0})
-]
-
-
-class Model(BaseModel):
-    """Base: unknown fields and explicit nulls are errors."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    @model_validator(mode="before")
-    @classmethod
-    def _no_null(cls, data):
-        """Absent fields are omitted: an explicit null is an error, as in the JSON Schema."""
-        if isinstance(data, dict):
-            nulls = [k for k, v in data.items() if v is None]
-            if nulls:
-                raise ValueError(f"null not allowed, omit the field instead: {nulls}")
-        return data
 
 
 # --------------------------------------------------------------------------
@@ -348,69 +307,3 @@ DOCUMENTS: dict[str, tuple[str, type[Model]]] = {
     "pages": ("listing-page", ListingPage),
     "devices": ("listing-device", ListingDevice),
 }
-
-
-# --------------------------------------------------------------------------
-# JSON Schema export
-# --------------------------------------------------------------------------
-
-
-class NoNullSchema(GenerateJsonSchema):
-    """Optional fields are omitted, never null: '<T> | None = None' becomes a plain,
-    non-required <T> (no null branch, no "default": null)."""
-
-    def field_title_should_be_set(self, schema) -> bool:
-        return False  # "Gsmarena Id", "Mah"...: noise
-
-    def nullable_schema(self, schema):
-        return self.generate_inner(schema["schema"])
-
-    def default_schema(self, schema):
-        js = super().default_schema(schema)
-        if schema.get("default", ...) is None:
-            js.pop("default", None)
-        return js
-
-
-def json_schema(model: type[Model]) -> dict:
-    """The model's JSON Schema (draft 2020-12), as written to schema/."""
-    s = model.model_json_schema(by_alias=True, schema_generator=NoNullSchema)
-    name = model.model_config["title"].removeprefix("gsmarena.").replace("/", ":")
-    return {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": SCHEMA_ID.format(name),
-        **s,
-    }
-
-
-def schema_files() -> dict[Path, str]:
-    """schema/ file -> content generated from the models (these and datasheet_models.py)."""
-    from datasheet_models import Datasheet  # pylint: disable=import-outside-toplevel,cyclic-import
-
-    models = [*DOCUMENTS.values(), ("datasheet", Datasheet)]
-    return {
-        SCHEMA_DIR
-        / f"{file}.schema.json": json.dumps(json_schema(model), indent=2, ensure_ascii=False)
-        + "\n"
-        for file, model in models
-    }
-
-
-def main() -> int:
-    """Write schema/ from the models, or with --check verify it is up to date."""
-    stale = 0
-    for path, content in schema_files().items():
-        current = path.read_text(encoding="utf-8") if path.exists() else None
-        if "--check" in sys.argv:
-            if current != content:
-                stale += 1
-                print(f"{path.relative_to(ROOT)} is out of date: run models.py")
-        elif current != content:
-            path.parent.mkdir(exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-            print(f"wrote {path.relative_to(ROOT)}")
-    return 1 if stale else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

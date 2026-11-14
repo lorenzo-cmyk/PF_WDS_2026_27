@@ -4,36 +4,46 @@ A local snapshot of the raw GSMArena datasheet page and main picture of every ph
 announced 2023–2026, and parsers for the saved brand and spec pages. GSMArena is the source of
 truth; pages are kept byte-for-byte, so parsing can be redone without new requests.
 
-- `scrape.py` — downloads (Python 3.10+, standard library only). Parses only what its
-  filters need (TSV as working format).
-- `parse_listings.py` — parses the saved brand pages into typed JSON Lines, as
-  losslessly as possible; every document is validated with the Pydantic models in
-  `models.py`, which also generate the JSON Schemas in `schema/`.
-- `parse_datasheets.py` (+ `datasheet_fields.py`) — parses the saved spec pages the same
-  way, validated with `datasheet_models.py` (→ `schema/datasheet.schema.json`). Only the
-  datasheet: what changes with the capture date (popularity, offers, news, opinions) is
-  ignored. A token check reports any word or number of a cell missing from the result.
+```
+scraper/scrape.py        downloads (Python 3.10+, standard library only); parses only
+                         what its filters need (TSV as working format)
+parsers/                 offline parsers of the saved pages -> data/parsed/*.jsonl
+  listings.py            brand pages, validated with listing_models.py
+  datasheets.py          spec pages, one parser per row in datasheet_fields.py,
+                         validated with datasheet_models.py
+  schemas.py             writes schema/ from the models
+  base_models.py         shared base model and field types
+  text.py                shared text helpers
+schema/                  JSON Schemas of every output document (generated)
+data/                    the snapshot (not in git, see Output)
+```
+
+Both parsers aim to be lossless and validate every document with Pydantic. The datasheet
+parser covers only the datasheet: what changes with the capture date (popularity,
+offers, news, opinions) is ignored. A token check reports any word or number of a cell
+missing from the result.
 
 ## Usage
 
 ```sh
-python3 scrape.py discover        # find the phones   -> data/phones.tsv
-python3 scrape.py fetch           # download them     -> data/phones/, data/images/
-python3 scrape.py status          # progress: saved / missing, by source and brand
+python3 scraper/scrape.py discover        # find the phones   -> data/phones.tsv
+python3 scraper/scrape.py fetch           # download them     -> data/phones/, data/images/
+python3 scraper/scrape.py status          # progress: saved / missing, by source and brand
 ```
 
-Parser (offline, needs a venv):
+Parsers (offline, from the repository root, need a venv):
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python parse_listings.py   # brand pages -> data/parsed/{brands,pages,devices}.jsonl
-.venv/bin/python parse_datasheets.py # spec pages -> data/parsed/datasheets.jsonl (after the above)
-.venv/bin/python models.py           # regenerate schema/ from the models (both parsers')
-.venv/bin/python models.py --check   # fail if schema/ is out of date
+.venv/bin/python -m parsers.listings          # brand pages -> data/parsed/{brands,pages,devices}.jsonl
+.venv/bin/python -m parsers.datasheets        # spec pages -> data/parsed/datasheets.jsonl (after the above)
+.venv/bin/python -m parsers.datasheets SLUG   # print one phone's document, write nothing
+.venv/bin/python -m parsers.schemas           # regenerate schema/ from the models
+.venv/bin/python -m parsers.schemas --check   # fail if schema/ is out of date
 ```
 
-Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black *.py`
-and `.venv/bin/pylint *.py` (settings in `pyproject.toml`).
+Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black .`
+and `.venv/bin/pylint scraper parsers` (settings in `pyproject.toml`).
 
 Useful options: `discover --heuristic` (fewer listing pages, see below),
 `discover --brand realme apple`, `discover --from 2024 --to 2026`,
@@ -44,7 +54,7 @@ Useful options: `discover --heuristic` (fewer listing pages, see below),
 The full run takes hours. In the background:
 
 ```sh
-nohup sh -c 'python3 scrape.py discover && python3 scrape.py fetch' >> data/run.log 2>&1 &
+nohup sh -c 'python3 scraper/scrape.py discover && python3 scraper/scrape.py fetch' >> data/run.log 2>&1 &
 ```
 
 Phones are fetched oldest first (the likeliest to have a capture taken long after release).
@@ -72,7 +82,7 @@ Devices count as announced in range by their listing's *Announced* date (*Oct 20
 from the listing blurb; gsmarena describes some watches as phones, so names with
 *Watch*/*Band*, and plain-"phone" devices on the brand's smartwatch filter, count as
 watches. Devices in range go into `phones.tsv`; tablets and watches are listed but
-never fetched. This is the minimal parse the filters need; `parse_listings.py` parses
+never fetched. This is the minimal parse the filters need; `parsers/listings.py` parses
 the same saved pages fully and checks that it agrees with `phones.tsv`.
 
 **Datasheet pages** — for each phone, the newest successful Wayback Machine capture

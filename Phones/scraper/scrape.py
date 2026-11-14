@@ -4,17 +4,17 @@ Local snapshot of the raw GSMArena datasheet page + main picture of every phone
 announced in a year range (default 2023-2026). Python 3.10+, standard library only.
 No datasheet parsing: the deliverable is the bytes exactly as served. Brand pages are
 parsed only as far as the filters need (slug, kind, announcement date); the full,
-validated parses of the saved pages are parse_listings.py (brand pages) and
-parse_datasheets.py (spec pages).
+validated parses of the saved pages are in parsers/: listings.py (brand pages) and
+datasheets.py (spec pages).
 
-    python3 scrape.py discover                 # every listing page -> data/phones.tsv
-    python3 scrape.py discover --heuristic     # fewer pages, stopping by announcement year
-    python3 scrape.py discover --brand realme  # only some brands
-    python3 scrape.py --offline discover       # re-derive everything from saved pages
-    python3 scrape.py fetch                    # every phone in data/phones.tsv (+ its picture)
-    python3 scrape.py fetch --limit 50         # ...or a few at a time
-    python3 scrape.py fetch realme_c01-15025   # ...or specific slugs / URLs / files of them
-    python3 scrape.py status                   # what is saved, from where, what is missing
+    python3 scraper/scrape.py discover                 # every listing page -> data/phones.tsv
+    python3 scraper/scrape.py discover --heuristic     # fewer pages, stopping by announcement year
+    python3 scraper/scrape.py discover --brand realme  # only some brands
+    python3 scraper/scrape.py --offline discover       # re-derive everything from saved pages
+    python3 scraper/scrape.py fetch                    # every phone in phones.tsv (+ its picture)
+    python3 scraper/scrape.py fetch --limit 50         # ...or a few at a time
+    python3 scraper/scrape.py fetch realme_c01-15025   # ...or specific slugs / URLs / files
+    python3 scraper/scrape.py status                   # what is saved, from where, what is missing
 
 Discovery. Reads the brand index, then every page of each brand's listing (50
 devices a page; see BrandReader for the unlinked last page and --heuristic). A brand's
@@ -75,7 +75,7 @@ BASE = "https://www.gsmarena.com/"
 CDX = "https://web.archive.org/cdx/search/cdx"
 WAYBACK_RAW = "https://web.archive.org/web/{ts}id_/{url}"  # id_ = bytes as archived
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(__file__).resolve().parents[1] / "data"
 PHONES_DIR = DATA / "phones"
 IMAGES_DIR = DATA / "images"
 LISTINGS_DIR = DATA / "listings"
@@ -362,7 +362,7 @@ def classify(blurb: str, name: str = "") -> tuple[str, str]:
     'Nokia 110 4G (2024) phone.' -> ('phone', 'phone').
     Some watches are described as phones ('Huawei Watch Fit 4 phone.'), so a device
     named "... Watch ..." or "... Band ..." is a watch whatever the blurb says.
-    (parse_listings.py classifies the same way and checks it agrees with phones.tsv.)"""
+    (parsers/listings.py classifies the same way and checks it agrees with phones.tsv.)"""
     first = blurb.split(". Announced")[0].split(". ")[0].strip().rstrip(".")
     word = (first.split() or [""])[-1]  # name first, device word last
     if "tablet" in word.lower():
@@ -374,7 +374,7 @@ def classify(blurb: str, name: str = "") -> tuple[str, str]:
 
 # Slugs become file names: anything gsmarena uses (e.g. samsung_ch@t_333-5634,
 # vivo_y51_(2020,_december)-10621) except path separators, quotes, spaces and "..".
-# Same rule as the Slug type in models.py (kept here so scrape.py has no dependencies).
+# Same rule as the Slug type in parsers/base_models.py (kept here so scrape.py has no dependencies).
 SLUG_RE = re.compile(r"""[^\s/\\"'<>|?#]+-\d+""")
 
 
@@ -839,7 +839,9 @@ def select_slugs(args, known: dict[str, dict]) -> list[str]:
     if args.targets:
         return targets_from_args(args.targets)
     if not known:
-        sys.exit("data/phones.tsv is empty: run `scrape.py discover` first (or pass slugs).")
+        sys.exit(
+            "data/phones.tsv is empty: run `scraper/scrape.py discover` first (or pass slugs)."
+        )
     rows = [r for r in known.values() if r.get("kind", "phone") == "phone"]
     if args.brand:
         want = {b.lower() for b in args.brand}

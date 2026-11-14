@@ -1,5 +1,5 @@
 """
-Field parsers for parse_datasheets.py: one function per spec-table row, each taking the
+Field parsers for datasheets.py: one function per spec-table row, each taking the
 row (label, lines, links, attrs) and returning the parsed value, before pruning.
 """
 
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from parse_listings import num, split_top
+from .text import num, split_top
 
 BASE = "https://www.gsmarena.com/"
 
