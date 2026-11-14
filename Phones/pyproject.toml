@@ -7,6 +7,8 @@ ignore = [".venv"]
 
 [tool.pylint.format]
 max-line-length = 100
+# scrape.py is one stdlib-only file by design (copy it anywhere and run it)
+max-module-lines = 1100
 
 [tool.pylint."messages control"]
 # Pydantic models are data containers: few or no methods by design

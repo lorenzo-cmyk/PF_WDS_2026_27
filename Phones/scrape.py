@@ -27,10 +27,11 @@ listed but never fetched.
 
 Datasheet pages, per phone:
   1. Look up the newest successful (HTTP 200) Wayback Machine capture. Use it if it
-     is a real GSMArena spec page and either
-       - recent: <= 30 days old (--max-age), or
-       - settled: taken at least one year after the phone was announced (month from
-         phones.tsv, counted from the end of that month).
+     is a real GSMArena spec page taken at least 6 months after the phone's release:
+     the "Released ..." date in that page's Status, counted from the end of the day,
+     month, quarter or year it gives. A page with no release date (coming soon,
+     cancelled, ...) is not used. Captures taken less than 6 months after the
+     announcement (phones.tsv) are rejected without downloading them.
   2. Otherwise download it from gsmarena.com.
 Picture: the main image linked from the spec page (fdn2.gsmarena.com/vv/bigpic/...),
 from gsmarena's CDN, falling back to the Wayback Machine.
@@ -55,6 +56,7 @@ so you know to re-run; a 429 from the Wayback Machine stops the run.
 from __future__ import annotations
 
 import argparse
+import calendar
 import gzip
 import hashlib
 import json
@@ -634,61 +636,81 @@ def cmd_discover(net: Net, args):
 # Datasheet pages + pictures
 # --------------------------------------------------------------------------
 
-MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
+MONTHS = {m: i for i, m in enumerate(calendar.month_abbr) if m}  # "Jan": 1 (C locale)
+MONTH_NAMES = {m: i for i, m in enumerate(calendar.month_name) if m}  # "January": 1
 
 
-def settled_after(announced: str) -> datetime | None:
-    """One year after the END of the announcement period: '2023 Mar' -> 2024-04-01,
-    '2023 Q2' -> 2024-07-01, '2023' -> 2025-01-01. Unknown -> None."""
+SETTLE_MONTHS = 6  # a Wayback capture is used if taken this long after the release
+RELEASED_RE = re.compile(
+    r"Released (\d{4})(?:, (?:(Q[1-4])|([A-Z][a-z]+)(?: (\d{1,2}))?))?"
+)  # "Released 2025, February 07" / "2025, February" / "2024, Q2" / "2023"
+
+
+def add_months(dt: datetime, months: int) -> datetime:
+    """`dt` + whole months (the day is capped at 28, enough for these thresholds)."""
+    year, month = divmod(dt.month - 1 + months, 12)
+    return dt.replace(year=dt.year + year, month=month + 1, day=min(dt.day, 28))
+
+
+def period_bounds(year: int, month: int | None, quarter: int | None) -> tuple[datetime, datetime]:
+    """(start, end) of a month, a quarter or a year; end is the first moment after it."""
+    first = month or (3 * quarter - 2 if quarter else 1)
+    span = 1 if month else 3 if quarter else 12
+    start = datetime(year, first, 1, tzinfo=timezone.utc)
+    return start, add_months(start, span)
+
+
+def announced_start(announced: str) -> datetime | None:
+    """Start of the announcement period from phones.tsv ('2023 Mar', '2023 Q2', '2023')."""
     parts = (announced or "").split()
     if not parts or not parts[0].isdigit():
         return None
-    year = int(parts[0])
     period = parts[1] if len(parts) > 1 else ""
     quarter = re.fullmatch(r"Q([1-4])|([1-4])Q", period)
-    if period in MONTHS or quarter:
-        last = MONTHS[period] if period in MONTHS else 3 * int(quarter.group(1) or quarter.group(2))
-        month = last + 1
-        year, month = (year + 1, 1) if month == 13 else (year, month)
-    else:
-        year, month = year + 1, 1
-    return datetime(year + 1, month, 1, tzinfo=timezone.utc)
+    q = int(quarter.group(1) or quarter.group(2)) if quarter else None
+    return period_bounds(int(parts[0]), MONTHS.get(period), q)[0]
 
 
-class SourceRule:
-    """Which Wayback captures are good enough for a phone: at most `max_age` old, or
-    taken at least one year after the end of the announcement period."""
-
-    def __init__(self, announced: str, max_age: timedelta):
-        self.announced, self.max_age = announced, max_age
-        self.settled = settled_after(announced)
-
-    def accepts(self, ts: datetime) -> str | None:
-        """Why the capture taken at `ts` is acceptable, or None."""
-        if utcnow() - ts <= self.max_age:
-            return f"capture <= {self.max_age.days} days old"
-        if self.settled and ts >= self.settled:
-            return f"capture taken >= 1 year after announcement ({self.announced})"
+def released(html: str) -> tuple[datetime, str] | None:
+    """(end of the release day / month / quarter / year, 'Released ...') from the page's
+    Status field; None if it gives no release date ('Coming soon. Exp. release ...')."""
+    status = re.search(r'data-spec="status"[^>]*>(.*?)</td>', html, re.S)
+    m = RELEASED_RE.search(status.group(1)) if status else None
+    if not m:
         return None
-
-    def rejection(self, ts: datetime) -> str:
-        """Why the newest capture, taken at `ts`, is not acceptable."""
-        note = f"newest wayback capture is {(utcnow() - ts).days} days old"
-        note += f" (limit {self.max_age.days})"
-        if self.settled:
-            return (
-                note + f" and was taken before {self.settled:%Y-%m-%d}, < 1 year after announcement"
-            )
-        return note + "; announcement date unknown, so the 1-year rule can't apply"
+    year, quarter, month_name, day = m.groups()
+    month = MONTH_NAMES.get(month_name or "")
+    if month and day:
+        end = datetime(int(year), month, int(day), tzinfo=timezone.utc) + timedelta(days=1)
+    else:
+        end = period_bounds(int(year), month, int(quarter[1]) if quarter else None)[1]
+    return end, m.group(0)
 
 
-def from_wayback(net: Net, url: str, rule: SourceRule) -> tuple[bytes | None, dict | str]:
-    """(page, provenance) from the newest acceptable Wayback capture, or (None, why not)."""
+def capture_problem(html: str, ts: datetime) -> str | None:
+    """Why a downloaded capture taken at `ts` can't be used, or None if it can."""
+    if not is_phone_page(html):
+        return f"wayback served capture {iso(ts)}, not a spec page"
+    release = released(html)
+    if release is None:
+        return f"wayback capture {iso(ts)} gives no release date"
+    if ts < add_months(release[0], SETTLE_MONTHS):
+        return f"wayback capture {iso(ts)} is < {SETTLE_MONTHS} months after release"
+    return None
+
+
+def from_wayback(net: Net, url: str, announced: str) -> tuple[bytes | None, dict | str]:
+    """(page, provenance) from the newest Wayback capture if it was taken at least
+    SETTLE_MONTHS after the release, or (None, why not)."""
     ts = net.newest_capture(url)
+    start = announced_start(announced)
+    if ts and start and ts < add_months(start, SETTLE_MONTHS):  # release follows announcement
+        return (
+            None,
+            f"newest wayback capture ({iso(ts)}) is < {SETTLE_MONTHS} months after announcement",
+        )
     if not ts:
         return None, "no wayback capture"
-    if not rule.accepts(ts):
-        return None, rule.rejection(ts)
     try:
         data, final = net.wayback(url, ts.strftime("%Y%m%d%H%M%S"))
     except Unavailable as e:
@@ -696,24 +718,23 @@ def from_wayback(net: Net, url: str, rule: SourceRule) -> tuple[bytes | None, di
     served = re.search(r"/web/(\d{14})id_/", final)
     if served:  # Wayback may serve a neighbouring capture: check that one
         ts = datetime.strptime(served.group(1), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-    why = rule.accepts(ts)
-    if not why:
-        return None, f"wayback served capture {iso(ts)}, which fails the age rules"
-    if not is_phone_page(text(data)):
-        return None, f"wayback served capture {iso(ts)}, not a spec page"
+    problem = capture_problem(text(data), ts)
+    if problem:
+        return None, problem
     return data, {
         "url": url,
         "source": "wayback",
         "snapshot": iso(ts),
         "snapshot_url": final.replace("id_/", "/", 1),
-        "accepted_because": why,
+        "accepted_because": f"capture taken >= {SETTLE_MONTHS} months after release "
+        f"({released(text(data))[1]})",
     }
 
 
-def fetch_page(net: Net, slug: str, announced: str, max_age: timedelta) -> tuple[bytes, dict]:
+def fetch_page(net: Net, slug: str, announced: str) -> tuple[bytes, dict]:
     """A phone's spec page: from Wayback if a capture passes the rule, else gsmarena."""
     url = f"{BASE}{slug}.php"
-    data, meta = from_wayback(net, url, SourceRule(announced, max_age))
+    data, meta = from_wayback(net, url, announced)
     if data is not None:
         return data, meta
     data = net.live(url)
@@ -807,7 +828,7 @@ def write_failed(failed: dict[str, dict]):
 
 def select_slugs(args, known: dict[str, dict]) -> list[str]:
     """Phones to fetch: the targets given, or the phones in data/phones.tsv, oldest first
-    (they are the likeliest to have a settled Wayback capture)."""
+    (they are the likeliest to have a Wayback capture taken long after release)."""
     if args.targets and args.brand:
         sys.exit("--brand selects phones from data/phones.tsv; it can't be combined with targets")
     if args.targets:
@@ -819,7 +840,7 @@ def select_slugs(args, known: dict[str, dict]) -> list[str]:
         want = {b.lower() for b in args.brand}
         rows = [r for r in rows if r["brand"] in want]
     far = datetime.max.replace(tzinfo=timezone.utc)
-    rows.sort(key=lambda r: (settled_after(r.get("announced", "")) or far, r["slug"]))
+    rows.sort(key=lambda r: (announced_start(r.get("announced", "")) or far, r["slug"]))
     return [r["slug"] for r in rows]
 
 
@@ -842,7 +863,7 @@ def fetch_one(net: Net, slug: str, announced: str, args) -> tuple[str | None, st
         data, meta = page_f.read_bytes(), json.loads(meta_f.read_text(encoding="utf-8"))
         src = "page already saved"
     else:
-        data, meta = fetch_page(net, slug, announced, timedelta(days=args.max_age))
+        data, meta = fetch_page(net, slug, announced)
         meta.update(downloaded_at=iso(utcnow()), sha256=sha256(data), bytes=len(data))
         write_atomic(page_f, data)
         write_meta(meta_f, meta)  # saved before the picture: the page is the priority
@@ -963,7 +984,6 @@ def main():
     )
     p.add_argument("--brand", action="append", help="only this brand (repeat for more)")
     p.add_argument("--limit", type=int)
-    p.add_argument("--max-age", type=int, default=30, help="max Wayback capture age, days (30)")
     p.add_argument("--refresh", action="store_true", help="re-download files already saved")
     sub.add_parser("status", help="summary of what is saved and missing")
     args = ap.parse_args()

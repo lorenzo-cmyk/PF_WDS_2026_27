@@ -42,7 +42,7 @@ The full run takes hours. In the background:
 nohup sh -c 'python3 scrape.py discover && python3 scrape.py fetch' >> data/run.log 2>&1 &
 ```
 
-Phones are fetched oldest first (most likely to have a settled Wayback capture).
+Phones are fetched oldest first (the likeliest to have a capture taken long after release).
 Every command resumes where it stopped and never downloads a saved file twice, so
 after an interruption or a rate limit just run it again. Exit status: 0 done, 1 a
 fatal error, 2 rate-limited or phones left for later (re-run later), 3 `--offline`
@@ -71,12 +71,12 @@ never fetched. This is the minimal parse the filters need; `parse_listings.py` p
 the same saved pages fully and checks that it agrees with `phones.tsv`.
 
 **Datasheet pages** — for each phone, the newest successful Wayback Machine capture
-is used if it is a real spec page and either
-
-- at most 30 days old (`--max-age`), or
-- taken at least one year after the phone was announced;
-
-otherwise the page is downloaded from gsmarena.com.
+is used if it is a real spec page taken **at least 6 months after the phone's
+release**: the *Released ...* date in that captured page's Status, counted from the end
+of the day, month, quarter or year it gives. A capture with no release date (*Coming
+soon*, *Cancelled*, ...) is not used, and one taken less than 6 months after the
+announcement is rejected without downloading it. Otherwise the page is downloaded from
+gsmarena.com. The `.json` beside each page records which rule applied.
 
 **Pictures** — the main image shown on the spec page, from gsmarena's image server,
 falling back to the Wayback Machine.
