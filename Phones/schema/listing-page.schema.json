@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gsmarena.listing-page/1",
+  "title": "One saved GSMArena listing page",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["_schema", "file", "url", "brand_id", "listing", "page", "nav_max_page", "device_count", "sha256", "downloaded_at"],
+  "properties": {
+    "_schema": {"const": "gsmarena.listing-page/1"},
+    "file": {"type": "string"},
+    "url": {"type": ["string", "null"]},
+    "brand_id": {"type": "integer", "minimum": 1},
+    "listing": {"enum": ["brand", "watches"], "description": "the brand's full listing or its smartwatch filter"},
+    "page": {"type": "integer", "minimum": 1},
+    "nav_max_page": {"type": ["integer", "null"], "minimum": 1, "description": "highest page linked by the page bar (it rounds down)"},
+    "device_count": {"type": "integer", "minimum": 0},
+    "sha256": {"type": ["string", "null"]},
+    "downloaded_at": {"type": ["string", "null"]}
+  }
+}

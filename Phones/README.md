@@ -12,6 +12,7 @@ Python 3.10+, standard library only.
 python3 scrape.py discover        # find the phones   -> data/phones.tsv
 python3 scrape.py fetch           # download them     -> data/phones/, data/images/
 python3 scrape.py status          # progress: saved / missing, by source and brand
+python3 parse_listings.py         # discovery pages -> typed JSON Lines in data/parsed/ (offline)
 ```
 
 Useful options: `discover --heuristic` (fewer listing pages, see below),
@@ -77,3 +78,4 @@ from the Wayback Machine stops the run.
 | `images/<file>` (+ `.json`) | raw main picture, original file name |
 | `listings/` | raw brand index and listing pages used for discovery (+ `.json`) |
 | `failed.tsv` | what could not be fetched, and why |
+| `parsed/{brands,pages,devices}.jsonl` | listing pages parsed into typed documents, any year, rumors included; schemas in `schema/` |

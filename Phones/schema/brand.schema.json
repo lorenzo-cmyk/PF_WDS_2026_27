@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gsmarena.brand/1",
+  "title": "GSMArena brand (from the brand index, makers.php3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["_schema", "id", "slug", "name", "listing_url", "devices_declared", "source"],
+  "properties": {
+    "_schema": {"const": "gsmarena.brand/1"},
+    "id": {"type": "integer", "minimum": 1},
+    "slug": {"type": "string", "minLength": 1, "description": "URL prefix, e.g. 'acer' in acer-phones-59.php"},
+    "name": {"type": "string", "minLength": 1},
+    "listing_url": {"type": "string", "minLength": 1},
+    "devices_declared": {"type": ["integer", "null"], "minimum": 0, "description": "'N devices' on the index; null if the brand is only in the menu"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256", "downloaded_at"],
+      "properties": {
+        "file": {"type": "string"},
+        "sha256": {"type": ["string", "null"]},
+        "downloaded_at": {"type": ["string", "null"]}
+      }
+    }
+  }
+}
