@@ -358,6 +358,13 @@ def listing(net: Net, path: str, name: str, refresh: bool) -> str:
     return text(data)
 
 
+def in_year_range(phones: list[dict], args) -> list[dict]:
+    """Devices announced in the range. "Not announced yet" rumors (no date) are skipped:
+    many are years old and never launched."""
+    return [p for p in phones
+            if p["year"] is not None and args.from_year <= p["year"] <= args.to_year]
+
+
 def cmd_discover(net: Net, args):
     brands = brands_from_index(listing(net, "makers.php3", "makers", args.refresh))
     if args.brand:
@@ -381,14 +388,11 @@ def cmd_discover(net: Net, args):
             phones, n = phones_from_listing(html)
             if page == 1:
                 pages = n
-            # Only devices with an announcement date in range. "Not announced yet" rumors are
-            # skipped: many are years old and never launched.
-            in_range = [p for p in phones
-                        if p["year"] is not None and args.from_year <= p["year"] <= args.to_year]
+            in_range = in_year_range(phones, args)
             kept += in_range
             older = any(p["year"] and p["year"] < args.from_year for p in phones)
             misses = misses + 1 if (not in_range and older) else 0
-            if misses == 2:                      # the stopping page + one safety page
+            if misses == 2 and not args.all_pages:   # the stopping page + one safety page
                 break
             page += 1
         head = min(page, pages)
@@ -399,13 +403,13 @@ def cmd_discover(net: Net, args):
         while tail > head:
             path = f'{b["brand"]}-phones-f-{b["id"]}-0-p{tail}.php'
             phones, _ = phones_from_listing(listing(net, path, f'{b["brand"]}-p{tail}', refresh))
-            in_range = [p for p in phones
-                        if p["year"] is not None and args.from_year <= p["year"] <= args.to_year]
+            in_range = in_year_range(phones, args)
             kept += in_range
             if not in_range:
                 break
             tail -= 1
         read = f"{head} of {pages}" + (f", tail p{tail}-p{pages}" if head < pages else "")
+        kept = list({p["slug"]: p for p in kept}.values())   # a device can show up twice
         for p in kept:
             rows[p["slug"]] = {"slug": p["slug"], "brand": b["brand"], "kind": p["kind"],
                                "announced": p["announced"], "name": p["name"], "type": p["type"]}
@@ -623,6 +627,8 @@ def main():
     p.add_argument("--to", dest="to_year", type=int, default=2026)
     p.add_argument("--brand", nargs="+")
     p.add_argument("--refresh", action="store_true", help="re-download listing pages")
+    p.add_argument("--all-pages", action="store_true",
+                   help="read every listing page instead of stopping early (slower, exhaustive)")
     p = sub.add_parser("fetch", help="download raw phone pages and their main picture")
     p.add_argument("targets", nargs="*", help="slugs, URLs or files of them (default: data/phones.tsv)")
     p.add_argument("--brand", nargs="+")

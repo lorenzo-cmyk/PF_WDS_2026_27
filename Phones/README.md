@@ -15,7 +15,8 @@ python3 scrape.py status          # progress: saved / missing, by source and bra
 ```
 
 Useful options: `discover --brand realme apple`, `discover --from 2024 --to 2026`,
-`discover --refresh` (pick up newly announced phones), `fetch --limit 50`,
+`discover --refresh` (pick up newly announced phones), `discover --all-pages`
+(read every listing page, no early stop), `fetch --limit 50`,
 `fetch --brand samsung`, `fetch <slug|url|file> ...`, `fetch --refresh`.
 
 The full run takes hours. In the background:
