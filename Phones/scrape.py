@@ -683,6 +683,9 @@ def cmd_fetch(net: Net, args):
         if args.brand:
             want = {b.lower() for b in args.brand}
             rows = [r for r in rows if r["brand"] in want]
+        # oldest first: they are the likeliest to have a settled Wayback capture
+        far = datetime.max.replace(tzinfo=timezone.utc)
+        rows.sort(key=lambda r: (settled_after(r.get("announced", "")) or far, r["slug"]))
         slugs = [r["slug"] for r in rows]
 
     def done(s):

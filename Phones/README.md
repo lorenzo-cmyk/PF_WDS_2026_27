@@ -26,6 +26,7 @@ The full run takes hours. In the background:
 nohup sh -c 'python3 scrape.py discover && python3 scrape.py fetch' >> data/run.log 2>&1 &
 ```
 
+Phones are fetched oldest first (most likely to have a settled Wayback capture).
 Every command resumes where it stopped and never downloads a saved file twice, so
 after an interruption or a rate limit just run it again.
 
