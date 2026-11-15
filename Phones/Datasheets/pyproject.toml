@@ -8,8 +8,9 @@ ignore = [".venv"]
 [tool.pylint.format]
 max-line-length = 100
 # src/scraper/scrape.py is one stdlib-only file by design (no dependencies to install);
-# datasheet_fields.py is one parser per spec-table row
-max-module-lines = 1100
+# datasheet_fields.py is one parser per spec-table row. scrape.py grew past 1100 with
+# the built-in SOCKS5 client (--socks5); 1400 keeps it in one file.
+max-module-lines = 1400
 
 [tool.pylint."messages control"]
 # Pydantic models are data containers: few or no methods by design
