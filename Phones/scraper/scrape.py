@@ -27,10 +27,10 @@ are skipped). Tablets and watches are listed but never fetched.
 
 Datasheet pages, per phone:
   1. Look up the newest successful (HTTP 200) Wayback Machine capture. Use it if it
-     is a real GSMArena spec page taken at least 2 months after the phone's release:
+     is a real GSMArena spec page taken at least 1 month after the phone's release:
      the "Released ..." date in that page's Status, counted from the end of the day,
      month, quarter or year it gives. A page with no release date (coming soon,
-     cancelled, ...) is not used. Captures taken less than 2 months after the
+     cancelled, ...) is not used. Captures taken less than 1 month after the
      announcement (phones.tsv) are rejected without downloading them.
   2. Otherwise download it from gsmarena.com.
 Picture: the main image linked from the spec page (fdn2.gsmarena.com/vv/bigpic/...),
@@ -640,9 +640,10 @@ MONTHS = {m: i for i, m in enumerate(calendar.month_abbr) if m}  # "Jan": 1 (C l
 MONTH_NAMES = {m: i for i, m in enumerate(calendar.month_name) if m}  # "January": 1
 
 
-# a Wayback capture is used if taken this long after the release: about a month for the
-# datasheet's errors to be found and fixed, plus a month of margin
-SETTLE_MONTHS = 2
+# a Wayback capture is used if taken this long after the release: about the time it takes
+# for the datasheet's errors to be found and fixed
+SETTLE_MONTHS = 1
+SETTLE = f"{SETTLE_MONTHS} month{'s' if SETTLE_MONTHS != 1 else ''}"  # for messages
 RELEASED_RE = re.compile(
     r"Released (\d{4})(?:, (?:(Q[1-4])|([A-Z][a-z]+)(?: (\d{1,2}))?))?"
 )  # "Released 2025, February 07" / "2025, February" / "2024, Q2" / "2023"
@@ -702,7 +703,7 @@ def capture_problem(html: str, ts: datetime) -> str | None:
     if release is None:
         return f"wayback capture {iso(ts)} gives no release date"
     if ts < add_months(release[0], SETTLE_MONTHS):
-        return f"wayback capture {iso(ts)} is < {SETTLE_MONTHS} months after release"
+        return f"wayback capture {iso(ts)} is < {SETTLE} after release"
     return None
 
 
@@ -714,7 +715,7 @@ def from_wayback(net: Net, url: str, announced: str) -> tuple[bytes | None, dict
     if ts and start and ts < add_months(start, SETTLE_MONTHS):  # release follows announcement
         return (
             None,
-            f"newest wayback capture ({iso(ts)}) is < {SETTLE_MONTHS} months after announcement",
+            f"newest wayback capture ({iso(ts)}) is < {SETTLE} after announcement",
         )
     if not ts:
         return None, "no wayback capture"
@@ -733,7 +734,7 @@ def from_wayback(net: Net, url: str, announced: str) -> tuple[bytes | None, dict
         "source": "wayback",
         "snapshot": iso(ts),
         "snapshot_url": final.replace("id_/", "/", 1),
-        "accepted_because": f"capture taken >= {SETTLE_MONTHS} months after release "
+        "accepted_because": f"capture taken >= {SETTLE} after release "
         f"({released(text(data))[1]})",
     }
 
