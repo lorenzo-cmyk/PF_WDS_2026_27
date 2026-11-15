@@ -165,6 +165,7 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
 
   return (
     <>
+      <h1 className="pf-sr">Phone Finder: the phone catalogue</h1>
       <header className="app-top">
         <div className="app-top-in">
           <a className="app-brand" href="/" onClick={(e) => { e.preventDefault(); go({ ...DEFAULTS }); }}>Phone Finder</a>
@@ -174,6 +175,7 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
       </header>
       <div className="app-cols">
         <aside className="app-rail" aria-label="Filters">
+          <h2 className="pf-sr">Filters</h2>
           <FilterBody value={draft} facets={data?.facets || null} onChange={change} />
         </aside>
         <main className="app-main" ref={top}>
@@ -186,6 +188,7 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
             {count}
             <SegmentedControl className="app-view" label="View" value={view} onChange={chooseView} options={[{ value: "grid", label: "Grid" }, { value: "table", label: "Table" }]} />
           </div>
+          <h2 className="pf-sr">Phones</h2>
           <ActiveFilters items={items} onRemove={(it) => go(without(filters, it.key!))} onClear={() => go({ ...DEFAULTS, sort: filters.sort, dir: filters.dir })} />
           {body}
           {data && data.total > 0 && !loadingPage ? <Pagination className="app-pages" page={data.page} pageCount={data.pageCount} perPage={data.perPage} total={data.total} onChange={setPage} /> : null}
@@ -201,6 +204,14 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
 function Empty({ filters, data, go, onAsk }: { filters: Filters; data: CatalogueResponse; go: (f: Filters) => void; onAsk: () => void }) {
   const clear = () => go({ ...DEFAULTS, sort: filters.sort, dir: filters.dir });
   const onlySearch = filters.q.trim() && activeItems(filters).length === 1;
+  const dym = data.didYouMean;
+  if (dym) {
+    return (
+      <EmptyState title="No phones match" action={<><Button variant="primary" onClick={() => go({ ...filters, q: dym.q })}>{`Show ${dym.count.toLocaleString("en")} ${dym.count === 1 ? "phone" : "phones"} for '${dym.q}'`}</Button><Button onClick={() => go({ ...filters, q: "" })}>Clear search</Button></>}>
+        {`Nothing called '${filters.q.trim()}'. Did you mean '${dym.q}'?`}
+      </EmptyState>
+    );
+  }
   if (onlySearch) {
     return (
       <EmptyState title="No phones match" action={<><Button variant="primary" onClick={() => go({ ...filters, q: "" })}>Clear search</Button><Button onClick={onAsk}>Ask the assistant</Button></>}>

@@ -25,7 +25,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Phone Finder API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
-app.mount("/images", StaticFiles(directory=DATA_DIR / "images"), name="images")
+class Pictures(StaticFiles):
+    """The dataset's pictures, cached for a day; the ETag revalidates them after a new scrape."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.status_code in (200, 304):
+            r.headers["Cache-Control"] = "public, max-age=86400"
+        return r
+
+
+app.mount("/images", Pictures(directory=DATA_DIR / "images"), name="images")
 
 
 def cat() -> C.Catalogue:

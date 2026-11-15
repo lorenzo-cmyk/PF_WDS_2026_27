@@ -6,8 +6,10 @@ the user would get by moving that control.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -33,7 +35,8 @@ class Phone:
     facts: dict
     card: dict
     cells: dict
-    search: str
+    search: str  # "apple iphone 17": brand and name, lowercase
+    compact: str  # "appleiphone17": the same without spaces and punctuation
 
 
 @dataclass
@@ -42,6 +45,18 @@ class Catalogue:
     by_slug: dict[str, Phone] = field(default_factory=dict)
     combos: dict[str, dict] = field(default_factory=dict)
     brands: list[str] = field(default_factory=list)
+    vocabulary: list[str] = field(default_factory=list)  # every word of brand and model names
+
+
+def compact(s: str) -> str:
+    """Lowercase, letters and digits only: "Phone (3a) Pro" -> "phone3apro"."""
+    return re.sub(r"[^a-z0-9+]", "", s.lower())
+
+
+def matches(ph: "Phone", words: list[str]) -> bool:
+    """Search matches brand and model name: every word, spaces and punctuation aside
+    ("iphone17", "phone 3a pro", "galaxy-s25" all match)."""
+    return all(w in ph.search or (c := compact(w)) and c in ph.compact for w in words) or compact("".join(words)) in ph.compact
 
 
 def _facts(rec: dict) -> dict:
@@ -83,7 +98,7 @@ def load(data_dir: Path) -> Catalogue:
             rec = json.loads(line)
             facts = _facts(rec)
             ph = Phone(rec=rec, facts=facts, card=fmt.card(rec), cells=fmt.table_cells(rec, facts),
-                       search=f"{rec['brand']} {rec['name']}".lower())
+                       search=f"{rec['brand']} {rec['name']}".lower(), compact=compact(f"{rec['brand']} {rec['name']}"))
             cat.phones.append(ph)
             cat.by_slug[rec["slug"]] = ph
     combos_file = data_dir / "parsed" / "combos.jsonl"
@@ -98,6 +113,7 @@ def load(data_dir: Path) -> Catalogue:
                 if slug in cat.by_slug and caps and slug not in cat.combos:
                     cat.combos[slug] = caps
     cat.brands = sorted({p.facts["brand"] for p in cat.phones}, key=str.lower)
+    cat.vocabulary = sorted({w for p in cat.phones for w in re.findall(r"[a-z0-9+]+", p.search)})
     return cat
 
 
@@ -177,7 +193,7 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
 def _fails(ph: Phone, preds: dict) -> list[str]:
     out = []
     words = preds.get("_words")
-    if words and not all(w in ph.search for w in words):
+    if words and not matches(ph, words):
         out.append("q")
     for k, fn in preds.items():
         if k in ("q", "_words"):
@@ -208,7 +224,25 @@ def histogram(values: list[float], stops: list[float]) -> list[int]:
     return bins
 
 
-def search(cat: Catalogue, q: Query, with_items: bool = True) -> dict:
+def did_you_mean(cat: Catalogue, q: Query) -> dict | None:
+    """For a search that finds nothing: the same search with misspelt words replaced by the
+    closest words in the catalogue's names, if that finds phones (with the other filters too)."""
+    words = q.q.lower().split()
+    fixed = []
+    for w in words:
+        if w in cat.vocabulary or any(compact(w) in p.compact for p in cat.phones):
+            fixed.append(w)
+            continue
+        close = difflib.get_close_matches(w, cat.vocabulary, n=1, cutoff=0.75)
+        fixed.append(close[0] if close else w)
+    text = " ".join(fixed)
+    if text == " ".join(words):
+        return None
+    n = search(cat, Query(**{**q.__dict__, "q": text, "page": 1}), with_items=False, suggest=False)["total"]
+    return {"q": text, "count": n} if n else None
+
+
+def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = True) -> dict:
     preds = predicates(q)
     # Phones by the filters they fail: none -> results; only filters of one control -> that
     # control's facet base. A price sort counts with the price control (both need a € price).
@@ -280,6 +314,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True) -> dict:
         "relax": relax,
         # Phones hidden by a price sort because they have no € price.
         "hiddenBySort": len(near.get("sortprice", [])) if q.sort == "price" else 0,
+        "didYouMean": did_you_mean(cat, q) if suggest and total == 0 and q.q.strip() else None,
     }
     if with_items:
         out["items"] = [{**p.card, "cells": p.cells} for p in ordered[(page - 1) * PER_PAGE: page * PER_PAGE]]

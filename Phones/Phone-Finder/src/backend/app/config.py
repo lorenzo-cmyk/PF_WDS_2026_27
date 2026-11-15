@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 # The parser's output in this repository: gsmarena-datasheets/Datasheets/data.
@@ -9,6 +10,14 @@ DEFAULT_DATA_DIR = Path(__file__).resolve().parents[4] / "Datasheets" / "data"
 
 # The scraper's data folder: parsed/datasheets.jsonl, parsed/combos.jsonl and images/.
 DATA_DIR = Path(os.environ.get("PHONE_FINDER_DATA_DIR", DEFAULT_DATA_DIR)).expanduser()
+
+# Fail at startup with a plain message, not a traceback, when the dataset isn't there.
+_missing = [p for p in ("parsed/datasheets.jsonl", "images") if not (DATA_DIR / p).exists()]
+if _missing:
+    sys.exit(
+        f"Phone Finder: no dataset in {DATA_DIR} (missing {', '.join(_missing)}).\n"
+        "Run the parser in Datasheets/, or set PHONE_FINDER_DATA_DIR to its data/ folder."
+    )
 
 # Origins allowed to call the API directly (the chat transports connect to the backend itself).
 CORS_ORIGINS = [

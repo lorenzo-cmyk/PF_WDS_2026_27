@@ -49,7 +49,7 @@ The dataset is read where it is; nothing is copied or modified.
 
 | Endpoint | What |
 | --- | --- |
-| `GET /api/phones` | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `year`, `screen`, `weight` (at most), `battery`, `refresh`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every *other* filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so) and `hiddenBySort`. |
+| `GET /api/phones` | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `year`, `screen`, `weight` (at most), `battery`, `refresh`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every *other* filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so), `hiddenBySort` and `didYouMean`. |
 | `GET /api/phones/{slug}` | The datasheet: header fields, At a glance (four SpecMeters), every group with the design system's row labels, and "Network combos" from the `capabilities` block of `combos.jsonl` only. 404 when the slug isn't in the catalogue. |
 | `GET /api/cards?slugs=a,b` | Card props for the chat's picks. |
 | `GET /api/chat/info` | `{"mode": "stub"}` while the scripted demo answers; the chat's welcome says it's a demo. |
@@ -59,6 +59,11 @@ The dataset is read where it is; nothing is copied or modified.
 
 Data quirks that come from the parser (trailing commas, one malformed dimensions entry, three phones
 with two combos rows) are listed in `../Datasheets/TODO.md`.
+
+Search matches brand and model name, spaces and punctuation aside ("iphone17", "galaxy-s25"). When a
+search finds nothing, `didYouMean` offers the closest spelling from the catalogue's names, with its real
+count. The backend refuses to start, with a plain message, when the dataset isn't in the data folder.
+Pictures are cached for a day (`Cache-Control`), revalidated by ETag after that.
 
 Rules from the design system that live in the backend: EUR prices only, rounded (`€279`); "Released" from
 `launch.status.released`, else "Announced"; Qualcomm part numbers dropped on cards; wired charging first,

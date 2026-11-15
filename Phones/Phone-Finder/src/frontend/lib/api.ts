@@ -32,6 +32,8 @@ export interface CatalogueResponse {
   /** Phones each filter would bring back if removed alone (for the empty state). */
   relax: Record<string, number>;
   hiddenBySort: number;
+  /** A search that found nothing, with misspelt words fixed, when that finds phones. */
+  didYouMean: { q: string; count: number } | null;
   items?: CatalogueItem[];
 }
 export interface DatasheetGroupData { title: string; rows?: { label: string; value: string }[]; combos?: Capabilities }
