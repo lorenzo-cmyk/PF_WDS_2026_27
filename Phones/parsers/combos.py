@@ -1,0 +1,296 @@
+"""
+Parses the saved CA / EN-DC combos list (data/combos/phone-combo-data.js, downloaded by
+`scraper/scrape.py combos`) into data/parsed/combos.jsonl, one document per phone,
+validated with combo_models.py. Each phone is matched to a GSMArena device of
+data/parsed/devices.jsonl (run parsers.listings first) by name.
+
+    .venv/bin/python -m parsers.combos
+
+The list was made for Taiwan's networks (CHT, FET, TWM), whose bands are largely
+Italy's: B1, B3, B7, B28, n1, n28, n38, n78 (not B20, B32, B40).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from .combo_models import PhoneCombos
+from .text import prune, squash
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+SRC = DATA / "combos" / "phone-combo-data.js"
+DEVICES = DATA / "parsed" / "devices.jsonl"
+OUT = DATA / "parsed" / "combos.jsonl"
+
+SUPPORT = {
+    "支援": "yes",
+    "有支援": "yes",
+    "V": "yes",
+    "v": "yes",
+    "不支援": "no",
+    "X": "no",
+    "x": "no",
+    "半支援": "partial",
+    "待確認": "to_check",
+    "等待分析": "to_check",
+}
+# 'n78+n28+LTE3CA', '不支援n78+n1+LTE', 'n78+LTE?CA' (spaces removed; '+' before LTE
+# sometimes missing)
+COMBO_RE = re.compile(r"(不支援)?((?:n\d+\+)*n\d+)\+?LTE(?:(\d+|\?)C[AC])?")
+# Each operator's checklist of EN-DC combos (NR bands + LTE), in the list's order: a
+# bare '不支援' at a position means that combo is not supported
+CHECKLIST = {
+    "cht": [[78], [1], [78, 1], [78, 8]],
+    "fet": [[78], [28], [78, 28], [78, 38], [78, 41]],
+    "twm": [[78], [28], [78, 78], [28, 78]],
+}
+
+
+# --------------------------------------------------------------------------
+# Cells
+# --------------------------------------------------------------------------
+
+
+def support(v: str, problems: list[str], where: str) -> str | None:
+    """'支援' -> 'yes'; '' -> None."""
+    v = v.strip()
+    if not v:
+        return None
+    if v not in SUPPORT:
+        problems.append(f"{where}: unknown value {v!r}")
+    return SUPPORT.get(v)
+
+
+def lte_ca(v: str, problems: list[str], where: str) -> dict:
+    """'4CA' -> lte_ca yes, lte_ca_max 4."""
+    m = re.fullmatch(r"(\d+)CA", v.strip())
+    if m and int(m[1]) >= 2:
+        return {"lte_ca": "yes", "lte_ca_max": int(m[1])}
+    return {"lte_ca": support(v, problems, where)}
+
+
+def endc(v: str, op: str, problems: list[str], where: str) -> dict:
+    """'n78+LTE 5CA\\nn1+LTE 5CA' (or '、'-separated) -> combos; '待確認' -> to_check."""
+    if v.strip() in SUPPORT or not v.strip():
+        return {"endc": support(v, problems, where)}
+    combos, other = [], []
+    items = [re.sub(r"\s+", "", x) for x in re.split(r"[\n、]", v)]
+    for pos, item in enumerate(x for x in items if x):
+        m = COMBO_RE.fullmatch(item)
+        if item == "不支援" and checklist_position(combos, op, pos):
+            combos.append({"nr": CHECKLIST[op][pos], "supported": False})
+            continue
+        if not m:
+            other.append(item)
+            if not re.fullmatch(r"\(.*\)", item):  # a remark: '(訊號差才觸發組合)'
+                problems.append(f"{where}: EN-DC item not understood: {item!r}")
+            continue
+        combo = {"nr": [int(b) for b in re.findall(r"n(\d+)", m[2])], "supported": not m[1]}
+        if m[3] and m[3] != "?":
+            if m[1]:
+                problems.append(f"{where}: unsupported combo with carriers: {item!r}")
+            combo["lte_cc"] = int(m[3])
+        combos.append(combo)
+    return {"endc_combos": combos, "endc_other": other}
+
+
+def checklist_position(combos: list[dict], op: str, pos: int) -> bool:
+    """Whether the combos so far follow the operator's checklist up to `pos`."""
+    lst = CHECKLIST[op]
+    return len(combos) == pos < len(lst) and all(c["nr"] == lst[i] for i, c in enumerate(combos))
+
+
+# --------------------------------------------------------------------------
+# Matching to GSMArena
+# --------------------------------------------------------------------------
+
+BRANDS = {"POCO": "Xiaomi Poco", "Black Shark": "Xiaomi Black Shark"}
+# gsmarena's names for phones the list calls otherwise
+ALIASES = {
+    "Apple iPhone Air": "Apple iPhone 17 Air",
+    "Lenovo Legion Phone Duel": "Lenovo Legion Duel",
+    "Lenovo Legion Phone Duel 2": "Lenovo Legion Duel 2",
+    "Realme GT大師版": "Realme GT Master",
+    "Realme GT 7": "Realme GT 7 5G",  # not the Chinese Realme GT7 5G
+    "VIVO Y55s": "vivo Y55s (2023)",
+    "Apple iPhone Duo": "Apple iPhone Duo Fold",
+    "ASUS ROG Phone 9 Pro Edition": "Asus ROG Phone 9 Pro",  # a 9 Pro configuration
+}
+# a variant in parentheses, in order of preference (phones sold in Taiwan are global)
+VARIANTS = ["global", "international", ""]
+
+
+def key(name: str) -> str:
+    """Lowercase letters, digits and '+' only."""
+    return re.sub(r"[^a-z0-9+]", "", name.lower())
+
+
+def list_names(brand: str, model: str) -> list[str]:
+    """The list's brand and model as gsmarena would name the phone (candidates)."""
+    brand = BRANDS.get(brand, brand)
+    model = squash(re.sub(r"\([^)]*[^\x00-\x7f][^)]*\)", "", model))  # (未上市), ...
+    model = re.sub(r"\(CPH\d+\)|\bX[QT]-[A-Z]{2}\d+\b", "", model)  # model codes
+    model = squash(model.replace(" with 5G", " 5G"))
+    if model.lower().startswith(brand.split()[0].lower() + " "):
+        model = model.split(" ", 1)[1]  # 'Nothing Phone 2', 'LG WING'
+    if brand == "Motorola":
+        model = re.sub(r"^(g|pad)(?=[\s\d])", lambda m: "Moto " + m[1], model)
+    if brand == "SAMSUNG":
+        model = re.sub(r"^Galaxy Fold", "Galaxy Z Fold", model)
+    name = f"{brand} {model}"
+    if model.startswith("Fairphone"):
+        name = model
+    if name in ALIASES:
+        return [ALIASES[name]]
+    if re.search(r"[^\x00-\x7f]", name):
+        return []  # Chinese words would be dropped from the key: an alias is needed
+    names = [name]
+    if brand == "Xiaomi" and re.match(r"MI \d", model):  # 'MI 15' -> 'Xiaomi 15', 'MI 10T'
+        names.insert(0, f"Xiaomi {model[3:]}")
+    return names
+
+
+def device_index() -> dict[str, list[tuple[str, str, str]]]:
+    """Name key -> [(variant, slug, full name)]: the whole name, and the name without
+    a final parenthesis as a variant ('(Global)'; also '(3a)', which no list name has)."""
+    idx = defaultdict(list)
+    for line in DEVICES.open(encoding="utf-8"):
+        d = json.loads(line)
+        idx[key(d["full_name"])].append(("", d["slug"], d["full_name"]))
+        m = re.fullmatch(r"(.+?) \(([^)]*)\)", d["full_name"])
+        if m:
+            idx[key(m[1])].append((m[2].lower(), d["slug"], d["full_name"]))
+    return idx
+
+
+def match(name: str, idx: dict) -> tuple[str, str] | list[str] | None:
+    """-> (slug, full name), or the candidates when ambiguous, or None."""
+    k = key(name)
+    other = k[:-2] if k.endswith("5g") else k + "5g"
+    for cands in (idx.get(k), idx.get(other)):
+        if not cands:
+            continue
+        exact = [c for c in cands if c[2].lower() == name.lower()]
+        if len(exact) == 1:  # 'Realme GT 7 5G', not 'Realme GT7 5G'
+            return exact[0][1], exact[0][2]
+        for v in VARIANTS:
+            hits = [c for c in cands if c[0] == v]
+            if len(hits) == 1:
+                return hits[0][1], hits[0][2]
+        if len(cands) == 1 and cands[0][0] in ("china", "india", "global", "international"):
+            return cands[0][1], cands[0][2]
+        return [c[2] for c in cands]
+    return None
+
+
+# --------------------------------------------------------------------------
+# Main
+# --------------------------------------------------------------------------
+
+
+def load() -> tuple[dict, dict]:
+    """The list (the JS file's object literal, which is JSON) and its provenance."""
+    js = SRC.read_text(encoding="utf-8")
+    data = json.loads(js[js.index("{") : js.rindex("}") + 1])
+    return data, json.loads(SRC.with_suffix(".json").read_text(encoding="utf-8"))
+
+
+def parse(data: dict, meta: dict, problems: list[str], unmatched: list[str]) -> list[dict]:
+    """One document per row."""
+    idx = device_index()
+    source = {
+        "file": "combos/phone-combo-data.js",
+        "url": meta["url"],
+        "sheet": data["source"],
+        "updated": data["updated"].replace("/", "-"),
+        "sha256": meta["sha256"],
+        "downloaded_at": meta["downloaded_at"],
+    }
+    docs = []
+    for i, r in enumerate(data["rows"], 1):
+        where = f"row {i} {r['brand']} {r['model']}"
+        ops = {
+            op: {
+                **lte_ca(r["lte"][op], problems, f"{where} lte {op}"),
+                "nr_nsa": support(r["nrNsa"][op], problems, f"{where} nrNsa {op}"),
+                **endc(r["endc"][op], op, problems, f"{where} endc {op}"),
+            }
+            for op in ("cht", "fet", "twm")
+        }
+        doc = {
+            "_schema": "phone-combos/1",
+            "brand": r["brand"].strip(),
+            "model": squash(r["model"]),
+            "soc": r["soc"].strip() or None,
+            "operators": ops,
+            "nr_fr2": support(r["nrFr2"], problems, f"{where} nrFr2"),
+            "note": r["note"].strip() or None,
+            "source": {**source, "row": i},
+        }
+        hit = None
+        for name in list_names(r["brand"], r["model"]):
+            hit = match(name, idx)
+            if hit:
+                break
+        if isinstance(hit, tuple):
+            doc["gsmarena_slug"], doc["gsmarena_name"] = hit
+        else:
+            why = f"ambiguous: {', '.join(hit)}" if hit else "not found"
+            unmatched.append(f"{r['brand']} {squash(r['model'])} -> {why}")
+        docs.append(prune(doc, set()))
+    return docs
+
+
+def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
+    """Validate with the model; a document must survive it unchanged."""
+    out, errors = [], []
+    for d in docs:
+        where = f"row {d['source']['row']}"
+        try:
+            dumped = PhoneCombos.model_validate(d).model_dump(by_alias=True, exclude_none=True)
+        except ValidationError as e:
+            errors.append(f"{where}: {e}")
+            continue
+        if json.dumps(dumped, sort_keys=True) != json.dumps(d, sort_keys=True):
+            errors.append(f"{where}: changed by the model (types coerced?)")
+        out.append(dumped)
+    return out, errors
+
+
+def main() -> int:
+    """Parse, validate, write, report."""
+    data, meta = load()
+    problems: list[str] = []
+    unmatched: list[str] = []
+    docs, errors = validate(parse(data, meta, problems, unmatched))
+    print(f"phones {len(docs)} (list updated {data['updated']})")
+    if errors:
+        print(f"validation errors (Pydantic model): {len(errors)}, nothing written")
+        print("\n".join(errors[:20]))
+        return 1
+    tmp = OUT.with_name(OUT.name + ".part")
+    with tmp.open("w", encoding="utf-8") as fh:
+        for d in docs:
+            fh.write(json.dumps(d, ensure_ascii=False) + "\n")
+    tmp.replace(OUT)
+    print(f"written to {OUT.relative_to(ROOT)}")
+    # an unknown value is lost; an item not understood is kept in endc_other
+    lost = [p for p in problems if "unknown value" in p]
+    print(f"unknown values (lost): {len(lost)}, warnings: {len(problems) - len(lost)}")
+    for p in problems:
+        print("  ", p)
+    print(f"matched to GSMArena: {len(docs) - len(unmatched)}, not matched: {len(unmatched)}")
+    for u in unmatched:
+        print("  ", u)
+    return 1 if lost else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

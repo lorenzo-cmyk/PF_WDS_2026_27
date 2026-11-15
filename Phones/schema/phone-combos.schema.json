@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gsmarena-datasheets:phone-combos:1",
+  "$defs": {
+    "Combo": {
+      "additionalProperties": false,
+      "description": "One EN-DC combo: 'n78+n28+LTE 3CA', 'n78+LTE 1CC', '不支援n78+n1+LTE'.",
+      "properties": {
+        "nr": {
+          "description": "NR bands, as written ('n78+n78' is intra-band NR CA)",
+          "items": {
+            "maximum": 512,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "lte_cc": {
+          "description": "LTE component carriers; absent when not given ('?CA') or unsupported",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "supported": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "nr",
+        "supported"
+      ],
+      "title": "Combo",
+      "type": "object"
+    },
+    "ComboSource": {
+      "additionalProperties": false,
+      "description": "Where the row comes from.",
+      "properties": {
+        "file": {
+          "const": "combos/phone-combo-data.js",
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sheet": {
+          "description": "the spreadsheet the list is exported from",
+          "minLength": 1,
+          "type": "string"
+        },
+        "updated": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "row": {
+          "description": "position in the list",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "downloaded_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "url",
+        "sheet",
+        "updated",
+        "row",
+        "sha256",
+        "downloaded_at"
+      ],
+      "title": "ComboSource",
+      "type": "object"
+    },
+    "Operator": {
+      "additionalProperties": false,
+      "description": "What a phone does on one operator's network.",
+      "properties": {
+        "lte_ca": {
+          "description": "LTE carrier aggregation",
+          "enum": [
+            "yes",
+            "no",
+            "partial",
+            "to_check"
+          ],
+          "type": "string"
+        },
+        "lte_ca_max": {
+          "description": "most LTE carriers aggregated ('4CA' -> 4)",
+          "minimum": 2,
+          "type": "integer"
+        },
+        "nr_nsa": {
+          "description": "5G NR non-standalone",
+          "enum": [
+            "yes",
+            "no",
+            "partial",
+            "to_check"
+          ],
+          "type": "string"
+        },
+        "endc": {
+          "description": "when the list gives no combos",
+          "enum": [
+            "yes",
+            "no",
+            "partial",
+            "to_check"
+          ],
+          "type": "string"
+        },
+        "endc_combos": {
+          "items": {
+            "$ref": "#/$defs/Combo"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "endc_other": {
+          "description": "items that are not combos: remarks, or not understood",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Operator",
+      "type": "object"
+    },
+    "Operators": {
+      "additionalProperties": false,
+      "description": "Chunghwa Telecom, Far EasTone, Taiwan Mobile.",
+      "properties": {
+        "cht": {
+          "$ref": "#/$defs/Operator"
+        },
+        "fet": {
+          "$ref": "#/$defs/Operator"
+        },
+        "twm": {
+          "$ref": "#/$defs/Operator"
+        }
+      },
+      "title": "Operators",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One phone of the combos list.",
+  "properties": {
+    "_schema": {
+      "const": "phone-combos/1",
+      "type": "string"
+    },
+    "brand": {
+      "description": "as written in the list ('SAMSUNG', 'POCO')",
+      "minLength": 1,
+      "type": "string"
+    },
+    "model": {
+      "description": "as written in the list",
+      "minLength": 1,
+      "type": "string"
+    },
+    "gsmarena_slug": {
+      "description": "the matching GSMArena device, if found",
+      "pattern": "^[^\\s/\\\\\\\"'<>|?#.][^\\s/\\\\\\\"'<>|?#]*-[0-9]+$",
+      "type": "string"
+    },
+    "gsmarena_name": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "soc": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "operators": {
+      "$ref": "#/$defs/Operators",
+      "description": "absent when the list gives nothing"
+    },
+    "nr_fr2": {
+      "description": "5G mmWave",
+      "enum": [
+        "yes",
+        "no",
+        "partial",
+        "to_check"
+      ],
+      "type": "string"
+    },
+    "note": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/ComboSource"
+    }
+  },
+  "required": [
+    "_schema",
+    "brand",
+    "model",
+    "source"
+  ],
+  "title": "phone-combos/1",
+  "type": "object"
+}

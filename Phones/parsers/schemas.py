@@ -1,6 +1,6 @@
 """
 Writes every JSON Schema in schema/ from the Pydantic models (listing_models.py,
-datasheet_models.py).
+datasheet_models.py, combo_models.py).
 
     .venv/bin/python -m parsers.schemas            # write schema/*.schema.json
     .venv/bin/python -m parsers.schemas --check    # fail if schema/ is out of date
@@ -15,6 +15,7 @@ from pathlib import Path
 from pydantic.json_schema import GenerateJsonSchema
 
 from .base_models import Model
+from .combo_models import PhoneCombos
 from .datasheet_models import Datasheet
 from .listing_models import DOCUMENTS
 
@@ -58,7 +59,7 @@ def json_schema(model: type[Model]) -> dict:
 
 def schema_files() -> dict[Path, str]:
     """schema/ file -> content generated from the models."""
-    models = [*DOCUMENTS.values(), ("datasheet", Datasheet)]
+    models = [*DOCUMENTS.values(), ("datasheet", Datasheet), ("phone-combos", PhoneCombos)]
     return {
         SCHEMA_DIR
         / f"{file}.schema.json": json.dumps(json_schema(model), indent=2, ensure_ascii=False)

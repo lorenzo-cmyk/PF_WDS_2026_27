@@ -11,6 +11,7 @@ parsers/                 offline parsers of the saved pages -> data/parsed/*.jso
   listings.py            brand pages, validated with listing_models.py
   datasheets.py          spec pages, one parser per row in datasheet_fields.py,
                          validated with datasheet_models.py
+  combos.py              CA / EN-DC combos list, validated with combo_models.py
   schemas.py             writes schema/ from the models
   base_models.py         shared base model and field types
   text.py                shared text helpers
@@ -29,6 +30,7 @@ missing from the result.
 python3 scraper/scrape.py discover        # find the phones   -> data/phones.tsv
 python3 scraper/scrape.py fetch           # download them     -> data/phones/, data/images/
 python3 scraper/scrape.py status          # progress: saved / missing, by source and brand
+python3 scraper/scrape.py combos          # CA / EN-DC combos list -> data/combos/
 ```
 
 Parsers (offline, from the repository root, need a venv):
@@ -38,6 +40,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m parsers.listings          # brand pages -> data/parsed/{brands,pages,devices}.jsonl
 .venv/bin/python -m parsers.datasheets        # spec pages -> data/parsed/datasheets.jsonl (after the above)
 .venv/bin/python -m parsers.datasheets SLUG   # print one phone's document, write nothing
+.venv/bin/python -m parsers.combos            # combos list -> data/parsed/combos.jsonl (after listings)
 .venv/bin/python -m parsers.schemas           # regenerate schema/ from the models
 .venv/bin/python -m parsers.schemas --check   # fail if schema/ is out of date
 ```
@@ -101,6 +104,15 @@ A 429 or 403 from gsmarena defers the phones that need gsmarena to a later run (
 one is logged); a 429 from the Wayback Machine stops the run. When the Wayback index
 is down, the lookup gives up after two attempts and gsmarena is used instead.
 
+**CA / EN-DC combos** — [aizhen-93's list](https://aizhen-93.github.io/Telecom/SpectrumInfo466_v1/)
+of what each phone aggregates on Taiwan's networks (Chunghwa, Far EasTone, Taiwan
+Mobile): most LTE carriers, NR NSA, EN-DC combos, mmWave. Their bands are largely
+Italy's (B1, B3, B7, B28, n1, n28, n38, n78; not B20, B32, B40), so it reads as how much a
+modem aggregates. Each phone is matched to a GSMArena device by name, preferring the
+global variant; names that cannot be matched, or match several devices, are reported.
+A bare *不支援* ("not supported") stands for the combo at its position in the
+operator's checklist (FET: n78, n28, n78+n28, n78+n38, n78+n41).
+
 ## Output (`data/`, not in git)
 
 | Path | Contents |
@@ -110,8 +122,10 @@ is down, the lookup gives up after two attempts and gsmarena is used instead.
 | `phones/<slug>.json` | provenance: source (`wayback`/`live`), snapshot, why, sha256, picture |
 | `images/<file>` (+ `.json`) | raw main picture, original file name |
 | `listings/` | raw brand index and listing pages used for discovery (+ `.json`) |
+| `combos/phone-combo-data.js` (+ `.json`) | raw combos list, bytes as received |
 | `failed.tsv` | phones that could not be fetched, and why (latest failure each; cleared on success) |
 | `parsed/brands.jsonl` | brand index: id, slug, name, devices declared, position, site-menu link |
 | `parsed/pages.jsonl` | one per saved listing page: brand, page, devices, page bar, provenance |
 | `parsed/devices.jsonl` | one per device, any year, rumors included: identity, announcement, specs from the blurb, derived kind, where it appears; absent fields omitted, never null |
 | `parsed/datasheets.jsonl` | one per saved spec page: the spec table and the note above it, typed; unparsed fragments in `notes`/`other`, unknown rows in `unrecognized_rows` |
+| `parsed/combos.jsonl` | one per phone of the combos list: per operator LTE CA, NR NSA, EN-DC combos; the matching GSMArena slug |

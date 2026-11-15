@@ -15,6 +15,7 @@ datasheets.py (spec pages).
     python3 scraper/scrape.py fetch --limit 50         # ...or a few at a time
     python3 scraper/scrape.py fetch realme_c01-15025   # ...or specific slugs / URLs / files
     python3 scraper/scrape.py status                   # what is saved, from where, what is missing
+    python3 scraper/scrape.py combos                   # CA / EN-DC combos list -> data/combos/
 
 Discovery. Reads the brand index, then every page of each brand's listing (50
 devices a page; see BrandReader for the unlinked last page and --heuristic). A brand's
@@ -45,6 +46,7 @@ Layout:
     data/listings/<page>.html    raw brand index / listing pages used for discovery (+ .json)
     data/failed.tsv              phones that could not be fetched, and why (latest
                                  failure per phone; cleared when it succeeds)
+    data/combos/<file>           raw CA / EN-DC combos list (aizhen-93's Taiwan list, + .json)
 
 A saved file is never downloaded again unless you pass --refresh; commands resume
 where they stopped; --offline never contacts any endpoint. Requests are sequential
@@ -83,11 +85,15 @@ PHONES_TSV = DATA / "phones.tsv"
 FAILED_TSV = DATA / "failed.tsv"
 TSV_COLUMNS = ["slug", "brand", "kind", "announced"]
 FAILED_COLUMNS = ["failed_at", "slug", "reason"]
+COMBOS_DIR = DATA / "combos"
+# Per-phone LTE CA / EN-DC combos measured on Taiwan's networks (a JS file of data)
+COMBOS_URL = "https://aizhen-93.github.io/Telecom/SpectrumInfo466_v1/phone-combo-data.js"
 
-DELAYS = {"live": 6.0, "wayback": 4.5, "cdx": 2.0, "cdn": 1.5}  # seconds between requests
+# seconds between requests
+DELAYS = {"live": 6.0, "wayback": 4.5, "cdx": 2.0, "cdn": 1.5, "web": 1.0}
 # attempts per request on network errors / 5xx (backoff 15 s, 30 s, ...). The CDX index
 # is only a lookup: when it is down, fall back to gsmarena quickly instead of waiting.
-ATTEMPTS = {"live": 4, "wayback": 4, "cdx": 2, "cdn": 3}
+ATTEMPTS = {"live": 4, "wayback": 4, "cdx": 2, "cdn": 3, "web": 3}
 
 BROWSER_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -313,6 +319,15 @@ class Net:
         if not is_image(data):
             raise Unavailable("picture not available (no valid image from CDN or Wayback)")
         return data, "wayback"
+
+    # --- other sites ---
+    def web(self, url: str) -> bytes:
+        """A file from any other site."""
+        try:
+            data, _ = self._open("web", url, ARCHIVE_HEADERS)
+        except HTTPError as e:
+            raise Unavailable(f"{urlsplit(url).netloc} HTTP {e.code}") from e
+        return data
 
 
 def write_atomic(path: Path, data: bytes):
@@ -961,6 +976,23 @@ def cmd_status(_net: Net, _args):
         log("missing by brand: " + ", ".join(f"{b} {n}" for b, n in top))
 
 
+def cmd_combos(net: Net, args):
+    """Download the CA / EN-DC combos list (once; again with --refresh)."""
+    path = COMBOS_DIR / urlsplit(COMBOS_URL).path.rsplit("/", 1)[-1]
+    if path.exists() and not args.refresh:
+        log(f"{path.relative_to(DATA.parent)} already saved (--refresh to download it again)")
+        return
+    data = net.web(COMBOS_URL)
+    if b"phoneComboData" not in data:
+        raise Unavailable(f"{COMBOS_URL}: not the combos list")
+    write_atomic(path, data)
+    write_meta(
+        path.with_suffix(".json"),
+        {"url": COMBOS_URL, "downloaded_at": iso(utcnow()), "sha256": sha256(data)},
+    )
+    log(f"saved {path.relative_to(DATA.parent)} ({len(data):,} bytes)")
+
+
 def main():
     """Command line."""
     ap = argparse.ArgumentParser(
@@ -996,6 +1028,8 @@ def main():
     p.add_argument("--limit", type=int)
     p.add_argument("--refresh", action="store_true", help="re-download files already saved")
     sub.add_parser("status", help="summary of what is saved and missing")
+    p = sub.add_parser("combos", help="download the CA / EN-DC combos list -> data/combos/")
+    p.add_argument("--refresh", action="store_true", help="download it again")
     args = ap.parse_args()
 
     for d in (PHONES_DIR, IMAGES_DIR, LISTINGS_DIR):
