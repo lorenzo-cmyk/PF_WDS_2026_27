@@ -1,0 +1,10 @@
+{
+  "_about": "Filter scales, the single source for backend and frontend (RangeSlider and SegmentedControl READMEs). Slider stops are values at equal distances along the track; a thumb at either end means no limit.",
+  "price": { "stops": [0, 100, 200, 300, 400, 500, 700, 1000, 1500], "step": 10 },
+  "battery": { "stops": [2000, 3000, 4000, 4500, 5000, 5500, 6000, 7000, 10000], "step": 100 },
+  "screen": { "stops": [4, 5.5, 6, 6.3, 6.5, 6.7, 6.9, 7.2, 7.5], "step": 0.1 },
+  "weight": { "stops": [100, 150, 170, 185, 200, 215, 235, 260, 300], "step": 5 },
+  "year": { "min": 2023, "max": 2026 },
+  "binsPerSegment": 4,
+  "thresholds": { "ram": [4, 8, 12, 16], "storage": [128, 256, 512], "refresh": [90, 120, 144] }
+}

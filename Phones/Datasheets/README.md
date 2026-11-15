@@ -114,6 +114,8 @@ Mobile): most LTE carriers, NR NSA, EN-DC combos, mmWave. Their bands are largel
 Italy's (B1, B3, B7, B28, n1, n28, n38, n78; not B20, B32, B40), so it reads as how much a
 modem aggregates. Each phone is matched to a GSMArena device by name, preferring the
 global variant; names that cannot be matched, or match several devices, are reported.
+A GSMArena phone is matched by one row at most: where the list has variants of a name
+(*Xperia 1 V XQ-DQ72*, *Phone(3a) Pro(未上市)*), the plain name keeps the match.
 A bare *不支援* ("not supported") stands for the combo at its position in the
 operator's checklist (FET: n78, n28, n78+n28, n78+n38, n78+n41).
 Each phone also gets `capabilities`, independent of the operator: the best of the

@@ -1,0 +1,196 @@
+"use client";
+// One conversation across pages: the thread, the open state and the transport live here,
+// above the catalogue and the datasheet. The thread is kept in sessionStorage so a reload
+// doesn't lose it; "New chat" clears it.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { getCards, type CardData, type Facets } from "@/lib/api";
+import { makeTransport, UNREACHABLE, type ChatEvent, type ChatRequest, type CompareEvent, type PickItem, type QuestionEvent } from "@/lib/chat";
+
+export type ThreadItem =
+  | { kind: "user"; id: string; text: string }
+  | { kind: "assistant"; id: string; turn: string; text: string; typing?: boolean; error?: string; retry?: ChatRequest; picks?: PickItem[]; more?: { count: number; href: string } }
+  | { kind: "question"; id: string; turn: string; q: QuestionEvent; answered?: boolean }
+  | { kind: "compare"; id: string; turn: string; data: CompareEvent };
+
+interface ChatState {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  items: ThreadItem[];
+  suggestions: string[];
+  busy: boolean;
+  cards: Record<string, CardData>;
+  catalogueSize: number | null;
+  facets: Facets | null;
+  page: { slug: string; name: string } | null;
+  setPage: (p: { slug: string; name: string } | null) => void;
+  sendText: (text: string) => void;
+  answer: (q: QuestionEvent, value: unknown, text: string, itemId: string) => void;
+  /** Resends the turn that failed in this error message. */
+  retry: (itemId: string) => void;
+  /** "stub" while the scripted demo answers; the welcome says so. */
+  mode: string | null;
+  reset: () => void;
+}
+
+const Ctx = createContext<ChatState | null>(null);
+export function useChat(): ChatState {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useChat outside ChatProvider");
+  return c;
+}
+
+const KEY = "pf-chat";
+let seq = 0;
+const uid = () => Date.now().toString(36) + "-" + (seq++).toString(36);
+
+export function ChatProvider({ children }: { children: ReactNode }) {
+  const [open, setOpenState] = useState(false);
+  const [items, setItems] = useState<ThreadItem[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [cards, setCards] = useState<Record<string, CardData>>({});
+  const [catalogueSize, setSize] = useState<number | null>(null);
+  const [facets, setFacets] = useState<Facets | null>(null);
+  const [page, setPage] = useState<{ slug: string; name: string } | null>(null);
+  const [mode, setMode] = useState<string | null>(null);
+  const transport = useRef(makeTransport());
+  const abort = useRef<AbortController | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const itemsRef = useRef<ThreadItem[]>([]);
+  itemsRef.current = items;
+
+  // Restore the conversation after a reload; save it as it changes.
+  useEffect(() => {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+      if (s) {
+        // A reply cut off by the reload can't resume: drop its typing state.
+        setItems((s.items || []).filter((i: ThreadItem) => !(i.kind === "assistant" && i.typing && !i.text)).map((i: ThreadItem) => (i.kind === "question" ? { ...i, answered: true } : i)));
+        setSuggestions(s.suggestions || []);
+        setOpenState(!!s.open);
+      }
+    } catch { /* storage unavailable */ }
+    setHydrated(true);
+  }, []);
+  // Saving starts only once the restored state is in place.
+  useEffect(() => {
+    if (!hydrated) return;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ items, suggestions, open })); } catch { /* ignore */ }
+  }, [hydrated, items, suggestions, open]);
+
+  // The catalogue's size (welcome text, subtitle) and distributions (budget slider histogram).
+  useEffect(() => {
+    fetch("/api/phones?items=0").then((r) => r.json()).then((d) => { setSize(d.catalogueSize); setFacets(d.facets); }).catch(() => {});
+    fetch("/api/chat/info").then((r) => r.json()).then((d) => setMode(d.mode)).catch(() => {});
+  }, []);
+
+  // Card data for every phone the thread mentions.
+  useEffect(() => {
+    const need = new Set<string>();
+    for (const i of items) if (i.kind === "assistant") for (const p of i.picks || []) if (!cards[p.slug]) need.add(p.slug);
+    if (!need.size) return;
+    getCards(Array.from(need)).then((list) => setCards((c) => ({ ...c, ...Object.fromEntries(list.map((x) => [x.slug, x])) }))).catch(() => {});
+  }, [items, cards]);
+
+  const lastPicks = useCallback((list: ThreadItem[]) => {
+    for (let i = list.length - 1; i >= 0; i--) { const it = list[i]; if (it.kind === "assistant" && it.picks?.length) return it.picks.map((p) => p.slug); }
+    return [];
+  }, []);
+
+  const run = useCallback((req: ChatRequest) => {
+    abort.current?.abort();
+    const ac = new AbortController();
+    abort.current = ac;
+    const turn = uid();
+    let current: string | null = uid();
+    setBusy(true);
+    setSuggestions([]);
+    setItems((list) => [...list, { kind: "assistant", id: current!, turn, text: "", typing: true }]);
+
+    // The target message is fixed when the event arrives: updaters run later, at render.
+    const patchCurrent = (f: (i: Extract<ThreadItem, { kind: "assistant" }>) => Extract<ThreadItem, { kind: "assistant" }>) => {
+      if (!current) current = uid();
+      const id = current;
+      setItems((list) => {
+        if (!list.some((i) => i.id === id)) list = [...list, { kind: "assistant", id, turn, text: "" }];
+        return list.map((i) => (i.id === id && i.kind === "assistant" ? f(i) : i));
+      });
+    };
+    const dropEmpty = (list: ThreadItem[]) => list.filter((i) => !(i.kind === "assistant" && i.turn === turn && !i.text && !i.picks && !i.error));
+
+    function onEvent(e: ChatEvent) {
+      if (ac.signal.aborted) return;
+      switch (e.type) {
+        case "typing":
+          break;
+        case "text":
+          patchCurrent((i) => ({ ...i, typing: false, text: i.text + e.delta }));
+          break;
+        case "picks":
+          patchCurrent((i) => ({ ...i, typing: false, picks: e.items, more: e.more }));
+          break;
+        case "question":
+        case "compare": {
+          const item: ThreadItem = e.type === "question" ? { kind: "question", id: uid(), turn, q: e } : { kind: "compare", id: uid(), turn, data: e };
+          setItems((list) => [...dropEmpty(list), item]);
+          current = null; // later text starts a new message below
+          break;
+        }
+        case "error":
+          patchCurrent((i) => ({ ...i, typing: false, text: e.message || UNREACHABLE, error: e.message || UNREACHABLE, retry: req }));
+          break;
+        case "done":
+          setSuggestions(e.suggestions || []);
+          setItems((list) => dropEmpty(list).map((i) => (i.kind === "assistant" && i.turn === turn ? { ...i, typing: false } : i)));
+          break;
+      }
+    }
+
+    transport.current.send(req, onEvent, ac.signal)
+      .catch((err) => { if (err?.name !== "AbortError") onEvent({ type: "error", message: UNREACHABLE }); })
+      .finally(() => { if (abort.current === ac) { setBusy(false); setItems((list) => dropEmpty(list)); } });
+  }, []);
+
+  const withContext = useCallback((req: ChatRequest, list: ThreadItem[]): ChatRequest => ({
+    ...req, context: { slug: page?.slug, lastPicks: lastPicks(list) },
+  }), [page, lastPicks]);
+
+  const sendText = useCallback((text: string) => {
+    const next: ThreadItem[] = [...itemsRef.current, { kind: "user", id: uid(), text }];
+    itemsRef.current = next;
+    setItems(next);
+    run(withContext({ text }, next));
+  }, [run, withContext]);
+
+  const answer = useCallback((q: QuestionEvent, value: unknown, text: string, itemId: string) => {
+    const next: ThreadItem[] = [
+      ...itemsRef.current.map((i) => (i.id === itemId && i.kind === "question" ? { ...i, answered: true } : i)),
+      { kind: "user", id: uid(), text },
+    ];
+    itemsRef.current = next;
+    setItems(next);
+    run(withContext({ answer: { questionId: q.id, value, context: q.context } }, next));
+  }, [run, withContext]);
+
+  const retry = useCallback((itemId: string) => {
+    const it = itemsRef.current.find((i) => i.id === itemId);
+    if (!it || it.kind !== "assistant" || !it.retry) return;
+    const next = itemsRef.current.filter((i) => i.id !== itemId);
+    itemsRef.current = next;
+    setItems(next);
+    run(it.retry);
+  }, [run]);
+
+  const reset = useCallback(() => {
+    abort.current?.abort();
+    setItems([]);
+    setSuggestions([]);
+    setBusy(false);
+  }, []);
+
+  const value = useMemo<ChatState>(() => ({
+    open, setOpen: setOpenState, items, suggestions, busy, cards, catalogueSize, facets, page, setPage,
+    sendText, answer, retry, reset, mode,
+  }), [open, items, suggestions, busy, cards, catalogueSize, facets, page, sendText, answer, retry, reset, mode]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
