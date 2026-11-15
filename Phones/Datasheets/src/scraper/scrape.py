@@ -7,15 +7,15 @@ parsed only as far as the filters need (slug, kind, announcement date); the full
 validated parses of the saved pages are in parsers/: listings.py (brand pages) and
 datasheets.py (spec pages).
 
-    python3 scraper/scrape.py discover                 # every listing page -> data/phones.tsv
-    python3 scraper/scrape.py discover --heuristic     # fewer pages, stopping by announcement year
-    python3 scraper/scrape.py discover --brand realme  # only some brands
-    python3 scraper/scrape.py --offline discover       # re-derive everything from saved pages
-    python3 scraper/scrape.py fetch                    # every phone in phones.tsv (+ its picture)
-    python3 scraper/scrape.py fetch --limit 50         # ...or a few at a time
-    python3 scraper/scrape.py fetch realme_c01-15025   # ...or specific slugs / URLs / files
-    python3 scraper/scrape.py status                   # what is saved, from where, what is missing
-    python3 scraper/scrape.py combos                   # CA / EN-DC combos list -> data/combos/
+    python3 src/scraper/scrape.py discover                 # every listing page -> data/phones.tsv
+    python3 src/scraper/scrape.py discover --heuristic     # fewer pages, by announcement year
+    python3 src/scraper/scrape.py discover --brand realme  # only some brands
+    python3 src/scraper/scrape.py --offline discover       # re-derive everything from saved pages
+    python3 src/scraper/scrape.py fetch                    # every phone in phones.tsv + picture
+    python3 src/scraper/scrape.py fetch --limit 50         # ...or a few at a time
+    python3 src/scraper/scrape.py fetch realme_c01-15025   # ...or specific slugs / URLs / files
+    python3 src/scraper/scrape.py status                   # saved / missing, by source and brand
+    python3 src/scraper/scrape.py combos                   # CA / EN-DC combos list -> data/combos/
 
 Discovery. Reads the brand index, then every page of each brand's listing (50
 devices a page; see BrandReader for the unlinked last page and --heuristic). A brand's
@@ -77,7 +77,7 @@ BASE = "https://www.gsmarena.com/"
 CDX = "https://web.archive.org/cdx/search/cdx"
 WAYBACK_RAW = "https://web.archive.org/web/{ts}id_/{url}"  # id_ = bytes as archived
 
-DATA = Path(__file__).resolve().parents[1] / "data"
+DATA = Path(__file__).resolve().parents[2] / "data"
 PHONES_DIR = DATA / "phones"
 IMAGES_DIR = DATA / "images"
 LISTINGS_DIR = DATA / "listings"
@@ -858,7 +858,7 @@ def select_slugs(args, known: dict[str, dict]) -> list[str]:
         return targets_from_args(args.targets)
     if not known:
         sys.exit(
-            "data/phones.tsv is empty: run `scraper/scrape.py discover` first (or pass slugs)."
+            "data/phones.tsv is empty: run `src/scraper/scrape.py discover` first (or pass slugs)."
         )
     rows = [r for r in known.values() if r.get("kind", "phone") == "phone"]
     if args.brand:

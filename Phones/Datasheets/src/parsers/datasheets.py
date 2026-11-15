@@ -14,8 +14,8 @@ numbers of every cell with those of what was parsed from it, and reports what go
 lost. Every document is validated with the Pydantic model; if any is invalid nothing
 is written. Never contacts any endpoint.
 
-    .venv/bin/python -m parsers.datasheets          # parse, validate, write, report
-    .venv/bin/python -m parsers.datasheets SLUG...  # print the documents, write nothing
+    .venv/bin/python -m src.parsers.datasheets          # parse, validate, write, report
+    .venv/bin/python -m src.parsers.datasheets SLUG...  # print the documents, write nothing
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from .datasheet_fields import NUM, item, items_of
 from .datasheet_models import Datasheet
 from .text import prune, squash
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 PHONES_DIR = DATA / "phones"
 OUT_FILE = DATA / "parsed" / "datasheets.jsonl"
@@ -546,7 +546,9 @@ def report(docs: list[dict], stats):
 def main() -> int:
     """Parse, validate, write, report."""
     if not DEVICES_JSONL.exists():
-        print(f"{DEVICES_JSONL.relative_to(ROOT)} is missing: run python -m parsers.listings first")
+        print(
+            f"{DEVICES_JSONL.relative_to(ROOT)} is missing: run python -m src.parsers.listings first"
+        )
         return 1
     brands = load_brands()
     stats = {

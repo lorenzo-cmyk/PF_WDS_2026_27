@@ -1,10 +1,10 @@
 """
 Parses the saved CA / EN-DC combos list (data/combos/phone-combo-data.js, downloaded by
-`scraper/scrape.py combos`) into data/parsed/combos.jsonl, one document per phone,
+`src/scraper/scrape.py combos`) into data/parsed/combos.jsonl, one document per phone,
 validated with combo_models.py. Each phone is matched to a GSMArena device of
-data/parsed/devices.jsonl (run parsers.listings first) by name.
+data/parsed/devices.jsonl (run src.parsers.listings first) by name.
 
-    .venv/bin/python -m parsers.combos
+    .venv/bin/python -m src.parsers.combos
 
 The list was made for Taiwan's networks (CHT, FET, TWM), whose bands are largely
 Italy's: B1, B3, B7, B28, n1, n28, n38, n78 (not B20, B32, B40).
@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from .combo_models import PhoneCombos
 from .text import prune, squash
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 SRC = DATA / "combos" / "phone-combo-data.js"
 DEVICES = DATA / "parsed" / "devices.jsonl"

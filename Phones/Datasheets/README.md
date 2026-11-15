@@ -1,23 +1,27 @@
-# gsmarena-datasheets
+# Datasheets
 
 A local snapshot of the raw GSMArena datasheet page and main picture of every phone
 announced 2023–2026, and parsers for the saved brand and spec pages. GSMArena is the source of
 truth; pages are kept byte-for-byte, so parsing can be redone without new requests.
 
 ```
-scraper/scrape.py        downloads (Python 3.10+, standard library only); parses only
-                         what its filters need (TSV as working format)
-parsers/                 offline parsers of the saved pages -> data/parsed/*.jsonl
-  listings.py            brand pages, validated with listing_models.py
-  datasheets.py          spec pages, one parser per row in datasheet_fields.py,
-                         validated with datasheet_models.py
-  combos.py              CA / EN-DC combos list, validated with combo_models.py
-  schemas.py             writes schema/ from the models
-  base_models.py         shared base model and field types
-  text.py                shared text helpers
-schema/                  JSON Schemas of every output document (generated)
-data/                    the snapshot (not in git, see Output)
+Datasheets/
+  src/
+    scraper/scrape.py      downloads (Python 3.10+, standard library only); parses only
+                           what its filters need (TSV as working format)
+    parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
+      listings.py          brand pages, validated with listing_models.py
+      datasheets.py        spec pages, one parser per row in datasheet_fields.py,
+                           validated with datasheet_models.py
+      combos.py            CA / EN-DC combos list, validated with combo_models.py
+      schemas.py           writes schema/ from the models
+      base_models.py       shared base model and field types
+      text.py              shared text helpers
+  schema/                  JSON Schemas of every output document (generated)
+  data/                    the snapshot (not in git, see Output)
 ```
+
+Every command below runs from `Datasheets/`.
 
 Both parsers aim to be lossless and validate every document with Pydantic. The datasheet
 parser covers only the datasheet: what changes with the capture date (popularity,
@@ -27,26 +31,26 @@ missing from the result.
 ## Usage
 
 ```sh
-python3 scraper/scrape.py discover        # find the phones   -> data/phones.tsv
-python3 scraper/scrape.py fetch           # download them     -> data/phones/, data/images/
-python3 scraper/scrape.py status          # progress: saved / missing, by source and brand
-python3 scraper/scrape.py combos          # CA / EN-DC combos list -> data/combos/
+python3 src/scraper/scrape.py discover        # find the phones   -> data/phones.tsv
+python3 src/scraper/scrape.py fetch           # download them     -> data/phones/, data/images/
+python3 src/scraper/scrape.py status          # progress: saved / missing, by source and brand
+python3 src/scraper/scrape.py combos          # CA / EN-DC combos list -> data/combos/
 ```
 
-Parsers (offline, from the repository root, need a venv):
+Parsers (offline, need a venv):
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m parsers.listings          # brand pages -> data/parsed/{brands,pages,devices}.jsonl
-.venv/bin/python -m parsers.datasheets        # spec pages -> data/parsed/datasheets.jsonl (after the above)
-.venv/bin/python -m parsers.datasheets SLUG   # print one phone's document, write nothing
-.venv/bin/python -m parsers.combos            # combos list -> data/parsed/combos.jsonl (after listings)
-.venv/bin/python -m parsers.schemas           # regenerate schema/ from the models
-.venv/bin/python -m parsers.schemas --check   # fail if schema/ is out of date
+.venv/bin/python -m src.parsers.listings          # brand pages -> data/parsed/{brands,pages,devices}.jsonl
+.venv/bin/python -m src.parsers.datasheets        # spec pages -> data/parsed/datasheets.jsonl (after the above)
+.venv/bin/python -m src.parsers.datasheets SLUG   # print one phone's document, write nothing
+.venv/bin/python -m src.parsers.combos            # combos list -> data/parsed/combos.jsonl (after listings)
+.venv/bin/python -m src.parsers.schemas           # regenerate schema/ from the models
+.venv/bin/python -m src.parsers.schemas --check   # fail if schema/ is out of date
 ```
 
 Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black .`
-and `.venv/bin/pylint scraper parsers` (settings in `pyproject.toml`).
+and `.venv/bin/pylint src` (settings in `pyproject.toml`).
 
 Useful options: `discover --heuristic` (fewer listing pages, see below),
 `discover --brand realme apple`, `discover --from 2024 --to 2026`,
@@ -57,7 +61,7 @@ Useful options: `discover --heuristic` (fewer listing pages, see below),
 The full run takes hours. In the background:
 
 ```sh
-nohup sh -c 'python3 scraper/scrape.py discover && python3 scraper/scrape.py fetch' >> data/run.log 2>&1 &
+nohup sh -c 'python3 src/scraper/scrape.py discover && python3 src/scraper/scrape.py fetch' >> data/run.log 2>&1 &
 ```
 
 Phones are fetched oldest first (the likeliest to have a capture taken long after release).

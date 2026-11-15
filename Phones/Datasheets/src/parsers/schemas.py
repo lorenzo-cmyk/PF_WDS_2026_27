@@ -2,8 +2,8 @@
 Writes every JSON Schema in schema/ from the Pydantic models (listing_models.py,
 datasheet_models.py, combo_models.py).
 
-    .venv/bin/python -m parsers.schemas            # write schema/*.schema.json
-    .venv/bin/python -m parsers.schemas --check    # fail if schema/ is out of date
+    .venv/bin/python -m src.parsers.schemas            # write schema/*.schema.json
+    .venv/bin/python -m src.parsers.schemas --check    # fail if schema/ is out of date
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from .combo_models import PhoneCombos
 from .datasheet_models import Datasheet
 from .listing_models import DOCUMENTS
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "schema"
 SCHEMA_ID = "urn:gsmarena-datasheets:{}"
 
@@ -76,7 +76,7 @@ def main() -> int:
         if "--check" in sys.argv:
             if current != content:
                 stale += 1
-                print(f"{path.relative_to(ROOT)} is out of date: run python -m parsers.schemas")
+                print(f"{path.relative_to(ROOT)} is out of date: run python -m src.parsers.schemas")
         elif current != content:
             path.parent.mkdir(exist_ok=True)
             path.write_text(content, encoding="utf-8")

@@ -13,10 +13,10 @@ display types, camera details) are kept as text.
 
 Every document is validated with the Pydantic models in listing_models.py (the JSON Schemas
 in schema/ are generated from them); if any is invalid nothing is written. Fields
-the page does not give are omitted, never null. Independent of scraper/scrape.py, which only
+the page does not give are omitted, never null. Independent of src/scraper/scrape.py, which only
 does the minimal parsing its filters need. Never contacts any endpoint.
 
-    .venv/bin/python -m parsers.listings     # parse, validate, write, print a coverage report
+    .venv/bin/python -m src.parsers.listings     # parse, validate, write, print a coverage report
 """
 
 from __future__ import annotations
@@ -33,11 +33,11 @@ from pydantic import ValidationError
 from .listing_models import DOCUMENTS
 from .text import num, prune, split_top, squash, tidy
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 LISTINGS_DIR = DATA / "listings"
 OUT_DIR = DATA / "parsed"
-PHONES_TSV = DATA / "phones.tsv"  # written by scraper/scrape.py discover
+PHONES_TSV = DATA / "phones.tsv"  # written by src/scraper/scrape.py discover
 BASE = "https://www.gsmarena.com/"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 PLACEHOLDER_IMAGE = "/bigpic/smartphone.jpg"

@@ -7,7 +7,7 @@ ignore = [".venv"]
 
 [tool.pylint.format]
 max-line-length = 100
-# scraper/scrape.py is one stdlib-only file by design (no dependencies to install);
+# src/scraper/scrape.py is one stdlib-only file by design (no dependencies to install);
 # datasheet_fields.py is one parser per spec-table row
 max-module-lines = 1100
 
