@@ -546,9 +546,7 @@ def report(docs: list[dict], stats):
 def main() -> int:
     """Parse, validate, write, report."""
     if not DEVICES_JSONL.exists():
-        print(
-            f"{DEVICES_JSONL.relative_to(ROOT)} is missing: run python -m src.parsers.listings first"
-        )
+        print(f"{DEVICES_JSONL.relative_to(ROOT)} is missing: run src.parsers.listings first")
         return 1
     brands = load_brands()
     stats = {

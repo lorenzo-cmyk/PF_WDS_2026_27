@@ -33,10 +33,11 @@ def n(s: str) -> int | float:
 
 
 def items_of(s: str, seps=", ") -> list[str]:
-    """Top-level comma items (parentheses kept together), empty items dropped."""
+    """Top-level comma items (parentheses kept together); a separator left at an end
+    ('PDAF,' before a line break, 'Black, ') is dropped, and so are empty items."""
     if seps != ", ":
         s = re.sub(seps, ", ", s)
-    return [i.strip() for i in split_top(s) if i.strip()]
+    return [i.strip(" ,") for i in split_top(s) if i.strip(" ,")]
 
 
 def item(s: str) -> dict:
@@ -182,7 +183,8 @@ def p_status(row):
 
 DIMS = re.compile(
     rf"(?:(?P<state>[A-Z][\w ]*?):\s*)?(?P<h>{NUM}) x (?P<w>{NUM}) x (?P<t>{NUM})"
-    rf"(?: mm)?(?P<alt>(?:(?: or | ?/ ?|-){NUM}(?: mm)?)*)(?: mm)?(?: \([\d. x]+ in\))?"
+    rf"(?: mm)?(?P<alt>(?:(?: or | ?/ ?|-){NUM}(?: mm)?)*)(?: mm)?(?:, (?P<cc>{NUM}) cc)?"
+    r"(?: \([\d. x]+ in\))?"
 )
 
 
@@ -194,7 +196,9 @@ def p_dimensions(row):
             continue
         pos = 0
         for m in DIMS.finditer(line):
-            notes = [line[pos : m.start()].strip()] if line[pos : m.start()].strip() else None
+            notes = [line[pos : m.start()].strip()] if line[pos : m.start()].strip() else []
+            if m.group("cc"):
+                notes.append(f"{m.group('cc')} cc")  # volume, one page: '..., 44.8 cc (...)'
             alts = [n(x) for x in re.findall(NUM, m.group("alt") or "")]
             if 0 in (n(m.group("h")), n(m.group("w")), n(m.group("t")), *alts):
                 out.append({"notes": [m.group(0)]})
@@ -206,7 +210,7 @@ def p_dimensions(row):
                     "height_mm": n(m.group("h")),
                     "width_mm": n(m.group("w")),
                     "thickness_mm": [n(m.group("t"))] + alts,
-                    "notes": notes,
+                    "notes": notes or None,
                 }
             )
             pos = m.end()

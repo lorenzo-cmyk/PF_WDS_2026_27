@@ -57,9 +57,6 @@ The dataset is read where it is; nothing is copied or modified.
 | `WS /api/chat/ws` | The same events over a WebSocket. |
 | `GET /images/{file}` | The dataset's pictures. |
 
-Data quirks that come from the parser (trailing commas, one malformed dimensions entry, three phones
-with two combos rows) are listed in `../Datasheets/TODO.md`.
-
 Search matches brand and model name, spaces and punctuation aside ("iphone17", "galaxy-s25"). When a
 search finds nothing, `didYouMean` offers the closest spelling from the catalogue's names, with its real
 count. The backend refuses to start, with a plain message, when the dataset isn't in the data folder.

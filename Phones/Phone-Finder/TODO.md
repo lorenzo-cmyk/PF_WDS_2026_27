@@ -64,6 +64,6 @@ branch, not merged yet.
 
 ## Elsewhere
 
-- [ ] Parser issues found while building the app: `../Datasheets/TODO.md` (three phones with two
-  combos rows, trailing commas in list items, one malformed dimensions entry).
+- [x] Parser issues found while building the app (combos rows matching the same phone, trailing
+  commas in list items, one malformed dimensions entry): fixed in the parsers.
 - [ ] Open the pull request `phone-finder` → `main` and merge it.

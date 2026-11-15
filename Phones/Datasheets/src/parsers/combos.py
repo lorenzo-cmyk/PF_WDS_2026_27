@@ -153,7 +153,6 @@ ALIASES = {
     "Realme GT 7": "Realme GT 7 5G",  # not the Chinese Realme GT7 5G
     "VIVO Y55s": "vivo Y55s (2023)",
     "Apple iPhone Duo": "Apple iPhone Duo Fold",
-    "ASUS ROG Phone 9 Pro Edition": "Asus ROG Phone 9 Pro",  # a 9 Pro configuration
 }
 # a variant in parentheses, in order of preference (phones sold in Taiwan are global)
 VARIANTS = ["global", "international", ""]
@@ -164,11 +163,22 @@ def key(name: str) -> str:
     return re.sub(r"[^a-z0-9+]", "", name.lower())
 
 
+# rows of a phone listed twice, neither under a plain name: the other row keeps the match
+DUPLICATE_ROWS = {
+    # contradictory (NR NSA "not supported" next to EN-DC combos), LTE CA unchecked
+    ("SONY", "Xperia 1 II XQ-AT52"): "Xperia 1 II XT-AT52",
+    # gsmarena's name is 'vivo Y52 5G'; same supported combos
+    ("VIVO", "Y52"): "Y52 5G",
+}
+# what list_names drops from a model: '(未上市)' (not on sale yet) and other Chinese
+# remarks in parentheses, model codes ('(CPH2765)', 'XQ-DQ72')
+VARIANT_RE = re.compile(r"\([^)]*[^\x00-\x7f][^)]*\)|\(CPH\d+\)|\bX[QT]-[A-Z]{2}\d+\b")
+
+
 def list_names(brand: str, model: str) -> list[str]:
     """The list's brand and model as gsmarena would name the phone (candidates)."""
     brand = BRANDS.get(brand, brand)
-    model = squash(re.sub(r"\([^)]*[^\x00-\x7f][^)]*\)", "", model))  # (未上市), ...
-    model = re.sub(r"\(CPH\d+\)|\bX[QT]-[A-Z]{2}\d+\b", "", model)  # model codes
+    model = squash(re.sub(VARIANT_RE, "", model))
     model = squash(model.replace(" with 5G", " 5G"))
     if model.lower().startswith(brand.split()[0].lower() + " "):
         model = model.split(" ", 1)[1]  # 'Nothing Phone 2', 'LG WING'
@@ -267,23 +277,59 @@ def parse(data: dict, meta: dict, problems: list[str], unmatched: list[str]) -> 
             "note": r["note"].strip() or None,
             "source": {**source, "row": i},
         }
-        hit = None
-        for name in list_names(r["brand"], r["model"]):
-            hit = match(name, idx)
-            if hit:
-                break
-        if isinstance(hit, tuple):
+        hit = gsmarena_match(r["brand"], squash(r["model"]), idx, unmatched)
+        if hit:
             doc["gsmarena_slug"], doc["gsmarena_name"] = hit
-        else:
-            why = f"ambiguous: {', '.join(hit)}" if hit else "not found"
-            unmatched.append(f"{r['brand']} {squash(r['model'])} -> {why}")
         docs.append(prune(doc, set()))
+    one_row_per_phone(docs, data["rows"], unmatched)
     return docs
 
 
+def gsmarena_match(brand: str, model: str, idx: dict, unmatched: list[str]) -> tuple | None:
+    """(slug, full name) of the row's GSMArena phone; why not, in `unmatched`."""
+    if (brand, model) in DUPLICATE_ROWS:
+        unmatched.append(f"{brand} {model} -> same phone as '{DUPLICATE_ROWS[brand, model]}'")
+        return None
+    hit = None
+    for name in list_names(brand, model):
+        hit = match(name, idx)
+        if hit:
+            break
+    if isinstance(hit, tuple):
+        return hit
+    why = "ambiguous: " + ", ".join(hit) if hit else "not found"
+    unmatched.append(f"{brand} {model} -> {why}")
+    return None
+
+
+def one_row_per_phone(docs: list[dict], rows: list[dict], unmatched: list[str]):
+    """Where rows match the same GSMArena phone, only the plain name keeps the match:
+    'Xperia 1 V', not 'Xperia 1 V XQ-DQ72'; 'Phone(3a) Pro', not 'Phone(3a) Pro(未上市)'."""
+    by_slug = defaultdict(list)
+    for d in docs:
+        if "gsmarena_slug" in d:
+            by_slug[d["gsmarena_slug"]].append(d)
+    for same in by_slug.values():
+        plain = [d for d in same if not VARIANT_RE.search(rows[d["source"]["row"] - 1]["model"])]
+        if len(same) < 2 or len(plain) != 1:
+            continue  # unique, or no single plain name: validate() reports it
+        for d in same:
+            if d is not plain[0]:
+                del d["gsmarena_slug"], d["gsmarena_name"]
+                unmatched.append(
+                    f"{d['brand']} {d['model']} -> same phone as row {plain[0]['source']['row']}"
+                )
+
+
 def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
-    """Validate with the model; a document must survive it unchanged."""
+    """Validate with the model; a document must survive it unchanged. A GSMArena phone
+    is matched by one row at most."""
     out, errors = [], []
+    rows = defaultdict(list)
+    for d in docs:
+        if "gsmarena_slug" in d:
+            rows[d["gsmarena_slug"]].append(str(d["source"]["row"]))
+    errors += [f"{s} matched by rows {', '.join(r)}" for s, r in rows.items() if len(r) > 1]
     for d in docs:
         where = f"row {d['source']['row']}"
         try:
