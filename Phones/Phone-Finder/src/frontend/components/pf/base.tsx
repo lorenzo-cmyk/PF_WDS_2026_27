@@ -69,8 +69,7 @@ export function useOverlay(ref: RefObject<HTMLElement | null>, opts: { active: b
       if (opts.modal) document.body.style.overflow = prevOverflow;
       if (opener && opener.focus && document.contains(opener)) opener.focus({ preventScroll: true });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts.active, opts.modal]);
+  }, [opts.active, opts.modal]); // onClose is read through a ref
 }
 
 /** Below bp-laptop (960px). False during server rendering. */

@@ -7,16 +7,14 @@ export interface CardData extends Omit<PhoneCardProps, "onOpen" | "loading" | "c
 }
 export interface CatalogueItem extends CardData {
   cells: Record<string, string>;
-  num: Record<string, number | null>;
 }
-export interface Histogram { stops: number[]; bins: number[]; n: number; unpriced?: number }
+export interface Histogram { stops: number[]; bins: number[] }
 export interface Facets {
   price: Histogram & { unpriced: number };
   battery: Histogram;
   screen: Histogram;
   weight: Histogram;
   brand: Option[];
-  year: Record<string, number>;
   ram: Record<string, number>;
   storage: Record<string, number>;
   refresh: Record<string, number>;

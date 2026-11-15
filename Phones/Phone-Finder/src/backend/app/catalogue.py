@@ -18,7 +18,6 @@ from .config import PER_PAGE, SCALES_FILE
 _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
 # Non-linear slider scales: values at equal distances along the track (RangeSlider README).
 SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery", "screen", "weight")}
-YEARS = (_S["year"]["min"], _S["year"]["max"])
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
 SWITCHES = ["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
@@ -237,7 +236,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True) -> dict:
     for key in ("price", "battery", "screen", "weight"):
         b = base(key) if key != "price" else base("price", "sortprice")
         vals = [p.facts[key] for p in b if p.facts[key] is not None]
-        facets[key] = {"stops": SCALES[key], "bins": histogram(vals, SCALES[key]), "n": len(vals)}
+        facets[key] = {"stops": SCALES[key], "bins": histogram(vals, SCALES[key])}
     # Phones that match every other filter but have no value for a control's spec: a filter set on
     # that spec leaves them out, and the panel says how many.
     missing = {}
@@ -253,8 +252,6 @@ def search(cat: Catalogue, q: Query, with_items: bool = True) -> dict:
         counts[p.facts["brand"]] += 1
     facets["brand"] = sorted(({"value": b, "label": b, "count": c} for b, c in counts.items()),
                              key=lambda o: (-o["count"], o["label"].lower()))
-    yb = base("year")
-    facets["year"] = {str(y): sum(1 for p in yb if p.facts["year"] == y) for y in range(YEARS[0], YEARS[1] + 1)}
     for key, steps in THRESHOLDS.items():
         b = base(key)
         facets[key] = {str(t): sum(1 for p in b if (p.facts[key] or 0) >= t) for t in steps}
@@ -285,8 +282,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True) -> dict:
         "hiddenBySort": len(near.get("sortprice", [])) if q.sort == "price" else 0,
     }
     if with_items:
-        out["items"] = [{**p.card, "cells": p.cells, "num": {k: p.facts[v] if not isinstance(p.facts[v], tuple) else None for k, v in SORTS.items()}}
-                        for p in ordered[(page - 1) * PER_PAGE: page * PER_PAGE]]
+        out["items"] = [{**p.card, "cells": p.cells} for p in ordered[(page - 1) * PER_PAGE: page * PER_PAGE]]
     return out
 
 

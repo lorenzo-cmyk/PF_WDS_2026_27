@@ -24,7 +24,7 @@ function specParts(v?: Spec): [string | undefined, string | undefined] {
 export function Plate(p: { image?: string; brand: string; alt?: string; className?: string }) {
   return (
     <div className={cx("pf-plate", p.className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- dataset JPEGs, shown at natural size or smaller */}
+      {/* A plain <img>: the dataset's JPEGs, shown at natural size or smaller. */}
       {p.image ? <img src={p.image} alt={p.alt || ""} loading="lazy" /> : <span className="pf-plate-empty">{p.brand}</span>}
     </div>
   );

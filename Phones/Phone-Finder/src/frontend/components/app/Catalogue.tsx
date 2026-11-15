@@ -39,15 +39,25 @@ function useCatalogue(qs: string | null, initial?: Initial | null) {
   const [nonce, setNonce] = useState(0);
   // The query and retry count of the answer on screen: nothing to fetch when they match.
   const loaded = useRef(first ? qs + "#0" : null);
+  const used = useRef(first ? initial : null);
   useEffect(() => {
     if (qs == null) return;
     const key = qs + "#" + nonce;
+    // A navigation to the catalogue (e.g. "Show all" in the chat) renders it on the server:
+    // use that answer instead of asking again.
+    if (initial && initial !== used.current && initial.qs === qs) {
+      used.current = initial;
+      loaded.current = key;
+      setData(initial.data);
+      setState("ok");
+      return;
+    }
     if (loaded.current === key) return;
     const ac = new AbortController();
     setState("loading");
     getCatalogue(qs, ac.signal).then((d) => { loaded.current = key; setData(d); setState("ok"); }).catch((e) => { if (e.name !== "AbortError") setState("error"); });
     return () => ac.abort();
-  }, [qs, nonce]);
+  }, [qs, nonce, initial]);
   return { data, state, retry: () => setNonce((n) => n + 1) };
 }
 
@@ -76,8 +86,10 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
     if (pending.current) { clearTimeout(pending.current); pending.current = null; }
     const s = serialize(f, p);
     const url = (pathname || "/") + (s ? "?" + s : "");
-    if (push) router.push(url, { scroll: false }); else router.replace(url, { scroll: false });
-  }, [router, pathname]);
+    // The History API, not the router: Next keeps useSearchParams in sync without rendering the
+    // page on the server again, so each change costs one request (the browser's), not two.
+    if (push) window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
+  }, [pathname]);
 
   // The rail and the drawer apply filters as they change: the panel shows the draft at once,
   // the URL (and the request) follow once the control rests, so dragging a slider sends one request.
@@ -99,7 +111,7 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
     if (q === filters.q) return;
     const t = setTimeout(() => go({ ...draftRef.current, q }), 200);
     return () => clearTimeout(t);
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q]); // only typing schedules a search
 
   const [sheet, setSheet] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -138,7 +150,7 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
     body = (
       <PhoneTable columns={COLUMNS} sort={{ key: filters.sort, dir: filters.dir }} onSort={(s) => go({ ...filters, sort: s.key, dir: s.dir })}
         onOpen={(r) => openPhone(r.href!)}
-        rows={results.map((r) => ({ href: r.href, brand: r.brand, name: r.name, image: r.image, cells: r.cells, num: r.num }))} />
+        rows={results.map((r) => ({ href: r.href, brand: r.brand, name: r.name, image: r.image, cells: r.cells }))} />
     );
   } else {
     body = <div className="pf-grid">{results.map((c) => <PhoneCard key={c.slug} {...c} onOpen={() => openPhone(c.href)} />)}</div>;
