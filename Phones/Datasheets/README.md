@@ -116,6 +116,11 @@ modem aggregates. Each phone is matched to a GSMArena device by name, preferring
 global variant; names that cannot be matched, or match several devices, are reported.
 A bare *不支援* ("not supported") stands for the combo at its position in the
 operator's checklist (FET: n78, n28, n78+n28, n78+n38, n78+n41).
+Each phone also gets `capabilities`, independent of the operator: the best of the
+three (most LTE carriers, NR NSA, the EN-DC combos merged with the most LTE carriers
+seen, NR bands, NR CA within a band and across bands). Only what is supported is
+listed; network limits (FET and TWM aggregate at most 4 LTE carriers) make the figures
+lower bounds.
 
 ## Output (`data/`, not in git)
 
@@ -132,4 +137,4 @@ operator's checklist (FET: n78, n28, n78+n28, n78+n38, n78+n41).
 | `parsed/pages.jsonl` | one per saved listing page: brand, page, devices, page bar, provenance |
 | `parsed/devices.jsonl` | one per device, any year, rumors included: identity, announcement, specs from the blurb, derived kind, where it appears; absent fields omitted, never null |
 | `parsed/datasheets.jsonl` | one per saved spec page: the spec table and the note above it, typed; unparsed fragments in `notes`/`other`, unknown rows in `unrecognized_rows` |
-| `parsed/combos.jsonl` | one per phone of the combos list: per operator LTE CA, NR NSA, EN-DC combos; the matching GSMArena slug |
+| `parsed/combos.jsonl` | one per phone of the combos list: capabilities whatever the operator, and per operator LTE CA, NR NSA, EN-DC combos; the matching GSMArena slug |

@@ -1,7 +1,54 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gsmarena-datasheets:phone-combos:1",
+  "$id": "urn:gsmarena-datasheets:phone-combos:2",
   "$defs": {
+    "Capabilities": {
+      "additionalProperties": false,
+      "description": "What the phone supports, whatever the operator: the best of the three. Network\nlimits (FET and TWM aggregate at most 4 LTE carriers, CHT 5) make the figures\nlower bounds. Only what is supported is listed.",
+      "properties": {
+        "lte_ca_max": {
+          "description": "most LTE carriers aggregated",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "nr_nsa": {
+          "enum": [
+            "yes",
+            "partial"
+          ],
+          "type": "string"
+        },
+        "nr_bands": {
+          "description": "NR bands of the supported EN-DC combos, sorted",
+          "items": {
+            "maximum": 512,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "nr_ca_intra": {
+          "const": true,
+          "description": "NR CA in one band (n78+n78)",
+          "type": "boolean"
+        },
+        "nr_ca_inter": {
+          "const": true,
+          "description": "NR CA across bands (n78+n28)",
+          "type": "boolean"
+        },
+        "endc_combos": {
+          "items": {
+            "$ref": "#/$defs/SupportedCombo"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Capabilities",
+      "type": "object"
+    },
     "Combo": {
       "additionalProperties": false,
       "description": "One EN-DC combo: 'n78+n28+LTE 3CA', 'n78+LTE 1CC', '不支援n78+n1+LTE'.",
@@ -153,13 +200,39 @@
       },
       "title": "Operators",
       "type": "object"
+    },
+    "SupportedCombo": {
+      "additionalProperties": false,
+      "description": "An EN-DC combo supported on at least one operator.",
+      "properties": {
+        "nr": {
+          "description": "NR bands, sorted",
+          "items": {
+            "maximum": 512,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "lte_cc": {
+          "description": "most LTE component carriers seen with it; absent when not given",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "nr"
+      ],
+      "title": "SupportedCombo",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "description": "One phone of the combos list.",
   "properties": {
     "_schema": {
-      "const": "phone-combos/1",
+      "const": "phone-combos/2",
       "type": "string"
     },
     "brand": {
@@ -184,6 +257,10 @@
     "soc": {
       "minLength": 1,
       "type": "string"
+    },
+    "capabilities": {
+      "$ref": "#/$defs/Capabilities",
+      "description": "absent when nothing is supported"
     },
     "operators": {
       "$ref": "#/$defs/Operators",
@@ -213,6 +290,6 @@
     "model",
     "source"
   ],
-  "title": "phone-combos/1",
+  "title": "phone-combos/2",
   "type": "object"
 }

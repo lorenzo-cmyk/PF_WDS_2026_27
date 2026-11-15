@@ -108,6 +108,38 @@ def checklist_position(combos: list[dict], op: str, pos: int) -> bool:
 
 
 # --------------------------------------------------------------------------
+# Capabilities: what the phone supports, whatever the operator
+# --------------------------------------------------------------------------
+
+
+def capabilities(ops: dict) -> dict:
+    """The best of the operators; only what is supported. EN-DC is NR NSA: a supported
+    EN-DC combo, or EN-DC marked supported, means NR NSA even where that column is empty."""
+    nsa = {o.get("nr_nsa") for o in ops.values()} | {o.get("endc") for o in ops.values()}
+    best: dict[tuple, int | None] = {}  # sorted NR bands -> most LTE carriers seen
+    for o in ops.values():
+        for c in o.get("endc_combos", []):
+            if c["supported"]:
+                k = tuple(sorted(c["nr"]))
+                cc = [n for n in (best.get(k), c.get("lte_cc")) if n]
+                best[k] = max(cc) if cc else None
+    multi = [k for k in best if len(k) > 1]
+    return {
+        "lte_ca_max": max(
+            (o["lte_ca_max"] for o in ops.values() if "lte_ca_max" in o), default=None
+        ),
+        "nr_nsa": "yes" if "yes" in nsa or best else "partial" if "partial" in nsa else None,
+        "nr_bands": sorted({b for k in best for b in k}),
+        "nr_ca_intra": any(len(set(k)) < len(k) for k in multi) or None,
+        "nr_ca_inter": any(len(set(k)) > 1 for k in multi) or None,
+        "endc_combos": [
+            {"nr": list(k), "lte_cc": best[k]}
+            for k in sorted(best, key=lambda k: (len(k), -(best[k] or 0), k))
+        ],
+    }
+
+
+# --------------------------------------------------------------------------
 # Matching to GSMArena
 # --------------------------------------------------------------------------
 
@@ -225,10 +257,11 @@ def parse(data: dict, meta: dict, problems: list[str], unmatched: list[str]) -> 
             for op in ("cht", "fet", "twm")
         }
         doc = {
-            "_schema": "phone-combos/1",
+            "_schema": "phone-combos/2",
             "brand": r["brand"].strip(),
             "model": squash(r["model"]),
             "soc": r["soc"].strip() or None,
+            "capabilities": capabilities(ops),
             "operators": ops,
             "nr_fr2": support(r["nrFr2"], problems, f"{where} nrFr2"),
             "note": r["note"].strip() or None,

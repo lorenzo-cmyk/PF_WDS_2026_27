@@ -53,6 +53,30 @@ class Operators(Model):
     twm: Operator | None = None
 
 
+class SupportedCombo(Model):
+    """An EN-DC combo supported on at least one operator."""
+
+    nr: list[NrBand] = Field(min_length=1, description="NR bands, sorted")
+    lte_cc: PosInt | None = Field(
+        None, description="most LTE component carriers seen with it; absent when not given"
+    )
+
+
+class Capabilities(Model):
+    """What the phone supports, whatever the operator: the best of the three. Network
+    limits (FET and TWM aggregate at most 4 LTE carriers, CHT 5) make the figures
+    lower bounds. Only what is supported is listed."""
+
+    lte_ca_max: PosInt | None = Field(None, description="most LTE carriers aggregated")
+    nr_nsa: Literal["yes", "partial"] | None = None
+    nr_bands: list[NrBand] | None = Field(
+        None, min_length=1, description="NR bands of the supported EN-DC combos, sorted"
+    )
+    nr_ca_intra: Literal[True] | None = Field(None, description="NR CA in one band (n78+n78)")
+    nr_ca_inter: Literal[True] | None = Field(None, description="NR CA across bands (n78+n28)")
+    endc_combos: list[SupportedCombo] | None = Field(None, min_length=1)
+
+
 class ComboSource(Model):
     """Where the row comes from."""
 
@@ -68,13 +92,14 @@ class ComboSource(Model):
 class PhoneCombos(Model):
     """One phone of the combos list."""
 
-    model_config = ConfigDict(title="phone-combos/1")
-    schema_: Literal["phone-combos/1"] = Field(alias="_schema")
+    model_config = ConfigDict(title="phone-combos/2")
+    schema_: Literal["phone-combos/2"] = Field(alias="_schema")
     brand: Text = Field(description="as written in the list ('SAMSUNG', 'POCO')")
     model: Text = Field(description="as written in the list")
     gsmarena_slug: Slug | None = Field(None, description="the matching GSMArena device, if found")
     gsmarena_name: Text | None = None
     soc: Text | None = None
+    capabilities: Capabilities | None = Field(None, description="absent when nothing is supported")
     operators: Operators | None = Field(None, description="absent when the list gives nothing")
     nr_fr2: Support | None = Field(None, description="5G mmWave")
     note: Text | None = None
