@@ -27,10 +27,10 @@ are skipped). Tablets and watches are listed but never fetched.
 
 Datasheet pages, per phone:
   1. Look up the newest successful (HTTP 200) Wayback Machine capture. Use it if it
-     is a real GSMArena spec page taken at least 6 months after the phone's release:
+     is a real GSMArena spec page taken at least 2 months after the phone's release:
      the "Released ..." date in that page's Status, counted from the end of the day,
      month, quarter or year it gives. A page with no release date (coming soon,
-     cancelled, ...) is not used. Captures taken less than 6 months after the
+     cancelled, ...) is not used. Captures taken less than 2 months after the
      announcement (phones.tsv) are rejected without downloading them.
   2. Otherwise download it from gsmarena.com.
 Picture: the main image linked from the spec page (fdn2.gsmarena.com/vv/bigpic/...),
@@ -640,7 +640,9 @@ MONTHS = {m: i for i, m in enumerate(calendar.month_abbr) if m}  # "Jan": 1 (C l
 MONTH_NAMES = {m: i for i, m in enumerate(calendar.month_name) if m}  # "January": 1
 
 
-SETTLE_MONTHS = 6  # a Wayback capture is used if taken this long after the release
+# a Wayback capture is used if taken this long after the release: about a month for the
+# datasheet's errors to be found and fixed, plus a month of margin
+SETTLE_MONTHS = 2
 RELEASED_RE = re.compile(
     r"Released (\d{4})(?:, (?:(Q[1-4])|([A-Z][a-z]+)(?: (\d{1,2}))?))?"
 )  # "Released 2025, February 07" / "2025, February" / "2024, Q2" / "2023"

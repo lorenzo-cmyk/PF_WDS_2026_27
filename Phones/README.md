@@ -86,10 +86,10 @@ never fetched. This is the minimal parse the filters need; `parsers/listings.py`
 the same saved pages fully and checks that it agrees with `phones.tsv`.
 
 **Datasheet pages** — for each phone, the newest successful Wayback Machine capture
-is used if it is a real spec page taken **at least 6 months after the phone's
-release**: the *Released ...* date in that captured page's Status, counted from the end
+is used if it is a real spec page taken **at least 2 months after the phone's
+release** (a month for errors to be found and fixed, plus margin): the *Released ...* date in that captured page's Status, counted from the end
 of the day, month, quarter or year it gives. A capture with no release date (*Coming
-soon*, *Cancelled*, ...) is not used, and one taken less than 6 months after the
+soon*, *Cancelled*, ...) is not used, and one taken less than 2 months after the
 announcement is rejected without downloading it. Otherwise the page is downloaded from
 gsmarena.com. The `.json` beside each page records which rule applied.
 
