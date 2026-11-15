@@ -1,0 +1,7 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+app/styles/tokens.css
+app/styles/components.css
+lib/scales.json

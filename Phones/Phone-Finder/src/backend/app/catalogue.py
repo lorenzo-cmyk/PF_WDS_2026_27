@@ -1,0 +1,353 @@
+"""The catalogue in memory: loading, filters, facets, histograms, sort.
+
+Facets are computed on the filtered set as faceted search does it: each control's counts
+and histogram apply every other filter in force, but not its own, so every number is what
+the user would get by moving that control.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from . import format as fmt
+from .config import PER_PAGE, SCALES_FILE
+
+_S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
+# Non-linear slider scales: values at equal distances along the track (RangeSlider README).
+SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery", "screen", "weight")}
+YEARS = (_S["year"]["min"], _S["year"]["max"])
+BINS_PER_SEGMENT = _S["binsPerSegment"]
+THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
+SWITCHES = ["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
+SORTS = {  # key -> fact; every sort puts phones without the value last
+    "released": "date", "price": "price", "battery": "battery", "screen": "screen", "weight": "weight",
+    "ram": "ram", "storage": "storage", "charging": "charging", "refresh": "refresh",
+}
+
+
+@dataclass
+class Phone:
+    rec: dict
+    facts: dict
+    card: dict
+    cells: dict
+    search: str
+
+
+@dataclass
+class Catalogue:
+    phones: list[Phone] = field(default_factory=list)
+    by_slug: dict[str, Phone] = field(default_factory=dict)
+    combos: dict[str, dict] = field(default_factory=dict)
+    brands: list[str] = field(default_factory=list)
+
+
+def _facts(rec: dict) -> dict:
+    g = fmt.g
+    internal = g(rec, "memory", "internal") or []
+    rams = [fmt.size_gb(m.get("ram")) for m in internal if m.get("ram")]
+    stos = [fmt.size_gb(m.get("storage")) for m in internal if m.get("storage")]
+    rel = fmt.date_key(g(rec, "launch", "status", "released"))
+    ratings = [r for i in g(rec, "body", "ingress") or [] for r in i["ratings"]]
+    return {
+        "brand": rec["brand"],
+        "price": fmt.eur_amount(rec),
+        "year": g(rec, "launch", "announced", "date", "year"),
+        "screen": g(rec, "display", "size", "inches"),
+        "weight": g(rec, "body", "weight", 0, "grams"),
+        "battery": g(rec, "battery", "type", 0, "mah"),
+        "refresh": fmt.max_refresh(rec),
+        "charging": fmt.wired_watts(rec),
+        "ram": max(rams) if rams else None,
+        "storage": max(stos) if stos else None,
+        "date": rel or fmt.date_key(g(rec, "launch", "announced", "date")),
+        "5g": "5G" in (g(rec, "network", "technologies") or []),
+        "nfc": g(rec, "comms", "nfc", "present") is True,
+        "esim": any("eSIM" in s["slots"] for s in g(rec, "body", "sim") or []),
+        "wireless": any(c["method"] == "wireless" for c in g(rec, "battery", "charging") or []),
+        "jack": g(rec, "sound", "jack_3_5mm") == "yes",
+        "card": any(c.get("present") is True for c in g(rec, "memory", "card_slot") or []),
+        # IP68 or better: dust tight (6) and immersion (8 or 9).
+        "ip68": any(len(r) >= 4 and r[2] == "6" and r[3] in "89" for r in ratings),
+    }
+
+
+def load(data_dir: Path) -> Catalogue:
+    cat = Catalogue()
+    with open(data_dir / "parsed" / "datasheets.jsonl", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            facts = _facts(rec)
+            ph = Phone(rec=rec, facts=facts, card=fmt.card(rec), cells=fmt.table_cells(rec, facts),
+                       search=f"{rec['brand']} {rec['name']}".lower())
+            cat.phones.append(ph)
+            cat.by_slug[rec["slug"]] = ph
+    combos_file = data_dir / "parsed" / "combos.jsonl"
+    if combos_file.exists():
+        with open(combos_file, encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                slug, caps = row.get("gsmarena_slug"), row.get("capabilities")
+                # Only the generic capabilities block is read; operators are ignored.
+                if slug in cat.by_slug and caps and slug not in cat.combos:
+                    cat.combos[slug] = caps
+    cat.brands = sorted({p.facts["brand"] for p in cat.phones}, key=str.lower)
+    return cat
+
+
+# ---------------------------------------------------------------- query
+
+@dataclass
+class Query:
+    q: str = ""
+    price: tuple[float | None, float | None] = (None, None)
+    brand: list[str] = field(default_factory=list)
+    year: tuple[float | None, float | None] = (None, None)
+    screen: tuple[float | None, float | None] = (None, None)
+    weight: float | None = None  # at most
+    battery: tuple[float | None, float | None] = (None, None)
+    refresh: int | None = None
+    ram: int | None = None
+    storage: int | None = None
+    features: list[str] = field(default_factory=list)
+    sort: str = "released"
+    dir: str = "desc"
+    page: int = 1
+
+
+def parse_range(s: str | None) -> tuple[float | None, float | None]:
+    """'200-400', '200-', '-400' -> (lo, hi); missing ends mean no limit."""
+    if not s or "-" not in s:
+        return (None, None)
+    lo, hi = s.split("-", 1)
+    try:
+        return (float(lo) if lo else None, float(hi) if hi else None)
+    except ValueError:
+        return (None, None)
+
+
+def _in(v: float | None, r: tuple[float | None, float | None]) -> bool:
+    if v is None:
+        return False
+    lo, hi = r
+    return (lo is None or v >= lo) and (hi is None or v <= hi)
+
+
+def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
+    """One predicate per filter in force, keyed by the control it belongs to."""
+    p: dict[str, Callable[[dict], bool]] = {}
+    if q.q.strip():
+        words = q.q.lower().split()
+        p["q"] = None  # handled on Phone.search, see _fails
+        p["_words"] = words  # type: ignore[assignment]
+    if q.price != (None, None):
+        p["price"] = lambda f, r=q.price: _in(f["price"], r)
+    if q.brand:
+        bs = set(q.brand)
+        p["brand"] = lambda f: f["brand"] in bs
+    if q.year != (None, None):
+        p["year"] = lambda f, r=q.year: _in(f["year"], r)
+    if q.screen != (None, None):
+        p["screen"] = lambda f, r=q.screen: _in(f["screen"], r)
+    if q.weight is not None:
+        p["weight"] = lambda f, w=q.weight: f["weight"] is not None and f["weight"] <= w
+    if q.battery != (None, None):
+        p["battery"] = lambda f, r=q.battery: _in(f["battery"], r)
+    if q.refresh:
+        p["refresh"] = lambda f, t=q.refresh: (f["refresh"] or 0) >= t
+    if q.ram:
+        p["ram"] = lambda f, t=q.ram: (f["ram"] or 0) >= t
+    if q.storage:
+        p["storage"] = lambda f, t=q.storage: (f["storage"] or 0) >= t
+    for k in q.features:
+        if k in SWITCHES:
+            p[k] = lambda f, k=k: bool(f[k])
+    if q.sort == "price":
+        # A price sort leaves phones without a € price out (brand book, Prices).
+        p["sortprice"] = lambda f: f["price"] is not None
+    return p
+
+
+def _fails(ph: Phone, preds: dict) -> list[str]:
+    out = []
+    words = preds.get("_words")
+    if words and not all(w in ph.search for w in words):
+        out.append("q")
+    for k, fn in preds.items():
+        if k in ("q", "_words"):
+            continue
+        if not fn(ph.facts):
+            out.append(k)
+    return out
+
+
+def _pos(v: float, stops: list[float]) -> float:
+    """Value -> track position in segments (0..len(stops)-1), as the RangeSlider's scale."""
+    n = len(stops) - 1
+    if v <= stops[0]:
+        return 0.0
+    if v >= stops[n]:
+        return float(n)
+    for i in range(n):
+        if v <= stops[i + 1]:
+            return i + (v - stops[i]) / (stops[i + 1] - stops[i])
+    return float(n)
+
+
+def histogram(values: list[float], stops: list[float]) -> list[int]:
+    nb = (len(stops) - 1) * BINS_PER_SEGMENT
+    bins = [0] * nb
+    for v in values:
+        bins[min(nb - 1, int(_pos(v, stops) * BINS_PER_SEGMENT))] += 1
+    return bins
+
+
+def search(cat: Catalogue, q: Query, with_items: bool = True) -> dict:
+    preds = predicates(q)
+    # Phones by the filters they fail: none -> results; only filters of one control -> that
+    # control's facet base. A price sort counts with the price control (both need a € price).
+    results: list[Phone] = []
+    near: dict[str, list[Phone]] = {}
+    for ph in cat.phones:
+        f = set(_fails(ph, preds))
+        if not f:
+            results.append(ph)
+        elif f <= {"price", "sortprice"}:
+            key = "price+sort" if len(f) == 2 else next(iter(f))
+            near.setdefault(key, []).append(ph)
+        elif len(f) == 1:
+            near.setdefault(next(iter(f)), []).append(ph)
+
+    def base(*keys: str) -> list[Phone]:
+        out = list(results)
+        for k in keys:
+            out += near.get(k, [])
+        if "price" in keys and "sortprice" in keys:
+            out += near.get("price+sort", [])
+        return out
+
+    facets: dict[str, Any] = {}
+    for key in ("price", "battery", "screen", "weight"):
+        b = base(key) if key != "price" else base("price", "sortprice")
+        vals = [p.facts[key] for p in b if p.facts[key] is not None]
+        facets[key] = {"stops": SCALES[key], "bins": histogram(vals, SCALES[key]), "n": len(vals)}
+    # Phones that match every other filter but have no value for a control's spec: a filter set on
+    # that spec leaves them out, and the panel says how many.
+    missing = {}
+    for key in ("price", "battery", "screen", "weight", "year", *THRESHOLDS):
+        b = base("price", "sortprice") if key == "price" else base(key)
+        missing[key] = sum(1 for p in b if p.facts[key] is None)
+    facets["missing"] = missing
+    facets["price"]["unpriced"] = missing["price"]
+
+    bb = base("brand")
+    counts: dict[str, int] = {b: 0 for b in cat.brands}
+    for p in bb:
+        counts[p.facts["brand"]] += 1
+    facets["brand"] = sorted(({"value": b, "label": b, "count": c} for b, c in counts.items()),
+                             key=lambda o: (-o["count"], o["label"].lower()))
+    yb = base("year")
+    facets["year"] = {str(y): sum(1 for p in yb if p.facts["year"] == y) for y in range(YEARS[0], YEARS[1] + 1)}
+    for key, steps in THRESHOLDS.items():
+        b = base(key)
+        facets[key] = {str(t): sum(1 for p in b if (p.facts[key] or 0) >= t) for t in steps}
+    facets["features"] = {k: sum(1 for p in base(k) if p.facts[k]) for k in SWITCHES}
+
+    # For the empty state: how many phones each filter would bring back if removed alone.
+    relax = {k: len(results) + len(v) for k, v in near.items() if k not in ("sortprice", "price+sort")}
+
+    fact = SORTS.get(q.sort, "date")
+    desc = q.dir != "asc"
+    have = [p for p in results if p.facts[fact] is not None]
+    missing = [p for p in results if p.facts[fact] is None]
+    have.sort(key=lambda p: p.facts[fact], reverse=desc)
+    ordered = have + missing
+
+    total = len(ordered)
+    page_count = max(1, math.ceil(total / PER_PAGE))
+    page = min(max(1, q.page), page_count)
+    out: dict[str, Any] = {
+        "total": total,
+        "page": page,
+        "pageCount": page_count,
+        "perPage": PER_PAGE,
+        "catalogueSize": len(cat.phones),
+        "facets": facets,
+        "relax": relax,
+        # Phones hidden by a price sort because they have no € price.
+        "hiddenBySort": len(near.get("sortprice", [])) if q.sort == "price" else 0,
+    }
+    if with_items:
+        out["items"] = [{**p.card, "cells": p.cells, "num": {k: p.facts[v] if not isinstance(p.facts[v], tuple) else None for k, v in SORTS.items()}}
+                        for p in ordered[(page - 1) * PER_PAGE: page * PER_PAGE]]
+    return out
+
+
+# ---------------------------------------------------------------- datasheet
+
+def _share(values: list[float], v: float, below: bool) -> int:
+    n = sum(1 for x in values if (x < v if below else x > v))
+    return round(100 * n / len(values)) if values else 0
+
+
+def glance(cat: Catalogue, ph: Phone) -> list[dict]:
+    """At a glance: price, battery, screen, weight placed against the whole catalogue."""
+    out = []
+
+    def meter(key: str, label: str, value: str, words: tuple[str, str], population: str):
+        v = ph.facts[key]
+        if v is None:
+            return
+        vals = [p.facts[key] for p in cat.phones if p.facts[key] is not None]
+        stops = SCALES[key]
+        lo, hi = stops[0], stops[-1]
+        nb = 24
+        bins = [0] * nb
+        for x in vals:
+            bins[min(nb - 1, max(0, int((min(max(x, lo), hi) - lo) / (hi - lo) * nb)))] += 1
+        less, more = _share(vals, v, True), _share(vals, v, False)
+        # State the larger share, in the direction that reads as a fact.
+        sentence = f"{words[0]} {more}% of {population}" if more >= less else f"{words[1]} {less}% of {population}"
+        out.append({"label": label, "value": value, "at": v, "min": lo, "max": hi, "bins": bins, "sentence": sentence})
+
+    priced = sum(1 for p in cat.phones if p.facts["price"] is not None)
+    weighed = sum(1 for p in cat.phones if p.facts["weight"] is not None)
+    with_bat = sum(1 for p in cat.phones if p.facts["battery"] is not None)
+    f = ph.facts
+    if f["price"] is not None:
+        meter("price", "Price", fmt.eur(f["price"]), ("Cheaper than", "More expensive than"),
+              f"the {priced:,} phones with a € price")
+    if f["battery"]:
+        meter("battery", "Battery", f"{fmt.num(f['battery'])} mAh", ("Smaller battery than", "Bigger battery than"),
+              "phones" if with_bat == len(cat.phones) else f"the {with_bat:,} phones with a listed battery")
+    if f["screen"]:
+        meter("screen", "Screen", f'{fmt.num(f["screen"])}"', ("Smaller screen than", "Bigger screen than"),
+              "phones")
+    if f["weight"]:
+        meter("weight", "Weight", f"{fmt.num(f['weight'])} g", ("Lighter than", "Heavier than"),
+              "phones" if weighed == len(cat.phones) else f"the {weighed:,} phones with a listed weight")
+    return out
+
+
+def datasheet(cat: Catalogue, ph: Phone) -> dict:
+    groups = fmt.datasheet_groups(ph.rec)
+    caps = cat.combos.get(ph.rec["slug"])
+    if caps:
+        at = next((i + 1 for i, gr in enumerate(groups) if gr["title"] == "Network"), 0)
+        groups.insert(at, {"title": "Network combos", "combos": caps})
+    c = ph.card
+    return {
+        **{k: c[k] for k in ("slug", "brand", "name", "released", "announced", "status", "image", "price") if k in c},
+        "fullName": ph.rec["name"],
+        "priceNote": "Approximate" if "price" in c else None,
+        "glance": glance(cat, ph),
+        "catalogueSize": f"{len(cat.phones):,}",
+        "groups": groups,
+    }
