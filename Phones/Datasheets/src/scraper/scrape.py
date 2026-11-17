@@ -52,15 +52,16 @@ Layout:
 
 A saved file is never downloaded again unless you pass --refresh; commands resume
 where they stopped; --offline never contacts any endpoint. Requests are sequential
-and throttled per host; --socks5 sends them through SOCKS5 proxies instead: the
-first proxy is used until it stops answering or requests start failing in a row,
-then the next one, and so on (if they all fail, the run stops). --no-wayback skips the
-Wayback Machine entirely: pages and pictures come straight from gsmarena. If gsmarena
-answers 429 or 403 during `fetch`, the run
-carries on with Wayback-only pages, leaves the rest for later and exits with status 2
-so you know to re-run; a 429 from the Wayback Machine stops the run (with --socks5 it
-just moves to the next proxy: the rate limit is on the proxy's IP, not the whole run),
-and so does a gsmarena block (with --socks5 the blocked proxy is swapped first).
+and throttled per host. --socks5 sends them through SOCKS5 proxies instead: the first
+proxy is used until it stops answering or requests start failing in a row, then the
+next one, and so on (if they all fail, the run stops). --no-wayback skips the Wayback
+Machine entirely: pages and pictures come straight from gsmarena.
+
+If gsmarena answers 429 or 403 during `fetch`, the run carries on with Wayback-only
+pages, leaves the rest for later and exits with status 2 so you know to re-run; a 429
+from the Wayback Machine stops the run. With --socks5 both blocks only swap the proxy
+(the rate limit is on the proxy's IP, not the whole run), and the run stops when none
+is left.
 """
 
 from __future__ import annotations
@@ -243,6 +244,26 @@ SOCKS_REP = {
 }
 
 
+def _split_proxy(ln: str) -> dict:
+    """One [user:pass@]host[:port] (host: name, IPv4, [IPv6] or a bare IPv6)."""
+    auth, _, addr = ln.rpartition("@")
+    if addr.startswith("["):  # [IPv6] or [IPv6]:port
+        host, _, port = addr[1:].partition("]")
+        port = port.removeprefix(":") or "1080"
+    elif addr.count(":") > 1:  # a bare IPv6 address: no port
+        host, port = addr, "1080"
+    else:
+        host, _, port = addr.rpartition(":")
+        if not host:
+            host, port = port, "1080"
+    if not host or not port.isdigit() or not 0 < int(port) < 65536:
+        sys.exit(f"--socks5: not a [user:pass@]host[:port] proxy: {ln!r}")
+    # SOCKS5 sends the host name and the credentials with a one-byte length
+    if max(len(host.encode()), *(len(x.encode()) for x in auth.partition(":")[::2])) > 255:
+        sys.exit(f"--socks5: host, user name or password over 255 bytes: {host[:40]}")
+    return {"host": host, "port": int(port), "auth": auth}
+
+
 def parse_socks5(spec: str) -> list[dict]:
     """Proxies from --socks5: a file (one [user:pass@]host[:port] per line, # comments
     allowed) or a comma/space-separated list. The port defaults to 1080."""
@@ -253,14 +274,7 @@ def parse_socks5(spec: str) -> list[dict]:
         ln = ln.strip()
         if not ln or ln.startswith("#"):
             continue
-        ln = re.sub(r"^[a-z0-9]+://", "", ln)
-        auth, _, addr = ln.rpartition("@")
-        host, _, port = addr.rpartition(":")
-        if not host:
-            host, port = port, "1080"
-        if not host or not port.isdigit() or not 0 < int(port) < 65536:
-            sys.exit(f"--socks5: not a [user:pass@]host[:port] proxy: {ln!r}")
-        out.append({"host": host.strip("[]"), "port": int(port), "auth": auth})
+        out.append(_split_proxy(re.sub(r"^[a-z0-9]+://", "", ln)))
     if not out:
         sys.exit(f"--socks5: no proxy found in {spec!r}")
     return out
@@ -446,6 +460,12 @@ class Net:
             time.sleep(wait + random.uniform(0.2, 1.0))
         self._last[host] = time.time()
 
+    def _cooldown(self):
+        """After a proxy was dropped for a block: wait before the next one takes over, so
+        the whole list isn't burnt in seconds (nothing to wait for when none is left)."""
+        if self.pool and self.pool.current():
+            time.sleep(30)
+
     def _net_failure(self, host: str, e: Exception) -> tuple[str, bool]:
         """Account a network-level failure. With --socks5 a dead proxy is swapped in
         place. -> (short description, whether the proxy was swapped)."""
@@ -490,7 +510,7 @@ class Net:
                     # swap proxy instead of stopping the run (only with --socks5).
                     self.pool.drop(f"{host}: HTTP 429, wayback rate-limits this IP")
                     proxy_died, err = True, "HTTP 429 (wayback, via proxy)"
-                    time.sleep(30)  # don't burn through the whole list in seconds
+                    self._cooldown()
                 elif e.code < 500:
                     raise
                 else:
@@ -517,7 +537,7 @@ class Net:
             if e.code in (403, 429):  # rate limit / bot challenge
                 if self.pool and self.pool.current():
                     self.pool.drop(f"live: gsmarena blocks this IP (HTTP {e.code})")
-                    time.sleep(30)
+                    self._cooldown()
                     return self.live(url)  # the request again, on the next proxy
                 self.live_blocked = True
                 raise LiveBlocked() from e
@@ -525,7 +545,7 @@ class Net:
         if is_blocked(text(data)):
             if self.pool and self.pool.current():
                 self.pool.drop("live: gsmarena block page")
-                time.sleep(30)
+                self._cooldown()
                 return self.live(url)
             self.live_blocked = True
             raise LiveBlocked()
