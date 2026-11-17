@@ -8,8 +8,7 @@ truth; pages are kept byte-for-byte, so parsing can be redone without new reques
 Datasheets/
   src/
     scraper/               downloads the snapshot (Python 3.10+, standard library only)
-      scrape.py            launcher: python3 src/scraper/scrape.py COMMAND
-      __main__.py          ...or python3 -m src.scraper COMMAND
+      __main__.py          the entry point: python3 -m src.scraper COMMAND
       cli.py               arguments, wiring, exit statuses
       discover.py          `discover`: brand listings -> data/phones.tsv
       fetch.py             `fetch`: spec pages and pictures
@@ -38,24 +37,25 @@ Datasheets/
   data/                    the snapshot (not in git, see Output)
 ```
 
-Every command below runs from `Datasheets/`. The scraper needs nothing installed; the
+Everything is started as a module, from `Datasheets/` (`python3 -m src.scraper ...`,
+`python3 -m src.parsers.listings`, ...): there are no scripts to run by path. The scraper needs nothing installed; the
 parsers need a venv (see Parsers).
 
 ## Scraper
 
 ```sh
-python3 src/scraper/scrape.py discover        # find the phones   -> data/phones.tsv
-python3 src/scraper/scrape.py fetch           # download them     -> data/phones/, data/images/
-python3 src/scraper/scrape.py status          # progress: saved / missing, by source and brand
-python3 src/scraper/scrape.py combos          # CA / EN-DC combos list -> data/combos/
+python3 -m src.scraper discover        # find the phones   -> data/phones.tsv
+python3 -m src.scraper fetch           # download them     -> data/phones/, data/images/
+python3 -m src.scraper status          # progress: saved / missing, by source and brand
+python3 -m src.scraper combos          # CA / EN-DC combos list -> data/combos/
 ```
 
-`python3 -m src.scraper COMMAND` does the same. A saved file is never downloaded again
+A saved file is never downloaded again
 unless you pass `--refresh`. Every command resumes where it stopped, so after an
 interruption or a rate limit just run it again. The full run takes hours; in the background:
 
 ```sh
-nohup sh -c 'python3 src/scraper/scrape.py discover && python3 src/scraper/scrape.py fetch' >> data/run.log 2>&1 &
+nohup sh -c 'python3 -m src.scraper discover && python3 -m src.scraper fetch' >> data/run.log 2>&1 &
 ```
 
 Progress goes to stderr.
@@ -75,6 +75,8 @@ They go before or after the command (`--offline discover` or `discover --offline
 
 Finds the devices announced in a year range and writes `data/phones.tsv`.
 Gsmarena only, never the Wayback Machine.
+If a brand's pages cannot be read (for example a proxy keeps returning junk), that brand is
+skipped and named, the others carry on, and the run ends with status 1: run it again.
 
 | Option | Effect |
 |---|---|
@@ -132,10 +134,10 @@ and the refreshes below replace files), and check the venv works for the parsers
 Downloads only what changed; a few dozen minutes.
 
 ```sh
-python3 src/scraper/scrape.py discover --new     # new devices -> phones.tsv (about one request per brand)
-python3 src/scraper/scrape.py discover           # reads in full only the brands --new flagged
-python3 src/scraper/scrape.py fetch              # pages and pictures of the new phones
-python3 src/scraper/scrape.py combos --refresh   # the combos list again (one request)
+python3 -m src.scraper discover --new     # new devices -> phones.tsv (about one request per brand)
+python3 -m src.scraper discover           # reads in full only the brands --new flagged
+python3 -m src.scraper fetch              # pages and pictures of the new phones
+python3 -m src.scraper combos --refresh   # the combos list again (one request)
 ```
 
 1. `discover --new` adds the new devices and removes the `.done` marker of every brand whose
@@ -157,9 +159,9 @@ For a final snapshot. About 380 gsmarena requests for the listings, roughly 40 m
 in one go, so that all the listing pages come from the same moment.
 
 ```sh
-python3 src/scraper/scrape.py discover --refresh   # every listing page again, brands rebuilt
-python3 src/scraper/scrape.py fetch                # pages and pictures of what is missing
-python3 src/scraper/scrape.py combos --refresh
+python3 -m src.scraper discover --refresh   # every listing page again, brands rebuilt
+python3 -m src.scraper fetch                # pages and pictures of what is missing
+python3 -m src.scraper combos --refresh
 ```
 
 Check that `data/listings/*.json` all have the same `downloaded_at` day and that
@@ -253,6 +255,10 @@ trusted, and certificate verification is never switched off); otherwise after tw
 failed requests in a row. A dropped proxy is never used again. These retries do not use
 up the request's attempts, so a run ends only when no proxy is left (status 2), never
 because several bad proxies came in a row; HTTP 5xx still use the attempts and the backoff.
+A page from gsmarena that is not the kind asked for (a listing page, a spec page) is more
+likely a proxy returning junk than what gsmarena serves, so the proxy is dropped and the
+request retried on the next one, up to 3 proxies; if the page is still wrong it is rejected
+(a phone is then reported in `failed.tsv`, a brand by `discover`).
 A block is per IP, so a gsmarena block or a Wayback 429 only swaps the proxy (after a 30 s
 pause, so the whole list is not burnt in seconds) instead of ending the run. System proxy
 variables are ignored.
@@ -293,9 +299,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m src.parsers.schemas --check   # fail if schema/ is out of date
 ```
 
-Run them in that order after any download. Both brand-page and spec-page parsers aim to be
-lossless and validate every document with Pydantic. A document that fails validation is
-left out of the output (and reported, exit status 1) without holding back the others. The
+Run them in that order after any download. Every parser aims to be lossless and validates
+every document with Pydantic. If a document fails validation, `listings` and `combos` write
+nothing (exit status 1), while `datasheets` writes the valid ones and leaves out the failing
+ones (reported, exit status 1), so that one phone does not hold back the rest. The
 datasheet parser covers only the datasheet: what changes with the capture date
 (popularity, offers, news, opinions) is ignored. A token check reports any word or number
 of a cell missing from the result; rows it does not know are kept in `unrecognized_rows`.

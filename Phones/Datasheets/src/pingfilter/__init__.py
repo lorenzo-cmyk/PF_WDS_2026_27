@@ -1,7 +1,7 @@
 """
 pingfilter: keep only the hosts of a proxy list that answer a ping.
 
-A standalone helper for preparing the file given to `scrape.py --socks5`; it is not part
+A standalone helper for preparing the file given to `python3 -m src.scraper --socks5`; it is not part
 of the scraper and shares no code with it (standard library only, needs the `ping` command).
 
     python3 -m src.pingfilter data/proxies.txt              # rewrite the file in place

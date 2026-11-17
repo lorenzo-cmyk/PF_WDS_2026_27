@@ -1,4 +1,4 @@
-"""`python3 -m src.scraper COMMAND`: same as `python3 src/scraper/scrape.py COMMAND`."""
+"""Entry point: `python3 -m src.scraper COMMAND` (from Datasheets/)."""
 
 from .cli import main
 

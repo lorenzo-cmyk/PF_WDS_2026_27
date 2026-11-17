@@ -2,8 +2,7 @@
 The scraper: a local snapshot of the raw GSMArena datasheet page and main picture of every
 phone announced in a year range. Standard library only (Python 3.10+). See README.md.
 
-Run it with `python3 src/scraper/scrape.py COMMAND` or `python3 -m src.scraper COMMAND`
-from Datasheets/.
+Run it as a module, from Datasheets/: `python3 -m src.scraper COMMAND`.
 
     cli.py         arguments, wiring, exit statuses
     discover.py    `discover`: brand listings -> data/phones.tsv     (BrandReader)

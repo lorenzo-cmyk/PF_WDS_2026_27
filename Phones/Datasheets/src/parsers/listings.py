@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 LISTINGS_DIR = DATA / "listings"
 OUT_DIR = DATA / "parsed"
-PHONES_TSV = DATA / "phones.tsv"  # written by src/scraper/scrape.py discover
+PHONES_TSV = DATA / "phones.tsv"  # written by `python3 -m src.scraper discover`
 BASE = "https://www.gsmarena.com/"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 PLACEHOLDER_IMAGE = "/bigpic/smartphone.jpg"
@@ -644,8 +644,8 @@ def coverage(devs: list[dict]) -> dict[str, float]:
 
 
 def check_against_tsv(devices: list[dict]) -> list[str]:
-    """The scraper (discover.py) classifies devices with its own minimal parse: check that phones.tsv
-    agrees with this parse on kind and announcement year, so the two can't drift."""
+    """The scraper (discover.py) classifies devices with its own minimal parse: check that
+    phones.tsv agrees with this parse on kind and announcement year, so the two can't drift."""
     if not PHONES_TSV.exists():
         return []
     lines = PHONES_TSV.read_text(encoding="utf-8").splitlines()

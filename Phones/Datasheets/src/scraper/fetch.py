@@ -73,7 +73,7 @@ def fetch_page(net: Net, slug: str, announced: str) -> tuple[bytes, dict]:
     data, meta = from_wayback(net, url, announced)
     if data is not None:
         return data, meta
-    data = net.live(url)
+    data = net.live(url, is_phone_page)
     if not is_phone_page(text(data)):
         raise Unavailable(f"{meta}; gsmarena returned something that is not a spec page")
     return data, {"url": url, "source": "live", "snapshot": None, "wayback_note": meta}
@@ -181,7 +181,7 @@ def select_slugs(args, known: dict[str, dict]) -> list[str]:
         return targets_from_args(args.targets)
     if not known:
         sys.exit(
-            "data/phones.tsv is empty: run `src/scraper/scrape.py discover` first (or pass slugs)."
+            "data/phones.tsv is empty: run `python3 -m src.scraper discover` first (or pass slugs)."
         )
     rows = [r for r in known.values() if r.get("kind", "phone") == "phone"]
     if args.brand:

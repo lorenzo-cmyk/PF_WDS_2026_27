@@ -148,7 +148,7 @@ def listing(net: Net, path: str, name: str, refresh: bool) -> str:
     if f.exists() and not refresh:
         return text(f.read_bytes())
     url = BASE + path
-    data = net.live(url)
+    data = net.live(url, is_listing_page)
     if not is_listing_page(text(data)):
         raise Unavailable(f"{url}: unexpected page")
     write_atomic(f, data)
@@ -337,6 +337,8 @@ def read_new_pages(
                 break
             raise
         changed |= before != saved.read_bytes()
+        if changed:  # at once: a failure further down must not leave a mix marked as complete
+            (LISTINGS_DIR / f'{brand["brand"]}.done').unlink(missing_ok=True)
         phones, bar_max = phones_from_listing(html)
         if page == 1:
             linked = bar_max
@@ -359,7 +361,8 @@ def discover_new(
     missed (a full `--refresh` finds it).
 
     A page that changed on disk makes the brand's saved pages a mix of old and new ones, so
-    its `.done` marker is removed (a plain `discover` then reads the brand again in full) and
+    its `.done` marker is removed as soon as it happens (a plain `discover` then reads the
+    brand again in full) and
     the brand is added to issues['mixed']."""
     seen, changed, (read, pages) = read_new_pages(net, brand, scope, rows)
     new = [p for p in in_year_range(seen, scope) if p["slug"] not in rows]
@@ -370,7 +373,6 @@ def discover_new(
         rows = {**rows, **{p["slug"]: {**p, "brand": brand["brand"]} for p in new}}
         write_tsv(rows, PHONES_TSV)
     if changed:
-        (LISTINGS_DIR / f'{brand["brand"]}.done').unlink(missing_ok=True)
         issues["mixed"].append(brand["name"])
     counts = {k: sum(p["kind"] == k for p in new) for k in ("phone", "tablet", "watch")}
     log(
@@ -378,6 +380,28 @@ def discover_new(
         f'{counts["watch"]} watches; pages read: {read} of {pages}'
     )
     return rows
+
+
+def report_issues(issues: dict[str, list[str]]) -> None:
+    """Print what `discover` ran into; raise Unavailable (exit status 1) if some brands
+    could not be read at all, so that the run is repeated (the brands done are kept)."""
+    if issues["short"]:
+        log("devices read differ from the brand index count: " + ", ".join(issues["short"]))
+    if issues["mixed"]:
+        log(
+            f"listing pages changed for {len(issues['mixed'])} brand(s), so the saved pages are "
+            "a mix of old and new: run `discover --refresh` once more before the parsers "
+            "(parsers.listings reads those pages): " + ", ".join(issues["mixed"])
+        )
+    if issues["incomplete"]:
+        log(f"{len(issues['incomplete'])} item(s) need the network:")
+        for i in issues["incomplete"]:
+            log(f"  {i}")
+    if issues["failed"]:
+        raise Unavailable(
+            f"{len(issues['failed'])} brand(s) could not be read, run it again: "
+            + ", ".join(issues["failed"])
+        )
 
 
 def cmd_discover(net: Net, args) -> None:
@@ -402,24 +426,17 @@ def cmd_discover(net: Net, args) -> None:
         f"{len(brands)} brand(s), mode: {mode}; keeping devices announced "
         f"{args.from_year}-{args.to_year} (rumored, not-yet-announced devices are skipped)"
     )
-    issues: dict[str, list[str]] = {"incomplete": [], "short": [], "mixed": []}
+    issues: dict[str, list[str]] = {"incomplete": [], "short": [], "mixed": [], "failed": []}
     scope = Scope(args.from_year, args.to_year)
     for b in brands:
-        if args.new:
-            rows = discover_new(net, b, scope, rows, issues)
-        else:
-            rows = discover_brand(net, b, args, rows, issues)
+        try:
+            if args.new:
+                rows = discover_new(net, b, scope, rows, issues)
+            else:
+                rows = discover_brand(net, b, args, rows, issues)
+        except Unavailable as e:  # one brand's page failing must not stop the others
+            issues["failed"].append(b["name"])
+            log(f'  {b["name"]}: FAILED ({e})')
     phones = sum(r["kind"] == "phone" for r in rows.values())
     log(f"data/phones.tsv: {len(rows)} devices in range, {phones} phones")
-    if issues["short"]:
-        log("devices read differ from the brand index count: " + ", ".join(issues["short"]))
-    if issues["mixed"]:
-        log(
-            f"listing pages changed for {len(issues['mixed'])} brand(s), so the saved pages are "
-            "a mix of old and new: run `discover --refresh` once more before the parsers "
-            "(parsers.listings reads those pages): " + ", ".join(issues["mixed"])
-        )
-    if issues["incomplete"]:
-        log(f"{len(issues['incomplete'])} item(s) need the network:")
-        for i in issues["incomplete"]:
-            log(f"  {i}")
+    report_issues(issues)

@@ -1,6 +1,6 @@
 """
 Parses the saved CA / EN-DC combos list (data/combos/phone-combo-data.js, downloaded by
-`src/scraper/scrape.py combos`) into data/parsed/combos.jsonl, one document per phone,
+`python3 -m src.scraper combos`) into data/parsed/combos.jsonl, one document per phone,
 validated with combo_models.py. Each phone is matched to a GSMArena device of
 data/parsed/devices.jsonl (run src.parsers.listings first) by name.
 

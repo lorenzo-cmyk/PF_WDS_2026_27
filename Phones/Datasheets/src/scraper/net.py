@@ -7,6 +7,7 @@ site (the combos list). Sending the requests is transport.py's job.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
@@ -16,6 +17,10 @@ from .config import ARCHIVE_HEADERS, CDN_HEADERS, CDX, LIVE_HEADERS, WAYBACK_RAW
 from .errors import LiveBlocked, Unavailable, WaybackRateLimited
 from .transport import Transport
 from .util import log, text
+
+# with --socks5, how many proxies may return a page that is not the one asked for before it
+# is taken for what gsmarena really serves (the caller then rejects it)
+MAX_ODD_PAGES = 3
 
 
 class Net:
@@ -39,12 +44,19 @@ class Net:
         return self.transport.offline
 
     # --- gsmarena.com ---
-    def live(self, url: str) -> bytes:
+    def live(self, url: str, expect: Callable[[str], bool] | None = None) -> bytes:
         """Return a page from gsmarena.com.
 
         Raises LiveBlocked once gsmarena refuses us (HTTP 429/403 or a block page). With
         --socks5 the block is per IP, so the proxy is swapped and the page requested
-        again; only when no proxy is left does the run stop."""
+        again; only when no proxy is left does the run stop.
+
+        `expect` tells whether the page is the kind asked for (a spec page, a listing).
+        With --socks5 a page that is not is more likely a proxy returning junk than what
+        gsmarena serves, so the proxy is dropped and the request retried (no pause), up to
+        MAX_ODD_PAGES times. After that, or without proxies, the page is returned as it is
+        and the caller rejects it."""
+        odd = 0
         while True:
             if self.live_blocked:
                 raise LiveBlocked()
@@ -55,9 +67,18 @@ class Net:
                     raise Unavailable(f"gsmarena HTTP {e.code}") from e
                 why = f"gsmarena blocks this IP (HTTP {e.code})"
             else:
-                if not is_blocked(text(data)):
+                html = text(data)
+                if is_blocked(html):
+                    why = "gsmarena block page"
+                elif expect is None or expect(html):
                     return data
-                why = "gsmarena block page"
+                else:
+                    odd += 1
+                    if odd >= MAX_ODD_PAGES or not self.transport.swap_proxy(
+                        "live: not the page asked for", pause=False
+                    ):
+                        return data
+                    continue
             if not self.transport.swap_proxy(f"live: {why}"):
                 self.live_blocked = True
                 raise LiveBlocked()

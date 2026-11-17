@@ -56,8 +56,9 @@ class Transport:
             time.sleep(wait + uniform(0.2, 1.0))
         self._last[kind] = time.time()
 
-    def swap_proxy(self, why: str) -> bool:
-        """Drop the current proxy because a site blocks its IP, and wait a while.
+    def swap_proxy(self, why: str, pause: bool = True) -> bool:
+        """Drop the current proxy because of what it returned, and (with `pause`) wait a
+        while, as after a block, so that the whole list is not burnt in seconds.
 
         Returns False (and does nothing) without --socks5. With it, True means "try the
         request again": the next call to open() uses the next proxy, or raises
@@ -65,7 +66,7 @@ class Transport:
         if not self.pool or not self.pool.current():
             return False
         self.pool.drop(why)
-        if self.pool.current():  # nothing to wait for when none is left
+        if pause and self.pool.current():  # nothing to wait for when none is left
             time.sleep(PROXY_COOLDOWN)
         return True
 
