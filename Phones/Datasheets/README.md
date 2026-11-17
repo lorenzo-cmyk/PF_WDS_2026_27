@@ -67,7 +67,7 @@ They go before or after the command (`--offline discover` or `discover --offline
 | `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages. |
 | `--wayback-only` | `fetch` only: never contact gsmarena; pages and pictures come from the Wayback Machine only. Phones with no acceptable capture are left for later. Not allowed with `discover` (listings come from gsmarena only) or `--no-wayback`. |
 | `--no-wayback` | Never contact the Wayback Machine: pages and pictures come straight from gsmarena, with no capture-date rule. Not allowed with `--wayback-only`. |
-| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. See Proxies. |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. |
 
 ### `discover`
 
@@ -93,7 +93,7 @@ announcement first.
 | `TARGET ...` | Fetch these instead of `phones.tsv`: slugs (`realme_c01-15025`), spec page URLs, or files listing them one per line (`#` comments allowed; text after a tab is ignored). |
 | `--brand B` | Only this brand of `phones.tsv`; repeat for more. Not combinable with targets. |
 | `--limit N` | Work on at most N pending phones, e.g. to try a few. |
-| `--refresh` | Download the pages again (e.g. `fetch --refresh data/refresh.txt`). An old page is replaced only when the new download succeeds. Pictures are kept unless missing: delete one to get it again. |
+| `--refresh` | Download the pages again (all, or the targets given). An old page is replaced only when the new download succeeds. Pictures are kept unless missing: delete one to get it again. |
 
 A phone is *complete* when its page, its provenance file and its picture (or a note that
 the page has none) are saved; only incomplete phones are pending. Phones that failed are
@@ -114,6 +114,63 @@ saved without a picture, failing, and the missing ones by brand.
 | 2 | Rate-limited (HTTP 429 from the Wayback Machine, or gsmarena blocking us), every `--socks5` proxy dropped, or phones left for later: re-run later. |
 | 3 | `--offline` needed a file that is not saved. |
 | 130 | Interrupted (Ctrl-C). Saved files are kept. |
+
+## Updating an existing snapshot
+
+Everything resumes and never downloads a saved file twice, so updating is running the same
+commands again. Two ways, depending on how much you want to re-verify. Add
+`--socks5 FILE` to any scraper command if gsmarena blocks you; a command that exits with
+status 2 can simply be run again.
+
+First, in both cases: keep a copy of `data/` outside the repository (`data/` is not in git,
+and the refreshes below replace files), and check the venv works for the parsers.
+
+### Quick update (new phones only)
+
+Downloads only what changed; a few dozen minutes.
+
+```sh
+python3 src/scraper/scrape.py discover --new     # new devices -> phones.tsv (about one request per brand)
+python3 src/scraper/scrape.py discover           # reads in full only the brands --new flagged
+python3 src/scraper/scrape.py fetch              # pages and pictures of the new phones
+python3 src/scraper/scrape.py combos --refresh   # the combos list again (one request)
+```
+
+1. `discover --new` adds the new devices and removes the `.done` marker of every brand whose
+   first listing pages changed; it ends by naming those brands.
+2. A plain `discover` then downloads the flagged brands again in full (all their pages)
+   and reads every other brand from disk, so the saved listing pages are consistent
+   again. Skip it and `parsers.listings` reports `problem: phones.tsv: ... is not on the
+   parsed brand pages` for known phones that slid between two pages.
+3. `fetch` downloads only the phones that are not complete (see `fetch` above).
+4. Then run the parsers (see Parsers) and upload `data/parsed/`.
+
+What it does not do: it will not find a device that gsmarena lists late with an old
+announcement date, and it does not check the brand index counts. For that, use the full
+update.
+
+### Full update (re-verify everything)
+
+For a final snapshot. About 380 gsmarena requests for the listings, roughly 40 minutes; run it
+in one go, so that all the listing pages come from the same moment.
+
+```sh
+python3 src/scraper/scrape.py discover --refresh   # every listing page again, brands rebuilt
+python3 src/scraper/scrape.py fetch                # pages and pictures of what is missing
+python3 src/scraper/scrape.py combos --refresh
+```
+
+Check that `data/listings/*.json` all have the same `downloaded_at` day and that
+`discover` reports no, or fewer, "devices read differ from the brand index count" lines.
+
+### Always finish with the parsers
+
+Rerun `parsers.listings`, `parsers.datasheets` and `parsers.combos`, in that order, whenever
+anything was downloaded (the parsed files are derived from `data/`, they do not update
+themselves). Read the reports: exit status 1 means problems were reported, and a document
+that fails validation is left out. Then upload `data/parsed/`. `status` and the checks in
+the parsers' reports tell you what is still missing; `failed.tsv` lists the phones that
+could not be fetched, with the reason.
 
 ## How the scraper works
 
@@ -174,8 +231,9 @@ name, so variants of a phone share one picture; every file must pass a magic-byt
 
 **Politeness and retries.** One request at a time, throttled per kind of server (gsmarena
 at least 6 s apart, the Wayback index 2 s, its archive 4.5 s, the picture CDN 1.5 s, with
-a little jitter). Network errors and HTTP 5xx are retried with a 15 s, 30 s, ... backoff
-(4 attempts for gsmarena and Wayback pages, 3 for pictures and other sites, 2 for the
+a little jitter). HTTP 5xx, and network errors without `--socks5`, are retried with a
+15 s, 30 s, ... backoff (with `--socks5`, network errors are the proxy's problem, see
+Proxies) (4 attempts for gsmarena and Wayback pages, 3 for pictures and other sites, 2 for the
 Wayback index, which is only a lookup: when it is down gsmarena is used instead). Other
 HTTP errors are not retried.
 
@@ -185,12 +243,17 @@ exits with status 2 so you know to re-run. A 429 from the Wayback Machine stops 
 
 **Proxies (`--socks5`).** The standard library has no SOCKS5, so `socks5.py` implements
 the client (no-auth and user/password) and plugs it into urllib; the proxy resolves host
-names. The first proxy is used until it stops answering (it cannot be reached within 2.5 s,
-or refuses the handshake) or two requests in a row fail, then the next one takes over,
-without using up the request's attempts; a dropped proxy is never used again. A block is
-per IP, so with `--socks5` a gsmarena block or a Wayback 429 only swaps the proxy
-(after a 30 s pause, so the whole list is not burnt in seconds) instead of ending the run.
-When no proxy is left the run stops with status 2. System proxy variables are ignored.
+names. One proxy is used at a time, in order. A network error is charged to the proxy and
+the request is retried at once, on the same proxy the first time and on the next one once
+it is dropped. A proxy is dropped immediately if it cannot be reached within 2.5 s, refuses
+the handshake, or fails the TLS certificate check (a proxy that intercepts HTTPS is never
+trusted, and certificate verification is never switched off); otherwise after two
+failed requests in a row. A dropped proxy is never used again. These retries do not use
+up the request's attempts, so a run ends only when no proxy is left (status 2), never
+because several bad proxies came in a row; HTTP 5xx still use the attempts and the backoff.
+A block is per IP, so a gsmarena block or a Wayback 429 only swaps the proxy (after a 30 s
+pause, so the whole list is not burnt in seconds) instead of ending the run. System proxy
+variables are ignored.
 
 **Safety.** Every file is written through a `.part` file and renamed, so an interrupted
 write never leaves a partial file. Slugs and picture names become file names only after a

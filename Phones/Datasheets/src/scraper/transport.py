@@ -29,12 +29,15 @@ class Transport:
     """Send requests politely and retry them.
 
     * Requests are sequential and at least DELAYS[kind] seconds apart per kind of server.
-    * Network errors and HTTP 5xx are retried ATTEMPTS[kind] times with a 15 s, 30 s, ...
-      backoff; other HTTP errors are raised as HTTPError for the caller to decide.
-    * With a ProxyPool, every connection goes through its current proxy. A proxy that is
-      unreachable, or fails SOCKS_FAILS requests in a row, is dropped and the request is
-      retried at once on the next one (a swap does not use up an attempt); when none is
-      left, ProxiesExhausted is raised.
+    * Without proxies, network errors and HTTP 5xx are retried ATTEMPTS[kind] times with a
+      15 s, 30 s, ... backoff; other HTTP errors are raised as HTTPError for the caller to
+      decide. HTTP 5xx is retried that way with proxies too.
+    * With a ProxyPool, every connection goes through its current proxy, and a network error
+      is the proxy's problem: it is retried at once, on the same proxy the first time and
+      on the next one after the proxy is dropped (unreachable, refusing the handshake, TLS
+      check failing, or SOCKS_FAILS requests failing in a row). These retries do not use up
+      the attempts: the request only ends when it succeeds or no proxy is left
+      (ProxiesExhausted).
     * With `offline`, nothing is ever requested: Offline is raised instead.
     """
 
@@ -85,7 +88,7 @@ class Transport:
             except READ_ERRORS as e:
                 err, swapped = self._network_failure(kind, e)
             self._require_proxy()
-            if swapped:  # the next proxy takes over for free
+            if swapped:  # retried at once: the proxy is to blame, not the request
                 continue
             attempt += 1
             if attempt < ATTEMPTS[kind]:
@@ -122,15 +125,17 @@ class Transport:
         return f"HTTP {error.code}", False
 
     def _network_failure(self, kind: str, error: Exception) -> tuple[str, bool]:
-        """Account a network-level failure; return (description, whether the proxy was
-        swapped). Without --socks5 nothing is swapped."""
+        """Account a network-level failure; return (description, whether to retry at once).
+
+        Without --socks5 the answer is no: the caller backs off and counts an attempt. With
+        it the proxy is to blame: it is dropped if it is dead (or intercepts HTTPS), else it
+        is charged one failure (dropped at SOCKS_FAILS) and the request is retried at once."""
         if not self.pool:
             return type(error).__name__, False
         reason = getattr(error, "reason", None)
         err = f"{type(error).__name__}: {reason or error}"
-        if proxy_is_dead(error):  # the proxy itself is gone: replace it now
+        if proxy_is_dead(error):
             self.pool.drop(f"{kind}: {reason or error}")
-            return err, True
-        before = self.pool.current()
-        self.pool.fail(f"{kind}: {err}")
-        return err, self.pool.current() is not before  # swapped after repeated failures
+        else:
+            self.pool.fail(f"{kind}: {err}")
+        return err, True

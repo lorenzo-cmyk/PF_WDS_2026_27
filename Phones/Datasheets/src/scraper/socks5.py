@@ -17,6 +17,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
+import ssl
 import struct
 from dataclasses import dataclass
 from functools import partial
@@ -30,6 +31,10 @@ from .errors import ProxyDead
 from .util import log
 
 DEFAULT_PORT = 1080
+# a host name: letters, digits, '-', '_' and dots (an IP address is checked separately)
+_HOSTNAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+# a lone --socks5 word that ends like this is a file name, not a host
+_LIST_FILE_SUFFIXES = (".txt", ".list", ".lst", ".conf", ".csv")
 # SOCKS5 sends names and credentials with a one-byte length
 MAX_FIELD_BYTES = 255
 
@@ -85,7 +90,7 @@ class Proxy:
             host, colon, port = addr.rpartition(":")
             if not colon:  # no port given
                 host, port = port, str(DEFAULT_PORT)
-        if not host or not port.isdigit() or not 0 < int(port) < 65536:
+        if not _is_host(host) or not port.isdigit() or not 0 < int(port) < 65536:
             raise ValueError(f"not a [user:pass@]host[:port] proxy: {line!r}")
         user, password = auth.partition(":")[::2]
         if max(len(host.encode()), len(user.encode()), len(password.encode())) > MAX_FIELD_BYTES:
@@ -93,17 +98,33 @@ class Proxy:
         return cls(host, int(port), auth)
 
 
+def _is_host(host: str) -> bool:
+    """Tell whether `host` is a plausible host name or an IP address."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return bool(_HOSTNAME_RE.fullmatch(host))
+    return True
+
+
 def load_proxies(spec: str) -> list[Proxy]:
     """Return the proxies of a --socks5 value.
 
     `spec` is a file (one proxy per line, `#` comments and blank lines allowed) or a
     comma/space-separated list. A `scheme://` prefix on a proxy is ignored.
-    Raises ValueError if a proxy is malformed or there is none."""
+    A single word that is not an existing file, but looks like a path or ends in .txt, .list
+    and the like, is reported as a missing file (not taken for a host name).
+    Raises ValueError if a proxy is malformed, the file is missing, or there is no proxy."""
     path = Path(spec)
     if path.is_file():
         lines = path.read_text(encoding="utf-8").splitlines()
     else:
-        lines = re.split(r"[,\s]+", spec)
+        lines = re.split(r"[,\s]+", spec.strip())
+        looks_like_file = ("/" in spec and "://" not in spec) or spec.lower().endswith(
+            _LIST_FILE_SUFFIXES
+        )
+        if len(lines) == 1 and looks_like_file:
+            raise ValueError(f"file not found: {spec!r}")
     proxies = []
     for line in lines:
         line = line.strip()
@@ -237,10 +258,15 @@ def socks5_connect(proxy: Proxy, host: str, port: int, timeout: float) -> socket
 
 
 def proxy_is_dead(error: Exception) -> bool:
-    """Tell whether `error` comes from a dead SOCKS5 proxy rather than from the site.
+    """Tell whether `error` is the proxy's fault rather than the site's: the proxy is
+    unreachable or refuses the handshake, or it breaks the TLS check (it is intercepting
+    HTTPS: a certificate that does not verify is never accepted, so the proxy is dropped).
 
     urllib wraps connection errors in URLError(reason), so the reason is looked at too."""
-    return isinstance(error, ProxyDead) or isinstance(getattr(error, "reason", None), ProxyDead)
+    reason = getattr(error, "reason", None)
+    return isinstance(error, (ProxyDead, ssl.SSLError)) or isinstance(
+        reason, (ProxyDead, ssl.SSLError)
+    )
 
 
 # --------------------------------------------------------------------------
