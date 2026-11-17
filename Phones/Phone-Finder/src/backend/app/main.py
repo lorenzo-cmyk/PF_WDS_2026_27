@@ -5,6 +5,7 @@ import asyncio
 import json
 import math
 import os
+import re
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
@@ -26,6 +27,7 @@ config.require_dataset()
 state: dict[str, Any] = {}
 MAX_BODY = 16_000       # bytes per chat request
 MAX_TEXT = 2_000        # characters per user message
+SESSION_ID = re.compile(r"[A-Za-z0-9-]{20,64}")
 MAX_PARALLEL_TURNS = 4  # few users: a small cap is enough
 
 
@@ -144,9 +146,11 @@ async def turn_events(body: dict) -> AsyncIterator[dict]:
         async for ev in Script(cat(), body).run():
             yield ev
         return
-    sid = str(body.get("session") or "")[:64] or "anonymous"
+    # A conversation belongs to the random id the browser made for it. No usable id (missing, or too
+    # short to be random): the turn stands alone and nothing is kept, so strangers never share one.
+    sid = str(body.get("session") or "")
     sessions: Sessions = state["sessions"]
-    async with sessions.lock(sid) as conv:
+    async with sessions.lock(sid if SESSION_ID.fullmatch(sid) else None) as conv:
         try:
             async with asyncio.timeout(5):
                 await state["slots"].acquire()

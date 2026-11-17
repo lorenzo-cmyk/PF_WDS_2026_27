@@ -27,8 +27,11 @@ class Sessions:
             del self._items[oldest]
 
     @asynccontextmanager
-    async def lock(self, sid: str):
-        """The session's conversation, held for one turn at a time."""
+    async def lock(self, sid: str | None):
+        """The session's conversation, held for one turn at a time. `sid` None: a throwaway one."""
+        if sid is None:
+            yield Conversation()
+            return
         self._sweep()
         conv, lock, stamp = self._items.setdefault(sid, (Conversation(), asyncio.Lock(), [time.monotonic()]))
         async with lock:

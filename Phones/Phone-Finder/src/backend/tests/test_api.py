@@ -45,6 +45,30 @@ def test_chat_input_validation(client):
             pass
 
 
+def test_sessions_are_separate(client):
+    from app.main import state
+    from phonefinder.config import DATA_DIR
+    from .test_agent import model_from
+    seen = {}
+
+    def parts(messages):
+        who = next(p.content for m in messages for p in m.parts if p.part_kind == "user-prompt")
+        seen.setdefault(who, []).append(len(messages))
+        return [TextPart("ok")]
+
+    state["assistant"] = Assistant(DuckStore(state["cat"], DATA_DIR), model_from(parts))
+    A, B = "a" * 24, "b" * 24
+    for text, sid in [("A1", A), ("B1", B), ("A2", A), ("B2", B)]:
+        events(client.post("/api/chat", json={"text": text, "session": sid}))
+    # Each second turn sees its own first turn (3 messages) and starts from its own first prompt:
+    # a shared conversation would have B's turns under the key "A1".
+    assert seen["A1"] == [1, 3] and seen["B1"] == [1, 3] and "B2" not in seen and "A2" not in seen
+    for text, sid in [("N1", None), ("N2", None), ("S1", "x"), ("S2", "x")]:
+        events(client.post("/api/chat", json={"text": text, **({"session": sid} if sid else {})}))
+    # no id, or an id too short to be random: every turn stands alone
+    assert seen["N1"] == [1] and seen["N2"] == [1] and seen["S1"] == [1] and seen["S2"] == [1]
+
+
 def test_llm_mode_keeps_the_session(client):
     from app.main import state
     store = DuckStore(state["cat"], __import__("phonefinder.config", fromlist=["DATA_DIR"]).DATA_DIR)
@@ -58,8 +82,8 @@ def test_llm_mode_keeps_the_session(client):
     from .test_agent import model_from
     state["assistant"] = Assistant(store, model_from(parts))
     assert client.get("/api/chat/info").json()["mode"] == "llm"
-    a = events(client.post("/api/chat", json={"text": "hi", "session": "s1"}))
-    b = events(client.post("/api/chat", json={"text": "again", "session": "s1"}))
+    a = events(client.post("/api/chat", json={"text": "hi", "session": "s" * 24}))
+    b = events(client.post("/api/chat", json={"text": "again", "session": "s" * 24}))
     assert [e["type"] for e in a if e["type"] in ("picks", "done")] == ["picks", "done"]
     assert b[-1]["type"] == "done"
     assert seen[-1] > seen[0]  # the second turn saw the first turn's messages
