@@ -77,8 +77,8 @@ def camera_module(line: str) -> dict:
             m[key] = value
 
     for i, p in enumerate(items_of(body)):
-        if mm := re.fullmatch(rf"({NUM}) MP(?: (.+))?", p):
-            m["mp"] = n(mm.group(1))
+        if (mm := re.fullmatch(rf"({NUM}) MP(?: (.+))?", p)) and "mp" not in m:
+            m["mp"] = n(mm.group(1))  # a second MP figure is kept as written, in `other`
             if not mm.group(2):
                 continue
             p = mm.group(2)

@@ -65,7 +65,10 @@ def main() -> int:
     args = build_parser().parse_args()
     if args.batch < 1 or args.timeout <= 0 or args.tls_timeout <= 0:
         sys.exit("--batch must be at least 1, the timeouts positive")
-    lines = args.file.read_text(encoding="utf-8").splitlines()
+    try:
+        lines = args.file.read_text(encoding="utf-8").splitlines()
+    except OSError as e:
+        sys.exit(f"cannot read {args.file}: {e.strerror or e}")
     parsed = [proxy_of(ln) for ln in lines]
     proxies = list(dict.fromkeys(p for p in parsed if p))  # distinct, in order
     if not proxies:
@@ -92,4 +95,5 @@ def main() -> int:
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

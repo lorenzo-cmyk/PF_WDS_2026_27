@@ -33,8 +33,9 @@ FAILED_COLUMNS = ["failed_at", "slug", "reason"]
 
 # seconds between two requests to the same kind of server
 DELAYS = {"live": 6.0, "wayback": 4.5, "cdx": 2.0, "cdn": 1.5, "web": 1.0}
-# attempts per request on network errors / 5xx (backoff 15 s, 30 s, ...). The CDX index
-# is only a lookup: when it is down, fall back to gsmarena quickly instead of waiting.
+# attempts per request on HTTP 5xx, and on network errors without --socks5 (backoff 15 s, 30 s,
+# ...; with --socks5 a network error is the proxy's, see transport.py). The CDX index is only
+# a lookup: when it is down, fall back to gsmarena quickly instead of waiting.
 ATTEMPTS = {"live": 4, "wayback": 4, "cdx": 2, "cdn": 3, "web": 3}
 # with --socks5, a proxy is dropped after this many requests failing in a row
 SOCKS_FAILS = 2

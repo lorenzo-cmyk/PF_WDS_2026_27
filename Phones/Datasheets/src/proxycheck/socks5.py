@@ -57,7 +57,7 @@ def open_tunnel(proxy: Proxy, host: str, port: int, timeout: float) -> socket.so
     Raises Failure('tcp', ...) or Failure('socks5', ...)."""
     try:
         sock = socket.create_connection((proxy.host, proxy.port), timeout=timeout)
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         raise Failure("tcp", str(e)) from e
     try:
         _greet(sock, proxy)

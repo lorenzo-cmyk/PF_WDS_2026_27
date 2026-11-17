@@ -12,6 +12,11 @@ from pathlib import Path
 from .config import FAILED_COLUMNS, FAILED_TSV, PHONES_TSV, TSV_COLUMNS
 
 
+def _cell(value) -> str:
+    """A TSV cell: tabs and line breaks (an error message can have them) become spaces."""
+    return " ".join(str(value).split())
+
+
 def write_atomic(path: Path, data: bytes) -> None:
     """Write `data` via a .part file, so an interrupted write never leaves a partial file."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -51,7 +56,7 @@ def write_tsv(rows: dict[str, dict], path: Path = PHONES_TSV) -> None:
     """Write phones.tsv: TSV_COLUMNS, rows sorted by brand and slug."""
     out = ["\t".join(TSV_COLUMNS)]
     for r in sorted(rows.values(), key=lambda r: (r["brand"], r["slug"])):
-        out.append("\t".join(str(r.get(c, "")).replace("\t", " ") for c in TSV_COLUMNS))
+        out.append("\t".join(_cell(r.get(c, "")) for c in TSV_COLUMNS))
     write_atomic(path, ("\n".join(out) + "\n").encode())
 
 
@@ -73,5 +78,5 @@ def write_failed(failed: dict[str, dict]) -> None:
         FAILED_TSV.unlink(missing_ok=True)
         return
     lines = ["\t".join(FAILED_COLUMNS)]
-    lines += ["\t".join(f[c].replace("\t", " ") for c in FAILED_COLUMNS) for f in failed.values()]
+    lines += ["\t".join(_cell(f[c]) for c in FAILED_COLUMNS) for f in failed.values()]
     write_atomic(FAILED_TSV, ("\n".join(lines) + "\n").encode())

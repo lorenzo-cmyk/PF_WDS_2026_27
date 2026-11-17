@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from .config import DATA, FAILED_TSV, PHONES_DIR
 from .net import Net
 from .store import read_failed, read_meta, read_tsv
@@ -13,7 +15,7 @@ def cmd_status(_net: Net, _args) -> None:
     missing or lack a picture, and the missing ones by brand. Reads files only."""
     rows = read_tsv()
     phones = {s: r for s, r in rows.items() if r.get("kind", "phone") == "phone"}
-    src = {"wayback": 0, "live": 0}
+    src: Counter[str] = Counter()
     no_pic, missing = [], []
     for s in phones:
         meta = read_meta(PHONES_DIR / f"{s}.json")
@@ -21,7 +23,7 @@ def cmd_status(_net: Net, _args) -> None:
             missing.append(s)
             continue
         src[meta.get("source", "live")] += 1
-        if not meta.get("picture") or not (DATA / meta["picture"]["file"]).exists():
+        if not meta.get("picture") or not (DATA / meta["picture"].get("file", "")).is_file():
             no_pic.append(s)
     others = len(rows) - len(phones)
     log(f"devices listed: {len(rows)} ({len(phones)} phones, {others} tablets/watches not fetched)")

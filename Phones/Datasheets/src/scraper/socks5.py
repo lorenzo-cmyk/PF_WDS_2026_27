@@ -32,8 +32,10 @@ from .errors import ProxyDead
 from .util import log
 
 DEFAULT_PORT = 1080
-# a host name: letters, digits, '-', '_' and dots (an IP address is checked separately)
-_HOSTNAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+# a host name: labels of letters, digits, '-' and '_', 1 to 63 characters each, separated by
+# dots (an IP address is checked separately); a name with an empty or longer label cannot be
+# resolved and makes the socket layer raise UnicodeError
+_HOSTNAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,62}(?:\.[A-Za-z0-9_-]{1,63})*\.?")
 # a lone --socks5 word that ends like this is a file name, not a host
 _LIST_FILE_SUFFIXES = (".txt", ".list", ".lst", ".conf", ".csv")
 # SOCKS5 sends names and credentials with a one-byte length
@@ -104,7 +106,7 @@ def _is_host(host: str) -> bool:
     try:
         ipaddress.ip_address(host)
     except ValueError:
-        return bool(_HOSTNAME_RE.fullmatch(host))
+        return len(host) <= 253 and bool(_HOSTNAME_RE.fullmatch(host))
     return True
 
 
@@ -253,7 +255,7 @@ def socks5_connect(proxy: Proxy, host: str, port: int, timeout: float) -> socket
     """
     try:
         sock = socket.create_connection((proxy.host, proxy.port), timeout=PROXY_TIMEOUT)
-    except OSError as e:
+    except (OSError, UnicodeError) as e:  # UnicodeError: a host name that cannot be encoded
         raise ProxyDead(f"cannot reach proxy {proxy.name} ({e})") from e
     try:
         _authenticate(sock, proxy)

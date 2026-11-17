@@ -46,7 +46,7 @@ def check(
     if tcp_only:
         try:
             socket.create_connection((proxy.host, proxy.port), timeout=timeout).close()
-        except OSError:
+        except (OSError, UnicodeError):
             return "tcp"
         return "ok"
     try:
