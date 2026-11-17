@@ -1,0 +1,136 @@
+"""
+The scraper's HTTP transport: one request at a time, throttled per kind of server, with
+retries, optionally through the SOCKS5 proxy pool. It knows nothing about gsmarena or the
+Wayback Machine; net.py layers the sources and their policies on top of it.
+"""
+
+from __future__ import annotations
+
+import gzip
+import time
+import zlib
+from http.client import HTTPException
+from random import uniform
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from .config import ATTEMPTS, DELAYS, PROXY_COOLDOWN
+from .errors import Offline, ProxiesExhausted, Unavailable
+from .socks5 import ProxyPool, build_opener, proxy_is_dead
+from .util import log
+
+# kinds of server that rate-limit by IP address: their 429 means "change proxy"
+ARCHIVE_HOSTS = ("cdx", "wayback")
+# a response that cannot be read: network error, truncated or corrupt body
+READ_ERRORS = (OSError, HTTPException, EOFError, zlib.error)
+
+
+class Transport:
+    """Send requests politely and retry them.
+
+    * Requests are sequential and at least DELAYS[kind] seconds apart per kind of server.
+    * Network errors and HTTP 5xx are retried ATTEMPTS[kind] times with a 15 s, 30 s, ...
+      backoff; other HTTP errors are raised as HTTPError for the caller to decide.
+    * With a ProxyPool, every connection goes through its current proxy. A proxy that is
+      unreachable, or fails SOCKS_FAILS requests in a row, is dropped and the request is
+      retried at once on the next one (a swap does not use up an attempt); when none is
+      left, ProxiesExhausted is raised.
+    * With `offline`, nothing is ever requested: Offline is raised instead.
+    """
+
+    def __init__(self, offline: bool = False, pool: ProxyPool | None = None):
+        """`offline`: never request anything. `pool`: the --socks5 proxies, or None."""
+        self.offline = offline
+        self.pool = pool
+        self._last = dict.fromkeys(DELAYS, 0.0)  # time of the last request, per kind
+        self._urlopen = build_opener(pool) if pool else urlopen
+
+    def throttle(self, kind: str) -> None:
+        """Sleep until DELAYS[kind] seconds (plus a little jitter) passed since the last
+        request to that kind of server, then mark one as sent."""
+        wait = DELAYS[kind] - (time.time() - self._last[kind])
+        if wait > 0:
+            time.sleep(wait + uniform(0.2, 1.0))
+        self._last[kind] = time.time()
+
+    def swap_proxy(self, why: str) -> bool:
+        """Drop the current proxy because a site blocks its IP, and wait a while.
+
+        Returns False (and does nothing) without --socks5. With it, True means "try the
+        request again": the next call to open() uses the next proxy, or raises
+        ProxiesExhausted when that was the last one."""
+        if not self.pool or not self.pool.current():
+            return False
+        self.pool.drop(why)
+        if self.pool.current():  # nothing to wait for when none is left
+            time.sleep(PROXY_COOLDOWN)
+        return True
+
+    def open(self, kind: str, url: str, headers: dict, timeout: int = 60) -> tuple[bytes, str]:
+        """GET `url` and return (body, final URL after redirects).
+
+        `kind` is the kind of server (see config.py) and selects delay and attempts.
+        Raises Offline, ProxiesExhausted, HTTPError (4xx, or 5xx after the attempts),
+        or Unavailable when the attempts ran out on network errors."""
+        if self.offline:
+            raise Offline(url)
+        self._require_proxy()
+        err, attempt = "", 0
+        while attempt < ATTEMPTS[kind]:
+            self.throttle(kind)
+            try:
+                return self._get(url, headers, timeout)
+            except HTTPError as e:
+                err, swapped = self._http_failure(kind, e)
+            except READ_ERRORS as e:
+                err, swapped = self._network_failure(kind, e)
+            self._require_proxy()
+            if swapped:  # the next proxy takes over for free
+                continue
+            attempt += 1
+            if attempt < ATTEMPTS[kind]:
+                backoff = 15 * 2 ** (attempt - 1)
+                log(f"    {kind}: {err}, retrying in {backoff}s")
+                time.sleep(backoff)
+        raise Unavailable(f"{kind} unreachable ({err})")
+
+    def _get(self, url: str, headers: dict, timeout: int) -> tuple[bytes, str]:
+        """One request: (body, final URL); a gzip body is decompressed."""
+        with self._urlopen(Request(url, headers=headers), timeout=timeout) as resp:
+            data = resp.read()
+            if resp.headers.get("Content-Encoding") == "gzip":
+                data = gzip.decompress(data)
+            if self.pool:
+                self.pool.ok()
+            return data, resp.geturl()
+
+    def _require_proxy(self) -> None:
+        """Raise ProxiesExhausted if --socks5 was given and every proxy was dropped."""
+        if self.pool is not None and not self.pool.current():
+            raise ProxiesExhausted()
+
+    def _http_failure(self, kind: str, error: HTTPError) -> tuple[str, bool]:
+        """Handle an HTTP error status; return (description, whether the proxy was swapped).
+
+        Re-raises it unless it is retryable: a 5xx, or (with --socks5) a Wayback 429,
+        which is the proxy's IP being rate-limited, not the whole run."""
+        if error.code == 429 and kind in ARCHIVE_HOSTS:
+            if self.swap_proxy(f"{kind}: HTTP 429, wayback rate-limits this IP"):
+                return "HTTP 429 (wayback, via proxy)", True
+        if error.code < 500:
+            raise error
+        return f"HTTP {error.code}", False
+
+    def _network_failure(self, kind: str, error: Exception) -> tuple[str, bool]:
+        """Account a network-level failure; return (description, whether the proxy was
+        swapped). Without --socks5 nothing is swapped."""
+        if not self.pool:
+            return type(error).__name__, False
+        reason = getattr(error, "reason", None)
+        err = f"{type(error).__name__}: {reason or error}"
+        if proxy_is_dead(error):  # the proxy itself is gone: replace it now
+            self.pool.drop(f"{kind}: {reason or error}")
+            return err, True
+        before = self.pool.current()
+        self.pool.fail(f"{kind}: {err}")
+        return err, self.pool.current() is not before  # swapped after repeated failures

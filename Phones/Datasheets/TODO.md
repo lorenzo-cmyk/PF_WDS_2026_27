@@ -32,7 +32,7 @@ State on 2026-11-15: 2,290 of 2,292 phone pages saved, all parsed with no valida
 ## Code
 
 - [ ] `src/parsers/datasheet_fields.py` is at 1,096 of the 1,100 lines pylint allows: split it
-  before adding more (`scrape.py` alone is exempt, see `pyproject.toml`).
+  before adding more.
 - [ ] No test suite: the checks are the parsers' own reports (validation, unrecognized rows, lost
   tokens). Some fixture-based tests would protect the row parsers.
 

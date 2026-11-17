@@ -13,7 +13,7 @@ display types, camera details) are kept as text.
 
 Every document is validated with the Pydantic models in listing_models.py (the JSON Schemas
 in schema/ are generated from them); if any is invalid nothing is written. Fields
-the page does not give are omitted, never null. Independent of src/scraper/scrape.py, which only
+the page does not give are omitted, never null. Independent of src/scraper/discover.py, which only
 does the minimal parsing its filters need. Never contacts any endpoint.
 
     .venv/bin/python -m src.parsers.listings     # parse, validate, write, print a coverage report
@@ -644,7 +644,7 @@ def coverage(devs: list[dict]) -> dict[str, float]:
 
 
 def check_against_tsv(devices: list[dict]) -> list[str]:
-    """scrape.py classifies devices with its own minimal parse: check that phones.tsv
+    """The scraper (discover.py) classifies devices with its own minimal parse: check that phones.tsv
     agrees with this parse on kind and announcement year, so the two can't drift."""
     if not PHONES_TSV.exists():
         return []

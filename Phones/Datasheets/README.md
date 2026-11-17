@@ -7,8 +7,23 @@ truth; pages are kept byte-for-byte, so parsing can be redone without new reques
 ```
 Datasheets/
   src/
-    scraper/scrape.py      downloads (Python 3.10+, standard library only); parses only
-                           what its filters need (TSV as working format)
+    scraper/               downloads the snapshot (Python 3.10+, standard library only)
+      scrape.py            launcher: python3 src/scraper/scrape.py COMMAND
+      __main__.py          ...or python3 -m src.scraper COMMAND
+      cli.py               arguments, wiring, exit statuses
+      discover.py          `discover`: brand listings -> data/phones.tsv
+      fetch.py             `fetch`: spec pages and pictures
+      status.py            `status`: what is saved and missing
+      combos.py            `combos`: the CA / EN-DC combos list
+      net.py               the sources and their policy (gsmarena, CDN, Wayback, other)
+      transport.py         one request: pacing, retries, proxies
+      socks5.py            SOCKS5 client, proxy list, urllib handlers
+      rules.py             the Wayback acceptance rule and its date arithmetic
+      checks.py            what is a spec page / listing / picture / safe slug
+      store.py             atomic writes, provenance files, phones.tsv, failed.tsv
+      config.py            endpoints, paths, delays, headers
+      errors.py            the exceptions that end a run
+      util.py              log, time and hash helpers
     parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
       listings.py          brand pages, validated with listing_models.py
       datasheets.py        spec pages, one parser per row in datasheet_fields.py,
@@ -21,16 +36,10 @@ Datasheets/
   data/                    the snapshot (not in git, see Output)
 ```
 
-Every command below runs from `Datasheets/`.
+Every command below runs from `Datasheets/`. The scraper needs nothing installed; the
+parsers need a venv (see Parsers).
 
-Both parsers aim to be lossless and validate every document with Pydantic. A document
-that fails validation is left out of the output (and reported, exit status 1) without
-holding back the others. The datasheet
-parser covers only the datasheet: what changes with the capture date (popularity,
-offers, news, opinions) is ignored. A token check reports any word or number of a cell
-missing from the result.
-
-## Usage
+## Scraper
 
 ```sh
 python3 src/scraper/scrape.py discover        # find the phones   -> data/phones.tsv
@@ -39,7 +48,175 @@ python3 src/scraper/scrape.py status          # progress: saved / missing, by so
 python3 src/scraper/scrape.py combos          # CA / EN-DC combos list -> data/combos/
 ```
 
-Parsers (offline, need a venv):
+`python3 -m src.scraper COMMAND` does the same. A saved file is never downloaded again
+unless you pass `--refresh`. Every command resumes where it stopped, so after an
+interruption or a rate limit just run it again. The full run takes hours; in the background:
+
+```sh
+nohup sh -c 'python3 src/scraper/scrape.py discover && python3 src/scraper/scrape.py fetch' >> data/run.log 2>&1 &
+```
+
+Progress goes to stderr.
+
+### Global options
+
+They go before or after the command (`--offline discover` or `discover --offline`).
+
+| Option | Effect |
+|---|---|
+| `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages. |
+| `--wayback-only` | `fetch` only: never contact gsmarena; pages and pictures come from the Wayback Machine only. Phones with no acceptable capture are left for later. Not allowed with `discover` (listings come from gsmarena only) or `--no-wayback`. |
+| `--no-wayback` | Never contact the Wayback Machine: pages and pictures come straight from gsmarena, with no capture-date rule. Not allowed with `--wayback-only`. |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. See Proxies. |
+
+### `discover`
+
+Finds the devices announced in a year range and writes `data/phones.tsv`.
+Gsmarena only, never the Wayback Machine.
+
+| Option | Effect |
+|---|---|
+| `--from YEAR`, `--to YEAR` | The year range, inclusive (default 2023 to 2026). A device counts by its listing's *Announced* year. |
+| `--brand B [B ...]` | Only these brands, by slug or name (`--brand realme apple`). |
+| `--refresh` | Download all listing pages again, in full (about 380 gsmarena requests, roughly 40 minutes), and rebuild the brand's rows from them. Without it, brands already read in one complete pass are reused from disk. Use it for the final, consistent pass. |
+| `--new` | Quick top-up: only look for new devices. Per brand, download page 1 of the listing, then the next pages only while a page still shows in-range devices not yet in `phones.tsv` (usually one request per brand). New devices are added; existing rows are never changed or removed. Needs the network; not combinable with `--refresh`, `--heuristic` or `--offline`. See "`--new` and consistency" below. |
+| `--heuristic` | Read fewer listing pages: a brand is paged until a page holds only devices older than `--from` (plus one safety page), then the tail is read backwards. Default: every page. |
+
+### `fetch`
+
+Downloads each phone's raw spec page and main picture. Only devices of kind `phone` in
+`phones.tsv` are fetched (tablets and watches are listed, never fetched), oldest
+announcement first.
+
+| Argument / option | Effect |
+|---|---|
+| `TARGET ...` | Fetch these instead of `phones.tsv`: slugs (`realme_c01-15025`), spec page URLs, or files listing them one per line (`#` comments allowed; text after a tab is ignored). |
+| `--brand B` | Only this brand of `phones.tsv`; repeat for more. Not combinable with targets. |
+| `--limit N` | Work on at most N pending phones, e.g. to try a few. |
+| `--refresh` | Download the pages again (e.g. `fetch --refresh data/refresh.txt`). An old page is replaced only when the new download succeeds. Pictures are kept unless missing: delete one to get it again. |
+
+A phone is *complete* when its page, its provenance file and its picture (or a note that
+the page has none) are saved; only incomplete phones are pending. Phones that failed are
+listed with the reason in `data/failed.tsv`, and retried on the next run.
+
+### `status` and `combos`
+
+`status` reads files only: devices listed, phone pages saved (by source), missing,
+saved without a picture, failing, and the missing ones by brand.
+`combos` downloads the CA / EN-DC combos list once (`--refresh` to download it again).
+
+### Exit status
+
+| Status | Meaning |
+|---|---|
+| 0 | Done. |
+| 1 | Fatal error: no source gave a valid file, or contradictory flags or a malformed `--socks5` (a plain usage error of the argument parser exits with 2). |
+| 2 | Rate-limited (HTTP 429 from the Wayback Machine, or gsmarena blocking us), every `--socks5` proxy dropped, or phones left for later: re-run later. |
+| 3 | `--offline` needed a file that is not saved. |
+| 130 | Interrupted (Ctrl-C). Saved files are kept. |
+
+## How the scraper works
+
+**Layers.** `cli` builds a `Net` over a `Transport` over an optional `ProxyPool`, and
+hands it to the command. A layer only knows the ones below it. `Transport` sends one
+request politely; `Net` knows the sources (which server, which headers, what a block
+looks like, what to do when a source refuses); the commands (`discover`, `fetch`,
+`status`, `combos`) decide what to ask for; `rules`, `checks` and `store` are plain
+functions with no network.
+
+**Discovery.** Reads the brand index, then each brand's listing pages (newest first, 50
+devices per page). A brand's pages are downloaded in one pass, so they reflect the same
+moment (a listing shifts by one slot whenever a phone is announced); a marker file
+`data/listings/<brand>.done` records that a pass finished, and an interrupted pass is
+redone entirely rather than mixed with old pages. In the default *all pages* mode every
+page of every brand is read. gsmarena's page bar rounds the page count down and leaves
+the last page unlinked (Samsung: 1,472 devices, 29 pages linked, a 30th with 22), so the
+page count is taken from the brand index total, and the devices read are checked against
+that total (a shortfall is reported). With `--heuristic` a brand is paged until a page
+has nothing in range and something older, plus one safety page; then the tail is read
+backwards until a page has nothing in range, because the last page collects stragglers
+out of date order.
+
+**`--new` and consistency.** `--new` exists because a full `--refresh` downloads pages that
+did not change. It is safe for `phones.tsv`, but it has two limits. (1) It trusts the
+listing order: new devices appear on the first pages. A device gsmarena adds late with an
+old announcement date can be missed; a full `--refresh` finds it. (2) A new phone shifts
+every later device down a slot, so a refreshed page 1 no longer matches the saved pages 2
+and onwards: the saved pages of a brand that changed are a mix of old and new, and some
+devices fall between two pages. `--new` therefore removes that brand's `.done` marker (so
+a plain `discover` reads it again in full) and ends by naming those brands. Because
+`parsers.listings` parses the saved pages, run `discover --refresh` once before the
+parsers if `--new` reported any; for the final snapshot use `--refresh` anyway.
+
+A device's *Announced* date (*Oct 2026*, *Q4 2026* or *2026*) decides whether it is in
+range; rumored *Not announced yet* devices are skipped. The type comes from the listing
+blurb (`... Android smartphone. Announced ...`); gsmarena describes some watches as
+phones, so names with *Watch*/*Band*, and plain-"phone" devices on the brand's
+smartwatch filter page, count as watches. This is the minimal parse the filters need;
+`parsers/listings.py` parses the same saved pages fully and checks that it agrees with
+`phones.tsv`.
+
+**Datasheet pages.** For each phone, the newest successful (HTTP 200) Wayback Machine
+capture is used if it is a real spec page taken **at least 1 month after the phone's
+release** (about the time it takes for errors to be found and fixed). The release date is
+the *Released ...* text in the captured page's Status, counted from the end of the day,
+month, quarter or year it gives. A capture with no release date (*Coming soon*,
+*Cancelled*, ...) or with an impossible one is not used, and one taken less than 1 month
+after the announcement is rejected without downloading it. Wayback may serve a
+neighbouring capture, so the one actually served is checked. Otherwise the page is
+downloaded from gsmarena.com. The `.json` beside each page records which rule applied
+(`source`, `snapshot`, `accepted_because` or `wayback_note`). The page is saved before
+its picture: a phone whose picture fails keeps its page and is reported as failed.
+
+**Pictures.** The main image shown on the spec page, from gsmarena's image server,
+falling back to the Wayback Machine (not with `--no-wayback`). Files keep the original
+name, so variants of a phone share one picture; every file must pass a magic-bytes check.
+
+**Politeness and retries.** One request at a time, throttled per kind of server (gsmarena
+at least 6 s apart, the Wayback index 2 s, its archive 4.5 s, the picture CDN 1.5 s, with
+a little jitter). Network errors and HTTP 5xx are retried with a 15 s, 30 s, ... backoff
+(4 attempts for gsmarena and Wayback pages, 3 for pictures and other sites, 2 for the
+Wayback index, which is only a lookup: when it is down gsmarena is used instead). Other
+HTTP errors are not retried.
+
+**Blocks.** If gsmarena answers 429/403 or a block page during `fetch`, the run carries
+on with phones that have an acceptable Wayback capture, leaves the rest for later, and
+exits with status 2 so you know to re-run. A 429 from the Wayback Machine stops the run.
+
+**Proxies (`--socks5`).** The standard library has no SOCKS5, so `socks5.py` implements
+the client (no-auth and user/password) and plugs it into urllib; the proxy resolves host
+names. The first proxy is used until it stops answering (it cannot be reached within 2.5 s,
+or refuses the handshake) or two requests in a row fail, then the next one takes over,
+without using up the request's attempts; a dropped proxy is never used again. A block is
+per IP, so with `--socks5` a gsmarena block or a Wayback 429 only swaps the proxy
+(after a 30 s pause, so the whole list is not burnt in seconds) instead of ending the run.
+When no proxy is left the run stops with status 2. System proxy variables are ignored.
+
+**Safety.** Every file is written through a `.part` file and renamed, so an interrupted
+write never leaves a partial file. Slugs and picture names become file names only after a
+check (no path separators, quotes, spaces, `..` or leading dots). A page, listing or
+picture is saved only if it passes its check, and an unreadable provenance file just means
+the phone is downloaded again.
+
+**CA / EN-DC combos.** [aizhen-93's list](https://aizhen-93.github.io/Telecom/SpectrumInfo466_v1/)
+of what each phone aggregates on Taiwan's networks (Chunghwa, Far EasTone, Taiwan
+Mobile): most LTE carriers, NR NSA, EN-DC combos, mmWave. Their bands are largely
+Italy's (B1, B3, B7, B28, n1, n28, n38, n78; not B20, B32, B40), so it reads as how much a
+modem aggregates. The scraper downloads the file as is; `parsers.combos` does the rest.
+Each phone is matched to a GSMArena device by name, preferring the global variant; names
+that cannot be matched, or match several devices, are reported. A GSMArena phone is
+matched by one row at most: where the list has variants of a name (*Xperia 1 V XQ-DQ72*,
+*Phone(3a) Pro(未上市)*), the plain name keeps the match. A bare *不支援* ("not
+supported") stands for the combo at its position in the operator's checklist (FET: n78,
+n28, n78+n28, n78+n38, n78+n41). Each phone also gets `capabilities`, independent of the
+operator: the best of the three (most LTE carriers, NR NSA, the EN-DC combos merged with
+the most LTE carriers seen, NR bands, NR CA within a band and across bands). Only what is
+supported is listed; network limits (FET and TWM aggregate at most 4 LTE carriers) make
+the figures lower bounds.
+
+## Parsers
+
+Offline (they never contact any endpoint); they need a venv:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -51,91 +228,15 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m src.parsers.schemas --check   # fail if schema/ is out of date
 ```
 
+Run them in that order after any download. Both brand-page and spec-page parsers aim to be
+lossless and validate every document with Pydantic. A document that fails validation is
+left out of the output (and reported, exit status 1) without holding back the others. The
+datasheet parser covers only the datasheet: what changes with the capture date
+(popularity, offers, news, opinions) is ignored. A token check reports any word or number
+of a cell missing from the result; rows it does not know are kept in `unrecognized_rows`.
+
 Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black .`
 and `.venv/bin/pylint src` (settings in `pyproject.toml`).
-
-Useful options: `discover --heuristic` (fewer listing pages, see below),
-`discover --brand realme apple`, `discover --from 2024 --to 2026`,
-`discover --refresh` (pick up newly announced phones), `fetch --limit 50`,
-`fetch --brand samsung --brand apple`, `fetch <slug|url|file> ...`,
-`fetch --refresh [file]` (download the pages again; an old page is replaced only when the
-new download succeeds, pictures are kept; e.g. `fetch --refresh data/refresh.txt`, one slug
-per line), and the global flags, which go before or after the command:
-
-- `--offline`: never contact any endpoint; work from saved files.
-- `--wayback-only` / `--no-wayback`: never contact gsmarena / never contact the Wayback
-  Machine (pages and pictures come from the other one only). They exclude each other.
-- `--socks5 FILE|LIST`: send all traffic through SOCKS5 proxies, a file with one
-  `[user:pass@]host[:port]` per line (`#` comments, IPv6 as `[::1]:1080`) or a
-  comma-separated list. The first proxy is used until it stops answering or two requests
-  in a row fail, then the next one; a gsmarena block or a Wayback 429 also swaps the proxy
-  (the limit is per IP). When none is left the run stops with status 2.
-
-The full run takes hours. In the background:
-
-```sh
-nohup sh -c 'python3 src/scraper/scrape.py discover && python3 src/scraper/scrape.py fetch' >> data/run.log 2>&1 &
-```
-
-Phones are fetched oldest first (the likeliest to have a capture taken long after release).
-Every command resumes where it stopped and never downloads a saved file twice, so
-after an interruption or a rate limit just run it again. Exit status: 0 done, 1 a
-fatal error, 2 rate-limited, every `--socks5` proxy dropped, or phones left for later
-(re-run later), 3 `--offline` needed a file that is not saved.
-
-## How it works
-
-**Discovery** — gsmarena.com only, never the Wayback Machine. Reads the brand index,
-then each brand's listing pages (newest first, 50 devices per page). Two modes:
-
-- *all pages* (default): every page of every brand. gsmarena's page bar rounds the
-  page count down and leaves the last page unlinked (Samsung: 1,472 devices, 29
-  pages linked, a 30th with 22), so the count is taken from the brand index total.
-  Devices read are checked against that total.
-- `--heuristic`: a brand is paged until a page has nothing in range and something
-  older, plus one safety page; then the tail is read backwards until a page has
-  nothing in range, because the last page collects stragglers out of date order.
-
-A brand's pages are downloaded in one pass, so they reflect the same moment.
-Devices count as announced in range by their listing's *Announced* date (*Oct 2026*,
-*Q4 2026* or *2026*); rumored *Not announced yet* devices are skipped. The type comes
-from the listing blurb; gsmarena describes some watches as phones, so names with
-*Watch*/*Band*, and plain-"phone" devices on the brand's smartwatch filter, count as
-watches. Devices in range go into `phones.tsv`; tablets and watches are listed but
-never fetched. This is the minimal parse the filters need; `parsers/listings.py` parses
-the same saved pages fully and checks that it agrees with `phones.tsv`.
-
-**Datasheet pages** — for each phone, the newest successful Wayback Machine capture
-is used if it is a real spec page taken **at least 1 month after the phone's
-release** (about the time it takes for errors to be found and fixed): the *Released ...* date in that captured page's Status, counted from the end
-of the day, month, quarter or year it gives. A capture with no release date (*Coming
-soon*, *Cancelled*, ...) is not used, and one taken less than 1 month after the
-announcement is rejected without downloading it. Otherwise the page is downloaded from
-gsmarena.com. The `.json` beside each page records which rule applied.
-
-**Pictures** — the main image shown on the spec page, from gsmarena's image server,
-falling back to the Wayback Machine.
-
-**Politeness** — one request at a time, throttled per host (gsmarena ≥ 6 s apart).
-A 429 or 403 from gsmarena defers the phones that need gsmarena to a later run (each
-one is logged); a 429 from the Wayback Machine stops the run. When the Wayback index
-is down, the lookup gives up after two attempts and gsmarena is used instead.
-
-**CA / EN-DC combos** — [aizhen-93's list](https://aizhen-93.github.io/Telecom/SpectrumInfo466_v1/)
-of what each phone aggregates on Taiwan's networks (Chunghwa, Far EasTone, Taiwan
-Mobile): most LTE carriers, NR NSA, EN-DC combos, mmWave. Their bands are largely
-Italy's (B1, B3, B7, B28, n1, n28, n38, n78; not B20, B32, B40), so it reads as how much a
-modem aggregates. Each phone is matched to a GSMArena device by name, preferring the
-global variant; names that cannot be matched, or match several devices, are reported.
-A GSMArena phone is matched by one row at most: where the list has variants of a name
-(*Xperia 1 V XQ-DQ72*, *Phone(3a) Pro(未上市)*), the plain name keeps the match.
-A bare *不支援* ("not supported") stands for the combo at its position in the
-operator's checklist (FET: n78, n28, n78+n28, n78+n38, n78+n41).
-Each phone also gets `capabilities`, independent of the operator: the best of the
-three (most LTE carriers, NR NSA, the EN-DC combos merged with the most LTE carriers
-seen, NR bands, NR CA within a band and across bands). Only what is supported is
-listed; network limits (FET and TWM aggregate at most 4 LTE carriers) make the figures
-lower bounds.
 
 ## Output (`data/`, not in git)
 

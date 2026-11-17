@@ -1,0 +1,3 @@
+# Snapshot data and backups at the repository root (Datasheets/.gitignore covers Datasheets/)
+/data/
+/data.bak*/

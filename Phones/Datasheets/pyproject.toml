@@ -7,9 +7,8 @@ ignore = [".venv"]
 
 [tool.pylint.format]
 max-line-length = 100
-# one limit for every module; src/scraper/scrape.py is the exception (disabled in the file:
-# one stdlib-only file by design, no dependencies to install). datasheet_fields.py is one
-# parser per spec-table row and is the next one to outgrow it: split it then.
+# one limit for every module: datasheet_fields.py (one parser per spec-table row) is the
+# next one to outgrow it, split it then
 max-module-lines = 1100
 
 [tool.pylint."messages control"]
