@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -49,6 +50,19 @@ def _int(s: str | None) -> int | None:
         return None
 
 
+def _float(s: str | None) -> float | None:
+    try:
+        v = float(s) if s else None
+    except ValueError:
+        return None
+    return v if v is not None and math.isfinite(v) else None
+
+
+def _body(data: Any) -> dict:
+    """A chat request must be a JSON object; anything else is treated as an empty turn."""
+    return data if isinstance(data, dict) else {}
+
+
 def _list(s: str | None) -> list[str]:
     return [x for x in (s or "").split(",") if x]
 
@@ -70,7 +84,7 @@ def phones(
     """Catalogue search: filters, sort, 24 per page, facet counts and histograms."""
     query = C.Query(
         q=q, price=C.parse_range(price), brand=_list(brand), year=C.parse_range(year),
-        screen=C.parse_range(screen), weight=float(weight) if weight else None,
+        screen=C.parse_range(screen), weight=_float(weight),
         battery=C.parse_range(battery), refresh=_int(refresh), ram=_int(ram), storage=_int(storage),
         features=_list(f), sort=sort if sort in C.SORTS else "released", dir=dir, page=page,
     )
@@ -105,7 +119,10 @@ def chat_info() -> dict:
 @app.post("/api/chat")
 async def chat_sse(request: Request) -> StreamingResponse:
     """The chat stream over HTTP: Server-Sent Events, one structured message per event."""
-    body = await request.json()
+    try:
+        body = _body(await request.json())
+    except ValueError:
+        raise HTTPException(400, "The request must be JSON")
 
     async def gen():
         async for ev in Script(cat(), body).run():
@@ -123,7 +140,11 @@ async def chat_ws(ws: WebSocket) -> None:
     await ws.accept()
     try:
         while True:
-            body = json.loads(await ws.receive_text())
+            try:
+                body = _body(json.loads(await ws.receive_text()))
+            except ValueError:
+                await ws.send_text(json.dumps({"type": "error", "message": "The request must be JSON"}))
+                continue
             async for ev in Script(cat(), body).run():
                 await ws.send_text(json.dumps(ev, ensure_ascii=False))
     except WebSocketDisconnect:

@@ -439,7 +439,7 @@ def _charging(c: dict) -> str:
 
 
 def _display_type(t: dict) -> str:
-    parts = [t["technology"]]
+    parts = [t["technology"]] if t.get("technology") else []  # optional in the schema
     if t.get("colors"):
         parts.append(f"{t['colors']} colors")
     if t.get("refresh_hz"):
@@ -584,12 +584,13 @@ def _gnss(s: dict) -> str:
 
 
 def _status(st: dict) -> str:
-    state = st.get("state")
-    s = {"available": "Available", **STATUS}.get(state, cap(str(state)))
+    state = st.get("state")  # absent when the page's first words are none of the known states
+    s = {"available": "Available", **STATUS}.get(state, cap(str(state)) if state else "")
     if st.get("released"):
         s += f". Released {date_long(st['released'])}"
     elif st.get("expected_release"):
         s += f". Expected release {date_long(st['expected_release'])}"
+    s = s.removeprefix(". ")
     return lines(s, st.get("notes")) or s
 
 
@@ -698,7 +699,9 @@ def datasheet_groups(rec: dict) -> list[dict]:
     ls = s.get("loudspeaker")
     loud = None
     if ls:
-        if not ls.get("present"):
+        if ls.get("unspecified") or "present" not in ls:
+            loud = "Unspecified"
+        elif not ls["present"]:
             loud = "No"
         else:
             loud = "Yes, with stereo speakers" if ls.get("stereo") else ("Yes, with dual speakers" if ls.get("dual") else "Yes")

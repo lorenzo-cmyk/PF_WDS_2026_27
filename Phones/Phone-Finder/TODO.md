@@ -1,8 +1,8 @@
 # Phone Finder TODO
 
-State on 2026-11-15: catalogue, datasheet and chat UI work end to end on the real dataset, on phones
-and laptops, light and dark. The chat answers with a scripted stub. Work is on the `phone-finder`
-branch, not merged yet.
+State on 2026-11-17: catalogue, datasheet and chat UI work end to end on the real dataset (2,295
+phones), on phones and laptops, light and dark. The chat answers with a scripted stub. The work is on
+`main`.
 
 ## Decisions to take (design system)
 
@@ -11,7 +11,8 @@ branch, not merged yet.
   how many. Pick one rule and fix the design system to match.
 - [ ] **Other currencies on the datasheet.** The brand book says "never another currency"; the
   Datasheet README says Misc → Price lists every amount the dataset holds ($, £, €). The app shows
-  them all. Pick one.
+  them all, including ₹ and CAD (CAD has no symbol in `format.CURRENCY`, so it reads `12 CAD`; 8
+  phones). Pick one.
 - [ ] **"New" badge.** Badge defines a `new` tone (released in the last three months); the reference
   PhoneCard never shows it. Decide whether cards show it.
 
@@ -34,18 +35,23 @@ branch, not merged yet.
 
 ## Prices
 
+- [ ] 496 of the 2,295 phones have no € price (343 have no price at all); the brand book says every
+  phone is due to get one. Until then a price filter or sort leaves them out and says how many.
 - [ ] When real prices arrive: drop "prices are approximate" from the count line and "Approximate"
   under the datasheet price (`priceNote`), as the brand book says.
 
 ## Quality
 
 - [ ] Try Firefox and Safari on iPhone: only Chrome was checked. The sliders rely on per-browser CSS.
+- [ ] The schema made `launch.status.state`, `display.type.technology`, `network.technologies` and
+  `sound.loudspeaker.present` optional (and added `loudspeaker.unspecified`). `format.py` handles
+  their absence, but no current record lacks them, so check again after a new parse.
 - [ ] Make the API contract explicit: Pydantic response models in FastAPI, and TypeScript types
   generated from the OpenAPI schema instead of the hand-written `src/frontend/lib/api.ts`.
 - [ ] Set up a linter for each side (ESLint for the frontend, ruff for the backend).
 - [ ] `src/backend/app/format.py` rebuilds datasheet text from structured fields with many special
   cases. After each new parse, render every datasheet and look for odd strings (empty brackets,
-  trailing commas). All 2,149 rendered cleanly on 2026-11-15 except the parser issues below.
+  trailing commas). All 2,295 rendered without errors on 2026-11-17.
 - [ ] Record which version of the design system artifact `src/frontend/design/` was copied from
   (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA), and how to bring a newer version in: copy the
   files, then port component changes into `components/pf/`.
@@ -66,4 +72,3 @@ branch, not merged yet.
 
 - [x] Parser issues found while building the app (combos rows matching the same phone, trailing
   commas in list items, one malformed dimensions entry): fixed in the parsers.
-- [ ] Open the pull request `phone-finder` → `main` and merge it.

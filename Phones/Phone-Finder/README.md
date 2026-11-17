@@ -1,7 +1,7 @@
 # Phone Finder
 
 Part of the `gsmarena-datasheets` repository, next to `Datasheets/` (the scraper and parser whose
-output it reads). A web app for choosing a phone from our own catalogue: the 2,149 phones announced 2023–2026 in the
+output it reads). A web app for choosing a phone from our own catalogue: the 2,295 phones announced 2023–2026 in the
 scraped GSMArena dataset. Three surfaces: the **catalogue**, the **datasheet** (`/phone/<slug>`) and
 the **chat**. The UI implements the Phone Finder design system
 (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA); only the dataset's values are shown, and a
