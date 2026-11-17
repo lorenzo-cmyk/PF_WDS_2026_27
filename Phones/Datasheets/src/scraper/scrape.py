@@ -64,6 +64,8 @@ from the Wayback Machine stops the run. With --socks5 both blocks only swap the 
 is left.
 """
 
+# pylint: disable=too-many-lines  # one stdlib-only file by design (see pyproject.toml)
+
 from __future__ import annotations
 
 import argparse
@@ -726,6 +728,8 @@ def read_tsv(path: Path = PHONES_TSV) -> dict[str, dict]:
     if not path.exists():
         return {}
     lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines:  # empty file
+        return {}
     header = lines[0].split("\t")
     return {r["slug"]: r for r in (dict(zip(header, ln.split("\t"))) for ln in lines[1:] if ln)}
 
@@ -995,7 +999,10 @@ def released(html: str) -> tuple[datetime, str] | None:
     year, quarter, month_name, day = m.groups()
     month = MONTH_NAMES.get(month_name or "")
     if month and day:
-        end = datetime(int(year), month, int(day), tzinfo=timezone.utc) + timedelta(days=1)
+        try:
+            end = datetime(int(year), month, int(day), tzinfo=timezone.utc) + timedelta(days=1)
+        except ValueError:  # "February 30": no usable release date
+            return None
     else:
         end = period_bounds(int(year), month, int(quarter[1]) if quarter else None)[1]
     return end, m.group(0)
@@ -1059,15 +1066,17 @@ def fetch_page(net: Net, slug: str, announced: str) -> tuple[bytes, dict]:
     return data, {"url": url, "source": "live", "snapshot": None, "wayback_note": meta}
 
 
-def ensure_picture(net: Net, slug: str, html: str, meta: dict, refresh: bool) -> str:
-    """Download the spec page's main picture if needed; updates `meta`. -> status word."""
+def ensure_picture(net: Net, slug: str, html: str, meta: dict) -> str:
+    """Download the spec page's main picture if it is not saved; updates `meta`. -> status
+    word. The file name comes from the picture's URL, so a saved file is the same picture
+    (--refresh re-downloads pages, not pictures: delete a picture to get it again)."""
     url = picture_url(html)
     if not url:
         meta["picture"] = None
         return "no picture on page"
     name = Path(urlsplit(url).path).name or f"{slug}.jpg"
     f = IMAGES_DIR / name
-    if not f.exists() or refresh:
+    if not f.exists():
         data, source = net.picture(url)
         write_atomic(f, data)
         write_meta(
@@ -1162,24 +1171,29 @@ def select_slugs(args, known: dict[str, dict]) -> list[str]:
     return [r["slug"] for r in rows]
 
 
+def read_meta(path: Path) -> dict | None:
+    """A provenance sidecar; None if it is missing or unreadable (the phone is then
+    treated as not saved and downloaded again)."""
+    try:
+        meta = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return meta if isinstance(meta, dict) else None
+
+
 def is_complete(slug: str) -> bool:
     """Page, provenance and picture (or a note that the page has none) are saved."""
-    page_f, meta_f = PHONES_DIR / f"{slug}.html", PHONES_DIR / f"{slug}.json"
-    return (
-        page_f.exists()
-        and meta_f.exists()
-        and "picture" in json.loads(meta_f.read_text(encoding="utf-8"))
-    )
+    meta = read_meta(PHONES_DIR / f"{slug}.json")
+    return (PHONES_DIR / f"{slug}.html").exists() and meta is not None and "picture" in meta
 
 
 def fetch_one(net: Net, slug: str, announced: str, args) -> tuple[str | None, str]:
     """Save one phone's page (unless saved) and its picture. -> (page source if it was
     downloaded now, log text)."""
     page_f, meta_f = PHONES_DIR / f"{slug}.html", PHONES_DIR / f"{slug}.json"
-    source = None
-    if page_f.exists() and meta_f.exists() and not args.refresh:
-        data, meta = page_f.read_bytes(), json.loads(meta_f.read_text(encoding="utf-8"))
-        src = "page already saved"
+    source, meta = None, read_meta(meta_f)
+    if page_f.exists() and meta is not None and not args.refresh:
+        data, src = page_f.read_bytes(), "page already saved"
     else:
         data, meta = fetch_page(net, slug, announced)
         meta.update(downloaded_at=iso(utcnow()), sha256=sha256(data), bytes=len(data))
@@ -1187,7 +1201,7 @@ def fetch_one(net: Net, slug: str, announced: str, args) -> tuple[str | None, st
         write_meta(meta_f, meta)  # saved before the picture: the page is the priority
         source = meta["source"]
         src = f'wayback {meta["snapshot"][:10]}' if source == "wayback" else "gsmarena"
-    pic = ensure_picture(net, slug, text(data), meta, args.refresh)
+    pic = ensure_picture(net, slug, text(data), meta)
     write_meta(meta_f, meta)
     return source, f"{src}, {pic}"
 
@@ -1244,11 +1258,10 @@ def cmd_status(_net: Net, _args):
     src = {"wayback": 0, "live": 0}
     no_pic, missing = [], []
     for s in phones:
-        mf = PHONES_DIR / f"{s}.json"
-        if not (PHONES_DIR / f"{s}.html").exists() or not mf.exists():
+        m = read_meta(PHONES_DIR / f"{s}.json")
+        if m is None or not (PHONES_DIR / f"{s}.html").exists():
             missing.append(s)
             continue
-        m = json.loads(mf.read_text(encoding="utf-8"))
         src[m.get("source", "live")] += 1
         if not m.get("picture") or not (DATA / m["picture"]["file"]).exists():
             no_pic.append(s)
@@ -1351,7 +1364,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--brand", action="append", help="only this brand (repeat for more)")
     p.add_argument("--limit", type=int)
-    p.add_argument("--refresh", action="store_true", help="re-download files already saved")
+    p.add_argument(
+        "--refresh",
+        action="store_true",
+        help="download the pages again (pictures only if missing); an old page is replaced "
+        "only when the new download succeeds",
+    )
     st = sub.add_parser("status", help="summary of what is saved and missing")
     _globals(st)
     p = sub.add_parser("combos", help="download the CA / EN-DC combos list -> data/combos/")

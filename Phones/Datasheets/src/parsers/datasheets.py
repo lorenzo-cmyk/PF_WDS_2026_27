@@ -557,6 +557,10 @@ def main() -> int:
     }
     wanted = sys.argv[1:]
     files = [PHONES_DIR / f"{s}.html" for s in wanted] if wanted else saved_pages()
+    absent = [f.stem for f in files if not f.with_suffix(".json").exists() or not f.exists()]
+    if absent:
+        print(f"not saved (no page or provenance in data/phones/): {' '.join(absent)}")
+        return 1
     docs = [prune(parse_page(f, brands, stats), FLAGS) for f in files]
     docs, errors = validate(docs)
     if wanted:
@@ -570,16 +574,17 @@ def main() -> int:
         print("  ", e[:600])
     report(docs, stats)
     if errors:
-        print("nothing written")
-        return 1
+        # the valid documents are still written: one phone with a new layout must not
+        # hold back the rest. The failing ones are left out; the exit status is 1.
+        print(f"{len(errors)} document(s) left out of the output (validation errors above)")
     OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = OUT_FILE.with_suffix(".jsonl.part")
     with tmp.open("w", encoding="utf-8") as fh:
         for d in docs:
             fh.write(json.dumps(d, ensure_ascii=False) + "\n")
     tmp.replace(OUT_FILE)
-    print(f"written to {OUT_FILE.relative_to(ROOT)}")
-    return 0
+    print(f"written to {OUT_FILE.relative_to(ROOT)}: {len(docs)} documents")
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

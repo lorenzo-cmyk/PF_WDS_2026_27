@@ -31,15 +31,13 @@ State on 2026-11-15: 2,290 of 2,292 phone pages saved, all parsed with no valida
 
 ## Code
 
-- [ ] `src/parsers/datasheet_fields.py` is at 1,092 of the 1,100 lines pylint allows: split it
-  before adding more.
+- [ ] `src/parsers/datasheet_fields.py` is at 1,096 of the 1,100 lines pylint allows: split it
+  before adding more (`scrape.py` alone is exempt, see `pyproject.toml`).
 - [ ] No test suite: the checks are the parsers' own reports (validation, unrecognized rows, lost
   tokens). Some fixture-based tests would protect the row parsers.
-- [ ] `data/discover.log` has an old line naming `all_devices.tsv`, a file no longer written.
 
 ## Elsewhere
 
-- [ ] Open the pull request `phone-finder` → `main` and merge it.
 - [ ] Share an updated archive with the colleague: the one sent has `phone-combos/1` (no
   `capabilities`), none of today's parser fixes and 142 fewer phones.
 - [ ] Rotate the Scaleway keys, if not done yet.

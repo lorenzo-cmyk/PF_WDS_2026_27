@@ -23,7 +23,9 @@ Datasheets/
 
 Every command below runs from `Datasheets/`.
 
-Both parsers aim to be lossless and validate every document with Pydantic. The datasheet
+Both parsers aim to be lossless and validate every document with Pydantic. A document
+that fails validation is left out of the output (and reported, exit status 1) without
+holding back the others. The datasheet
 parser covers only the datasheet: what changes with the capture date (popularity,
 offers, news, opinions) is ignored. A token check reports any word or number of a cell
 missing from the result.
@@ -55,8 +57,19 @@ and `.venv/bin/pylint src` (settings in `pyproject.toml`).
 Useful options: `discover --heuristic` (fewer listing pages, see below),
 `discover --brand realme apple`, `discover --from 2024 --to 2026`,
 `discover --refresh` (pick up newly announced phones), `fetch --limit 50`,
-`fetch --brand samsung --brand apple`, `fetch <slug|url|file> ...`, `fetch --refresh`,
-`--offline` before any command (never contact any endpoint; work from saved files).
+`fetch --brand samsung --brand apple`, `fetch <slug|url|file> ...`,
+`fetch --refresh [file]` (download the pages again; an old page is replaced only when the
+new download succeeds, pictures are kept; e.g. `fetch --refresh data/refresh.txt`, one slug
+per line), and the global flags, which go before or after the command:
+
+- `--offline`: never contact any endpoint; work from saved files.
+- `--wayback-only` / `--no-wayback`: never contact gsmarena / never contact the Wayback
+  Machine (pages and pictures come from the other one only). They exclude each other.
+- `--socks5 FILE|LIST`: send all traffic through SOCKS5 proxies, a file with one
+  `[user:pass@]host[:port]` per line (`#` comments, IPv6 as `[::1]:1080`) or a
+  comma-separated list. The first proxy is used until it stops answering or two requests
+  in a row fail, then the next one; a gsmarena block or a Wayback 429 also swaps the proxy
+  (the limit is per IP). When none is left the run stops with status 2.
 
 The full run takes hours. In the background:
 
@@ -67,8 +80,8 @@ nohup sh -c 'python3 src/scraper/scrape.py discover && python3 src/scraper/scrap
 Phones are fetched oldest first (the likeliest to have a capture taken long after release).
 Every command resumes where it stopped and never downloads a saved file twice, so
 after an interruption or a rate limit just run it again. Exit status: 0 done, 1 a
-fatal error, 2 rate-limited or phones left for later (re-run later), 3 `--offline`
-needed a file that is not saved.
+fatal error, 2 rate-limited, every `--socks5` proxy dropped, or phones left for later
+(re-run later), 3 `--offline` needed a file that is not saved.
 
 ## How it works
 
