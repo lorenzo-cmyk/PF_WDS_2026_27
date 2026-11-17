@@ -14,6 +14,8 @@ datasheets.py (spec pages).
     python3 src/scraper/scrape.py fetch                    # every phone in phones.tsv + picture
     python3 src/scraper/scrape.py fetch --limit 50         # ...or a few at a time
     python3 src/scraper/scrape.py fetch realme_c01-15025   # ...or specific slugs / URLs / files
+    python3 src/scraper/scrape.py fetch --socks5 prox.txt  # all traffic via SOCKS5 proxies
+    python3 src/scraper/scrape.py fetch --no-wayback       # everything straight from gsmarena
     python3 src/scraper/scrape.py status                   # saved / missing, by source and brand
     python3 src/scraper/scrape.py combos                   # CA / EN-DC combos list -> data/combos/
 
@@ -50,9 +52,15 @@ Layout:
 
 A saved file is never downloaded again unless you pass --refresh; commands resume
 where they stopped; --offline never contacts any endpoint. Requests are sequential
-and throttled per host. If gsmarena answers 429 or 403 during `fetch`, the run
+and throttled per host; --socks5 sends them through SOCKS5 proxies instead: the
+first proxy is used until it stops answering or requests start failing in a row,
+then the next one, and so on (if they all fail, the run stops). --no-wayback skips the
+Wayback Machine entirely: pages and pictures come straight from gsmarena. If gsmarena
+answers 429 or 403 during `fetch`, the run
 carries on with Wayback-only pages, leaves the rest for later and exits with status 2
-so you know to re-run; a 429 from the Wayback Machine stops the run.
+so you know to re-run; a 429 from the Wayback Machine stops the run (with --socks5 it
+just moves to the next proxy: the rate limit is on the proxy's IP, not the whole run),
+and so does a gsmarena block (with --socks5 the blocked proxy is swapped first).
 """
 
 from __future__ import annotations
@@ -64,14 +72,17 @@ import hashlib
 import json
 import random
 import re
+import socket
+import struct
 import sys
 import time
 from datetime import datetime, timedelta, timezone
 from html import unescape
+from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPHandler, HTTPSHandler, ProxyHandler, Request, build_opener, urlopen
 
 BASE = "https://www.gsmarena.com/"
 CDX = "https://web.archive.org/cdx/search/cdx"
@@ -94,6 +105,11 @@ DELAYS = {"live": 6.0, "wayback": 4.5, "cdx": 2.0, "cdn": 1.5, "web": 1.0}
 # attempts per request on network errors / 5xx (backoff 15 s, 30 s, ...). The CDX index
 # is only a lookup: when it is down, fall back to gsmarena quickly instead of waiting.
 ATTEMPTS = {"live": 4, "wayback": 4, "cdx": 2, "cdn": 3, "web": 3}
+# with --socks5, a proxy is dropped after this many requests failing in a row
+SOCKS_FAILS = 2
+# with --socks5, seconds to reach a proxy and finish the SOCKS5 handshake (the site
+# requests themselves use their own timeout on the same socket)
+PROXY_TIMEOUT = 15
 
 BROWSER_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -150,6 +166,14 @@ class Offline(Exception):
     """--offline and the file is not on disk (url in args[0])."""
 
 
+class ProxiesExhausted(Exception):
+    """Every --socks5 proxy was dropped: stop the run."""
+
+
+class ProxyDead(OSError):
+    """A --socks5 proxy is unreachable, refuses the handshake or fails CONNECT."""
+
+
 # --------------------------------------------------------------------------
 # Page checks (no parsing beyond these, the brand listings and the picture URL)
 # --------------------------------------------------------------------------
@@ -202,18 +226,219 @@ def picture_url(html: str) -> str | None:
 
 
 # --------------------------------------------------------------------------
+# SOCKS5 proxy (--socks5): all traffic goes through one proxy at a time; a
+# proxy that stops answering is dropped and the next one takes over.
+# --------------------------------------------------------------------------
+
+
+SOCKS_REP = {
+    1: "SOCKS server failure",
+    2: "not allowed",
+    3: "network unreachable",
+    4: "host unreachable",
+    5: "connection refused",
+    6: "TTL expired",
+    7: "command not supported",
+    8: "address type not supported",
+}
+
+
+def parse_socks5(spec: str) -> list[dict]:
+    """Proxies from --socks5: a file (one [user:pass@]host[:port] per line, # comments
+    allowed) or a comma/space-separated list. The port defaults to 1080."""
+    p = Path(spec)
+    lines = p.read_text(encoding="utf-8").splitlines() if p.is_file() else re.split(r"[,\s]+", spec)
+    out = []
+    for ln in lines:
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        ln = re.sub(r"^[a-z0-9]+://", "", ln)
+        auth, _, addr = ln.rpartition("@")
+        host, _, port = addr.rpartition(":")
+        if not host:
+            host, port = port, "1080"
+        if not host or not port.isdigit() or not 0 < int(port) < 65536:
+            sys.exit(f"--socks5: not a [user:pass@]host[:port] proxy: {ln!r}")
+        out.append({"host": host.strip("[]"), "port": int(port), "auth": auth})
+    if not out:
+        sys.exit(f"--socks5: no proxy found in {spec!r}")
+    return out
+
+
+def _recv(sock: socket.socket, n: int) -> bytes:
+    """Exactly n bytes, or ProxyDead when the proxy hangs up mid-handshake."""
+    data = b""
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            raise ProxyDead("proxy closed the connection mid-handshake")
+        data += chunk
+    return data
+
+
+def socks5_connect(proxy: dict, dst_host: str, dst_port: int, timeout: float) -> socket.socket:
+    """A TCP socket to dst_host:dst_port through the SOCKS5 proxy (the proxy resolves
+    the host name); raises ProxyDead if the proxy is unreachable or refuses us."""
+    name = f'{proxy["host"]}:{proxy["port"]}'
+    try:
+        sock = socket.create_connection((proxy["host"], proxy["port"]), timeout=PROXY_TIMEOUT)
+    except OSError as e:
+        raise ProxyDead(f"cannot reach proxy {name} ({e})") from e
+    try:
+        # greeting: no-auth always, username/password too when we have credentials
+        methods = b"\x00\x02" if proxy["auth"] else b"\x00"
+        sock.sendall(b"\x05" + bytes([len(methods)]) + methods)
+        r = _recv(sock, 2)
+        if r[0] != 5 or (r[1] != 0 and (r[1] != 2 or not proxy["auth"])):
+            raise ProxyDead(f"proxy {name} chose SOCKS method {r[1]}")
+        if r[1] == 2:
+            user, _, pwd = proxy["auth"].partition(":")
+            sock.sendall(
+                b"\x01" + bytes([len(user)]) + user.encode() + bytes([len(pwd)]) + pwd.encode()
+            )
+            if _recv(sock, 2)[1] != 0:
+                raise ProxyDead(f"proxy {name}: wrong user/password")
+        # CONNECT: send the host name, so the proxy resolves it
+        try:
+            addr, atyp = socket.inet_aton(dst_host), b"\x01"
+        except OSError:  # a host name, not an IPv4 address
+            addr = bytes([len(dst_host)]) + dst_host.encode()
+            atyp = b"\x03"
+        sock.sendall(b"\x05\x01\x00" + atyp + addr + struct.pack(">H", dst_port))
+        r = _recv(sock, 4)
+        if r[1] != 0:
+            raise ProxyDead(
+                f"proxy {name}: CONNECT failed ({SOCKS_REP.get(r[1], f'reply {r[1]}')})"
+            )
+        n = {1: 4, 4: 16}.get(r[3])
+        if n is None:  # the bound address is a domain: first a length byte
+            n = _recv(sock, 1)[0]
+        _recv(sock, n + 2)  # BND.ADDR + BND.PORT, ignored
+    except ProxyDead:
+        sock.close()
+        raise
+    except OSError as e:
+        sock.close()
+        raise ProxyDead(f"proxy {name}: {e}") from e
+    sock.settimeout(timeout)  # the site requests use their own timeout from here on
+    return sock
+
+
+class ProxyPool:
+    """The --socks5 proxies, used one at a time: each stays in use until it stops
+    answering (ProxyDead) or requests fail SOCKS_FAILS times in a row."""
+
+    def __init__(self, proxies: list[dict]):
+        self.proxies = proxies
+        self.i = 0
+        self.fails = 0  # consecutive failures of the current proxy
+
+    def current(self) -> dict | None:
+        """The proxy in use; None once the list is empty."""
+        return self.proxies[self.i] if self.proxies else None
+
+    def ok(self):
+        """A request through the current proxy succeeded."""
+        self.fails = 0
+
+    def fail(self, err: str):
+        """A request through the current proxy failed at the network level."""
+        self.fails += 1
+        if self.fails >= SOCKS_FAILS:
+            self.drop(f"{self.fails} requests failed in a row ({err})")
+
+    def drop(self, why: str):
+        """Stop using the current proxy and move to the next one."""
+        p = self.proxies.pop(self.i) if self.proxies else None
+        self.fails = 0
+        if p:
+            left = f", {len(self.proxies)} left" if self.proxies else ", none left"
+            log(f"    socks5: dropping {p['host']}:{p['port']} ({why}){left}")
+            if self.proxies:
+                self.i %= len(self.proxies)
+
+
+def _proxied_connection(pool: ProxyPool, https: bool):
+    """An http.client connection class that tunnels through pool.current()."""
+    base = HTTPSConnection if https else HTTPConnection
+
+    class Proxied(base):
+        """http.client connection opened over the SOCKS5 tunnel."""
+
+        def connect(self):
+            sock = socks5_connect(pool.current(), self.host, self.port, self.timeout or 60)
+            if https:
+                server = getattr(self, "_dns_host", self.host)
+                self.sock = self._context.wrap_socket(sock, server_hostname=server)
+            else:
+                self.sock = sock
+
+    return Proxied
+
+
+class Socks5HTTPHandler(HTTPHandler):
+    """urllib handler: plain HTTP over the SOCKS5 tunnel (replaces the default)."""
+
+    def __init__(self, pool: ProxyPool):
+        super().__init__()
+        self.pool = pool
+
+    def http_open(self, req):
+        return self.do_open(_proxied_connection(self.pool, False), req)
+
+
+class Socks5HTTPSHandler(HTTPSHandler):
+    """urllib handler: HTTPS over the SOCKS5 tunnel (replaces the default)."""
+
+    def __init__(self, pool: ProxyPool):
+        super().__init__()
+        self.pool = pool
+
+    def https_open(self, req):
+        return self.do_open(_proxied_connection(self.pool, True), req)
+
+
+def _proxy_dead(e: Exception) -> bool:
+    """`e` comes from a dead SOCKS5 proxy rather than from the site itself."""
+    return isinstance(e, ProxyDead) or isinstance(getattr(e, "reason", None), ProxyDead)
+
+
+# --------------------------------------------------------------------------
 # HTTP
 # --------------------------------------------------------------------------
 
 
 class Net:
-    """All network access: sequential, throttled per host, with retries."""
+    """All network access: sequential, throttled per host, with retries; through the
+    --socks5 proxies when given."""
 
-    def __init__(self, wayback_only: bool = False, offline: bool = False):
+    def __init__(
+        self,
+        wayback_only: bool = False,
+        offline: bool = False,
+        socks5: str | None = None,
+        no_wayback: bool = False,
+    ):
         self.offline = offline
         self.wayback_only = wayback_only
+        self.no_wayback = no_wayback
         self.live_blocked = wayback_only
         self._last = dict.fromkeys(DELAYS, 0.0)
+        self.pool = ProxyPool(parse_socks5(socks5)) if socks5 else None
+        if self.pool:
+            p = self.pool.current()
+            log(
+                f"traffic through SOCKS5 proxy {p['host']}:{p['port']} "
+                f"(1 of {len(self.pool.proxies)})"
+            )
+            self._urlopen = build_opener(
+                ProxyHandler({}),  # no system env proxies alongside the SOCKS5 tunnel
+                Socks5HTTPHandler(self.pool),
+                Socks5HTTPSHandler(self.pool),
+            ).open
+        else:
+            self._urlopen = urlopen
 
     def _throttle(self, host: str):
         wait = DELAYS[host] - (time.time() - self._last[host])
@@ -221,26 +446,60 @@ class Net:
             time.sleep(wait + random.uniform(0.2, 1.0))
         self._last[host] = time.time()
 
+    def _net_failure(self, host: str, e: Exception) -> tuple[str, bool]:
+        """Account a network-level failure. With --socks5 a dead proxy is swapped in
+        place. -> (short description, whether the proxy was swapped)."""
+        if not self.pool:
+            return type(e).__name__, False
+        reason = getattr(e, "reason", None)
+        err = f"{type(e).__name__}: {reason or e}"
+        if _proxy_dead(e):  # the proxy itself is gone: replace it now
+            self.pool.drop(f"{host}: {reason or e}")
+            return err, True
+        self.pool.fail(f"{host}: {err}")
+        return err, False
+
     def _open(self, host: str, url: str, headers: dict, timeout: int = 60):
-        """-> (bytes, final url). Raises HTTPError for 4xx; retries network errors and 5xx."""
+        """-> (bytes, final url). Raises HTTPError for 4xx; retries network errors and
+        5xx. With --socks5, a proxy that dies or fails requests in a row is dropped
+        and the request is retried on the next one; none left -> ProxiesExhausted."""
         if self.offline:
             raise Offline(url)
+        if self.pool and not self.pool.current():
+            raise ProxiesExhausted()
         err = ""
         for attempt in range(ATTEMPTS[host]):
+            proxy_died = False
             self._throttle(host)
             try:
-                with urlopen(Request(url, headers=headers), timeout=timeout) as resp:
+                with self._urlopen(Request(url, headers=headers), timeout=timeout) as resp:
                     data = resp.read()
                     if resp.headers.get("Content-Encoding") == "gzip":
                         data = gzip.decompress(data)
+                    if self.pool:
+                        self.pool.ok()
                     return data, resp.geturl()
             except HTTPError as e:
-                if e.code < 500:
+                if (
+                    e.code == 429
+                    and host in ("cdx", "wayback")
+                    and self.pool
+                    and self.pool.current()
+                ):
+                    # The proxy's IP is the one rate-limited by the Wayback Machine:
+                    # swap proxy instead of stopping the run (only with --socks5).
+                    self.pool.drop(f"{host}: HTTP 429, wayback rate-limits this IP")
+                    proxy_died, err = True, "HTTP 429 (wayback, via proxy)"
+                    time.sleep(30)  # don't burn through the whole list in seconds
+                elif e.code < 500:
                     raise
-                err = f"HTTP {e.code}"
+                else:
+                    err = f"HTTP {e.code}"
             except (URLError, TimeoutError, ConnectionError, OSError) as e:
-                err = type(e).__name__
-            if attempt + 1 < ATTEMPTS[host]:
+                err, proxy_died = self._net_failure(host, e)
+            if self.pool and not self.pool.current():
+                raise ProxiesExhausted()
+            if attempt + 1 < ATTEMPTS[host] and not proxy_died:
                 backoff = 15 * 2**attempt
                 log(f"    {host}: {err}, retrying in {backoff}s")
                 time.sleep(backoff)
@@ -248,17 +507,26 @@ class Net:
 
     # --- gsmarena.com ---
     def live(self, url: str) -> bytes:
-        """A page from gsmarena.com; LiveBlocked once gsmarena refuses us."""
+        """A page from gsmarena.com; LiveBlocked once gsmarena refuses us. With --socks5,
+        a blocked or refused IP just moves to the next proxy (the block is per-IP)."""
         if self.live_blocked:
             raise LiveBlocked()
         try:
             data, _ = self._open("live", url, LIVE_HEADERS, timeout=30)
         except HTTPError as e:
-            if e.code in (403, 429):  # rate limit / bot challenge: stop asking
+            if e.code in (403, 429):  # rate limit / bot challenge
+                if self.pool and self.pool.current():
+                    self.pool.drop(f"live: gsmarena blocks this IP (HTTP {e.code})")
+                    time.sleep(30)
+                    return self.live(url)  # the request again, on the next proxy
                 self.live_blocked = True
                 raise LiveBlocked() from e
             raise Unavailable(f"gsmarena HTTP {e.code}") from e
         if is_blocked(text(data)):
+            if self.pool and self.pool.current():
+                self.pool.drop("live: gsmarena block page")
+                time.sleep(30)
+                return self.live(url)
             self.live_blocked = True
             raise LiveBlocked()
         return data
@@ -299,7 +567,8 @@ class Net:
 
     # --- pictures ---
     def picture(self, url: str) -> tuple[bytes, str]:
-        """-> (bytes, source). gsmarena CDN first (unless --wayback-only), then Wayback."""
+        """-> (bytes, source). gsmarena CDN first (unless --wayback-only), then Wayback
+        (--no-wayback: the CDN is the only source)."""
         if not self.wayback_only:
             try:
                 data, _ = self._open("cdn", url, CDN_HEADERS, timeout=30)
@@ -308,6 +577,8 @@ class Net:
                 log("    picture: CDN returned something that is not an image, trying Wayback")
             except (HTTPError, Unavailable) as e:
                 log(f"    picture: CDN failed ({e}), trying Wayback")
+        if self.no_wayback:
+            raise Unavailable("picture not available (CDN failed; --no-wayback skips Wayback)")
         try:
             data, _ = self._open(
                 "wayback", WAYBACK_RAW.format(ts="29991231000000", url=url), ARCHIVE_HEADERS
@@ -725,6 +996,8 @@ def capture_problem(html: str, ts: datetime) -> str | None:
 def from_wayback(net: Net, url: str, announced: str) -> tuple[bytes | None, dict | str]:
     """(page, provenance) from the newest Wayback capture if it was taken at least
     SETTLE_MONTHS after the release, or (None, why not)."""
+    if net.no_wayback:
+        return None, "wayback skipped (--no-wayback)"
     ts = net.newest_capture(url)
     start = announced_start(announced)
     if ts and start and ts < add_months(start, SETTLE_MONTHS):  # release follows announcement
@@ -993,8 +1266,8 @@ def cmd_combos(net: Net, args):
     log(f"saved {path.relative_to(DATA.parent)} ({len(data):,} bytes)")
 
 
-def main():
-    """Command line."""
+def _parser() -> argparse.ArgumentParser:
+    """The command line parser (built separately from main(), which is long enough)."""
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -1004,12 +1277,43 @@ def main():
         help="fetch: never contact gsmarena (pages and pictures from Wayback only)",
     )
     ap.add_argument(
+        "--no-wayback",
+        action="store_true",
+        help="fetch: never contact the Wayback Machine (pages and pictures from gsmarena only)",
+    )
+    ap.add_argument(
         "--offline",
         action="store_true",
         help="never contact any endpoint; work only from files already saved",
     )
+    ap.add_argument(
+        "--socks5",
+        metavar="FILE|LIST",
+        help="route all traffic through SOCKS5 proxies: a file with one "
+        "[user:pass@]host[:port] per line (# comments ok) or a comma-separated list; "
+        "the first proxy is used until it stops answering or requests start failing "
+        "in a row, then the next one",
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def _globals(p):
+        """The global flags again, accepted after the subcommand too; the SUPPRESS
+        defaults don't overwrite the values given before it."""
+        p.add_argument(
+            "--wayback-only", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS
+        )
+        p.add_argument(
+            "--no-wayback", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS
+        )
+        p.add_argument(
+            "--offline", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS
+        )
+        p.add_argument(
+            "--socks5", metavar="FILE|LIST", default=argparse.SUPPRESS, help=argparse.SUPPRESS
+        )
+
     p = sub.add_parser("discover", help="find devices in the year range -> data/phones.tsv")
+    _globals(p)
     p.add_argument("--from", dest="from_year", type=int, default=2023)
     p.add_argument("--to", dest="to_year", type=int, default=2026)
     p.add_argument("--brand", nargs="+")
@@ -1021,26 +1325,43 @@ def main():
         "before --from (plus the tail); default: read every page",
     )
     p = sub.add_parser("fetch", help="download raw phone pages and their main picture")
+    _globals(p)
     p.add_argument(
         "targets", nargs="*", help="slugs, URLs or files of them (default: data/phones.tsv)"
     )
     p.add_argument("--brand", action="append", help="only this brand (repeat for more)")
     p.add_argument("--limit", type=int)
     p.add_argument("--refresh", action="store_true", help="re-download files already saved")
-    sub.add_parser("status", help="summary of what is saved and missing")
+    st = sub.add_parser("status", help="summary of what is saved and missing")
+    _globals(st)
     p = sub.add_parser("combos", help="download the CA / EN-DC combos list -> data/combos/")
+    _globals(p)
     p.add_argument("--refresh", action="store_true", help="download it again")
+    return ap
+
+
+def main():
+    """Command line."""
+    ap = _parser()
     args = ap.parse_args()
 
     for d in (PHONES_DIR, IMAGES_DIR, LISTINGS_DIR):
         d.mkdir(parents=True, exist_ok=True)
+    if args.wayback_only and args.no_wayback:
+        sys.exit("--wayback-only and --no-wayback exclude each other.")
     if args.wayback_only and args.cmd == "discover":
         sys.exit("discover reads brand listings from gsmarena only; drop --wayback-only.")
-    net = Net(args.wayback_only, args.offline)
+    net = Net(args.wayback_only, args.offline, args.socks5, args.no_wayback)
     try:
         globals()[f"cmd_{args.cmd}"](net, args)
     except WaybackRateLimited:
         log("\nThe Wayback Machine is rate-limiting us (HTTP 429). Re-run later to resume.")
+        sys.exit(2)
+    except ProxiesExhausted:
+        log(
+            "\nEvery --socks5 proxy was dropped (not answering or failing). Saved files "
+            "are kept; re-run later, or with a fresher proxy list."
+        )
         sys.exit(2)
     except LiveBlocked as e:
         why = "--wayback-only" if net.wayback_only else "gsmarena is blocking us (HTTP 429/403)"
