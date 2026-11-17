@@ -23,8 +23,9 @@ Datasheets/
       config.py            endpoints, paths, delays, headers
       errors.py            the exceptions that end a run
       util.py              log, time and hash helpers
-    pingfilter/            standalone helper (not part of the scraper): keep only the hosts
-                           of a proxy list that answer a ping (python3 -m src.pingfilter FILE)
+    proxycheck/            standalone helper (not part of the scraper): keep only the proxies
+                           of a list that work end to end, TLS certificate check included
+                           (python3 -m src.proxycheck FILE)
     parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
       listings.py          brand pages, validated with listing_models.py
       datasheets.py        spec pages, one parser per row in datasheet_fields.py,
@@ -69,7 +70,7 @@ They go before or after the command (`--offline discover` or `discover --offline
 | `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages. |
 | `--wayback-only` | `fetch` only: never contact gsmarena; pages and pictures come from the Wayback Machine only. Phones with no acceptable capture are left for later. Not allowed with `discover` (listings come from gsmarena only) or `--no-wayback`. |
 | `--no-wayback` | Never contact the Wayback Machine: pages and pictures come straight from gsmarena, with no capture-date rule. Not allowed with `--wayback-only`. |
-| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `python3 -m src.pingfilter FILE` prunes a proxy list to the hosts that answer a ping (1 s, 256 at a time). |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `python3 -m src.proxycheck FILE` prunes a proxy list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.gsmarena.com:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (see its `--help`: `-o`, `-t`, `--tls-timeout`, `-b`, `--target`, `--tcp-only`). |
 
 ### `discover`
 
@@ -141,7 +142,8 @@ python3 -m src.scraper combos --refresh   # the combos list again (one request)
 ```
 
 1. `discover --new` adds the new devices and removes the `.done` marker of every brand whose
-   first listing pages changed; it ends by naming those brands.
+   first listing pages list different devices (the rest of a page, such as the visitor's
+   country, changes with every request and is ignored); it ends by naming those brands.
 2. A plain `discover` then downloads the flagged brands again in full (all their pages)
    and reads every other brand from disk, so the saved listing pages are consistent
    again. Skip it and `parsers.listings` reports `problem: phones.tsv: ... is not on the

@@ -120,6 +120,13 @@ class Scope:
     heuristic: bool = False
 
 
+def slugs_of(html: str) -> list[str]:
+    """Return the slugs of the devices on a listing page, in order. Two versions of a page
+    list the same devices when these are equal; the rest of the page (the visitor's country,
+    cache-busting numbers, ...) changes with every request and says nothing."""
+    return [p["slug"] for p in phones_from_listing(html)[0]]
+
+
 def in_year_range(phones: list[dict], scope: Scope) -> list[dict]:
     """Return the devices announced in the scope's years.
 
@@ -322,21 +329,21 @@ def read_new_pages(
     """Download a brand's first listing pages, for `discover --new`.
 
     Page 1, then the next pages while the page just read still holds devices in the scope
-    that are not in `rows`. Returns (every device read, whether a saved page changed, (pages
-    read, pages the brand has))."""
+    that are not in `rows`. Returns (every device read, whether the devices listed on a saved
+    page changed, (pages read, pages the brand has))."""
     seen: list[dict] = []
     changed, page, pages, linked = False, 1, 1, 1
     while page <= pages:
         name = f'{brand["brand"]}-p{page}'
         saved = LISTINGS_DIR / f"{name}.html"
-        before = saved.read_bytes() if saved.exists() else None
+        before = text(saved.read_bytes()) if saved.exists() else None
         try:
             html = listing(net, page_path(brand, page), name, True)
         except Unavailable:
             if page > linked:  # an unlinked page that doesn't exist
                 break
             raise
-        changed |= before != saved.read_bytes()
+        changed |= before is None or slugs_of(before) != slugs_of(html)
         if changed:  # at once: a failure further down must not leave a mix marked as complete
             (LISTINGS_DIR / f'{brand["brand"]}.done').unlink(missing_ok=True)
         phones, bar_max = phones_from_listing(html)
@@ -360,9 +367,10 @@ def discover_new(
     the first pages: a device that gsmarena lists late, with an old announcement, can be
     missed (a full `--refresh` finds it).
 
-    A page that changed on disk makes the brand's saved pages a mix of old and new ones, so
-    its `.done` marker is removed as soon as it happens (a plain `discover` then reads the
-    brand again in full) and the brand is added to issues['mixed']."""
+    A page whose list of devices changed (not just its boilerplate, see slugs_of) makes the
+    brand's saved pages a mix of old and new ones, so its `.done` marker is removed as soon as
+    it happens (a plain `discover` then reads the brand again in full) and the brand is added
+    to issues['mixed']."""
     seen, changed, (read, pages) = read_new_pages(net, brand, scope, rows)
     new = [p for p in in_year_range(seen, scope) if p["slug"] not in rows]
     new = list({p["slug"]: p for p in new}.values())

@@ -1,15 +1,10 @@
 # Datasheets TODO
 
-State on 2026-11-15: 2,290 of 2,292 phone pages saved, all parsed with no validation errors
-(`data/parsed/`, uploaded to S3).
+State on 2026-11-17: 2,295 of 2,295 phone pages saved, all parsed with no validation errors
+(`data/parsed/`; the upload to S3 of this version is still to do).
 
 ## Data
 
-- [ ] **2 phones missing**: `itel_a300c-14956` (proxy did not reach gsmarena),
-  `itel_zeno_100_pro-14999` (gsmarena answered with something that is not a spec page, most
-  likely a proxy returning junk: `--socks5` now retries on another proxy). Both were
-  tried with Wayback off; retry with the normal fetch, which tries Wayback first:
-  `python3 -m src.scraper fetch itel_a300c-14956 itel_zeno_100_pro-14999`
 - [ ] **61 pages saved under older rules** that fail the 1-month-after-release rule:
   `python3 -m src.scraper fetch --refresh data/refresh.txt` (a page is replaced only when the
   new download succeeds).
@@ -19,12 +14,16 @@ State on 2026-11-15: 2,290 of 2,292 phone pages saved, all parsed with no valida
   - 9 Cancelled / Discontinued (Acer Super ZX Pro, six BLU, Honor X50 Pro, Nokia C12 Plus, ZTE Axon
     50 Ultra, Galaxy Z TriFold) and the Galaxy F06 5G ("Released February 20", no year) can never
     pass the Wayback rule: they need gsmarena.
-- [ ] **Discovery stopped on 2026-11-14**: phones announced since are not in `phones.tsv`.
-  `python3 -m src.scraper discover --refresh` (about 380 gsmarena requests), then fetch.
-- [ ] **11–14 devices short of the brand index counts**: discovery and `parsers.listings` both read
+- [ ] **Listing pages are of two days**: the last discovery (2026-11-17, `discover --new`) added 4
+  devices, but kept the pages of 2026-11-14 for the rest, so page 1 of each brand is newer than
+  its other pages (same devices listed, `parsers.listings` agrees). For a snapshot with all the
+  listing pages of one day run `python3 -m src.scraper discover --refresh` (about 380 gsmarena
+  requests), then fetch and the parsers.
+- [ ] **7 brands short of the brand index counts**: discovery and `parsers.listings` both read
   fewer devices than the index declares (Apple 153/154, Google 45/46, Honor 355/359, Huawei 556/557,
-  Motorola 710/712, Oppo 433/436, Samsung 1470/1472, vivo 630/631). Find out why, so that no
-  2023–2026 phone is missing.
+  Motorola 710/712, Samsung 1470/1472, vivo 630/631). Find out why, so that no 2023–2026 phone is
+  missing. Oppo was 433/436 and now reads 436/436 after its listing was read again, but the index
+  count did not change, so that does not explain it.
 - [ ] **Combos list**: dated 2026-11-11; refresh now and then with
   `python3 -m src.scraper combos --refresh`. Three phones are not on gsmarena yet (Galaxy Z
   Fold8, Leica Leitzphone, Aquos wish5s): rerun `parsers.combos` after a discovery. A fourth
