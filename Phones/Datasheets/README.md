@@ -24,6 +24,8 @@ Datasheets/
       config.py            endpoints, paths, delays, headers
       errors.py            the exceptions that end a run
       util.py              log, time and hash helpers
+    pingfilter/            standalone helper (not part of the scraper): keep only the hosts
+                           of a proxy list that answer a ping (python3 -m src.pingfilter FILE)
     parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
       listings.py          brand pages, validated with listing_models.py
       datasheets.py        spec pages, one parser per row in datasheet_fields.py,
@@ -67,7 +69,7 @@ They go before or after the command (`--offline discover` or `discover --offline
 | `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages. |
 | `--wayback-only` | `fetch` only: never contact gsmarena; pages and pictures come from the Wayback Machine only. Phones with no acceptable capture are left for later. Not allowed with `discover` (listings come from gsmarena only) or `--no-wayback`. |
 | `--no-wayback` | Never contact the Wayback Machine: pages and pictures come straight from gsmarena, with no capture-date rule. Not allowed with `--wayback-only`. |
-| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `python3 -m src.pingfilter FILE` prunes a proxy list to the hosts that answer a ping (1 s, 256 at a time). |
 
 ### `discover`
 
