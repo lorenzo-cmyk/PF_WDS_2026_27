@@ -8,21 +8,28 @@ the **chat**. The UI implements the Phone Finder design system
 missing value reads "Not listed".
 
 ```
-src/backend    FastAPI: reads the parsed JSONL at startup, serves search, datasheets, pictures, chat stream
+src/backend    phonefinder/: the library (catalogue, DuckDB store, assistant, benchmarks), no web code;
+               app/: FastAPI on top of it: search, datasheets, pictures, chat stream
 src/frontend   Next.js (App Router, TypeScript): the three surfaces, built from the design system
 src/shared     scales.json: slider stops, steps and "at least" thresholds, read by both
 ```
 
 ## Run it
 
-Backend (Python 3.12+, port 8077):
+Backend (Python 3.12+, port 8077). Dependencies are in `src/backend/pyproject.toml` (extras `api`, `bench`, `dev`):
 
 ```bash
-cd src/backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd src/backend && uv venv .venv && uv pip install --python .venv/bin/python -e ".[api,bench,dev]"
 ```
 
 ```bash
-cd src/backend && .venv/bin/uvicorn app.main:app --port 8077 --reload
+cd src/backend && .venv/bin/python -m uvicorn app.main:app --port 8077 --reload
+```
+
+Tests (no network, no key; the assistant runs on scripted stand-in models):
+
+```bash
+cd src/backend && .venv/bin/python -m pytest
 ```
 
 Frontend (Node 20+, port 3077):
@@ -38,6 +45,8 @@ Then open http://localhost:3077.
 | Where | Variable | Default |
 | --- | --- | --- |
 | backend | `PHONE_FINDER_DATA_DIR`: the scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`) | `../Datasheets/data` in this repository |
+| backend | `OPENROUTER_API_KEY`: turns the LLM assistant on (also read from an untracked `src/backend/.env`, see `.env.example`); without it the scripted demo answers | unset |
+| backend | `PHONE_FINDER_MODEL`: the OpenRouter model id (must support tool calling) | `anthropic/claude-sonnet-4.5` |
 | backend | `PHONE_FINDER_CORS_ORIGINS`: origins allowed to call the API directly (the chat) | `http://localhost:3077,http://127.0.0.1:3077,http://localhost:3000` |
 | frontend | `BACKEND_URL`: the backend for the Next.js rewrites and server-side fetches | `http://localhost:8077` |
 | frontend | `NEXT_PUBLIC_CHAT_URL`: the backend the browser streams the chat from | `http://localhost:8077` |
@@ -52,7 +61,7 @@ The dataset is read where it is; nothing is copied or modified.
 | `GET /api/phones` | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `year`, `screen`, `weight` (at most), `battery`, `refresh`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every *other* filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so), `hiddenBySort` and `didYouMean`. |
 | `GET /api/phones/{slug}` | The datasheet: header fields, At a glance (four SpecMeters), every group with the design system's row labels, and "Network combos" from the `capabilities` block of `combos.jsonl` only. 404 when the slug isn't in the catalogue. |
 | `GET /api/cards?slugs=a,b` | Card props for the chat's picks. |
-| `GET /api/chat/info` | `{"mode": "stub"}` while the scripted demo answers; the chat's welcome says it's a demo. |
+| `GET /api/chat/info` | `{"mode": "stub"}` while the scripted demo answers (the welcome says so), else `{"mode": "llm", "model": ...}`. |
 | `POST /api/chat` | The chat turn as Server-Sent Events. |
 | `WS /api/chat/ws` | The same events over a WebSocket. |
 | `GET /images/{file}` | The dataset's pictures. |
@@ -68,31 +77,88 @@ else wireless; highest refresh rate; slider stops and 32-bin histograms on the n
 better = dust 6 and water 8 or 9; a price filter or price sort leaves phones without a € price out and
 says how many.
 
-## The chat (stub)
+## The assistant
 
-The chatbot isn't chosen yet. `src/backend/app/chat.py` is a **scripted stub** that speaks the final
-protocol, so the UI is complete and testable. Each event is one thing the UI renders:
+`src/backend/phonefinder/` is a plain Python library; the API, a benchmark script or a notebook all
+import the same `Assistant`. The loop, tool schemas, retries, streaming and usage accounting come from
+[Pydantic AI](https://pydantic.dev/docs/ai/); the model is reached through OpenRouter.
+
+```
+phonefinder/store.py       DuckDB, in memory: tables phones (flat facts, same definitions as the filters),
+                           datasheets (full nested records), combos. Read-only enforced in code.
+phonefinder/components.py  the UI the assistant can produce: validated builders, one chat event each
+phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md is the system prompt
+phonefinder/stub.py        the scripted demo (no key): same events
+phonefinder/bench/         scenarios, checks, runner, CLI
+app/                       FastAPI routes, sessions (in memory, 2 h), request limits
+```
+
+**Reading data.** The assistant gets `describe_schema`, `get_datasheet` and `run_sql`: any single SELECT
+on the tables above. Read-only is a property of the store, not of the prompt: one statement of type
+SELECT, file and network access switched off and the configuration locked after loading, a 512 MB
+memory cap, a 5 s timeout, 100 rows per result (with the total count). Everything else (DDL, DML,
+COPY, ATTACH, PRAGMA, SET) is refused. A different database later means a different `Store`.
+
+**Showing things.** The assistant answers in text and, when it fits, with a component. Each is a tool
+whose arguments are slugs, fields and short notes; the values on screen (cards, table cells, slider
+scales and histograms, meters, combos) are filled in from the catalogue, so a number in a component is
+never typed by the model. Unknown slugs and out-of-range counts go back to the model as a tool error.
+
+| Tool | Event | Design system component |
+| --- | --- | --- |
+| `show_picks` (1–3 phones, one-line note, optional "Show all N" filters) | `picks` | `PhoneCard compact` |
+| `compare` (2–3 phones) | `compare` | `CompareTable` |
+| `show_table` (≤10 phones) | `table` | `PhoneTable` |
+| `show_meter` (price, battery, screen, weight) | `meter` | `SpecMeter` |
+| `show_combos` | `combos` | `NetworkCombos` |
+| `ask_range`, `ask_choice` (ends the turn) | `question` | `ChatQuestion` |
+| `suggest_followups` | `done.suggestions` | `ChatComposer` chips |
+
+Events streamed to the UI (SSE or WebSocket), one JSON object each:
 
 ```
 {"type": "typing"}
-{"type": "text", "delta": "..."}                                   streamed into the assistant's message
+{"type": "text", "delta": "..."}
 {"type": "picks", "items": [{"slug", "note"}], "more": {"count", "href"}}
-{"type": "question", "id", "kind": "range"|"choice", "question", "range": {"field", "value"}, "options", "multiple", "context"}
-{"type": "compare", "phones": [...], "rows": [{"label", "values", "raw", "better"}], "note"}
+{"type": "question", "id", "kind": "range"|"choice", "question", "range": {"field", "value"}, "options", "multiple"}
+{"type": "compare", "phones": [...], "rows": [...], "note"}
+{"type": "table", "items": [card props + "cells"]}
+{"type": "meter", "slug", "brand", "name", "label", "value", "at", "min", "max", "bins", "sentence"}
+{"type": "combos", "slug", "brand", "name", "capabilities": {...}}
 {"type": "error", "message"}
 {"type": "done", "suggestions": [...]}
 ```
 
-A turn sends `{"text"}` or `{"answer": {"questionId", "value", "context"}}`, plus `context` (`slug` of
-the datasheet open, `lastPicks`). The stub's replies are scripted, but every phone and number in them
-comes from the catalogue. It handles: "Help me choose" (budget slider, then priorities, then three
-picks), "Best battery for my budget", "Compare …" (names in the message, or the last picks),
-"Tell me about the …", and simple requests ("under €300", "small", "light", "battery", "5G",
-"cheaper"). The message `/error` returns the error event, to test that state.
+A turn is `{"session", "text"}` or `{"session", "text", "answer": {"questionId", "value"}}` (the text is
+the answer in words), plus `context` (`slug` of the datasheet open, `lastPicks`). The server keeps the
+conversation per `session` in memory; "New chat" starts a new session. Limits: 16 KB per request, 2,000
+characters per message, 4 turns at once, at most 10 model requests and 120k tokens per turn, 90 s per turn.
 
-To plug in the real chatbot, replace `Script` in `chat.py` with a generator that yields the same events,
-and set `MODE` to something other than `"stub"`; nothing in the frontend changes. The client side is `src/frontend/lib/chat.ts` (`ChatTransport`, with
-`sseTransport` and `wsTransport`).
+**From a script.**
+
+```python
+from phonefinder import catalogue, config
+from phonefinder.store import DuckStore
+from phonefinder.agent import Assistant, Conversation
+
+store = DuckStore(catalogue.load(config.DATA_DIR), config.DATA_DIR)
+assistant = Assistant(store, model_name="anthropic/claude-sonnet-4.5")   # key from OPENROUTER_API_KEY
+result = assistant.run_sync(Conversation(), "Best battery under €300")   # .events .text .usage .tool_calls
+```
+
+**Benchmarks.** `phonefinder/bench/scenarios/*.yaml` hold scripted conversations (user lines, answers to the
+assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
+predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
+appears in what the assistant read, no SQL errors, at most three questions before phones, "that isn't in
+our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
+tool call) and prints pass rate, time, tokens and tool calls per scenario and model.
+
+```bash
+cd src/backend && .venv/bin/python -m phonefinder.bench run -m anthropic/claude-sonnet-4.5,openai/gpt-5 -n 3
+```
+
+`-m test` runs the plumbing offline with a stand-in model (its scenarios fail, as they should).
+`python -m phonefinder.bench list` shows the scenarios; `--only a,b` picks some; `-s file.yaml` uses your own.
 
 ## Frontend structure
 

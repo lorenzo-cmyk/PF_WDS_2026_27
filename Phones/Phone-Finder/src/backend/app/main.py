@@ -1,26 +1,52 @@
 """Phone Finder API: the catalogue, datasheets and the chat stream, from the local dataset."""
 from __future__ import annotations
 
+import asyncio
 import json
 import math
+import os
 from contextlib import asynccontextmanager
-from typing import Any
+from pathlib import Path
+from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Query as Q, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import catalogue as C
-from .chat import MODE, Script
-from .config import CORS_ORIGINS, DATA_DIR
+from phonefinder import catalogue as C
+from phonefinder import config
+from phonefinder.agent import Assistant
+from phonefinder.config import CORS_ORIGINS, DATA_DIR
+from phonefinder.stub import Script
+from phonefinder.store import DuckStore
 
-state: dict[str, C.Catalogue] = {}
+from .sessions import Sessions
+
+try:  # an untracked .env next to src/backend holds OPENROUTER_API_KEY and PHONE_FINDER_MODEL
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+except ImportError:
+    pass
+
+config.require_dataset()
+state: dict[str, Any] = {}
+MAX_BODY = 16_000       # bytes per chat request
+MAX_TEXT = 2_000        # characters per user message
+MAX_PARALLEL_TURNS = 4  # few users: a small cap is enough
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     state["cat"] = C.load(DATA_DIR)
+    state["assistant"] = None
+    state["sessions"] = Sessions()
+    state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)
+    # With an OpenRouter key the assistant is the LLM; without one, the scripted demo answers.
+    if os.environ.get("OPENROUTER_API_KEY"):
+        config.OPENROUTER_API_KEY = os.environ["OPENROUTER_API_KEY"]
+        config.MODEL = os.environ.get("PHONE_FINDER_MODEL", config.MODEL)
+        state["assistant"] = Assistant(DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=config.OPENROUTER_API_KEY)
     yield
 
 
@@ -112,20 +138,50 @@ def cards(slugs: str) -> list[dict]:
 
 @app.get("/api/chat/info")
 def chat_info() -> dict:
-    """Which assistant answers: "stub" (scripted demo) or the real one."""
-    return {"mode": MODE}
+    """Which assistant answers: "stub" (scripted demo) or "llm" (and which model)."""
+    a = state.get("assistant")
+    return {"mode": "llm", "model": a.model_name} if a else {"mode": "stub"}
+
+
+async def turn_events(body: dict) -> AsyncIterator[dict]:
+    """One chat turn as events, from the LLM assistant when there is one, else the scripted stub."""
+    text = body.get("text")
+    if isinstance(text, str) and len(text) > MAX_TEXT:
+        body = {**body, "text": text[:MAX_TEXT]}
+    assistant: Assistant | None = state["assistant"]
+    if assistant is None:
+        async for ev in Script(cat(), body).run():
+            yield ev
+        return
+    sid = str(body.get("session") or "")[:64] or "anonymous"
+    sessions: Sessions = state["sessions"]
+    async with sessions.lock(sid) as conv:
+        try:
+            async with asyncio.timeout(5):
+                await state["slots"].acquire()
+        except TimeoutError:
+            yield {"type": "error", "message": "The assistant is busy. Try again in a moment."}
+            return
+        try:
+            async for ev in assistant.run(conv, body):
+                yield ev
+        finally:
+            state["slots"].release()
 
 
 @app.post("/api/chat")
 async def chat_sse(request: Request) -> StreamingResponse:
     """The chat stream over HTTP: Server-Sent Events, one structured message per event."""
+    raw = await request.body()
+    if len(raw) > MAX_BODY:
+        raise HTTPException(413, "The request is too large")
     try:
-        body = _body(await request.json())
+        body = _body(json.loads(raw))
     except ValueError:
         raise HTTPException(400, "The request must be JSON")
 
     async def gen():
-        async for ev in Script(cat(), body).run():
+        async for ev in turn_events(body):
             if await request.is_disconnected():
                 break
             yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
@@ -140,12 +196,15 @@ async def chat_ws(ws: WebSocket) -> None:
     await ws.accept()
     try:
         while True:
+            raw = await ws.receive_text()
             try:
-                body = _body(json.loads(await ws.receive_text()))
+                if len(raw) > MAX_BODY:
+                    raise ValueError
+                body = _body(json.loads(raw))
             except ValueError:
                 await ws.send_text(json.dumps({"type": "error", "message": "The request must be JSON"}))
                 continue
-            async for ev in Script(cat(), body).run():
+            async for ev in turn_events(body):
                 await ws.send_text(json.dumps(ev, ensure_ascii=False))
     except WebSocketDisconnect:
         pass

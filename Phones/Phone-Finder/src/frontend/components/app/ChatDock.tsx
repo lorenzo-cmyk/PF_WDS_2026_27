@@ -5,10 +5,11 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Button, ChatComposer, ChatLauncher, ChatMessage, ChatPanel, ChatQuestion, ChatWelcome, CompareTable, PhoneCard, useNarrow,
+  Button, ChatComposer, ChatLauncher, ChatMessage, ChatPanel, ChatQuestion, ChatWelcome, CompareTable, NetworkCombos, PhoneCard, PhoneTable, SpecMeter, useNarrow,
   type Starter,
 } from "@/components/pf";
 import { rangeText, SLIDERS, DEFAULTS } from "@/lib/filters";
+import { COLUMNS } from "./Catalogue";
 import { useChat, type ThreadItem } from "./ChatProvider";
 
 export function ChatDock() {
@@ -72,11 +73,26 @@ export function ChatDock() {
   );
 }
 
+const CHAT_COLUMNS = COLUMNS.filter((c) => ["released", "price", "battery", "screen", "weight"].includes(c.key));
+
 function Item({ it, openPhone }: { it: ThreadItem; openPhone: (href: string, e?: MouseEvent) => void }) {
   const chat = useChat();
   if (it.kind === "user") return <ChatMessage role="user">{it.text}</ChatMessage>;
   if (it.kind === "compare") {
     return <CompareTable phones={it.data.phones} rows={it.data.rows} note={it.data.note} onOpen={(ph, e) => openPhone(ph.href!, e)} />;
+  }
+  if (it.kind === "table") {
+    return (
+      <PhoneTable columns={CHAT_COLUMNS} onOpen={(r, e) => openPhone(r.href!, e)}
+        rows={it.data.items.map((r) => ({ href: r.href, brand: r.brand, name: r.name, image: r.image, cells: r.cells }))} />
+    );
+  }
+  if (it.kind === "meter") {
+    const { brand, name, slug: _s, type: _t, ...m } = it.data;
+    return <div><p className="app-count">{brand + " " + name}</p><SpecMeter {...m} /></div>;
+  }
+  if (it.kind === "combos") {
+    return <div><p className="app-count">{it.data.brand + " " + it.data.name}</p><NetworkCombos capabilities={it.data.capabilities} /></div>;
   }
   if (it.kind === "question") {
     const q = it.q;

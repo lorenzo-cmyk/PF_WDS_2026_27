@@ -16,22 +16,31 @@ phones), on phones and laptops, light and dark. The chat answers with a scripted
 - [ ] **"New" badge.** Badge defines a `new` tone (released in the last three months); the reference
   PhoneCard never shows it. Decide whether cards show it.
 
-## The real chatbot
+## The assistant
 
-- [ ] Choose the model and the transport (SSE works through the Next.js proxy; WebSocket doesn't go
-  through the rewrites, so it needs a direct connection or a proxy set up for it).
-- [ ] Replace `Script` in `src/backend/app/chat.py` with the real assistant, yielding the same events
-  (`text`, `picks`, `question`, `compare`, `error`, `done`); set `MODE` to something other than
-  `"stub"` so the welcome stops saying "demo". The frontend needs no change.
-- [ ] Give it the catalogue as tools (`catalogue.search`, `compare_event`, the datasheet) instead of
-  letting it write values: numbers, counts and "Show all N" links stay exact.
-- [ ] Check its output on the server before it reaches the UI: slugs exist in the catalogue, events
-  match the protocol. "Only our data" is enforced in code, not left to the prompt.
-- [ ] Brand-book rules: one question at a time, at most three before suggesting phones, each pick
-  with a one-line reason from the data, "that isn't in our data" for anything else, no emoji.
-- [ ] Before it's public: rate limits, a maximum request size, possibly sign-in; decide what is
-  logged and for how long.
-- [ ] Remove the `/error` test command, or keep it out of production.
+Built on branch `phone-finder-llm` (see README, "The assistant"). Never run against the real
+OpenRouter yet: no key was available, everything was tested with scripted models.
+
+- [ ] First live run: set `OPENROUTER_API_KEY`, try the chat by hand, then
+  `python -m phonefinder.bench run -m <models> -n 3`; read the traces, fix the prompt and the checks.
+- [ ] Choose the model(s): compare on the benchmark (pass rate, time, tokens). Check that the model id
+  default in `config.py` exists on OpenRouter.
+- [ ] Cost: `openrouter_usage` is requested but only tokens are reported; add cost per run to the
+  benchmark summary once the real response shape is seen.
+- [ ] More scenarios from real use; an LLM-judged rubric for tone and the one-line notes if the
+  programmatic checks are not enough.
+- [ ] `numbers_grounded` is a string match on numbers the assistant read; derived figures (a difference,
+  a rounded value) count as ungrounded. Decide whether to loosen it or require components for numbers.
+- [ ] The system prompt says "at most three questions before phones"; it is checked in the benchmark,
+  not enforced in code.
+- [ ] Spend cap: set a daily limit on the key in OpenRouter. The app limits a turn (10 requests, 120k
+  tokens) but not a day. No rate limit per client: few users expected; add one before it is public.
+- [ ] What is logged and for how long (errors only now). OpenRouter is asked not to keep prompts
+  (`data_collection: deny`); check that this still limits the providers you want.
+- [ ] A chart component for arbitrary query results would have to be added to the design system first.
+- [ ] Sessions live in memory (2 h): a backend restart ends every conversation.
+- [ ] Remove the `/error` test command, or keep it out of production (stub mode only).
+- [ ] WebSocket has no Origin check (no auth to protect yet).
 
 ## Prices
 

@@ -1,15 +1,21 @@
 // The chat protocol and its transports. The assistant runs in the backend and streams one
 // structured message per thing the UI renders. HTTP streaming (SSE) and WebSocket carry the
 // same events; pick one with NEXT_PUBLIC_CHAT_TRANSPORT ("sse", the default, or "ws").
-import type { CompareRow } from "@/components/pf";
+import type { Capabilities, CompareRow } from "@/components/pf";
+import type { CardData } from "@/lib/api";
 
 export interface ChatRequest {
+  /** Identifies the conversation on the server (the assistant keeps its history there). */
+  session?: string;
+  /** The user's message; with `answer`, the same answer in words, as shown in the thread. */
   text?: string;
   answer?: { questionId: string; value: unknown; context?: Record<string, unknown> };
   context?: { slug?: string; lastPicks?: string[] };
 }
 
 export interface PickItem { slug: string; note: string }
+/** A phone row of the chat's table: the card props plus the table cells. */
+export type TableItem = CardData & { cells: Record<string, string | null | undefined> };
 export type ChatEvent =
   | { type: "typing" }
   | { type: "text"; delta: string }
@@ -21,11 +27,17 @@ export type ChatEvent =
       context?: Record<string, unknown>;
     }
   | { type: "compare"; phones: { slug: string; brand: string; name: string; image?: string; href: string }[]; rows: CompareRow[]; note?: string }
+  | { type: "table"; items: TableItem[] }
+  | { type: "meter"; slug: string; brand: string; name: string; label: string; value: string; at: number; min: number; max: number; bins: number[]; sentence: string }
+  | { type: "combos"; slug: string; brand: string; name: string; capabilities: Capabilities }
   | { type: "error"; message: string }
   | { type: "done"; suggestions?: string[] };
 
 export type QuestionEvent = Extract<ChatEvent, { type: "question" }>;
 export type CompareEvent = Extract<ChatEvent, { type: "compare" }>;
+export type TableEvent = Extract<ChatEvent, { type: "table" }>;
+export type MeterEvent = Extract<ChatEvent, { type: "meter" }>;
+export type CombosEvent = Extract<ChatEvent, { type: "combos" }>;
 
 export interface ChatTransport {
   /** Sends one turn and calls onEvent for each event until "done" or "error". */

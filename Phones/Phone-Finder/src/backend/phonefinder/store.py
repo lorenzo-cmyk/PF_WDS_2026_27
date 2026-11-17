@@ -1,0 +1,226 @@
+"""The read-only query store the assistant works on: DuckDB, in memory, built from the dataset.
+
+Tables:
+  phones      one flat row per phone, the same facts the catalogue's filters use (so the assistant
+              and the filter panel agree on every definition)
+  datasheets  the full parsed records, nested (structs and lists), as in schema/datasheet.schema.json
+  combos      network capabilities of the phones in the combos list
+
+The assistant may run any single SELECT. Read-only is enforced here, not in the prompt: one
+statement of type SELECT, no file or network access (switched off and locked after loading), a
+memory cap, a timeout and a row cap. A different database later means a different Store: only
+`schema()` and `query()` are used.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import decimal
+import json
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+import duckdb
+
+from . import format as fmt
+from .catalogue import Catalogue
+
+MAX_ROWS = 100
+TIMEOUT_S = 5.0
+
+PHONES_DOC = """\
+phones: one row per phone (the catalogue). Prefer it for anything on the list below.
+  slug VARCHAR         key; also the datasheets.slug and combos.slug
+  brand, name          name includes the brand ("Motorola Edge 60 Fusion")
+  year INTEGER         year announced
+  announced DATE, released DATE   release date may be NULL; month-only dates fall on the 1st
+  status VARCHAR       NULL when available; else coming_soon, discontinued, cancelled, rumored
+  price_eur DOUBLE     approximate EUR price, NULL when the dataset has none
+  screen_in DOUBLE     diagonal in inches
+  weight_g DOUBLE
+  battery_mah INTEGER  first battery listed
+  refresh_hz INTEGER   highest refresh rate listed
+  charging_w DOUBLE    wired charging, watts
+  ram_gb, storage_gb   largest configuration
+  has_5g, nfc, esim, wireless_charging, headphone_jack, card_slot, ip68  BOOLEAN
+  chipset VARCHAR      vendor and name
+  os VARCHAR
+NULL always means "not listed in our data": never treat it as zero or "no".
+"""
+
+COMBOS_DOC = """\
+combos: network capabilities (carrier aggregation, EN-DC) of the phones in the combos list.
+  slug VARCHAR, lte_ca_max INTEGER (most LTE carriers aggregated, a lower bound),
+  nr_nsa VARCHAR (yes|partial), nr_bands INTEGER[], nr_ca_intra BOOLEAN, nr_ca_inter BOOLEAN,
+  endc_combos JSON (list of {nr: [bands], lte_cc})
+Only supported features are listed: a missing value means "not listed", not "unsupported".
+"""
+
+DATASHEETS_DOC = """\
+datasheets: the full record per phone, nested. Use it for anything phones lacks, e.g.
+  datasheets.battery.type[1].mah, datasheets.display.protection, datasheets.main_camera.modules,
+  datasheets.platform.chipset[1].process_nm, datasheets.misc.price.amounts, datasheets.comms.*
+DuckDB lists are 1-indexed; use unnest(), list_filter(), len(), struct.field notation.
+describe_schema("<column>") shows the full type of one column, e.g. "display" or "main_camera".
+"""
+
+
+@dataclass
+class QueryResult:
+    columns: list[str]
+    rows: list[list[Any]]
+    total: int | None  # row count of the whole result, when it could be counted
+    truncated: bool
+    error: str | None = None
+
+    def to_json(self) -> dict:
+        if self.error:
+            return {"error": self.error}
+        out: dict[str, Any] = {"columns": self.columns, "rows": self.rows, "row_count": self.total}
+        if self.truncated:
+            out["truncated"] = f"Only the first {len(self.rows)} rows are shown; narrow the query or aggregate."
+        return out
+
+
+class Store(Protocol):
+    catalogue: Catalogue
+
+    def schema(self, table: str | None = None) -> str: ...
+    def query(self, sql: str, max_rows: int = MAX_ROWS) -> QueryResult: ...
+
+
+def _jsonable(v: Any) -> Any:
+    if isinstance(v, (dt.date, dt.datetime)):
+        return v.isoformat()
+    if isinstance(v, decimal.Decimal):
+        return float(v)
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, dict):
+        return {k: _jsonable(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_jsonable(x) for x in v]
+    if isinstance(v, bytes):
+        return v.hex()
+    return v
+
+
+def _date(d: dict | None) -> dt.date | None:
+    if not d or not d.get("year"):
+        return None
+    return dt.date(d["year"], d.get("month") or 1, d.get("day") or 1)
+
+
+class DuckStore:
+    def __init__(self, catalogue: Catalogue, data_dir: Path):
+        self.catalogue = catalogue
+        con = duckdb.connect(":memory:")
+        con.execute(
+            "CREATE TABLE datasheets AS SELECT * FROM read_json(?, format='newline_delimited', "
+            "sample_size=-1, maximum_object_size=33554432)",
+            [str(data_dir / "parsed" / "datasheets.jsonl")],
+        )
+        self._build_phones(con)
+        self._build_combos(con)
+        # From here on nothing can reach files or the network, and settings cannot be changed back.
+        con.execute("SET enable_external_access=false")
+        con.execute("SET memory_limit='512MB'")
+        con.execute("SET threads=2")
+        con.execute("SET lock_configuration=true")
+        self._con = con
+        self._lock = threading.Lock()
+
+    def _build_phones(self, con: duckdb.DuckDBPyConnection) -> None:
+        con.execute("""CREATE TABLE phones (
+            slug VARCHAR, brand VARCHAR, name VARCHAR, year INTEGER, announced DATE, released DATE,
+            status VARCHAR, price_eur DOUBLE, screen_in DOUBLE, weight_g DOUBLE, battery_mah INTEGER,
+            refresh_hz INTEGER, charging_w DOUBLE, ram_gb INTEGER, storage_gb INTEGER,
+            has_5g BOOLEAN, nfc BOOLEAN, esim BOOLEAN, wireless_charging BOOLEAN,
+            headphone_jack BOOLEAN, card_slot BOOLEAN, ip68 BOOLEAN, chipset VARCHAR, os VARCHAR)""")
+        rows = []
+        for ph in self.catalogue.phones:
+            r, f = ph.rec, ph.facts
+            st = fmt.g(r, "launch", "status", "state")
+            chip = fmt.chipset_short(fmt.g(r, "platform", "chipset", 0))
+            os_ = fmt.g(r, "platform", "os")
+            rows.append((
+                r["slug"], f["brand"], r["name"], f["year"],
+                _date(fmt.g(r, "launch", "announced", "date")), _date(fmt.g(r, "launch", "status", "released")),
+                None if st in (None, "available") else st,
+                f["price"], f["screen"], f["weight"], f["battery"], f["refresh"], f["charging"], f["ram"], f["storage"],
+                f["5g"], f["nfc"], f["esim"], f["wireless"], f["jack"], f["card"], f["ip68"],
+                chip, " ".join(x for x in (os_.get("name"), os_.get("version")) if x) if os_ else None,
+            ))
+        con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 24) + ")", rows)
+
+    def _build_combos(self, con: duckdb.DuckDBPyConnection) -> None:
+        con.execute("""CREATE TABLE combos (slug VARCHAR, lte_ca_max INTEGER, nr_nsa VARCHAR, nr_bands INTEGER[],
+            nr_ca_intra BOOLEAN, nr_ca_inter BOOLEAN, endc_combos JSON)""")
+        rows = [
+            (slug, c.get("lte_ca_max"), c.get("nr_nsa"), c.get("nr_bands"), c.get("nr_ca_intra"), c.get("nr_ca_inter"),
+             json.dumps(c.get("endc_combos")) if c.get("endc_combos") else None)
+            for slug, c in self.catalogue.combos.items()
+        ]
+        if rows:
+            con.executemany("INSERT INTO combos VALUES (?,?,?,?,?,?,?)", rows)
+
+    # ------------------------------------------------------------------ schema
+
+    def schema(self, table: str | None = None) -> str:
+        if not table:
+            cols = self._run("SELECT column_name, column_type FROM (DESCRIBE datasheets)")
+            top = "\n".join(f"  {n}: {t if len(t) < 90 else t[:87] + '...'}" for n, t in cols)
+            return f"{PHONES_DOC}\n{COMBOS_DOC}\n{DATASHEETS_DOC}\nTop-level columns of datasheets:\n{top}"
+        name = table.removeprefix("datasheets.")
+        if name in ("phones", "combos"):
+            return PHONES_DOC if name == "phones" else COMBOS_DOC
+        rows = self._run("SELECT column_name, column_type FROM (DESCRIBE datasheets) WHERE column_name = ?", [name])
+        if not rows:
+            return f"No column {name!r} in datasheets."
+        return f"datasheets.{name}: {rows[0][1]}"
+
+    def _run(self, sql: str, params: list | None = None) -> list:
+        with self._lock:
+            return self._con.execute(sql, params or []).fetchall()
+
+    # ------------------------------------------------------------------ query
+
+    def query(self, sql: str, max_rows: int = MAX_ROWS) -> QueryResult:
+        sql = sql.strip().rstrip(";").strip()
+        try:
+            stmts = duckdb.extract_statements(sql)
+        except duckdb.Error as e:
+            return QueryResult([], [], None, False, f"Syntax error: {_clean(e)}")
+        if len(stmts) != 1:
+            return QueryResult([], [], None, False, "Send exactly one statement.")
+        if stmts[0].type != duckdb.StatementType.SELECT:
+            return QueryResult([], [], None, False, "Read-only: only SELECT (or WITH ... SELECT) is allowed.")
+        with self._lock:
+            cur = self._con.cursor()
+            timer = threading.Timer(TIMEOUT_S, cur.interrupt)
+            timer.start()
+            try:
+                cur.execute(sql)
+                cols = [d[0] for d in cur.description]
+                fetched = cur.fetchmany(max_rows + 1)
+                truncated = len(fetched) > max_rows
+                rows = [[_jsonable(v) for v in r] for r in fetched[:max_rows]]
+                total = len(rows)
+                if truncated:
+                    try:
+                        total = cur.execute(f"SELECT count(*) FROM ({sql})").fetchone()[0]
+                    except duckdb.Error:
+                        total = None
+                return QueryResult(cols, rows, total, truncated)
+            except duckdb.InterruptException:
+                return QueryResult([], [], None, False, f"The query took longer than {TIMEOUT_S:g} s and was stopped.")
+            except duckdb.Error as e:
+                return QueryResult([], [], None, False, _clean(e))
+            finally:
+                timer.cancel()
+                cur.close()
+
+
+def _clean(e: Exception) -> str:
+    return str(e).split("\n\n")[0][:600]
