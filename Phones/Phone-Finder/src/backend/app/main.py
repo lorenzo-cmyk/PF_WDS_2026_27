@@ -6,7 +6,6 @@ import json
 import math
 import os
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Query as Q, Request, WebSocket, WebSocketDisconnect
@@ -23,12 +22,6 @@ from phonefinder.store import DuckStore
 
 from .sessions import Sessions
 
-try:  # an untracked .env next to src/backend holds OPENROUTER_API_KEY and PHONE_FINDER_MODEL
-    from dotenv import load_dotenv
-    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-except ImportError:
-    pass
-
 config.require_dataset()
 state: dict[str, Any] = {}
 MAX_BODY = 16_000       # bytes per chat request
@@ -44,8 +37,6 @@ async def lifespan(app: FastAPI):
     state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)
     # With an OpenRouter key the assistant is the LLM; without one, the scripted demo answers.
     if os.environ.get("OPENROUTER_API_KEY"):
-        config.OPENROUTER_API_KEY = os.environ["OPENROUTER_API_KEY"]
-        config.MODEL = os.environ.get("PHONE_FINDER_MODEL", config.MODEL)
         state["assistant"] = Assistant(DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=config.OPENROUTER_API_KEY)
     yield
 

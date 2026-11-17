@@ -47,6 +47,7 @@ Then open http://localhost:3077.
 | backend | `PHONE_FINDER_DATA_DIR`: the scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`) | `../Datasheets/data` in this repository |
 | backend | `OPENROUTER_API_KEY`: turns the LLM assistant on (also read from an untracked `src/backend/.env`, see `.env.example`); without it the scripted demo answers | unset |
 | backend | `PHONE_FINDER_MODEL`: the OpenRouter model id (must support tool calling) | `anthropic/claude-sonnet-4.5` |
+| backend | `PHONE_FINDER_DATA_COLLECTION`: `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it | `deny` |
 | backend | `PHONE_FINDER_CORS_ORIGINS`: origins allowed to call the API directly (the chat) | `http://localhost:3077,http://127.0.0.1:3077,http://localhost:3000` |
 | frontend | `BACKEND_URL`: the backend for the Next.js rewrites and server-side fetches | `http://localhost:8077` |
 | frontend | `NEXT_PUBLIC_CHAT_URL`: the backend the browser streams the chat from | `http://localhost:8077` |

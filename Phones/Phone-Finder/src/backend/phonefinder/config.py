@@ -6,6 +6,12 @@ import os
 import sys
 from pathlib import Path
 
+try:  # an untracked src/backend/.env (see .env.example) is read before anything below, for the API and for scripts
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+except ImportError:
+    pass
+
 # The parser's output in this repository: gsmarena-datasheets/Datasheets/data.
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[4] / "Datasheets" / "data"
 
@@ -27,6 +33,9 @@ SCALES_FILE = Path(os.environ.get("PHONE_FINDER_SCALES", Path(__file__).resolve(
 # The assistant. The key is read from the environment only (an untracked .env is loaded by the API).
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 MODEL = os.environ.get("PHONE_FINDER_MODEL", "anthropic/claude-sonnet-4.5")
+# OpenRouter provider policy for prompts: "deny" (default) keeps requests off providers that may
+# train on them, which also rules out the free models; "allow" lifts that.
+DATA_COLLECTION = os.environ.get("PHONE_FINDER_DATA_COLLECTION", "deny")
 
 
 def missing_dataset(data_dir: Path = DATA_DIR) -> list[str]:
