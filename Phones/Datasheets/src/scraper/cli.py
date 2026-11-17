@@ -138,7 +138,7 @@ def build_net(args: argparse.Namespace) -> Net:
     if args.socks5:
         try:
             pool = ProxyPool(load_proxies(args.socks5))
-        except ValueError as e:
+        except (ValueError, OSError) as e:
             sys.exit(f"--socks5: {e}")
         log(f"traffic through SOCKS5 proxy {pool.current().name} (1 of {len(pool)})")
     transport = Transport(offline=args.offline, pool=pool)

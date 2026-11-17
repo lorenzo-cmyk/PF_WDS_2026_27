@@ -97,7 +97,7 @@ announcement first.
 | Argument / option | Effect |
 |---|---|
 | `TARGET ...` | Fetch these instead of `phones.tsv`: slugs (`realme_c01-15025`), spec page URLs, or files listing them one per line (`#` comments allowed; text after a tab is ignored). |
-| `--brand B` | Only this brand of `phones.tsv`; repeat for more. Not combinable with targets. |
+| `--brand B` | Only this brand of `phones.tsv`, by slug or name (`sony_ericsson`, `"Sony Ericsson"`); repeat for more. Not combinable with targets. |
 | `--limit N` | Work on at most N pending phones, e.g. to try a few. |
 | `--refresh` | Download the pages again (all, or the targets given). An old page is replaced only when the new download succeeds. Pictures are kept unless missing: delete one to get it again. |
 

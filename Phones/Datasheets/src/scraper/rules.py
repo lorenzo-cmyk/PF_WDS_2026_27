@@ -72,6 +72,8 @@ def released(html: str) -> tuple[datetime, str] | None:
         return None
     year, quarter, month_name, day = m.groups()
     month = MONTH_NAMES.get(month_name or "")
+    if month_name and not month:  # 'Released 2025, Soon': not a date, not the whole year
+        return None
     if month and day:
         try:
             end = datetime(int(year), month, int(day), tzinfo=timezone.utc) + timedelta(days=1)

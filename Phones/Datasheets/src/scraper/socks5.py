@@ -115,10 +115,14 @@ def load_proxies(spec: str) -> list[Proxy]:
     comma/space-separated list. A `scheme://` prefix on a proxy is ignored.
     A single word that is not an existing file, but looks like a path or ends in .txt, .list
     and the like, is reported as a missing file (not taken for a host name).
-    Raises ValueError if a proxy is malformed, the file is missing, or there is no proxy."""
-    path = Path(spec)
-    if path.is_file():
-        lines = path.read_text(encoding="utf-8").splitlines()
+    Raises ValueError if a proxy is malformed, the file is missing, or there is no proxy; OSError
+    if the file cannot be read."""
+    try:  # a long list is not a file name: older Pythons raise instead of answering False
+        is_file = Path(spec).is_file()
+    except OSError:
+        is_file = False
+    if is_file:
+        lines = Path(spec).read_text(encoding="utf-8").splitlines()
     else:
         lines = re.split(r"[,\s]+", spec.strip())
         looks_like_file = ("/" in spec and "://" not in spec) or spec.lower().endswith(

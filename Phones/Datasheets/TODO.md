@@ -1,7 +1,7 @@
 # Datasheets TODO
 
 State on 2026-11-17: 2,295 of 2,295 phone pages saved, all parsed with no validation errors
-(`data/parsed/`; the upload to S3 of this version is still to do).
+(`data/parsed/`). Rerun the three parsers with the fixed code before the upload to S3.
 
 ## Data
 
