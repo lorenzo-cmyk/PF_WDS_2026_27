@@ -318,7 +318,7 @@ and `.venv/bin/pylint src` (settings in `pyproject.toml`).
 | `phones/<slug>.html` | raw spec page, bytes as received |
 | `phones/<slug>.json` | provenance: source (`wayback`/`live`), snapshot, why, sha256, picture |
 | `images/<file>` (+ `.json`) | raw main picture, original file name |
-| `listings/` | raw brand index and listing pages used for discovery (+ `.json`) |
+| `listings/` | raw brand index and listing pages used for discovery (+ `.json`); `<brand>.done` marks a brand whose pages were all read in one pass |
 | `combos/phone-combo-data.js` (+ `.json`) | raw combos list, bytes as received |
 | `failed.tsv` | phones that could not be fetched, and why (latest failure each; cleared on success) |
 | `parsed/brands.jsonl` | brand index: id, slug, name, devices declared, position, site-menu link |

@@ -362,8 +362,7 @@ def discover_new(
 
     A page that changed on disk makes the brand's saved pages a mix of old and new ones, so
     its `.done` marker is removed as soon as it happens (a plain `discover` then reads the
-    brand again in full) and
-    the brand is added to issues['mixed']."""
+    brand again in full) and the brand is added to issues['mixed']."""
     seen, changed, (read, pages) = read_new_pages(net, brand, scope, rows)
     new = [p for p in in_year_range(seen, scope) if p["slug"] not in rows]
     new = list({p["slug"]: p for p in new}.values())

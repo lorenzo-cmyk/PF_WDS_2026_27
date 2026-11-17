@@ -27,9 +27,10 @@ State on 2026-11-15: 2,290 of 2,292 phone pages saved, all parsed with no valida
   2023–2026 phone is missing.
 - [ ] **Combos list**: dated 2026-11-11; refresh now and then with
   `python3 -m src.scraper combos --refresh`. Three phones are not on gsmarena yet (Galaxy Z
-  Fold8, Leica Leitzphone, Aquos wish5s): rerun `parsers.combos` after a discovery. A fourth row, `ASUS ROG Phone 9 Pro Edition`, is
-  reported "not found" although `asus_rog_phone_9_pro-13469` exists: check whether it is the same
-  phone and add an alias in `parsers/combos.py` (`ALIASES`) if so.
+  Fold8, Leica Leitzphone, Aquos wish5s): rerun `parsers.combos` after a discovery. A fourth
+  row, `ASUS ROG Phone 9 Pro Edition`, is reported "not found" although
+  `asus_rog_phone_9_pro-13469` exists: check whether it is the same phone and add an alias in
+  `parsers/combos.py` (`ALIASES`) if so.
 - [ ] After any download: rerun the parsers (`listings`, `datasheets`, `combos`) and upload to S3.
 
 ## Code
