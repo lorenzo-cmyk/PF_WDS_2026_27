@@ -170,6 +170,21 @@ python3 -m src.scraper combos --refresh
 Check that `data/listings/*.json` all have the same `downloaded_at` day and that
 `discover` reports no, or fewer, "devices read differ from the brand index count" lines.
 
+### Uploading the snapshot
+
+The whole of `data/` is kept in an S3 bucket with rclone, as it is on disk (the proxy lists,
+`refresh.txt`, the parser reports and any backup folder stay local). `sync` makes the bucket
+equal to the folder; look at what it would delete first with `--dry-run`:
+
+```sh
+rclone sync data REMOTE:BUCKET/gsmarena-datasheets/data --dry-run -v \
+  --exclude "alive*.txt" --exclude "proxies.txt" --exclude "refresh.txt" \
+  --exclude "parse_*.out" --exclude "parsed.prev-*/**" --exclude "*.part"
+```
+
+Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
+`--one-way`) to confirm that no file differs.
+
 ### Always finish with the parsers
 
 Rerun `parsers.listings`, `parsers.datasheets` and `parsers.combos`, in that order, whenever

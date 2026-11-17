@@ -1,7 +1,8 @@
 # Datasheets TODO
 
 State on 2026-11-17: 2,295 of 2,295 phone pages saved, all parsed with no validation errors
-(`data/parsed/`). Rerun the three parsers with the fixed code before the upload to S3.
+(`data/parsed/`, made by the reviewed parsers). The whole of `data/` is on S3 (rclone sync, see
+the README), verified with `rclone check`.
 
 ## Data
 
@@ -39,6 +40,4 @@ State on 2026-11-17: 2,295 of 2,295 phone pages saved, all parsed with no valida
 
 ## Elsewhere
 
-- [ ] Share an updated archive with the colleague: the one sent has `phone-combos/1` (no
-  `capabilities`), none of today's parser fixes and 142 fewer phones.
 - [ ] Rotate the Scaleway keys, if not done yet.
