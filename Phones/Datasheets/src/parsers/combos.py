@@ -158,6 +158,7 @@ ALIASES = {
     "Realme GT 7": "Realme GT 7 5G",  # not the Chinese Realme GT7 5G
     "VIVO Y55s": "vivo Y55s (2023)",
     "Apple iPhone Duo": "Apple iPhone Duo Fold",
+    "SAMSUNG Galaxy Z Fold8": "Samsung Galaxy Z Fold Wide 5G",  # gsmarena's name for the Fold8
 }
 TOGGLED: list[str] = []  # rows matched by adding or removing '5G' in the name (reported)
 # a variant in parentheses, in order of preference (phones sold in Taiwan are global)
@@ -175,6 +176,10 @@ DUPLICATE_ROWS = {
     ("SONY", "Xperia 1 II XQ-AT52"): "Xperia 1 II XT-AT52",
     # gsmarena's name is 'vivo Y52 5G'; same supported combos
     ("VIVO", "Y52"): "Y52 5G",
+    # variants of a phone that has its own row: the same GSMArena page
+    ("ASUS", "ROG Phone 9 Pro Edition"): "ROG Phone 9 Pro",  # asus_rog_phone_9_pro-13469
+    ("Xiaomi", "LEICA LEITZPHONE powered by Xiaomi"): "MI 17 Ultra",  # xiaomi_17_ultra_5g-14380
+    ("SHARP", "AQUOS wish5s"): "AQUOS wish5",  # sharp_aquos_wish5_5g-13995
 }
 # what list_names drops from a model: '(未上市)' (not on sale yet) and other Chinese
 # remarks in parentheses, model codes ('(CPH2765)', 'XQ-DQ72')
