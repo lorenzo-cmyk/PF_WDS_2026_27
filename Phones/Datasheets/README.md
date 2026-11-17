@@ -335,6 +335,23 @@ reported in the document's `warnings`, never dropped silently.
 Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black .`
 and `.venv/bin/pylint src` (settings in `pyproject.toml`).
 
+## Known limits
+
+- **7 brands read fewer devices than the brand index declares** (Apple 153/154, Google 45/46,
+  Honor 355/359, Huawei 556/557, Motorola 710/712, Samsung 1470/1472, vivo 630/631: 12
+  devices). They are not duplicates and the saved pages are complete (checked on every parse);
+  the likely cause is products that gsmarena withdrew or renamed. `parsers.listings` prints it
+  as a `warning:` and does not change its exit status. Not looked into any further.
+- **The combos list** (aizhen-93's) changes now and then: `python3 -m src.scraper combos
+  --refresh`, then `parsers.combos`. A row that is not matched to a GSMArena phone shows up
+  under "not matched" and needs an entry in `ALIASES` or `DUPLICATE_ROWS` in
+  `parsers/combos.py`.
+- **Pages from two different days.** Rebuilding the snapshot with `discover --new` leaves each
+  brand's later listing pages from an earlier run (same devices listed); a full
+  `discover --refresh` gives pages that all come from one day.
+- **Not tested** on Python 3.10 (written for 3.10+, run on 3.15) nor against the real sites
+  beyond the runs that built the snapshot; no test suite is kept in the repository.
+
 ## Output (`data/`, not in git)
 
 | Path | Contents |

@@ -19,7 +19,8 @@ does the minimal parsing its filters need. Never contacts any endpoint.
 Exit status: 0 if all is well, 1 if validation failed (nothing is written) or if problems
 were reported (the files are written): an unexpected or incomplete set of saved pages, a
 missing provenance file, phones.tsv disagreeing with this parse. The brand counts that
-differ from the index are printed as a warning and do not change it (see TODO.md).
+differ from the index are printed as a warning and do not change it (see "Known limits" in
+README.md).
 
     .venv/bin/python -m src.parsers.listings     # parse, validate, write, print a coverage report
 """
