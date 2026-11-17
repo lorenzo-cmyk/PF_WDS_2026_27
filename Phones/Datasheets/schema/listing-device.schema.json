@@ -73,7 +73,7 @@
         },
         "year": {
           "maximum": 2100,
-          "minimum": 1990,
+          "minimum": 1900,
           "type": "integer"
         },
         "precision": {
@@ -130,7 +130,7 @@
       "description": "'50 MP primary camera' / 'Dual: 13 MP (f/2.0, ...) + 2 MP primary camera'.",
       "properties": {
         "mp": {
-          "description": "first MP figure (main sensor)",
+          "description": "first MP figure; absent: 'VGA', 'CIF', ...",
           "exclusiveMinimum": 0,
           "type": "number"
         },
@@ -140,9 +140,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "mp"
-      ],
       "title": "Camera",
       "type": "object"
     },
@@ -179,10 +176,12 @@
           "type": "string"
         },
         "kind_reason": {
+          "description": "'default': the blurb gave no device word, so 'phone' is an assumption",
           "enum": [
             "blurb",
             "name",
-            "smartwatch_filter"
+            "smartwatch_filter",
+            "default"
           ],
           "type": "string"
         },
@@ -284,7 +283,7 @@
     },
     "NotAnnounced": {
       "additionalProperties": false,
-      "description": "'Not announced yet.' / 'Not officially announced yet.' / no second sentence at all.",
+      "description": "'Not announced yet.' / 'Not officially announced yet.' / no second sentence at all\n(status 'missing': the page says nothing about the announcement).",
       "properties": {
         "status": {
           "enum": [

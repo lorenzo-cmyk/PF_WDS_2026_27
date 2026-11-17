@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .checks import is_phone_page, picture_url, to_slug, valid_file_name
+from .checks import is_phone_page, norm_brand, picture_url, to_slug, valid_file_name
 from .config import BASE, DATA, FAILED_TSV, IMAGES_DIR, PHONES_DIR
 from .errors import LiveBlocked, Unavailable
 from .net import Net
@@ -146,8 +146,7 @@ def targets_from_args(items: list[str]) -> list[str]:
 
     Each item is a slug, a spec page URL, or a file listing them (one per line; `#` comments
     allowed; text after a tab is ignored, so a list whose first column is the slug, like
-    phones.tsv, works). Items that are
-    not phone pages are skipped with a message."""
+    phones.tsv, works). Items that are not phone pages are skipped with a message."""
     raw = []
     for it in items:
         p = Path(it)
@@ -185,8 +184,8 @@ def select_slugs(args, known: dict[str, dict]) -> list[str]:
         )
     rows = [r for r in known.values() if r.get("kind", "phone") == "phone"]
     if args.brand:
-        want = {b.lower() for b in args.brand}
-        rows = [r for r in rows if r["brand"] in want]
+        want = {norm_brand(b) for b in args.brand}
+        rows = [r for r in rows if norm_brand(r["brand"]) in want]
     far = datetime.max.replace(tzinfo=timezone.utc)
     rows.sort(key=lambda r: (announced_start(r.get("announced", "")) or far, r["slug"]))
     return [r["slug"] for r in rows]

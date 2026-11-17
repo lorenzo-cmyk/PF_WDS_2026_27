@@ -5,7 +5,7 @@ from __future__ import annotations
 import socket
 import struct
 
-from ..scraper.socks5 import Proxy
+from ..scraper.socks5 import Proxy, recv_exact
 
 
 class Failure(Exception):
@@ -20,13 +20,7 @@ class Failure(Exception):
 
 def _recv(sock: socket.socket, n: int) -> bytes:
     """Read exactly n bytes; the proxy hanging up is a failure of the SOCKS5 step."""
-    data = b""
-    while len(data) < n:
-        chunk = sock.recv(n - len(data))
-        if not chunk:
-            raise Failure("socks5", "the proxy closed the connection")
-        data += chunk
-    return data
+    return recv_exact(sock, n, lambda: Failure("socks5", "the proxy closed the connection"))
 
 
 def _greet(sock: socket.socket, proxy: Proxy) -> None:

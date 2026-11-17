@@ -87,7 +87,8 @@ class Net:
     def newest_capture(self, url: str) -> datetime | None:
         """Return the timestamp of the newest HTTP-200 HTML capture of `url`, or None.
 
-        When the index is down the answer is None too (gsmarena is used instead). Raises
+        When the index is down, or answers something else than a capture list (a proxy's
+        junk page), the answer is None too and gsmarena is used instead. Raises
         WaybackRateLimited on HTTP 429."""
         query = (
             f"{CDX}?url={quote(url, safe='')}&output=json&fl=timestamp"
@@ -104,11 +105,11 @@ class Net:
             return None
         try:
             rows = json.loads(data or b"[]")
-        except json.JSONDecodeError:
+            if len(rows) < 2:  # the first row is the header
+                return None
+            return datetime.strptime(rows[-1][0], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+        except (ValueError, TypeError, IndexError, KeyError):  # not what the index returns
             return None
-        if len(rows) < 2:  # the first row is the header
-            return None
-        return datetime.strptime(rows[-1][0], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
 
     def wayback(self, url: str, timestamp: str) -> tuple[bytes, str]:
         """Return (bytes as archived, final URL) of the capture of `url` at or near

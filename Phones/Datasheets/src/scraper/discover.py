@@ -24,7 +24,7 @@ import sys
 from dataclasses import dataclass
 from html import unescape
 
-from .checks import is_listing_page, valid_slug
+from .checks import is_listing_page, norm_brand, valid_slug
 from .config import BASE, LISTINGS_DIR, PHONES_TSV
 from .errors import Offline, Unavailable
 from .net import Net
@@ -419,8 +419,10 @@ def cmd_discover(net: Net, args) -> None:
         listing(net, "makers.php3", "makers", (args.refresh or args.new) and not net.offline)
     )
     if args.brand:
-        want = {b.lower() for b in args.brand}
-        brands = [b for b in brands if b["brand"] in want or b["name"].lower() in want]
+        want = {norm_brand(b) for b in args.brand}
+        brands = [
+            b for b in brands if norm_brand(b["brand"]) in want or norm_brand(b["name"]) in want
+        ]
         if not brands:
             sys.exit(f"no such brand(s): {' '.join(args.brand)}")
     rows = read_tsv(PHONES_TSV)

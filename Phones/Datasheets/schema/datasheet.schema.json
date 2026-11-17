@@ -908,9 +908,6 @@
           "type": "array"
         }
       },
-      "required": [
-        "technology"
-      ],
       "title": "DisplayType",
       "type": "object"
     },
@@ -1150,6 +1147,11 @@
       "description": "'Yes, with stereo speakers (with Dolby Atmos)'.",
       "properties": {
         "present": {
+          "description": "absent when 'Unspecified'",
+          "type": "boolean"
+        },
+        "unspecified": {
+          "const": true,
           "type": "boolean"
         },
         "stereo": {
@@ -1169,9 +1171,6 @@
           "type": "array"
         }
       },
-      "required": [
-        "present"
-      ],
       "title": "Loudspeaker",
       "type": "object"
     },
@@ -1361,9 +1360,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "technologies"
-      ],
       "title": "Network",
       "type": "object"
     },
@@ -1889,6 +1885,7 @@
       "description": "'Available. Released 2025, February 28' / 'Coming soon. Exp. release 2026, Q1'.",
       "properties": {
         "state": {
+          "description": "absent when the first words are none of these (see notes)",
           "enum": [
             "available",
             "coming_soon",
@@ -1913,9 +1910,6 @@
           "type": "array"
         }
       },
-      "required": [
-        "state"
-      ],
       "title": "Status",
       "type": "object"
     },
@@ -2180,7 +2174,7 @@
       "type": "string"
     },
     "brand": {
-      "description": "from phones.tsv / the brand index",
+      "description": "the brand name of the device in parsed/devices.jsonl",
       "minLength": 1,
       "type": "string"
     },

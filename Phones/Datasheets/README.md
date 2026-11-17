@@ -28,8 +28,9 @@ Datasheets/
                            (python3 -m src.proxycheck FILE)
     parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
       listings.py          brand pages, validated with listing_models.py
-      datasheets.py        spec pages, one parser per row in datasheet_fields.py,
-                           validated with datasheet_models.py
+      datasheets.py        spec pages, one parser per row (datasheet_fields.py, field_camera.py,
+                           field_misc.py, with field_helpers.py), validated with
+                           datasheet_models.py
       combos.py            CA / EN-DC combos list, validated with combo_models.py
       schemas.py           writes schema/ from the models
       base_models.py       shared base model and field types
@@ -70,7 +71,7 @@ They go before or after the command (`--offline discover` or `discover --offline
 | `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages. |
 | `--wayback-only` | `fetch` only: never contact gsmarena; pages and pictures come from the Wayback Machine only. Phones with no acceptable capture are left for later. Not allowed with `discover` (listings come from gsmarena only) or `--no-wayback`. |
 | `--no-wayback` | Never contact the Wayback Machine: pages and pictures come straight from gsmarena, with no capture-date rule. Not allowed with `--wayback-only`. |
-| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `python3 -m src.proxycheck FILE` prunes a proxy list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.gsmarena.com:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (see its `--help`: `-o`, `-t`, `--tls-timeout`, `-b`, `--target`, `--tcp-only`). |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `python3 -m src.proxycheck FILE` prunes a proxy list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.gsmarena.com:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (see its `--help`: `-o/--output`, `-t/--timeout`, `--tls-timeout`, `-b/--batch`, `--target`, `--tcp-only`). |
 
 ### `discover`
 
@@ -284,7 +285,7 @@ supported") stands for the combo at its position in the operator's checklist (FE
 n28, n78+n28, n78+n38, n78+n41). Each phone also gets `capabilities`, independent of the
 operator: the best of the three (most LTE carriers, NR NSA, the EN-DC combos merged with
 the most LTE carriers seen, NR bands, NR CA within a band and across bands). Only what is
-supported is listed; network limits (FET and TWM aggregate at most 4 LTE carriers) make
+supported is listed; network limits (FET and TWM aggregate at most 4 LTE carriers, CHT 5) make
 the figures lower bounds.
 
 ## Parsers
@@ -302,12 +303,19 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 Run them in that order after any download. Every parser aims to be lossless and validates
-every document with Pydantic. If a document fails validation, `listings` and `combos` write
-nothing (exit status 1), while `datasheets` writes the valid ones and leaves out the failing
-ones (reported, exit status 1), so that one phone does not hold back the rest. The
-datasheet parser covers only the datasheet: what changes with the capture date
+every document with Pydantic. Exit status and what is written:
+
+| Parser | Validation fails (or a row cannot be read) | Other problems |
+|---|---|---|
+| `listings` | nothing is written, exit 1 | `problem:` lines (unexpected or incomplete set of saved pages, a missing provenance file, `phones.tsv` disagreeing with the parse): written, exit 1. Brands whose devices differ from the index count are a `warning:`, exit 0 |
+| `datasheets` | the valid documents are written, the failing ones (also a page that cannot be read) are left out and named: exit 1, so that one phone does not hold back the rest | warnings are kept in the document (`warnings`) and counted in the report |
+| `combos` | nothing is written, exit 1 (also for a row that cannot be read, or a hand-made table entry, `ALIASES` or `DUPLICATE_ROWS`, that no longer fits) | a value not known is lost: exit 1. Phones not matched to GSMArena are listed; `--show-toggled` lists those matched by adding or removing "5G" in the name |
+
+The datasheet parser covers only the datasheet: what changes with the capture date
 (popularity, offers, news, opinions) is ignored. A token check reports any word or number
 of a cell missing from the result; rows it does not know are kept in `unrecognized_rows`.
+A link to something that is not a gsmarena page, or a value that a later row replaces, is
+reported in the document's `warnings`, never dropped silently.
 
 Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black .`
 and `.venv/bin/pylint src` (settings in `pyproject.toml`).

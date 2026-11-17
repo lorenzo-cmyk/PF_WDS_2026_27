@@ -9,7 +9,7 @@ DELAYS and ATTEMPTS:
     cdn       fdn2.gsmarena.com (pictures)
     cdx       the Wayback Machine's capture index (a lookup)
     wayback   the Wayback Machine's archived pages and pictures
-    web        any other site (the combos list)
+    web       any other site (the combos list)
 """
 
 from pathlib import Path

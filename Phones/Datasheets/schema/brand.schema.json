@@ -73,7 +73,7 @@
       "type": "string"
     },
     "devices_declared": {
-      "description": "'N devices' on the index",
+      "description": "'N devices' on the index; absent for a brand only in the site menu",
       "minimum": 0,
       "type": "integer"
     },
@@ -96,7 +96,6 @@
     "slug",
     "name",
     "listing_url",
-    "devices_declared",
     "position",
     "source"
   ],

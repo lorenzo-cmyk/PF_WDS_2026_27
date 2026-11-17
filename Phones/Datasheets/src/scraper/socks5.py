@@ -19,6 +19,7 @@ import re
 import socket
 import ssl
 import struct
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from http.client import HTTPConnection, HTTPSConnection
@@ -181,15 +182,21 @@ class ProxyPool:
 # --------------------------------------------------------------------------
 
 
-def _recv(sock: socket.socket, n: int) -> bytes:
-    """Read exactly n bytes, or raise ProxyDead if the proxy hangs up mid-handshake."""
+def recv_exact(sock: socket.socket, n: int, on_eof: Callable[[], Exception] | None = None) -> bytes:
+    """Read exactly n bytes. If the peer hangs up first, raise `on_eof()` (by default
+    ProxyDead: the proxy closed the connection mid-handshake)."""
     data = b""
     while len(data) < n:
         chunk = sock.recv(n - len(data))
         if not chunk:
-            raise ProxyDead("proxy closed the connection mid-handshake")
+            raise on_eof() if on_eof else ProxyDead("proxy closed the connection mid-handshake")
         data += chunk
     return data
+
+
+def _recv(sock: socket.socket, n: int) -> bytes:
+    """Read exactly n bytes, or raise ProxyDead if the proxy hangs up mid-handshake."""
+    return recv_exact(sock, n)
 
 
 def _authenticate(sock: socket.socket, proxy: Proxy) -> None:

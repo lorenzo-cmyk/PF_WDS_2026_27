@@ -7,8 +7,8 @@
       "description": "What the phone supports, whatever the operator: the best of the three. Network\nlimits (FET and TWM aggregate at most 4 LTE carriers, CHT 5) make the figures\nlower bounds. Only what is supported is listed.",
       "properties": {
         "lte_ca_max": {
-          "description": "most LTE carriers aggregated",
-          "minimum": 1,
+          "description": "most LTE carriers aggregated, from the LTE CA columns; the carriers seen with EN-DC combos are in endc_combos[].lte_cc and can be more",
+          "minimum": 2,
           "type": "integer"
         },
         "nr_nsa": {
@@ -64,7 +64,7 @@
           "type": "array"
         },
         "lte_cc": {
-          "description": "LTE component carriers; absent when not given ('?CA') or unsupported",
+          "description": "LTE component carriers; absent when not given ('?CA'). An unsupported combo should have none: the parser reports it if the list gives one",
           "minimum": 1,
           "type": "integer"
         },

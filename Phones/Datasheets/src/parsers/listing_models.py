@@ -46,7 +46,7 @@ class Announced(Model):
         }
     )
     status: Literal["announced"]
-    year: Annotated[int, Field(ge=1990, le=2100)]
+    year: Annotated[int, Field(ge=1900, le=2100)]
     precision: Literal["month", "quarter", "year"] = Field(
         description="how much of the date is known: month and quarter, quarter, or year only"
     )
@@ -69,7 +69,8 @@ class Announced(Model):
 
 
 class NotAnnounced(Model):
-    """'Not announced yet.' / 'Not officially announced yet.' / no second sentence at all."""
+    """'Not announced yet.' / 'Not officially announced yet.' / no second sentence at all
+    (status 'missing': the page says nothing about the announcement)."""
 
     status: Literal["not_announced", "not_officially_announced", "missing"]
 
@@ -128,7 +129,7 @@ class Chipset(Model):
 class Camera(Model):
     """'50 MP primary camera' / 'Dual: 13 MP (f/2.0, ...) + 2 MP primary camera'."""
 
-    mp: PosNumber = Field(description="first MP figure (main sensor)")
+    mp: PosNumber | None = Field(None, description="first MP figure; absent: 'VGA', 'CIF', ...")
     description: Text | None = Field(None, description="full text when it says more than '<mp> MP'")
 
 
@@ -192,7 +193,9 @@ class Derived(Model):
     """Interpretation, not text from the page."""
 
     kind: Literal["phone", "tablet", "watch"]
-    kind_reason: Literal["blurb", "name", "smartwatch_filter"]
+    kind_reason: Literal["blurb", "name", "smartwatch_filter", "default"] = Field(
+        description="'default': the blurb gave no device word, so 'phone' is an assumption"
+    )
     in_smartwatch_filter: bool | None = Field(
         None, description="absent: the brand's smartwatch filter page was not read"
     )
@@ -276,7 +279,9 @@ class Brand(Model):
     slug: Text = Field(description="URL prefix, e.g. 'acer' in acer-phones-59.php")
     name: Text
     listing_url: GsmarenaUrl
-    devices_declared: Annotated[int, Field(ge=0)] = Field(description="'N devices' on the index")
+    devices_declared: Annotated[int, Field(ge=0)] | None = Field(
+        None, description="'N devices' on the index; absent for a brand only in the site menu"
+    )
     position: PosInt = Field(description="order on the brand index")
     menu: MenuLink | None = Field(None, description="present when the brand is in the site menu")
     source: Source
@@ -302,6 +307,7 @@ class ListingPage(Model):
     downloaded_at: Timestamp
 
 
+# parsed file name -> (JSON Schema file name in schema/, model)
 DOCUMENTS: dict[str, tuple[str, type[Model]]] = {
     "brands": ("brand", Brand),
     "pages": ("listing-page", ListingPage),

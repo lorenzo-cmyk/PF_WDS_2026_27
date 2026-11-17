@@ -8,6 +8,11 @@ data/parsed/devices.jsonl (run src.parsers.listings first) by name.
 
 The list was made for Taiwan's networks (CHT, FET, TWM), whose bands are largely
 Italy's: B1, B3, B7, B28, n1, n28, n38, n78 (not B20, B32, B40).
+
+A row that cannot be read, or a hand-made table entry (ALIASES, DUPLICATE_ROWS) that no
+longer matches the list or GSMArena, is an error or a stale-entry report; nothing is written
+if a row cannot be read or validated. Exit status 1 for those, and for a value lost.
+`--show-toggled` also lists the rows matched by adding or removing '5G' in the name.
 """
 
 from __future__ import annotations
@@ -154,6 +159,7 @@ ALIASES = {
     "VIVO Y55s": "vivo Y55s (2023)",
     "Apple iPhone Duo": "Apple iPhone Duo Fold",
 }
+TOGGLED: list[str] = []  # rows matched by adding or removing '5G' in the name (reported)
 # a variant in parentheses, in order of preference (phones sold in Taiwan are global)
 VARIANTS = ["global", "international", ""]
 
@@ -177,11 +183,13 @@ VARIANT_RE = re.compile(r"\([^)]*[^\x00-\x7f][^)]*\)|\(CPH\d+\)|\bX[QT]-[A-Z]{2}
 
 def list_names(brand: str, model: str) -> list[str]:
     """The list's brand and model as gsmarena would name the phone (candidates)."""
-    brand = BRANDS.get(brand, brand)
+    own, brand = brand, BRANDS.get(brand, brand)
     model = squash(re.sub(VARIANT_RE, "", model))
     model = squash(model.replace(" with 5G", " 5G"))
-    if model.lower().startswith(brand.split()[0].lower() + " "):
-        model = model.split(" ", 1)[1]  # 'Nothing Phone 2', 'LG WING'
+    for prefix in (own, brand.split()[0]):  # 'Nothing Phone 2', 'LG WING', 'POCO F7'
+        if model.lower().startswith(prefix.lower() + " "):
+            model = model.split(" ", 1)[1] if " " not in prefix else model[len(prefix) + 1 :]
+            break
     if brand == "Motorola":
         model = re.sub(r"^(g|pad)(?=[\s\d])", lambda m: "Moto " + m[1], model)
     if brand == "SAMSUNG":
@@ -203,7 +211,7 @@ def device_index() -> dict[str, list[tuple[str, str, str]]]:
     """Name key -> [(variant, slug, full name)]: the whole name, and the name without
     a final parenthesis as a variant ('(Global)'; also '(3a)', which no list name has)."""
     idx = defaultdict(list)
-    for line in DEVICES.open(encoding="utf-8"):
+    for line in DEVICES.read_text(encoding="utf-8").splitlines():
         d = json.loads(line)
         idx[key(d["full_name"])].append(("", d["slug"], d["full_name"]))
         m = re.fullmatch(r"(.+?) \(([^)]*)\)", d["full_name"])
@@ -244,8 +252,55 @@ def load() -> tuple[dict, dict]:
     return data, json.loads(SRC.with_suffix(".json").read_text(encoding="utf-8"))
 
 
-def parse(data: dict, meta: dict, problems: list[str], unmatched: list[str]) -> list[dict]:
-    """One document per row."""
+def row_doc(i: int, r: dict, source: dict, problems: list[str]) -> dict:
+    """The document of row `i` of the list (before the GSMArena match)."""
+    where = f"row {i} {r['brand']} {r['model']}"
+    ops = {
+        op: {
+            **lte_ca(r["lte"][op], problems, f"{where} lte {op}"),
+            "nr_nsa": support(r["nrNsa"][op], problems, f"{where} nrNsa {op}"),
+            **endc(r["endc"][op], op, problems, f"{where} endc {op}"),
+        }
+        for op in ("cht", "fet", "twm")
+    }
+    return {
+        "_schema": "phone-combos/2",
+        "brand": r["brand"].strip(),
+        "model": squash(r["model"]),
+        "soc": r["soc"].strip() or None,
+        "capabilities": capabilities(ops),
+        "operators": ops,
+        "nr_fr2": support(r["nrFr2"], problems, f"{where} nrFr2"),
+        "note": r["note"].strip() or None,
+        "source": {**source, "row": i},
+    }
+
+
+def stale_entries(rows: list[dict], idx: dict) -> list[str]:
+    """Hand-made table entries that no longer fit: a DUPLICATE_ROWS row or partner missing
+    from the list, an ALIASES target that is not a GSMArena name any more."""
+    have = {
+        (r["brand"].strip(), squash(r["model"]))
+        for r in rows
+        if isinstance(r.get("brand"), str) and isinstance(r.get("model"), str)
+    }  # a row that is not even that is reported by parse()
+    out = []
+    for (brand, model), other in DUPLICATE_ROWS.items():
+        for m in (model, other):
+            if (brand, m) not in have:
+                out.append(f"DUPLICATE_ROWS: {brand} {m} is not in the list any more")
+    out += [
+        f"ALIASES: {name!r} -> {target!r}, which is not a GSMArena name any more"
+        for name, target in ALIASES.items()
+        if not idx.get(key(target))
+    ]
+    return out
+
+
+def parse(
+    data: dict, meta: dict, problems: list[str], unmatched: list[str], errors: list[str]
+) -> list[dict]:
+    """One document per row; a row that cannot be read is reported in `errors`."""
     idx = device_index()
     source = {
         "file": "combos/phone-combo-data.js",
@@ -257,31 +312,17 @@ def parse(data: dict, meta: dict, problems: list[str], unmatched: list[str]) -> 
     }
     docs = []
     for i, r in enumerate(data["rows"], 1):
-        where = f"row {i} {r['brand']} {r['model']}"
-        ops = {
-            op: {
-                **lte_ca(r["lte"][op], problems, f"{where} lte {op}"),
-                "nr_nsa": support(r["nrNsa"][op], problems, f"{where} nrNsa {op}"),
-                **endc(r["endc"][op], op, problems, f"{where} endc {op}"),
-            }
-            for op in ("cht", "fet", "twm")
-        }
-        doc = {
-            "_schema": "phone-combos/2",
-            "brand": r["brand"].strip(),
-            "model": squash(r["model"]),
-            "soc": r["soc"].strip() or None,
-            "capabilities": capabilities(ops),
-            "operators": ops,
-            "nr_fr2": support(r["nrFr2"], problems, f"{where} nrFr2"),
-            "note": r["note"].strip() or None,
-            "source": {**source, "row": i},
-        }
-        hit = gsmarena_match(r["brand"], squash(r["model"]), idx, unmatched)
+        try:
+            doc = row_doc(i, r, source, problems)
+            hit = gsmarena_match(r["brand"].strip(), squash(r["model"]), idx, unmatched)
+        except (KeyError, AttributeError, TypeError, ValueError) as e:
+            errors.append(f"row {i}: cannot be read ({type(e).__name__}: {e})")
+            continue
         if hit:
             doc["gsmarena_slug"], doc["gsmarena_name"] = hit
         docs.append(prune(doc, set()))
     one_row_per_phone(docs, data["rows"], unmatched)
+    errors += stale_entries(data["rows"], idx)
     return docs
 
 
@@ -292,12 +333,18 @@ def gsmarena_match(brand: str, model: str, idx: dict, unmatched: list[str]) -> t
         return None
     hit = None
     for name in list_names(brand, model):
-        hit = match(name, idx)
-        if hit:
-            break
-    if isinstance(hit, tuple):
-        return hit
-    why = "ambiguous: " + ", ".join(hit) if hit else "not found"
+        found = match(name, idx)
+        if isinstance(found, tuple):
+            if not idx.get(key(name)):  # found by adding or removing '5G'
+                TOGGLED.append(f"{brand} {model} -> {found[1]}")
+            return found
+        hit = hit or found
+    if not hit:
+        why = "not found"
+    elif len(hit) == 1:
+        why = f"only a market variant on GSMArena: {hit[0]} (an alias if it is the same phone)"
+    else:
+        why = "ambiguous: " + ", ".join(hit)
     unmatched.append(f"{brand} {model} -> {why}")
     return None
 
@@ -343,23 +390,8 @@ def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
     return out, errors
 
 
-def main() -> int:
-    """Parse, validate, write, report."""
-    data, meta = load()
-    problems: list[str] = []
-    unmatched: list[str] = []
-    docs, errors = validate(parse(data, meta, problems, unmatched))
-    print(f"phones {len(docs)} (list updated {data['updated']})")
-    if errors:
-        print(f"validation errors (Pydantic model): {len(errors)}, nothing written")
-        print("\n".join(errors[:20]))
-        return 1
-    tmp = OUT.with_name(OUT.name + ".part")
-    with tmp.open("w", encoding="utf-8") as fh:
-        for d in docs:
-            fh.write(json.dumps(d, ensure_ascii=False) + "\n")
-    tmp.replace(OUT)
-    print(f"written to {OUT.relative_to(ROOT)}")
+def report(docs: list[dict], problems: list[str], unmatched: list[str]) -> list[str]:
+    """Print the warnings and the rows not matched to GSMArena; return the values lost."""
     # an unknown value is lost; an item not understood is kept in endc_other
     lost = [p for p in problems if "unknown value" in p]
     print(f"unknown values (lost): {len(lost)}, warnings: {len(problems) - len(lost)}")
@@ -368,6 +400,37 @@ def main() -> int:
     print(f"matched to GSMArena: {len(docs) - len(unmatched)}, not matched: {len(unmatched)}")
     for u in unmatched:
         print("  ", u)
+    print(f"matched by adding or removing '5G' in the name: {len(TOGGLED)} (--show-toggled)")
+    if "--show-toggled" in sys.argv:
+        for t in TOGGLED:
+            print("  ", t)
+    return lost
+
+
+def main() -> int:
+    """Parse, validate, write, report."""
+    for path, hint in ((SRC, "python3 -m src.scraper combos"), (DEVICES, "src.parsers.listings")):
+        if not path.exists():
+            print(f"{path.relative_to(ROOT)} is missing: run {hint} first")
+            return 1
+    data, meta = load()
+    problems: list[str] = []
+    unmatched: list[str] = []
+    read_errors: list[str] = []
+    docs, errors = validate(parse(data, meta, problems, unmatched, read_errors))
+    errors = read_errors + errors
+    print(f"phones {len(docs)} (list updated {data['updated']})")
+    if errors:
+        print(f"errors: {len(errors)}, nothing written")
+        print("\n".join(e[:400] for e in errors[:20]))
+        return 1
+    tmp = OUT.with_name(OUT.name + ".part")
+    with tmp.open("w", encoding="utf-8") as fh:
+        for d in docs:
+            fh.write(json.dumps(d, ensure_ascii=False) + "\n")
+    tmp.replace(OUT)
+    print(f"written to {OUT.relative_to(ROOT)}")
+    lost = report(docs, problems, unmatched)
     return 1 if lost else 0
 
 

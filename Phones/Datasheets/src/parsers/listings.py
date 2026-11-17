@@ -12,9 +12,14 @@ recognized (specs.other) and free-text descriptions with no fixed structure (old
 display types, camera details) are kept as text.
 
 Every document is validated with the Pydantic models in listing_models.py (the JSON Schemas
-in schema/ are generated from them); if any is invalid nothing is written. Fields
-the page does not give are omitted, never null. Independent of src/scraper/discover.py, which only
+in schema/ are generated from them); if any is invalid nothing is written. Fields the page
+does not give are omitted, never null. Independent of src/scraper/discover.py, which only
 does the minimal parsing its filters need. Never contacts any endpoint.
+
+Exit status: 0 if all is well, 1 if validation failed (nothing is written) or if problems
+were reported (the files are written): an unexpected or incomplete set of saved pages, a
+missing provenance file, phones.tsv disagreeing with this parse. The brand counts that
+differ from the index are printed as a warning and do not change it (see TODO.md).
 
     .venv/bin/python -m src.parsers.listings     # parse, validate, write, print a coverage report
 """
@@ -41,7 +46,7 @@ PHONES_TSV = DATA / "phones.tsv"  # written by `python3 -m src.scraper discover`
 BASE = "https://www.gsmarena.com/"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 PLACEHOLDER_IMAGE = "/bigpic/smartphone.jpg"
-PAGE_RE = re.compile(r"^(?P<brand>.+?)-(?P<listing>watches-)?p(?P<page>\d+)\.html$")
+PAGE_RE = re.compile(r"^(?P<stem>.+)-p(?P<page>\d+)\.html$")  # 'samsung-p3', 'sony-watches-p1'
 ITEM_RE = re.compile(r'<li><a href="([^"]+?)\.php">(<img[^>]*>)<strong><span>(.*?)</span>', re.S)
 BRAND_LINK_RE = re.compile(
     r'<a href="?([^"\s>]+)-phones-(\d+)\.php"?>([^<]+)(?:<br><span>(\d+) devices</span>)?'
@@ -61,7 +66,9 @@ BLURB_RES = [
     re.compile(r"^(?P<first>.*?\b(?:smartphone|phone|tablet|watch))\." + _REST, re.S),
     re.compile(r"^(?P<first>.*?)\." + _REST, re.S),
 ]
-ANN_RE = re.compile(r"Announced\s+(?:(?P<period>[A-Z][a-z]{2}|Q[1-4]|[1-4]Q)\s+)?(?P<year>\d{4})")
+ANN_RE = re.compile(
+    rf"Announced\s+(?:(?P<period>{'|'.join(MONTHS)}|Q[1-4]|[1-4]Q)\s+)?(?P<year>\d{{4}})"
+)
 DEVICE_WORDS = ("smartphone", "phone", "tablet", "watch")  # all that gsmarena uses here
 OS_WORDS = ("Android", "Windows Mobile", "Symbian", "Bada OS")  # all that gsmarena uses here
 
@@ -308,7 +315,7 @@ def parse_announcement(ann: str | None) -> dict:
 
 def announcement_text(a: dict) -> str | None:
     """Rebuild the blurb's second sentence."""
-    if a.get("text") or a["status"] == "missing":
+    if a.get("text") or a["status"] == "missing":  # 'other' (and 4Q 2001) keep their text
         return a.get("text")
     if a["status"] == "not_officially_announced":
         return "Not officially announced yet"
@@ -375,7 +382,7 @@ def derived_kind(blurb_type: str | None, name: str) -> tuple[str, str]:
         return "watch", "blurb"
     if re.search(r"\b(watch|band)\b", name, re.I):
         return "watch", "name"
-    return "phone", "blurb"
+    return ("phone", "blurb") if blurb_type else ("phone", "default")
 
 
 # --------------------------------------------------------------------------
@@ -383,11 +390,19 @@ def derived_kind(blurb_type: str | None, name: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------
 
 
-def load(f: Path) -> tuple[str, dict]:
-    """A saved page's text and its provenance sidecar."""
+def load(f: Path) -> tuple[str, dict, list[str]]:
+    """A saved page's text, its provenance sidecar ({} if it is missing or unreadable) and
+    the problems found reading them."""
     meta_f = f.with_suffix(".json")
-    meta = json.loads(meta_f.read_text(encoding="utf-8")) if meta_f.exists() else {}
-    return f.read_bytes().decode("utf-8", errors="replace"), meta
+    meta, problems = {}, []
+    try:
+        meta = json.loads(meta_f.read_text(encoding="utf-8"))
+        if not isinstance(meta, dict):
+            raise ValueError("not an object")
+    except (OSError, ValueError) as e:
+        meta = {}
+        problems.append(f"{f.name}: provenance file {meta_f.name} missing or unreadable ({e})")
+    return f.read_bytes().decode("utf-8", errors="replace"), meta, problems
 
 
 def source(f: Path, meta: dict) -> dict:
@@ -403,7 +418,7 @@ def parse_brand_index() -> tuple[list[dict], list[str]]:
     """Brands of the brand index table, with their site-menu link when there is one;
     and problems (a menu brand missing from the table would be lost)."""
     f = LISTINGS_DIR / "makers.html"
-    html, meta = load(f)
+    html, meta, problems = load(f)
     start = html.find('class="st-text"')
     end = html.find("</table>", start)
     if start < 0 or end < 0:
@@ -421,14 +436,14 @@ def parse_brand_index() -> tuple[list[dict], list[str]]:
                 "slug": unescape(slug),
                 "name": squash(unescape(name)),
                 "listing_url": f"{BASE}{unescape(slug)}-phones-{bid}.php",
-                "devices_declared": int(count) if count else None,
+                "devices_declared": int(count) if count else None,  # None: the menu only
                 "position": pos,
                 "menu": menu.get(int(bid)),
                 "source": source(f, meta),
             }
         )
     in_table = {b["id"] for b in brands}
-    problems = [
+    problems += [
         f"brand {m['name']} ({bid}) is in the menu but not in the table"
         for bid, m in menu.items()
         if bid not in in_table
@@ -496,13 +511,15 @@ def listing_files(brands: list[dict]) -> tuple[list[dict], list[str]]:
         pm = PAGE_RE.match(f.name)
         if f.name == "makers.html":
             continue
-        if not pm or pm["brand"] not in by_slug:
+        stem = pm["stem"] if pm else ""
+        if stem in by_slug:  # a brand's own page (also for a brand whose slug ends in -watches)
+            brand, watches = by_slug[stem], False
+        elif stem.endswith("-watches") and stem.removesuffix("-watches") in by_slug:
+            brand, watches = by_slug[stem.removesuffix("-watches")], True
+        else:
             problems.append(f"unexpected file {f.name}")
             continue
-        brand = by_slug[pm["brand"]]
-        files.append(
-            {"brand": brand, "watches": bool(pm["listing"]), "page": int(pm["page"]), "file": f}
-        )
+        files.append({"brand": brand, "watches": watches, "page": int(pm["page"]), "file": f})
     files.sort(key=lambda x: (x["brand"]["slug"], x["watches"], x["page"]))
     return files, problems
 
@@ -527,13 +544,21 @@ def apply_watch_filter(devices: dict[str, dict], watch_sets: dict[int, set[str]]
     """Mark devices on their brand's smartwatch filter; plain phones there are watches.
     -> problems (filter devices that are on no brand page would be lost)."""
     lost = sorted(set().union(*watch_sets.values()) - set(devices)) if watch_sets else []
+    elsewhere = [
+        f"{slug} is on the smartwatch filter of brand {bid} but on another brand's page"
+        for bid, ws in watch_sets.items()
+        for slug in sorted(ws)
+        if slug in devices and devices[slug]["brand_id"] != bid
+    ]
     for d in devices.values():
         ws = watch_sets.get(d["brand_id"])
         if ws is not None:
             d["derived"]["in_smartwatch_filter"] = d["slug"] in ws
             if d["slug"] in ws and d["derived"]["kind"] == "phone":
                 d["derived"].update(kind="watch", kind_reason="smartwatch_filter")
-    return [f"{slug} is on a smartwatch filter page but on no brand page" for slug in lost]
+    return elsewhere + [
+        f"{slug} is on a smartwatch filter page but on no brand page" for slug in lost
+    ]
 
 
 def parse_listings(brands: list[dict]) -> tuple[list[dict], list[dict], list[str]]:
@@ -541,7 +566,8 @@ def parse_listings(brands: list[dict]) -> tuple[list[dict], list[dict], list[str
     files, problems = listing_files(brands)
     pages, devices, watch_sets = [], {}, {}
     for entry in files:
-        html, meta = load(entry["file"])
+        html, meta, more = load(entry["file"])
+        problems += more
         items = parse_items(html)
         if len(items) != count_list_items(html):
             problems.append(
@@ -554,6 +580,11 @@ def parse_listings(brands: list[dict]) -> tuple[list[dict], list[dict], list[str
         for pos, (slug, *item) in enumerate(items, 1):
             if slug not in devices:
                 devices[slug] = device_doc(entry["brand"], slug, *item)
+            elif devices[slug]["brand_id"] != entry["brand"]["id"]:
+                problems.append(
+                    f"{slug} is on the pages of two brands: {devices[slug]['brand']} and "
+                    f"{entry['brand']['name']} (kept under the first)"
+                )
             devices[slug]["occurrences"].append(
                 {"file": f"listings/{entry['file'].name}", "page": entry["page"], "position": pos}
             )
@@ -600,12 +631,17 @@ def validate(out: dict[str, list[dict]]) -> tuple[dict[str, list[dict]], list[st
 def write(out: dict[str, list[dict]]):
     """Write each collection atomically."""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    for name, docs in out.items():
-        tmp = OUT_DIR / f"{name}.jsonl.part"
-        with tmp.open("w", encoding="utf-8") as fh:
-            for d in docs:
-                fh.write(json.dumps(d, ensure_ascii=False) + "\n")
-        tmp.replace(OUT_DIR / f"{name}.jsonl")
+    parts = {name: OUT_DIR / f"{name}.jsonl.part" for name in out}
+    try:
+        for name, docs in out.items():  # every file is complete before the first is replaced
+            with parts[name].open("w", encoding="utf-8") as fh:
+                for d in docs:
+                    fh.write(json.dumps(d, ensure_ascii=False) + "\n")
+        for name, tmp in parts.items():
+            tmp.replace(OUT_DIR / f"{name}.jsonl")
+    finally:
+        for tmp in parts.values():  # what is left of a failed write
+            tmp.unlink(missing_ok=True)
 
 
 def get(d: dict, path: str):
@@ -648,12 +684,17 @@ def check_against_tsv(devices: list[dict]) -> list[str]:
     phones.tsv agrees with this parse on kind and announcement year, so the two can't drift."""
     if not PHONES_TSV.exists():
         return []
-    lines = PHONES_TSV.read_text(encoding="utf-8").splitlines()
+    lines = [ln for ln in PHONES_TSV.read_text(encoding="utf-8").split("\n") if ln]
+    if not lines:
+        return []
     header = lines[0].split("\t")
-    rows = [dict(zip(header, ln.split("\t"))) for ln in lines[1:] if ln]
+    rows = [dict(zip(header, ln.split("\t"))) for ln in lines[1:]]
     by_slug = {d["slug"]: d for d in devices}
     problems = []
     for r in rows:
+        if not all(k in r for k in ("slug", "kind", "announced")):
+            problems.append(f"phones.tsv: a row is incomplete: {r}")
+            continue
         d = by_slug.get(r["slug"])
         if d is None:
             problems.append(f"phones.tsv: {r['slug']} is not on the parsed brand pages")
@@ -668,6 +709,23 @@ def check_against_tsv(devices: list[dict]) -> list[str]:
     return problems
 
 
+def check_pages(pages: list[dict], brands: list[dict]) -> list[str]:
+    """Problems with the set of saved pages: for each brand (and each smartwatch filter) the
+    pages must be 1..N with no gap, N being at least what the page bar links to."""
+    names = {b["id"]: b["name"] for b in brands}
+    by_listing: dict[tuple[int, str], list[dict]] = {}
+    for p in pages:
+        by_listing.setdefault((p["brand_id"], p["listing"]), []).append(p)
+    problems = []
+    for (bid, listing), group in sorted(by_listing.items()):
+        have = {p["page"] for p in group}
+        top = max(have | {p.get("nav_max_page") or 0 for p in group})
+        missing = [n for n in range(1, top + 1) if n not in have]
+        if missing:
+            problems.append(f"{names.get(bid, bid)} ({listing}): pages {missing} are not saved")
+    return problems
+
+
 def report_counts(out: dict[str, list[dict]]):
     """Devices read per brand against the index count, and parser warnings."""
     devs = out["devices"]
@@ -677,7 +735,9 @@ def report_counts(out: dict[str, list[dict]]):
         for b in out["brands"]
         if read[b["id"]] != b["devices_declared"]
     ]
-    print(f"brands whose devices differ from the index count: {', '.join(short) or 'none'}")
+    print(
+        f"warning: brands whose devices differ from the index count: {', '.join(short) or 'none'}"
+    )
     w = Counter(x.split(":")[0] for d in devs for x in d.get("warnings", []))
     print(f"devices with warnings: {sum('warnings' in d for d in devs)}", dict(w))
     for d in devs:
@@ -731,10 +791,10 @@ def main() -> int:
     problems += more
     out = {"brands": brands, "pages": pages, "devices": devices}
     out = {k: [prune(d, FLAGS) for d in docs] for k, docs in out.items()}
+    problems += check_pages(out["pages"], out["brands"]) + check_against_tsv(out["devices"])
     print(f"brands {len(out['brands'])}, pages {len(out['pages'])}, devices {len(out['devices'])}")
     for p in problems:
         print("problem:", p)
-    problems += check_against_tsv(out["devices"])
     out, errors = validate(out)
     print(f"validation errors (Pydantic models): {len(errors)}")
     for e in errors[:20]:

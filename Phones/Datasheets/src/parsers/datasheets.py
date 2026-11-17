@@ -11,8 +11,9 @@ Every cell is decomposed into the typed fields of datasheet_models.py; a fragmen
 is not understood is kept verbatim in the nearest notes/other, and a row with an
 unknown label goes into unrecognized_rows. A token check compares the words and
 numbers of every cell with those of what was parsed from it, and reports what got
-lost. Every document is validated with the Pydantic model; if any is invalid nothing
-is written. Never contacts any endpoint.
+lost. Every document is validated with the Pydantic model; one that fails (or cannot be
+parsed at all) is left out of the output and reported, and the exit status is 1, so that
+one odd page does not hold back the others. Never contacts any endpoint.
 
     .venv/bin/python -m src.parsers.datasheets          # parse, validate, write, report
     .venv/bin/python -m src.parsers.datasheets SLUG...  # print the documents, write nothing
@@ -30,7 +31,9 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from . import datasheet_fields as F
-from .datasheet_fields import NUM, item, items_of
+from . import field_camera as C
+from . import field_misc as M
+from .field_helpers import NUM, item, items_of, page_path
 from .datasheet_models import Datasheet
 from .text import prune, squash
 
@@ -75,6 +78,7 @@ class Row:
         self.lines: list[str] = []  # one per <br> / continuation row / '·' bullet
         self.links: list[tuple[str, str]] = []  # (href, text)
         self.attrs: dict[str, str] = {}  # data-battery*, ...
+        self.dropped: list[str] = []  # links of other sites, not kept (filled by the parsers)
 
     def text(self) -> str:
         """All lines, for the token check."""
@@ -93,6 +97,7 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
         self._in = None  # "th" | "ttl" | "nfo" | "comment" | "name"
         self._section = ""
         self._specs = False
+        self._depth = 0  # open <div>s inside div#specs-list: the table ends where it closes
         self._label = ""
         self._cell: dict | None = None
         self._link: list | None = None
@@ -100,17 +105,14 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        classes = (a.get("class") or "").split()
         if a.get("id") == "specs-list":
-            self._specs = True
+            self._specs, self._depth = True, 0
+        if self._specs and tag == "div":
+            self._depth += 1
         if a.get("data-spec") == "modelname":
             self._in = "name"
-        if a.get("class") == "specs-photo-main":
-            self._photo = True
-        if self._photo and tag == "a" and a.get("href"):
-            self.picture["page"] = a["href"]
-        if self._photo and tag == "img":
-            self.picture["url"] = a.get("src")
-            self._photo = False
+        self._photo_tag(tag, a, classes)
         if not self._specs:
             return
         if a.get("data-spec") == "comment":
@@ -118,15 +120,25 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
             self.comment.append("")
         elif tag == "th":
             self._in, self._section = "th", ""
-        elif tag == "td" and a.get("class") == "ttl":
+        elif tag == "td" and "ttl" in classes:
             self._in, self._label = "ttl", ""
-        elif tag == "td" and a.get("class") == "nfo":
+        elif tag == "td" and "nfo" in classes:
             self._in = "nfo"
             self._cell = {"spec": a.get("data-spec"), "lines": [""], "links": [], "attrs": {}}
         elif self._in == "nfo":
             self._nfo_tag(tag, a)
         elif self._in == "comment" and tag == "br":
             self.comment.append("")
+
+    def _photo_tag(self, tag, a, classes):
+        """The main picture: the link to the pictures page, then the <img> inside it."""
+        if "specs-photo-main" in classes:
+            self._photo = True
+        if self._photo and tag == "a" and a.get("href"):
+            self.picture["page"] = a["href"]
+        if self._photo and tag == "img":
+            self.picture["url"] = a.get("src")
+            self._photo = False
 
     def _nfo_tag(self, tag, a):
         cell = self._cell
@@ -139,6 +151,10 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
             self._link = [a["href"].strip(), ""]
 
     def handle_endtag(self, tag):
+        if self._specs and tag == "div":
+            self._depth -= 1
+            if self._depth <= 0:  # the end of div#specs-list: what follows is not the table
+                self._specs = False
         if tag == "a" and self._link is not None:
             if self._cell is not None:
                 self._cell["links"].append((self._link[0], squash(self._link[1])))
@@ -204,8 +220,8 @@ def clean(s: str) -> str:
     return squash(s.replace("\xa0", " ").replace("\u2009", " ").replace("\u200b", ""))
 
 
-# (section, label) -> (path in the document, parser, how to merge)
-# merge: "set" the value at path; "update" a dict into the section
+# (section, label) -> (path in the document, parser); put() sets the parsed value at the path,
+# merging a dict into the section there
 CAMERAS = {"Main Camera": "main_camera", "Camera": "main_camera", "Selfie camera": "selfie_camera"}
 FIELDS = {
     ("Network", "Technology"): ("network.technologies", F.p_technologies),
@@ -249,50 +265,61 @@ FIELDS = {
     ("Comms", "USB"): ("comms.usb", F.p_usb),
     ("Features", "Sensors"): ("features", F.p_sensors),
     ("Features", ""): ("features.other", F.p_texts),
-    ("Features", "Messaging"): ("features.messaging", F.p_list),
+    ("Features", "Messaging"): ("features.messaging", M.p_list),
     ("Features", "Games"): ("features.games", F.p_text),
     ("Features", "Java"): ("features.java", F.p_text),
-    ("Battery", "Type"): ("battery.type", F.p_battery_type),
-    ("Battery", "Charging"): ("battery", F.p_charging),
-    ("Misc", "Colors"): ("misc.colors", F.p_list),
-    ("Misc", "Models"): ("misc.models", F.p_list),
-    ("Misc", "SAR"): ("misc.sar_us", F.p_sar),
-    ("Misc", "SAR EU"): ("misc.sar_eu", F.p_sar),
-    ("Misc", "Price"): ("misc.price", F.p_price),
-    ("Our Tests", "Performance"): ("tests", F.p_benchmarks),
-    ("Our Tests", "Display"): ("tests", F.p_test_display),
-    ("Our Tests", "Loudspeaker"): ("tests", F.p_test_loudspeaker),
-    ("Our Tests", "Battery"): ("tests.battery", F.p_test_battery),
-    ("Our Tests", "Battery (old)"): ("tests.battery_old", F.p_test_battery),
-    ("Our Tests", "Camera"): ("tests", lambda row: {"camera_samples": F.links(row)}),
-    ("EU LABEL", "Energy"): ("eu_label", F.p_eu),
-    ("EU LABEL", "Battery"): ("eu_label", F.p_eu),
-    ("EU LABEL", "Free fall"): ("eu_label", F.p_eu),
-    ("EU LABEL", "Repairability"): ("eu_label", F.p_eu),
+    ("Battery", "Type"): ("battery.type", M.p_battery_type),
+    ("Battery", "Charging"): ("battery", M.p_charging),
+    ("Misc", "Colors"): ("misc.colors", M.p_list),
+    ("Misc", "Models"): ("misc.models", M.p_list),
+    ("Misc", "SAR"): ("misc.sar_us", M.p_sar),
+    ("Misc", "SAR EU"): ("misc.sar_eu", M.p_sar),
+    ("Misc", "Price"): ("misc.price", M.p_price),
+    ("Our Tests", "Performance"): ("tests", M.p_benchmarks),
+    ("Our Tests", "Display"): ("tests", M.p_test_display),
+    ("Our Tests", "Loudspeaker"): ("tests", M.p_test_loudspeaker),
+    ("Our Tests", "Battery"): ("tests.battery", M.p_test_battery),
+    ("Our Tests", "Battery (old)"): ("tests.battery_old", M.p_test_battery),
+    ("Our Tests", "Camera"): ("tests", lambda row: {"camera_samples": M.links(row)}),
+    ("EU LABEL", "Energy"): ("eu_label", M.p_eu),
+    ("EU LABEL", "Battery"): ("eu_label", M.p_eu),
+    ("EU LABEL", "Free fall"): ("eu_label", M.p_eu),
+    ("EU LABEL", "Repairability"): ("eu_label", M.p_eu),
 }
 for _sec, _key in CAMERAS.items():
     for _label in ("", "No", "Single", "Dual", "Triple", "Quad", "Penta"):
-        FIELDS[(_sec, _label)] = (_key, F.p_camera_modules)
+        FIELDS[(_sec, _label)] = (_key, C.p_camera_modules)
     FIELDS[(_sec, "Features")] = (f"{_key}.features", F.p_items)
-    FIELDS[(_sec, "Video")] = (_key, F.p_video)
+    FIELDS[(_sec, "Video")] = (_key, C.p_video)
 
 
-def put(doc: dict, path: str, value):
-    """Set doc[a][b] = value for path 'a.b'; a dict value at a section path is merged."""
+def put(doc: dict, path: str, value) -> list[str]:
+    """Set doc[a][b] = value for path 'a.b'; a dict value at a section path is merged.
+
+    Lists are concatenated and an empty value never replaces a set one. Returns the names
+    of the scalar values that a different value replaced (the caller warns about them)."""
     keys = path.split(".")
     for k in keys[:-1]:
         doc = doc.setdefault(k, {})
     last = keys[-1]
+    replaced = []
     if isinstance(value, dict) and isinstance(doc.get(last), dict):
         for k, v in value.items():
+            if v is None:
+                continue
             if isinstance(v, list) and isinstance(doc[last].get(k), list):
                 doc[last][k] += v
             else:
+                if doc[last].get(k) not in (None, v):
+                    replaced.append(k)
                 doc[last][k] = v
     elif isinstance(value, list) and isinstance(doc.get(last), list):
         doc[last] += value  # several untitled rows of the same kind
     else:
+        if doc.get(last) not in (None, value):
+            replaced.append(last)
         doc[last] = value
+    return replaced
 
 
 # --------------------------------------------------------------------------
@@ -335,8 +362,9 @@ def tokens(v) -> Counter:
 def norm_token(t: str) -> str:
     """'1,000' / '8.40' / '8.4' -> '8.4'; words lowercased."""
     if t[0].isdigit():
+        thousands = re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", t)
         try:
-            f = float(t.replace(",", ""))
+            f = float(t.replace(",", "" if thousands else "."))
             return str(int(f)) if f == int(f) else str(f)
         except ValueError:
             return t
@@ -402,12 +430,67 @@ def load_brands() -> dict[str, str]:
         return {d["slug"]: d["brand"] for d in map(json.loads, fh)}
 
 
+def picture_of(tp: "TableParser", meta: dict, warnings: list[str]) -> dict | None:
+    """The document's picture: its URL (made absolute if protocol-relative), the saved file
+    and the pictures page. What cannot be kept is left out and warned about."""
+    url = tp.picture.get("url")
+    if not url:
+        return None
+    if url.startswith("//"):
+        url = "https:" + url
+    if not url.startswith(("http://", "https://")):
+        warnings.append(f"picture: not an absolute URL, not kept: {url}")
+        return None
+    page = tp.picture.get("page")
+    path = page_path(page) if page else None
+    if page and path is None:
+        warnings.append(f"picture: link to the pictures not kept: {page}")
+    return {"url": url, "file": (meta.get("picture") or {}).get("file"), "pictures_page": path}
+
+
+def parse_row(doc: dict, row: Row, stats) -> None:
+    """Parse one table row into `doc`: a typed field, `unrecognized_rows`, or a warning."""
+    field = FIELDS.get((row.section, row.label))
+    if not row.lines and not row.links:
+        return
+    if field is None:
+        doc["unrecognized_rows"].append(
+            {
+                "section": row.section,
+                "label": row.label or None,
+                "spec": row.spec,
+                "lines": row.lines,
+            }
+        )
+        stats["unrecognized"][(row.section, row.label)] += 1
+        return
+    where = f"{row.section} / {row.label}"
+    path, parser = field
+    try:
+        value = parser(row)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        doc["warnings"].append(f"{where}: parser error {e!r}")
+        stats["errors"][(row.section, row.label)] += 1
+        value = None
+    if value is None:
+        doc["warnings"].append(f"{where}: not parsed: {row.text()}")
+        stats["unparsed"][(row.section, row.label)].append(row.text())
+        return
+    lost = lost_tokens(row, value)
+    if lost:
+        stats["lost"][(row.section, row.label)].append((doc["slug"], " ".join(lost), row.text()))
+    doc["warnings"] += [f"{where}: link not kept (not a gsmarena page): {h}" for h in row.dropped]
+    doc["warnings"] += [f"{where}: {k} replaced by a later row" for k in put(doc, path, value)]
+
+
 def parse_page(html_file: Path, brands: dict[str, str], stats) -> dict:
-    """One spec page -> document (before pruning)."""
+    """One spec page -> document (before pruning). Raises if the page or its provenance
+    file cannot be read at all; main() reports that as an error of this phone only."""
     slug = html_file.stem
     meta = json.loads(html_file.with_suffix(".json").read_text(encoding="utf-8"))
     tp = TableParser()
     tp.feed(html_file.read_text(encoding="utf-8", errors="replace"))
+    warnings: list[str] = []
     doc = {
         "_schema": SCHEMA,
         "slug": slug,
@@ -420,84 +503,50 @@ def parse_page(html_file: Path, brands: dict[str, str], stats) -> dict:
             "origin": meta["source"],
             "snapshot": meta.get("snapshot"),
             "snapshot_url": meta.get("snapshot_url"),
-            "accepted_because": meta.get("accepted_because"),
+            "accepted_because": meta.get("accepted_because") or None,
             "downloaded_at": meta["downloaded_at"],
             "sha256": meta["sha256"],
         },
-        "picture": (
-            {
-                "url": tp.picture.get("url"),
-                "file": (meta.get("picture") or {}).get("file"),
-                "pictures_page": tp.picture.get("page"),
-            }
-            if tp.picture.get("url")
-            else None
-        ),
+        "picture": picture_of(tp, meta, warnings),
         "comment": parse_comment(tp.comment) if tp.comment else None,
         "unrecognized_rows": [],
-        "warnings": [],
+        "warnings": warnings,
     }
     for row in tp.rows:
-        field = FIELDS.get((row.section, row.label))
-        if not row.lines and not row.links:
-            continue
-        if field is None:
-            doc["unrecognized_rows"].append(
-                {
-                    "section": row.section,
-                    "label": row.label or None,
-                    "spec": row.spec,
-                    "lines": row.lines,
-                }
-            )
-            stats["unrecognized"][(row.section, row.label)] += 1
-            continue
-        path, parser = field
-        try:
-            value = parser(row)
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            doc["warnings"].append(f"{row.section} / {row.label}: parser error {e!r}")
-            stats["errors"][(row.section, row.label)] += 1
-            value = None
-        if value is None:
-            doc["warnings"].append(f"{row.section} / {row.label}: not parsed: {row.text()}")
-            stats["unparsed"][(row.section, row.label)].append(row.text())
-            continue
-        lost = lost_tokens(row, value)
-        if lost:
-            stats["lost"][(row.section, row.label)].append((slug, " ".join(lost), row.text()))
-        put(doc, path, value)
+        parse_row(doc, row, stats)
     finish(doc)
     return doc
 
 
-def finish(doc: dict):
-    """Move parser by-products into their schema place."""
+def finish(doc: dict) -> None:
+    """Move parser by-products into their schema place: warnings, and the camera samples."""
+    warnings = doc["warnings"]
     tests = doc.get("tests", {})
-    if tests.get("performance_notes"):
-        doc["warnings"] += [f"Our Tests / Performance: {x}" for x in tests["performance_notes"]]
-    tests.pop("performance_notes", None)
+    warnings += [
+        f"Our Tests / Performance: {x}" for x in tests.pop("performance_notes", None) or []
+    ]
     for k in ("battery", "battery_old"):
         if "warning" in tests.get(k, {}):
-            doc["warnings"].append(f"tests.{k}: {tests[k].pop('warning')}")
-    tests.pop("notes", None)
+            warnings.append(f"tests.{k}: {tests[k].pop('warning')}")
+    notes = tests.pop("notes", None) or []
     if "camera_samples" in tests:
         cams = tests.pop("camera_samples")
         tests["camera_samples"] = cams[0] if cams else None
         tests.setdefault("links", []).extend(cams[1:])
-    for sec in ("display",):
-        part = doc.get(sec, {})
-        for k in ("size", "resolution"):
-            if isinstance(part.get(k), dict) and "notes" in part[k]:
-                doc["warnings"].append(f"{sec}.{k} not parsed: {part[k]['notes'][0]}")
-                part.pop(k)
+    kept = {link.get("text") for link in tests.get("links", [])}  # a link keeps its cell's text
+    warnings += [f"Our Tests: not parsed: {x}" for x in notes if x not in kept]
+    part = doc.get("display", {})
+    for k in ("size", "resolution"):
+        if isinstance(part.get(k), dict) and "notes" in part[k]:
+            warnings.append(f"display.{k} not parsed: {' / '.join(part[k]['notes'])}")
+            part.pop(k)
     for k in ("sar_us", "sar_eu"):
         sar = doc.get("misc", {}).get(k)
         if sar and "notes" in sar:
-            doc["warnings"].append(f"misc.{k}: {sar.pop('notes')[0]}")
+            warnings.append(f"misc.{k}: {' / '.join(sar.pop('notes'))}")
     price = doc.get("misc", {}).get("price")
     if price and price.get("notes"):
-        doc["warnings"].append(f"misc.price: {' / '.join(price.pop('notes'))}")
+        warnings.append(f"misc.price: {' / '.join(price.pop('notes'))}")
     elif price:
         price.pop("notes", None)
 
@@ -513,6 +562,7 @@ def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
             continue
         if json.dumps(dumped, sort_keys=True) != json.dumps(doc, sort_keys=True):
             errors.append(f"{doc['slug']}: changed by the model (types coerced?)")
+            continue
         valid.append(dumped)
     return valid, errors
 
@@ -561,8 +611,14 @@ def main() -> int:
     if absent:
         print(f"not saved (no page or provenance in data/phones/): {' '.join(absent)}")
         return 1
-    docs = [prune(parse_page(f, brands, stats), FLAGS) for f in files]
-    docs, errors = validate(docs)
+    docs, errors = [], []
+    for f in files:  # one page that cannot be read must not stop the others
+        try:
+            docs.append(prune(parse_page(f, brands, stats), FLAGS))
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            errors.append(f"{f.stem}: could not be parsed: {e!r}")
+    docs, invalid = validate(docs)
+    errors += invalid
     if wanted:
         for d in docs:
             print(json.dumps(d, ensure_ascii=False, indent=1))

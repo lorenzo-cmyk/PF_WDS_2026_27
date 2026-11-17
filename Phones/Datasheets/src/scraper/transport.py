@@ -74,20 +74,24 @@ class Transport:
         """GET `url` and return (body, final URL after redirects).
 
         `kind` is the kind of server (see config.py) and selects delay and attempts.
-        Raises Offline, ProxiesExhausted, HTTPError (4xx, or 5xx after the attempts),
-        or Unavailable when the attempts ran out on network errors."""
+        Raises Offline, ProxiesExhausted, HTTPError (4xx), or Unavailable when the attempts
+        ran out (on network errors or HTTP 5xx). A request that failed because its proxy
+        did (dead, or intercepting HTTPS) is retried at once, without the delay."""
         if self.offline:
             raise Offline(url)
         self._require_proxy()
-        err, attempt = "", 0
+        err, attempt, spare = "", 0, False
         while attempt < ATTEMPTS[kind]:
-            self.throttle(kind)
+            if not spare:  # the delay protects the site: a request it never saw costs none
+                self.throttle(kind)
+            spare = False
             try:
                 return self._get(url, headers, timeout)
             except HTTPError as e:
                 err, swapped = self._http_failure(kind, e)
             except READ_ERRORS as e:
                 err, swapped = self._network_failure(kind, e)
+                spare = swapped and proxy_is_dead(e)  # the proxy failed before the site
             self._require_proxy()
             if swapped:  # retried at once: the proxy is to blame, not the request
                 continue
@@ -120,9 +124,11 @@ class Transport:
         which is the proxy's IP being rate-limited, not the whole run."""
         if error.code == 429 and kind in ARCHIVE_HOSTS:
             if self.swap_proxy(f"{kind}: HTTP 429, wayback rate-limits this IP"):
+                error.close()
                 return "HTTP 429 (wayback, via proxy)", True
         if error.code < 500:
             raise error
+        error.close()  # the response is not read: release the connection
         return f"HTTP {error.code}", False
 
     def _network_failure(self, kind: str, error: Exception) -> tuple[str, bool]:

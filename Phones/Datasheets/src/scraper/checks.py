@@ -72,6 +72,12 @@ def valid_file_name(name: str) -> bool:
     return bool(_FILE_NAME_RE.fullmatch(name)) and not name.startswith(".")
 
 
+def norm_brand(name: str) -> str:
+    """Normalise a brand for comparison: lower case, letters and digits only, so that the
+    slug 'sony_ericsson' and the name 'Sony Ericsson' are the same brand."""
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
 def to_slug(item: str) -> str:
     """Return the slug in a slug, a spec page URL or a file name.
 

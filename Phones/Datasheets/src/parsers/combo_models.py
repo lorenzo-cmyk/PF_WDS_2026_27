@@ -25,7 +25,9 @@ class Combo(Model):
         min_length=1, description="NR bands, as written ('n78+n78' is intra-band NR CA)"
     )
     lte_cc: PosInt | None = Field(
-        None, description="LTE component carriers; absent when not given ('?CA') or unsupported"
+        None,
+        description="LTE component carriers; absent when not given ('?CA'). An unsupported "
+        "combo should have none: the parser reports it if the list gives one",
     )
     supported: bool
 
@@ -67,7 +69,11 @@ class Capabilities(Model):
     limits (FET and TWM aggregate at most 4 LTE carriers, CHT 5) make the figures
     lower bounds. Only what is supported is listed."""
 
-    lte_ca_max: PosInt | None = Field(None, description="most LTE carriers aggregated")
+    lte_ca_max: Annotated[int, Field(ge=2)] | None = Field(
+        None,
+        description="most LTE carriers aggregated, from the LTE CA columns; the carriers "
+        "seen with EN-DC combos are in endc_combos[].lte_cc and can be more",
+    )
     nr_nsa: Literal["yes", "partial"] | None = None
     nr_bands: list[NrBand] | None = Field(
         None, min_length=1, description="NR bands of the supported EN-DC combos, sorted"

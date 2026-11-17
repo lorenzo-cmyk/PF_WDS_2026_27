@@ -124,9 +124,7 @@ class BandSet(Model):
 class Network(Model):
     """Network section."""
 
-    technologies: Annotated[list[Text], Field(min_length=1)] = Field(
-        description="'GSM / HSPA / LTE / 5G' split on '/'"
-    )
+    technologies: items(Text, "'GSM / HSPA / LTE / 5G' split on '/'")
     bands_2g: items(BandSet)
     bands_3g: items(BandSet)
     bands_4g: items(BandSet)
@@ -151,7 +149,9 @@ class Announcement(Model):
 class Status(Model):
     """'Available. Released 2025, February 28' / 'Coming soon. Exp. release 2026, Q1'."""
 
-    state: Literal["available", "coming_soon", "discontinued", "cancelled", "rumored"]
+    state: Literal["available", "coming_soon", "discontinued", "cancelled", "rumored"] | None = (
+        Field(None, description="absent when the first words are none of these (see notes)")
+    )
     released: PartialDate | None = None
     expected_release: PartialDate | None = None
     notes: Notes | None = None
@@ -246,7 +246,7 @@ class Brightness(Model):
 class DisplayType(Model):
     """'LTPO OLED, 1B colors, 120Hz, 4320Hz PWM, Dolby Vision, HDR10+, 1600 nits (HBM)'."""
 
-    technology: Text = Field(description="IPS LCD, AMOLED, LTPO OLED, ...")
+    technology: Text | None = Field(None, description="IPS LCD, AMOLED, LTPO OLED, ...")
     colors: Text | None = Field(None, description="'1B', '16M', '68B'")
     refresh_hz: items(PosNumber, "'120Hz' -> [120]; '1-120Hz' -> [1, 120]")
     pwm_hz: PosNumber | None = None
@@ -479,7 +479,8 @@ class Camera(Model):
 class Loudspeaker(Model):
     """'Yes, with stereo speakers (with Dolby Atmos)'."""
 
-    present: bool
+    present: bool | None = Field(None, description="absent when 'Unspecified'")
+    unspecified: Literal[True] | None = None
     stereo: Literal[True] | None = None
     dual: Literal[True] | None = None
     notes: Notes | None = None
@@ -733,7 +734,7 @@ class Datasheet(Model):
     slug: Slug
     gsmarena_id: PosInt
     url: GsmarenaUrl
-    brand: Text = Field(description="from phones.tsv / the brand index")
+    brand: Text = Field(description="the brand name of the device in parsed/devices.jsonl")
     name: Text = Field(description="h1 'modelname', with the brand")
     source: Source
     picture: Picture | None = None

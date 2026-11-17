@@ -1,98 +1,26 @@
 """
 Field parsers for datasheets.py: one function per spec-table row, each taking the
-row (label, lines, links, attrs) and returning the parsed value, before pruning.
+row (label, lines, links, attrs) and returning the parsed value, before pruning. This file
+has the network, launch, body, display, platform, memory, sound, comms and features rows;
+field_camera.py, field_misc.py and field_helpers.py have the rest.
 """
 
 from __future__ import annotations
 
 import re
 
-from .text import num, split_top
-
-BASE = "https://www.gsmarena.com/"
-
-NUM = r"\d+(?:\.\d+)?"
-
-MONTHS = {
-    m: i
-    for i, m in enumerate(
-        "January February March April May June July August September October November "
-        "December".split(),
-        1,
-    )
-}
-
-# --------------------------------------------------------------------------
-# Small helpers
-# --------------------------------------------------------------------------
-
-
-def n(s: str) -> int | float:
-    """'1,000' / '6.70' -> number."""
-    return num(s.replace(",", ""))
-
-
-def items_of(s: str, seps=", ") -> list[str]:
-    """Top-level comma items (parentheses kept together); a separator left at an end
-    ('PDAF,' before a line break, 'Black, ') is dropped, and so are empty items."""
-    if seps != ", ":
-        s = re.sub(seps, ", ", s)
-    return [i.strip(" ,") for i in split_top(s) if i.strip(" ,")]
-
-
-def item(s: str) -> dict:
-    """'Fingerprint (under display, optical)' -> {name, detail}; several trailing
-    parentheses are joined: 'Glass front (Gorilla Glass 2) (folded)' -> '...2; folded'."""
-    groups, rest = [], s.rstrip()
-    while rest.endswith(")"):
-        depth = 0
-        for i in range(len(rest) - 1, -1, -1):
-            depth += {")": 1, "(": -1}.get(rest[i], 0)
-            if depth == 0:
-                break
-        if depth:
-            break
-        groups.insert(0, rest[i + 1 : -1])
-        rest = rest[:i].rstrip()
-    if groups and rest:
-        return {"name": rest, "detail": "; ".join(groups)}
-    return {"name": s}
-
-
-def scoped(s: str) -> tuple[str, str | None]:
-    """'... - International' -> ('...', 'International'): the last ' - ' outside
-    parentheses ('PDAF (10cm - ∞)' is not scoped)."""
-    depth, cut = 0, None
-    for i, ch in enumerate(s):
-        depth += {"(": 1, ")": -1}.get(ch, 0)
-        if depth == 0 and s.startswith(" - ", i) and i > 0 and i + 3 < len(s):
-            cut = i
-    return (s[:cut].strip(), s[cut + 3 :].strip()) if cut is not None else (s, None)
-
-
-def date(s: str) -> tuple[dict | None, str]:
-    """Leading '2025, February 19' / '2025, Q1' / '2025' -> (date, rest)."""
-    m = re.match(r"(\d{4})(?:,\s*(?:Q([1-4])|([A-Z][a-z]+)(?:\s+(\d{1,2}))?))?", s)
-    if not m or (m.group(3) and m.group(3) not in MONTHS):
-        return None, s
-    d = {"year": int(m.group(1))}
-    if m.group(2):
-        d["quarter"] = int(m.group(2))
-    if m.group(3):
-        d["month"] = MONTHS[m.group(3)]
-    if m.group(4):
-        d["day"] = int(m.group(4))
-    return d, s[m.end() :].strip(" .")
-
-
-def presence(word: str) -> bool | None:
-    """Yes / No; None for anything else."""
-    return {"yes": True, "no": False}.get(word.strip().lower())
-
-
-# --------------------------------------------------------------------------
-# Field parsers: each takes a Row and returns the parsed value (before pruning)
-# --------------------------------------------------------------------------
+from .field_helpers import (
+    NUM,
+    date,
+    item,
+    items_of,
+    n,
+    presence,
+    scoped,
+    size,
+    split_or,
+    split_outside,
+)
 
 
 def p_technologies(row):
@@ -196,6 +124,8 @@ def p_dimensions(row):
             continue
         pos = 0
         for m in DIMS.finditer(line):
+            if "mm" not in m.group(0) and re.match(r"\s*in\b", line[m.end() :]):
+                continue  # '6.44 x 2.98 x 0.33 in': inches, left in the notes below
             notes = [line[pos : m.start()].strip()] if line[pos : m.start()].strip() else []
             if m.group("cc"):
                 notes.append(f"{m.group('cc')} cc")  # volume, one page: '..., 44.8 cc (...)'
@@ -229,8 +159,9 @@ def p_weight(row):
     for line in row.lines:
         if line == "-":
             continue
-        line = re.sub(rf"\s*\({NUM} (?:oz|lb)\)$", "", line)
-        for part in re.split(r"\s*(?:,| or |/)\s*", line):
+        line = re.sub(rf"\s*\({NUM} (?:oz|lb)\)", "", line)  # the conversions, kept nowhere
+        line = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", line)  # '1,234 g'
+        for part in split_outside(line, r"\s*(?:,| or |/)\s*"):
             m = re.fullmatch(rf"({NUM})(?: ?g)?(?: \((.+)\))?", part)
             if m:
                 out.append({"grams": n(m.group(1)), "scope": m.group(2)})
@@ -256,48 +187,40 @@ def p_build(row):
     return out
 
 
-def p_sim(row):
-    """'Nano-SIM + eSIM (max 2 at a time; International)', one option per line/bullet."""
-    out = []
-    lines = [o for line in row.lines for o in split_or(line)]
-    for line in lines:
-        body, scope = scoped(line)
-        paren = None
-        m = re.fullmatch(r"(.+?)\s*\((.+)\)", body)
-        if m:
-            body, paren = m.group(1), m.group(2)
-        opt = {"slots": [s.strip() for s in body.split("+") if s.strip()]}
-        pieces = [x for x in re.split(r"\s*[;,]\s*", paren or "") if x]
-        count = {"Single SIM": 1, "Dual SIM": 2, "Triple SIM": 3}.get(body)
-        if count and pieces and re.fullmatch(r"(?:Nano|Micro|Mini)-SIM|eSIM", pieces[0]):
-            opt["slots"] = [pieces.pop(0)] * count  # 'Dual SIM (Mini-SIM, dual stand-by)'
-        rest = [scope] if scope else []
-        for piece in pieces:
-            mm = re.fullmatch(r"max (\d+) at a time", piece)
-            if mm:
-                opt["max_active"] = int(mm.group(1))
-            elif piece:
-                rest.append(piece)
-        notes = [x for x in rest if re.search(r"stand-?by|or more|only$", x)]
-        rest = [x for x in rest if x not in notes]
-        if len(rest) == 1:
-            opt["scope"] = rest[0]
+def sim_option(line: str) -> dict:
+    """One SIM option: 'Nano-SIM + eSIM (max 2 at a time; International)'."""
+    body, scope = scoped(line)
+    paren = None
+    groups = re.findall(r"\(([^()]*)\)", body)
+    if len(groups) > 1:  # 'Nano-SIM (dual stand-by) + eSIM (max 2 at a time)'
+        body, paren = re.sub(r"\s*\([^()]*\)", "", body), "; ".join(groups)
+    elif m := re.fullmatch(r"(.+?)\s*\((.+)\)", body):
+        body, paren = m.group(1), m.group(2)
+    opt = {"slots": [s.strip() for s in body.split("+") if s.strip()]}
+    pieces = [x for x in re.split(r"\s*[;,]\s*", paren or "") if x]
+    count = {"Single SIM": 1, "Dual SIM": 2, "Triple SIM": 3}.get(body)
+    if count and pieces and re.fullmatch(r"(?:Nano|Micro|Mini)-SIM|eSIM", pieces[0]):
+        opt["slots"] = [pieces.pop(0)] * count  # 'Dual SIM (Mini-SIM, dual stand-by)'
+    rest = [scope] if scope else []
+    for piece in pieces:
+        mm = re.fullmatch(r"max (\d+) at a time", piece)
+        if mm:
+            opt["max_active"] = int(mm.group(1))
         else:
-            notes = rest + notes
-        opt["notes"] = notes or None
-        out.append(opt)
-    return out
+            rest.append(piece)
+    notes = [x for x in rest if re.search(r"stand-?by|or more|only$", x)]
+    rest = [x for x in rest if x not in notes]
+    if len(rest) == 1:
+        opt["scope"] = rest[0]
+    else:
+        notes = rest + notes
+    opt["notes"] = notes or None
+    return opt
 
 
-def split_or(s: str) -> list[str]:
-    """'A (x) or B (y, z)' -> ['A (x)', 'B (y, z)']: ' or ' outside parentheses."""
-    out, depth, start = [], 0, 0
-    for i, ch in enumerate(s):
-        depth += {"(": 1, ")": -1}.get(ch, 0)
-        if depth == 0 and s.startswith(" or ", i):
-            out.append(s[start:i])
-            start = i + 4
-    return out + [s[start:]]
+def p_sim(row):
+    """One option per line/bullet (' or ' outside parentheses separates two options)."""
+    return [sim_option(o) for line in row.lines for o in split_or(line)]
 
 
 def p_body_other(row):
@@ -446,7 +369,8 @@ def p_resolution(row):
 
 
 def p_os(row):
-    """'Android 14, up to 4 major Android upgrades, One UI 6.1'."""
+    """'Android 14, up to 4 major Android upgrades, One UI 6.1'. Of the items left over, the
+    last one is taken for the skin (with several, the earlier ones stay in the notes)."""
     parts = [i for line in row.lines for i in items_of(line)]
     out, notes, rest = {}, [], []
     first = item(parts[0]) if parts else {}
@@ -484,17 +408,23 @@ def p_chipset(row):
             body, c["process_nm"] = m.group(1), n(m.group(2))
         vendor, _, name = body.partition(" ")
         if name and vendor in CHIP_VENDORS:
-            c["vendor"], c["name"] = vendor, name
+            c["vendor"], c["name"] = CHIP_SPELLING.get(vendor, vendor), name
         else:
             c["name"] = body or None
         out.append(c)
     return out
 
 
+# first words of a chipset that are kept apart as its "vendor" (a few are brands: Exynos, Kirin)
 CHIP_VENDORS = set(
     "Qualcomm Mediatek MediaTek Apple Samsung Exynos Google Unisoc HiSilicon Kirin Xiaomi "
     "Spreadtrum JLQ Allwinner Rockchip Intel Nvidia Amlogic".split()
 )
+
+
+CHIP_SPELLING = {"Mediatek": "MediaTek"}  # gsmarena writes both; one spelling in the output
+
+
 CORES = {
     "Single": 1,
     "Dual": 2,
@@ -542,12 +472,6 @@ def p_gpu(row):
     return out
 
 
-def size(s: str) -> dict:
-    """'256GB' -> {amount, unit}."""
-    m = re.fullmatch(rf"({NUM}) ?(KB|MB|GB|TB)", s)
-    return {"amount": n(m.group(1)), "unit": m.group(2)} if m else None
-
-
 def p_card_slot(row):
     """'microSDXC (uses shared SIM slot) - USA only' / 'No'."""
     out = []
@@ -591,136 +515,13 @@ def p_storage_type(row):
     """'UFS 4.0', 'UFS 3.1 - 128GB', 'UFS 3.1 (512GB 12GB RAM only)', 'UFS 4.0 or UFS 4.1'."""
     out = []
     for line in row.lines:
-        for part in line.split(" or "):
+        for part in split_or(line):
             body, scope = scoped(part)
             m = re.fullmatch(r"(.+?)\s*\((.+)\)", body)
-            if m:
-                body, scope = m.group(1), m.group(2)
+            if m:  # 'UFS 3.1 (512GB) - India': both are kept
+                body, scope = m.group(1), "; ".join(x for x in (m.group(2), scope) if x)
             out.append({"name": body, "scope": scope})
     return out
-
-
-AF = re.compile(
-    r"((?:dual[- ]pixel |multi-directional |omnidirectional |all-pixel |Dual Pixel |"
-    r"Laser |LiDAR )?(?:PDAF|AF))(?: \((.+)\))?",
-    re.I,
-)
-ROLES = re.compile(
-    r"\((wide|ultrawide|telephoto|periscope telephoto|macro|depth|night vision|monochrome|"
-    r"ToF 3D|3D ToF|TOF 3D|ToF|thermal|infrared|dedicated macro|standard|microscope|"
-    r"depth/biometrics sensor|night vision camera|auxiliary lens|[a-z]+ telephoto)\)$",
-    re.I,
-)
-RES_NAMES = ("VGA", "QVGA", "CIF", "QCIF", "HD", "SVGA")
-
-
-def _ois(m, mm, once, p):
-    m["ois"] = True
-    kind = " ".join(x for x in (mm.group(1), mm.group(2) and f"({mm.group(2)})") if x)
-    if kind:
-        once("ois_type", kind, p)
-
-
-def _zoom(m, mm, once, p):
-    once("optical_zoom", n(mm.group(1)), p)
-    if mm.group(2):
-        m["other"].append(f"({mm.group(2)})")
-
-
-def _aperture(m, mm, once, p):
-    once("aperture", n(mm.group(1)), p)
-    if mm.group(2):
-        m["aperture_max"] = n(mm.group(2))
-
-
-def _autofocus(m, mm, once, p):
-    once("autofocus", mm.group(1), p)
-    if mm.group(2):
-        m["autofocus_range"] = mm.group(2)
-
-
-# camera module items: (pattern, handler(module, match, once, item))
-CAMERA_ITEMS = [
-    (re.compile(rf"f/?({NUM})(?:\s*-\s*(?:f/)?({NUM}))?"), _aperture),
-    (re.compile(rf"({NUM}) ?mm"), lambda m, mm, once, p: once("focal_length_mm", n(mm[1]), p)),
-    (re.compile(rf"({NUM}) ?˚"), lambda m, mm, once, p: once("field_of_view_deg", n(mm[1]), p)),
-    (re.compile(rf'1/{NUM}"|{NUM}"(?:-type)?'), lambda m, mm, once, p: once("sensor_size", p, p)),
-    (re.compile(rf"({NUM}) ?[µμ]m"), lambda m, mm, once, p: once("pixel_um", n(mm[1]), p)),
-    (AF, _autofocus),
-    (re.compile(r"(?:(.+) )?OIS(?: \((.+)\))?"), _ois),
-    (re.compile(rf"({NUM})x optical zoom(?: \((.+)\))?"), _zoom),
-    (re.compile("|".join(RES_NAMES)), lambda m, mm, once, p: m.update(resolution_name=p)),
-    (re.compile("under display"), lambda m, mm, once, p: m.update(under_display=True)),
-]
-
-
-def camera_module(line: str) -> dict:
-    """'50 MP, f/1.8, 24mm (wide), 1/1.56", 1.0µm, PDAF, OIS'; a line with no MP figure
-    ('Auxiliary lens', '2 infrared night vision lights') starts with a description."""
-    body, scope = scoped(line)
-    m = {"scope": scope, "other": []}
-
-    def once(key, value, raw):
-        if key in m:  # a second aperture / focal length...: keep it as written
-            m["other"].append(raw)
-        else:
-            m[key] = value
-
-    for i, p in enumerate(items_of(body)):
-        if mm := re.fullmatch(rf"({NUM}) MP(?: (.+))?", p):
-            m["mp"] = n(mm.group(1))
-            if not mm.group(2):
-                continue
-            p = mm.group(2)
-        role = ROLES.search(p)
-        if role and "role" not in m:
-            m["role"] = role.group(1)
-            p = p[: role.start()].strip(" ,")
-            if not p:
-                continue
-        for pattern, handle in CAMERA_ITEMS:
-            if mm := pattern.fullmatch(p):
-                handle(m, mm, once, p)
-                break
-        else:
-            if i == 0 and "mp" not in m:
-                m["description"] = p
-            else:
-                m["other"].append(p)
-    return m
-
-
-def p_camera_modules(row):
-    """One module per line; 'Cover camera:' labels the line after it; 'No': none."""
-    lines = row.lines
-    if lines in (["No"], []):
-        return {"count": "No" if lines or row.label == "No" else row.label or None}
-    modules, label = [], None
-    for line in lines:
-        if line.endswith(":"):
-            label = line[:-1]
-            continue
-        modules.append({"label": label, **camera_module(line)})
-        label = None
-    if label:
-        modules.append({"label": label})
-    return {"count": row.label or None, "modules": modules}
-
-
-def p_video(row):
-    """'4K@30/60fps (10-bit), 1080p@30fps, gyro-EIS' / 'Yes'."""
-    out, present = [], None
-    for p in [i for line in row.lines for i in items_of(line)]:
-        if presence(p) is not None and not out:
-            present = presence(p)
-            continue
-        m = re.fullmatch(r"(\d+[Kp])(?:@([\d/]+)fps)?(?: \((.+)\))?", p)
-        if m:
-            fps = [n(x) for x in m.group(2).split("/") if x] if m.group(2) else None
-            out.append({"resolution": m.group(1), "fps": fps, "detail": m.group(3)})
-        else:
-            out.append({"feature": p})
-    return {"video": out, "video_present": present}
 
 
 def p_loudspeaker(row):
@@ -737,7 +538,10 @@ def p_loudspeaker(row):
                 notes.append(m.group(2))
         else:
             notes.append(p)
-    if out["present"] is None:
+    if out["present"] is None and parts and parts[0].strip().lower() == "unspecified":
+        del out["present"]
+        out["unspecified"] = True
+    elif out["present"] is None:  # 'Stereo speakers': there are speakers, the text is kept
         out["present"] = True
         notes.insert(0, parts[0])
     out["notes"] = [x for x in notes if x] or None
@@ -804,7 +608,7 @@ def p_positioning(row):
         i = item(body)
         g = {"system": i["name"], "scope": scope}
         if "detail" in i:
-            if re.fullmatch(r"[\w]+(\+[\w]+)*", i["detail"]):
+            if re.fullmatch(r"[A-Z]{1,2}\d\w*(\+[A-Z]{1,2}\d\w*)*", i["detail"]):
                 g["bands"] = i["detail"].split("+")
             else:
                 g["scope"] = i["detail"] if not scope else f"{i['detail']}; {scope}"
@@ -855,242 +659,4 @@ def p_sensors(row):
             out["sensors_unspecified"] = True
         else:
             out["sensors"].append(item(p))
-    return out
-
-
-CHEM = r"(?:Si/C |Si-C )?(?:Li-Po|Li-Ion|Li-ion|Li-Polymer|NiMH)"
-
-
-def p_battery_type(row):
-    """'Si/C Li-Po 5000 mAh, removable' / '7500 mAh (Europe); 8300 mAh (LATAM)'."""
-    out = []
-    for line in row.lines:
-        if line.rstrip(":").lower() in ("market-dependent versions", "market dependent versions"):
-            continue
-        for part in re.split(r"\s*;\s*| or ", line):
-            part, scope = scoped(part)
-            b = {"notes": [], "scope": scope}
-            for p in items_of(part):
-                m = re.fullmatch(rf"({CHEM} )?(\d+)(?: ?mAh)?(?: battery)?(?: \((.+)\))?", p)
-                if m and "mah" not in b:
-                    b["chemistry"] = (m.group(1) or "").strip() or None
-                    b["mah"] = int(m.group(2))
-                    b["scope"] = "; ".join(x for x in (m.group(3), b["scope"]) if x) or None
-                elif p.lower() in ("removable", "user replaceable", "user-replaceable"):
-                    b["removable"] = True
-                    if p.lower() != "removable":
-                        b["notes"].append(p)
-                elif re.fullmatch(CHEM, p) and "chemistry" not in b:
-                    b["chemistry"] = p
-                else:
-                    b["notes"].append(p)
-            out.append(b)
-    return out
-
-
-_STD = (
-    r"(?:PD ?\d?(?:\.\d)?|PPS|QC ?\d?(?:\.\d)?\+?|Quick Charge ?\d?(?:\.\d)?\+?|Qi2?(?:\.\d)?"
-    r"(?: Ready)?|MagSafe|UFCS|AFC|PE ?\d?(?:\.\d)?\+?|Pump Express\S*|SuperVOOC|SuperCharge|"
-    r"HyperCharge|FlashCharge|TurboPower|Turbo Power|VOOC|Warp Charge|SuperDart)"
-)
-CHARGE_STD = re.compile(
-    rf"^(?:{NUM}W )?(?:(?:reverse )?wireless )?{_STD}(?:\s*/\s*{_STD})*(?: \(.+\))?$", re.I
-)
-
-
-CHARGE_FIRST = re.compile(
-    rf"(?:(?P<w>{NUM})W?(?P<alt>(?:(?: or |/){NUM}W?)*) )?"
-    r"(?P<m>reverse wired|reverse wireless|wired|wireless|reverse)(?:ed)?(?: charging)?"
-    r"(?: \((?P<paren>.+)\))?(?: (?P<rest>.+))?",
-    re.I,
-)
-
-
-def charging_line(line: str) -> dict:
-    """'80W wired, PD3.0, 50% in 26 min' / '25W wireless MagSafe/Qi2' / '30W wired - India'."""
-    body, scope = scoped(line)
-    parts = items_of(body)
-    c = {"method": "other", "scope": scope, "standards": [], "times": [], "other": []}
-    m = CHARGE_FIRST.fullmatch(parts[0])
-    if m:
-        c["watts"] = n(m["w"]) if m["w"] else None
-        c["method"] = {"reverse": "reverse unspecified"}.get(m["m"].lower(), m["m"].lower())
-        if m["alt"]:
-            c["other"].append(m["alt"].strip())
-        parts = [x for x in (m["paren"], m["rest"]) if x] + parts[1:]
-    for p in parts:
-        if re.fullmatch(r"\d+% in \d+(?:\.\d+)? ?(?:min|hr?|hours?)(?: \(.+\))?", p):
-            c["times"].append(p)
-        elif CHARGE_STD.match(p) or re.fullmatch(rf"{_STD}(?:/{_STD})*|MagCharge", p, re.I):
-            c["standards"].append(p)
-        else:
-            c["other"].append(p)
-    return c
-
-
-def p_charging(row):
-    """One charging method per line; 'Bypass charging' as a flag, other remarks in notes."""
-    out = {"charging": [], "bypass_charging": False, "notes": []}
-    for line in row.lines:
-        if line.lower().startswith("bypass charging"):
-            out["bypass_charging"] = True
-            if line.lower() != "bypass charging":
-                out["notes"].append(line)
-            continue
-        c = charging_line(line)
-        if c["method"] == "other" and not c["standards"] and not c["times"]:
-            out["notes"].append(line)  # '* ... unconfirmed', 'Compatible with a charging cradle'
-        else:
-            out["charging"].append(c)
-    return out
-
-
-def p_list(row):
-    """Comma items as strings: colors, models, messaging."""
-    return [i for line in row.lines for i in items_of(line)]
-
-
-def p_sar(row):
-    """'1.19 W/kg (head) 1.20 W/kg (body)'."""
-    text = row.text()
-    out = {}
-    for value, where in re.findall(rf"({NUM}) W/kg \((head|body)\)", text):
-        out[f"{where}_w_kg"] = n(value)
-    rest = re.sub(rf"{NUM} W/kg \((head|body)\)", "", text).strip()
-    if rest:
-        out["notes"] = [rest]
-    return out
-
-
-CURRENCIES = {"$": "USD", "£": "GBP", "€": "EUR", "₹": "INR", "C$": "CAD", "A$": "AUD", "¥": "JPY"}
-
-
-def p_price(row):
-    """'About 150 EUR' / '$ 374.58 / £ 383.00 / € 475.70'."""
-    text = row.text()
-    out = {"amounts": [], "notes": []}
-    m = re.fullmatch(rf"About ({NUM}) ([A-Z]{{3}})", text)
-    if m:
-        out["amounts"].append(
-            {"currency": m.group(2), "amount": n(m.group(1)), "approximate": True}
-        )
-    else:
-        for part in text.split(" / "):
-            mm = re.fullmatch(r"(C\$|A\$|[$£€₹¥]) ?([\d,]+(?:\.\d+)?)", part.strip())
-            if mm:
-                out["amounts"].append(
-                    {"currency": CURRENCIES[mm.group(1)], "amount": n(mm.group(2))}
-                )
-            else:
-                out["notes"].append(part.strip())
-    pages = [h for h, _ in row.links if "-price-" in h]
-    out["page"] = pages[0] if pages else None
-    return out
-
-
-def p_benchmarks(row):
-    """'AnTuTu: 1401105 (v10)' / 'GeekBench: 1452 (v5.1), 1413 (v6)' / 'GFXBench: 17fps (...)'."""
-    out, notes, lines = [], [], []
-    for line in row.lines:  # a stray <br> before '(v10)' on a few pages
-        if line.startswith("(") and lines:
-            lines[-1] += " " + line
-        else:
-            lines.append(line)
-    for line in lines:
-        name, _, rest = line.partition(":")
-        for part in items_of(rest.strip(" ,")):
-            m = re.fullmatch(rf"({NUM})\s*(fps)?\s*(?:\((.+)\))?", part)
-            if m and rest:
-                out.append(
-                    {
-                        "name": name.strip(),
-                        "score": n(m.group(1)),
-                        "unit": m.group(2),
-                        "version": m.group(3),
-                    }
-                )
-            else:
-                notes.append(line)
-                break
-    return {"performance": out, "performance_notes": notes}
-
-
-def links(row) -> list[dict]:
-    """The cell's links as PageLink."""
-    return [{"path": h.removeprefix(BASE), "text": t or None} for h, t in row.links]
-
-
-def p_test_display(row):
-    """'799 nits max brightness (measured)'."""
-    m = re.fullmatch(rf"({NUM}) nits max brightness \(measured\)", row.text())
-    return {
-        "display_nits": n(m.group(1)) if m else None,
-        "links": links(row),
-        "notes": [] if m else [row.text()],
-    }
-
-
-def p_test_loudspeaker(row):
-    """'-25.7 LUFS (Very good)'."""
-    m = re.fullmatch(rf"(-?{NUM}) LUFS(?: \((.+)\))?", row.text())
-    if not m:
-        return {"links": links(row), "notes": [row.text()]}
-    return {
-        "loudspeaker_lufs": float(m.group(1)),
-        "loudspeaker_rating": m.group(2),
-        "links": links(row),
-    }
-
-
-BATTERY_V2 = (("calls", 0.2), ("web", 0.3), ("video", 0.3), ("game", 0.2))  # batterytest2.js
-
-
-def minutes(t: str) -> int:
-    """'11:53' -> 713."""
-    h, m = t.split(":")
-    return int(h) * 60 + int(m)
-
-
-def p_test_battery(row):
-    """'Active use score 11:53h' (+ data-battery2: calls, web, video, game[, mAh tested])
-    / 'Endurance rating 117h'. The v2 score must match gsmarena's formula."""
-    text = row.text()
-    m = re.fullmatch(r"(?:Active use score|Endurance rating) (.+)", text)
-    attr = row.attrs.get("data-battery2") or row.attrs.get("data-battery")
-    parts = [x.strip() for x in attr.split("_")] if attr else []
-    out = {"score": m.group(1) if m else text}
-    if parts and parts[-1].isdigit():
-        out["tested_mah"] = int(parts.pop())
-    if len(parts) == len(BATTERY_V2):
-        out.update({k: v for (k, _), v in zip(BATTERY_V2, parts)})
-        score = 1 / sum(w / minutes(v) for (_, w), v in zip(BATTERY_V2, parts))
-        shown = re.fullmatch(r"(\d+):(\d\d)h", out["score"])
-        if shown and abs(score - minutes(shown.group(0)[:-1])) > 1:
-            out["warning"] = (
-                f"score {out['score']} does not match the popup values ({score:.0f} min)"
-            )
-    elif parts:
-        out["warning"] = f"unexpected popup values {attr!r}"
-    if row.links:
-        out["review"] = {"path": row.links[0][0].removeprefix(BASE)}
-    return out
-
-
-def p_eu(row):
-    """EU LABEL rows."""
-    text = row.text()
-    if row.label == "Battery":
-        m = re.fullmatch(r"(\d+:\d\d)h endurance, (\d+) cycles", text)
-        return {"battery_endurance": m.group(1), "battery_cycles": int(m.group(2))} if m else None
-    m = re.fullmatch(r"Class ([A-G])(?: \((\d+) falls\))?", text)
-    if not m:
-        return None
-    key = {
-        "Energy": "energy_class",
-        "Free fall": "free_fall_class",
-        "Repairability": "repairability_class",
-    }
-    out = {key[row.label]: m.group(1)}
-    if m.group(2):
-        out["free_fall_falls"] = int(m.group(2))
     return out
