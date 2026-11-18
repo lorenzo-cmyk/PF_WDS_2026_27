@@ -1,0 +1,333 @@
+"""The assistant: an LLM with read-only data tools and UI-component tools, as an async stream of
+chat events. Used by the web API and by scripts (benchmarks) alike.
+
+    agent = Assistant(store, model_name="anthropic/claude-sonnet-4.5", api_key=...)
+    conv = Conversation()
+    async for event in agent.run(conv, {"text": "best battery under €300"}):
+        ...
+    # or, from a script:
+    result = agent.run_sync(conv, "best battery under €300")      # result.events, .usage, .tool_calls
+
+The loop, tool schemas, retries, streaming and usage accounting come from Pydantic AI. The
+model is anything Pydantic AI accepts: an OpenRouter model name (the default), or a model
+object such as TestModel / FunctionModel for tests.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, AsyncIterator, Literal
+
+os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
+
+from pydantic_ai import Agent, ModelRetry, RunContext, ToolOutput
+from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.messages import (
+    FunctionToolCallEvent, FunctionToolResultEvent, ModelMessage, ModelMessagesTypeAdapter, PartDeltaEvent,
+    PartStartEvent, TextPart, TextPartDelta,
+)
+from pydantic_ai.models import Model
+from pydantic_ai.usage import UsageLimits
+
+from . import components as ui
+from . import config
+from .config import MODEL, OPENROUTER_API_KEY
+from .store import Store
+
+log = logging.getLogger("phonefinder.agent")
+
+SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(encoding="utf-8")
+UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
+LIMITS = dict(request_limit=10, total_tokens_limit=120_000)
+TURN_TIMEOUT_S = 90
+
+
+@dataclass
+class Conversation:
+    """Everything the assistant remembers between turns. Plain data: store it however you like."""
+    messages: list[ModelMessage] = field(default_factory=list)
+    last_picks: list[str] = field(default_factory=list)
+    pending_question: dict | None = None
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+    def dump(self) -> dict:
+        return {"id": self.id, "last_picks": self.last_picks, "pending_question": self.pending_question,
+                "messages": json.loads(ModelMessagesTypeAdapter.dump_json(self.messages))}
+
+    @classmethod
+    def load(cls, d: dict) -> "Conversation":
+        return cls(ModelMessagesTypeAdapter.validate_python(d["messages"]), d.get("last_picks", []),
+                   d.get("pending_question"), d.get("id") or uuid.uuid4().hex)
+
+
+@dataclass
+class Deps:
+    store: Store
+    context: dict
+    emit: Any  # callable(event: dict)
+    followups: list[str] = field(default_factory=list)
+    picks: list[str] = field(default_factory=list)
+    tool_calls: list[dict] = field(default_factory=list)
+
+    @property
+    def cat(self):
+        return self.store.catalogue
+
+    def ui(self, build) -> str:
+        """Run a component builder and show its event. A bad call is sent back to the model to fix."""
+        try:
+            ev = build()
+        except ui.UiError as e:
+            raise ModelRetry(str(e)) from None
+        self.emit(ev)
+        if ev["type"] == "picks":
+            self.picks = [i["slug"] for i in ev["items"]]
+        return "Shown to the user."
+
+
+def _guard(fn):
+    """A UiError from a builder becomes a ModelRetry: the model sees the message and corrects the call."""
+    def wrapper(*a, **k):
+        try:
+            return fn(*a, **k)
+        except ui.UiError as e:
+            raise ModelRetry(str(e)) from None
+    return wrapper
+
+
+def _ask_range(ctx: RunContext[Deps], question: str, field: ui.RangeField, low: float | None = None,
+               high: float | None = None) -> dict:
+    ev = ui.range_question(question, field, low, high, uuid.uuid4().hex[:8])
+    ctx.deps.emit(ev)
+    return ev
+
+
+def _ask_choice(ctx: RunContext[Deps], question: str, options: list[ui.Option], multiple: bool = False) -> dict:
+    try:
+        ev = ui.choice_question(question, options, multiple, uuid.uuid4().hex[:8])
+    except ui.UiError as e:
+        raise ModelRetry(str(e)) from None
+    ctx.deps.emit(ev)
+    return ev
+
+
+def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
+    # The two questions are output tools: calling one ends the turn, so the assistant stops
+    # and waits for the user's answer (the text it wrote before is already streamed).
+    agent: Agent[Deps, str | dict] = Agent(
+        model, deps_type=Deps, instructions=SYSTEM_PROMPT, retries=3,
+        output_type=[
+            str,
+            ToolOutput(_ask_range, name="ask_range", description=(
+                "Ask the user for a range with a slider (budget in €, battery in mAh, screen in inches, weight in "
+                "grams); `low` and `high` set the starting position. This ends your turn: the answer comes as the next message.")),
+            ToolOutput(_ask_choice, name="ask_choice", description=(
+                "Ask the user to pick from two to five options (each a real filter or priority). "
+                "This ends your turn: the answer comes as the next message.")),
+        ],
+    )
+
+    @agent.instructions
+    def page_context(ctx: RunContext[Deps]) -> str:
+        c = ctx.deps.context or {}
+        bits = []
+        if c.get("slug"):
+            bits.append(f"The user is looking at the datasheet of the phone with slug {c['slug']!r}; \"this phone\" means it.")
+        if c.get("lastPicks"):
+            bits.append("Phones you suggested last (slugs): " + ", ".join(c["lastPicks"]) + ".")
+        n = len(ctx.deps.cat.phones)
+        bits.append(f"The catalogue has {n:,} phones.")
+        return " ".join(bits)
+
+    # ---- data tools
+    @agent.tool
+    def describe_schema(ctx: RunContext[Deps], table: str | None = None) -> str:
+        """Describe the queryable tables. With no argument: phones, combos and the top-level columns of
+        datasheets. With a datasheets column name (e.g. "display"): its full nested type."""
+        return ctx.deps.store.schema(table)
+
+    @agent.tool
+    def run_sql(ctx: RunContext[Deps], sql: str) -> dict:
+        """Run one read-only SELECT (DuckDB SQL) on the catalogue and get the rows as JSON (at most 100).
+        Aggregate or LIMIT large results."""
+        return ctx.deps.store.query(sql).to_json()
+
+    @agent.tool
+    def get_datasheet(ctx: RunContext[Deps], slug: str, groups: list[str] | None = None) -> dict:
+        """One phone's datasheet as the app shows it (formatted rows by group). Pass `groups` (e.g.
+        ["Battery", "Display"]) to get only those."""
+        return _guard(ui.datasheet_rows)(ctx.deps.cat, slug, groups)
+
+    # ---- UI tools
+    @agent.tool
+    def show_picks(ctx: RunContext[Deps], items: list[ui.Pick], more_filters: ui.Filters | None = None) -> str:
+        """Show one to three recommended phones as cards, each with a one-line note. `more_filters` adds a
+        "Show all N in the catalogue" link when more phones match."""
+        return ctx.deps.ui(lambda: ui.picks_event(ctx.deps.cat, items, more_filters))
+
+    @agent.tool
+    def compare(ctx: RunContext[Deps], slugs: list[str]) -> str:
+        """Compare two or three phones in a table."""
+        return ctx.deps.ui(lambda: ui.compare(ctx.deps.cat, slugs))
+
+    @agent.tool
+    def show_table(ctx: RunContext[Deps], slugs: list[str], sort: ui.SortKey | None = None,
+                   dir: Literal["asc", "desc"] = "desc") -> str:
+        """Show up to ten phones as rows of a sortable table with the key specs."""
+        return ctx.deps.ui(lambda: ui.table_event(ctx.deps.cat, slugs, sort, dir))
+
+    @agent.tool
+    def show_meter(ctx: RunContext[Deps], slug: str, field: ui.RangeField) -> str:
+        """Show where one phone sits in the whole catalogue for price, battery, screen or weight."""
+        return ctx.deps.ui(lambda: ui.meter_event(ctx.deps.cat, slug, field))
+
+    @agent.tool
+    def show_combos(ctx: RunContext[Deps], slug: str) -> str:
+        """Show a phone's network capabilities: LTE carrier aggregation and 5G with LTE (EN-DC) combos."""
+        return ctx.deps.ui(lambda: ui.combos_event(ctx.deps.cat, slug))
+
+    @agent.tool
+    def suggest_followups(ctx: RunContext[Deps], suggestions: list[str]) -> str:
+        """Two or three short things the user may want next, shown as quick replies."""
+        ctx.deps.followups = [s.strip() for s in suggestions[:3] if s.strip()]
+        return "Shown."
+
+    return agent
+
+
+# ---------------------------------------------------------------------------------------------
+
+def make_model(model_name: str | None = None, api_key: str | None = None, settings: dict | None = None) -> Model:
+    from pydantic_ai.models.openrouter import OpenRouterModel
+    from pydantic_ai.providers.openrouter import OpenRouterProvider
+
+    key = api_key or OPENROUTER_API_KEY
+    if not key:
+        raise RuntimeError("OPENROUTER_API_KEY is not set")
+    s = {"openrouter_usage": {"include": True}, "openrouter_provider": {"data_collection": config.DATA_COLLECTION}, **(settings or {})}
+    return OpenRouterModel(model_name or MODEL, provider=OpenRouterProvider(api_key=key, app_title="Phone Finder"), settings=s)
+
+
+@dataclass
+class RunResult:
+    events: list[dict]
+    text: str
+    usage: dict
+    tool_calls: list[dict]
+    error: str | None = None
+    seconds: float = 0.0
+
+
+def answer_text(answer: dict, pending: dict | None) -> str:
+    """The user's answer to a question, in words, when the client did not send its own text."""
+    v = answer.get("value")
+    q = pending or {}
+    if q.get("kind") == "range" and isinstance(v, (list, tuple)) and len(v) == 2:
+        field = (q.get("range") or {}).get("field", "price")
+        unit = {"price": "€", "battery": " mAh", "screen": '"', "weight": " g"}.get(field, "")
+        lo, hi = v
+        f = lambda x: (f"€{x:g}" if unit == "€" else f"{x:g}{unit}")
+        return f"Between {f(lo)} and {f(hi)}" if lo is not None and hi is not None else f"Range {v}"
+    if q.get("kind") == "choice":
+        labels = {o["value"]: o["label"] for o in q.get("options", [])}
+        vals = v if isinstance(v, list) else [v]
+        return ", ".join(labels.get(x, str(x)) for x in vals) or "No preference"
+    return str(v)
+
+
+class Assistant:
+    def __init__(self, store: Store, model: Model | str | None = None, *, model_name: str | None = None,
+                 api_key: str | None = None, settings: dict | None = None, limits: dict | None = None):
+        self.store = store
+        self.model = model if model is not None else make_model(model_name, api_key, settings)
+        self.agent = build_pydantic_agent(self.model)
+        self.limits = UsageLimits(**{**LIMITS, **(limits or {})})
+        self.model_name = model_name or (self.model if isinstance(self.model, str) else getattr(self.model, "model_name", "custom"))
+
+    async def run(self, conv: Conversation, turn: dict, sink: RunResult | None = None) -> AsyncIterator[dict]:
+        """One user turn as chat events: typing, text deltas, UI events, then done (or error)."""
+        import time
+        t0 = time.monotonic()
+        ctx = turn.get("context") or {}
+        text = (turn.get("text") or "").strip()
+        if not text and turn.get("answer"):
+            text = answer_text(turn["answer"], conv.pending_question)
+        conv.pending_question = None
+        out: list[dict] = []
+        yield {"type": "typing"}
+        if not text:
+            yield {"type": "done", "suggestions": []}
+            return
+
+        queue: list[dict] = []
+        deps = Deps(self.store, ctx, queue.append)
+        say = []
+        usage: dict = {}
+        error = None
+        try:
+            async with asyncio.timeout(TURN_TIMEOUT_S):
+                async with self.agent.run_stream_events(
+                    text, deps=deps, message_history=conv.messages, usage_limits=self.limits,
+                ) as stream:
+                  async for ev in stream:
+                      name = type(ev).__name__
+                      if isinstance(ev, PartStartEvent) and isinstance(ev.part, TextPart) and ev.part.content:
+                          say.append(ev.part.content)
+                          yield {"type": "text", "delta": ev.part.content}
+                      elif isinstance(ev, PartDeltaEvent) and isinstance(ev.delta, TextPartDelta) and ev.delta.content_delta:
+                          say.append(ev.delta.content_delta)
+                          yield {"type": "text", "delta": ev.delta.content_delta}
+                      elif name == "OutputToolCallEvent":
+                          deps.tool_calls.append({"id": ev.part.tool_call_id, "tool": ev.part.tool_name, "args": ev.part.args_as_dict()})
+                      elif isinstance(ev, FunctionToolCallEvent):
+                          deps.tool_calls.append({"id": ev.part.tool_call_id, "tool": ev.part.tool_name, "args": ev.part.args_as_dict()})
+                      elif isinstance(ev, FunctionToolResultEvent):
+                          rec = next((c for c in reversed(deps.tool_calls) if c.get("id") == getattr(ev.part, "tool_call_id", None)), {})
+                          res = getattr(ev.part, "content", None)
+                          rec["result"] = res if isinstance(res, (str, dict, list)) else str(res)
+                      elif name == "AgentRunResultEvent":
+                          res = ev.result
+                          conv.messages = res.all_messages()
+                          u = res.usage
+                          usage = {"requests": u.requests, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
+                                   "tool_calls": u.tool_calls}
+                      while queue:
+                          e = queue.pop(0)
+                          out.append(e)
+                          yield e
+        except (ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded, TimeoutError, OSError) as e:
+            log.warning("assistant turn failed: %r", e)
+            error = repr(e)
+            yield {"type": "error", "message": UNREACHABLE}
+        except Exception as e:  # never leave the stream hanging
+            log.exception("assistant turn crashed")
+            error = repr(e)
+            yield {"type": "error", "message": UNREACHABLE}
+        else:
+            if deps.picks:
+                conv.last_picks = deps.picks
+            q = next((e for e in out if e["type"] == "question"), None)
+            conv.pending_question = q
+            yield {"type": "done", "suggestions": [] if q else deps.followups}
+        finally:
+            if sink is not None:
+                sink.events = out
+                sink.text = "".join(say)
+                sink.usage = usage
+                sink.tool_calls = deps.tool_calls
+                sink.error = error
+                sink.seconds = time.monotonic() - t0
+
+    def run_sync(self, conv: Conversation, text: str, context: dict | None = None) -> RunResult:
+        """For scripts: one turn, all events collected."""
+        async def go() -> RunResult:
+            res = RunResult([], "", {}, [])
+            events = [e async for e in self.run(conv, {"text": text, "context": context or {}}, res)]
+            res.events = events
+            return res
+        return asyncio.run(go())

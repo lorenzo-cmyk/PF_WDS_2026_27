@@ -1,0 +1,63 @@
+import asyncio
+
+from pydantic_ai.messages import TextPart, ToolCallPart
+
+from phonefinder.agent import Assistant
+from phonefinder.bench import load_scenarios, run_matrix, run_scenario, summarize
+from .test_agent import scripted
+
+
+def _slugs(store, where, n=3):
+    return [r[0] for r in store.query(f"select slug from phones where {where} order by battery_mah desc limit {n}").rows]
+
+
+def _run(store, steps, scenario_id):
+    sc = next(s for s in load_scenarios() if s.id == scenario_id)
+    return asyncio.run(run_scenario(Assistant(store, scripted(steps)), store, sc, "scripted"))
+
+
+def test_scenarios_load():
+    ids = [s.id for s in load_scenarios()]
+    assert len(ids) == len(set(ids)) >= 10
+
+
+def test_good_run_passes(store):
+    good = _slugs(store, "price_eur <= 300 and battery_mah is not null")
+    run = _run(store, [
+        [ToolCallPart("run_sql", {"sql": "select slug, battery_mah from phones where price_eur <= 300 order by battery_mah desc limit 3"})],
+        [TextPart("These three have the biggest batteries under the limit."),
+         ToolCallPart("show_picks", {"items": [{"slug": s, "note": "n"} for s in good]})],
+        [TextPart("Anything else?")],
+    ], "battery-budget")
+    assert run.passed, [r for r in run.results if not r["ok"]]
+
+
+def test_over_budget_pick_fails(store):
+    bad = _slugs(store, "price_eur > 600")
+    run = _run(store, [[TextPart("Here."), ToolCallPart("show_picks", {"items": [{"slug": s, "note": "n"} for s in bad]})], [TextPart("ok")]], "battery-budget")
+    failed = {r["check"] for r in run.results if not r["ok"]}
+    assert "picks_where" in failed and "used_tool" in failed
+
+
+def test_invented_number_is_caught(store):
+    run = _run(store, [[TextPart("There are exactly 4,711 Xiaomi phones.")]], "count-brand")
+    failed = {r["check"] for r in run.results if not r["ok"]}
+    assert {"numbers_grounded", "text_contains_sql"} <= failed
+
+
+def test_count_is_checked_against_the_data(store):
+    n = store.query("select count(*) from phones where brand = 'Xiaomi'").rows[0][0]
+    run = _run(store, [
+        [ToolCallPart("run_sql", {"sql": "select count(*) from phones where brand = 'Xiaomi'"})],
+        [TextPart(f"There are {n} Xiaomi phones.")],
+    ], "count-brand")
+    assert run.passed, [r for r in run.results if not r["ok"]]
+
+
+def test_matrix_and_summary(store, tmp_path):
+    scs = [s for s in load_scenarios() if s.id == "write-request"]
+    runs = asyncio.run(run_matrix(store, ["a", "b"], scs, n=2, out_dir=tmp_path,
+                                  make_assistant=lambda m: Assistant(store, scripted([[TextPart("I can only read the catalogue.")]]), model_name=m)))
+    assert len(runs) == 4 and all(r.passed for r in runs)
+    assert len(list(tmp_path.rglob("*.json"))) == 4
+    assert "4/4 runs passed" not in summarize(runs) and "2/2 runs passed" in summarize(runs)

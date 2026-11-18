@@ -4,13 +4,16 @@
 // doesn't lose it; "New chat" clears it.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCards, type CardData, type Facets } from "@/lib/api";
-import { makeTransport, UNREACHABLE, type ChatEvent, type ChatRequest, type CompareEvent, type PickItem, type QuestionEvent } from "@/lib/chat";
+import { makeTransport, UNREACHABLE, type ChatEvent, type ChatRequest, type CombosEvent, type CompareEvent, type MeterEvent, type PickItem, type QuestionEvent, type TableEvent } from "@/lib/chat";
 
 export type ThreadItem =
   | { kind: "user"; id: string; text: string }
   | { kind: "assistant"; id: string; turn: string; text: string; typing?: boolean; error?: string; retry?: ChatRequest; picks?: PickItem[]; more?: { count: number; href: string } }
   | { kind: "question"; id: string; turn: string; q: QuestionEvent; answered?: boolean }
-  | { kind: "compare"; id: string; turn: string; data: CompareEvent };
+  | { kind: "compare"; id: string; turn: string; data: CompareEvent }
+  | { kind: "table"; id: string; turn: string; data: TableEvent }
+  | { kind: "meter"; id: string; turn: string; data: MeterEvent }
+  | { kind: "combos"; id: string; turn: string; data: CombosEvent };
 
 interface ChatState {
   open: boolean;
@@ -40,6 +43,16 @@ export function useChat(): ChatState {
 }
 
 const KEY = "pf-chat";
+const SID_KEY = "pf-chat-session";
+/** The server keeps the assistant's history per session; "New chat" starts a fresh one. */
+function newSession(): string {
+  const id = (globalThis.crypto?.randomUUID?.() ?? uid() + Math.random().toString(36).slice(2));
+  try { sessionStorage.setItem(SID_KEY, id); } catch { /* storage unavailable */ }
+  return id;
+}
+function currentSession(): string {
+  try { return sessionStorage.getItem(SID_KEY) || newSession(); } catch { return newSession(); }
+}
 let seq = 0;
 const uid = () => Date.now().toString(36) + "-" + (seq++).toString(36);
 
@@ -130,8 +143,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           patchCurrent((i) => ({ ...i, typing: false, picks: e.items, more: e.more }));
           break;
         case "question":
-        case "compare": {
-          const item: ThreadItem = e.type === "question" ? { kind: "question", id: uid(), turn, q: e } : { kind: "compare", id: uid(), turn, data: e };
+        case "compare":
+        case "table":
+        case "meter":
+        case "combos": {
+          const item: ThreadItem = e.type === "question" ? { kind: "question", id: uid(), turn, q: e }
+            : e.type === "compare" ? { kind: "compare", id: uid(), turn, data: e }
+            : e.type === "table" ? { kind: "table", id: uid(), turn, data: e }
+            : e.type === "meter" ? { kind: "meter", id: uid(), turn, data: e }
+            : { kind: "combos", id: uid(), turn, data: e };
           setItems((list) => [...dropEmpty(list), item]);
           current = null; // later text starts a new message below
           break;
@@ -152,7 +172,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const withContext = useCallback((req: ChatRequest, list: ThreadItem[]): ChatRequest => ({
-    ...req, context: { slug: page?.slug, lastPicks: lastPicks(list) },
+    ...req, session: currentSession(), context: { slug: page?.slug, lastPicks: lastPicks(list) },
   }), [page, lastPicks]);
 
   const sendText = useCallback((text: string) => {
@@ -169,7 +189,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     ];
     itemsRef.current = next;
     setItems(next);
-    run(withContext({ answer: { questionId: q.id, value, context: q.context } }, next));
+    run(withContext({ answer: { questionId: q.id, value, context: q.context }, text }, next));
   }, [run, withContext]);
 
   const retry = useCallback((itemId: string) => {
@@ -183,6 +203,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(() => {
     abort.current?.abort();
+    newSession();
     setItems([]);
     setSuggestions([]);
     setBusy(false);

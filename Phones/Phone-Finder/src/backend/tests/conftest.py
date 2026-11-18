@@ -1,0 +1,21 @@
+import os
+
+import pytest
+
+os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
+
+from phonefinder import catalogue as C  # noqa: E402
+from phonefinder.config import DATA_DIR  # noqa: E402
+from phonefinder.store import DuckStore  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def catalogue():
+    if not (DATA_DIR / "parsed" / "datasheets.jsonl").exists():
+        pytest.skip("no dataset")
+    return C.load(DATA_DIR)
+
+
+@pytest.fixture(scope="session")
+def store(catalogue):
+    return DuckStore(catalogue, DATA_DIR)

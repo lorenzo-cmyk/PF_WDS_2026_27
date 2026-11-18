@@ -13,7 +13,7 @@ import { activeItems, DEFAULTS, filterCount, parse, relaxWords, serialize, SORTS
 import { useChat } from "./ChatProvider";
 import { FilterBody } from "./Filters";
 
-const COLUMNS: TableColumn[] = [
+export const COLUMNS: TableColumn[] = [
   { key: "released", label: "Released", sortable: true },
   { key: "price", label: "Price", numeric: true, sortable: true },
   { key: "soc", label: "Chipset" },

@@ -1,8 +1,8 @@
 # Phone Finder TODO
 
-State on 2026-11-15: catalogue, datasheet and chat UI work end to end on the real dataset, on phones
-and laptops, light and dark. The chat answers with a scripted stub. Work is on the `phone-finder`
-branch, not merged yet.
+State on 2026-11-17: catalogue, datasheet and chat UI work end to end on the real dataset (2,295
+phones), on phones and laptops, light and dark. The chat answers with a scripted stub. The work is on
+`main`.
 
 ## Decisions to take (design system)
 
@@ -11,41 +11,56 @@ branch, not merged yet.
   how many. Pick one rule and fix the design system to match.
 - [ ] **Other currencies on the datasheet.** The brand book says "never another currency"; the
   Datasheet README says Misc → Price lists every amount the dataset holds ($, £, €). The app shows
-  them all. Pick one.
+  them all, including ₹ and CAD (CAD has no symbol in `format.CURRENCY`, so it reads `12 CAD`; 8
+  phones). Pick one.
 - [ ] **"New" badge.** Badge defines a `new` tone (released in the last three months); the reference
   PhoneCard never shows it. Decide whether cards show it.
 
-## The real chatbot
+## The assistant
 
-- [ ] Choose the model and the transport (SSE works through the Next.js proxy; WebSocket doesn't go
-  through the rewrites, so it needs a direct connection or a proxy set up for it).
-- [ ] Replace `Script` in `src/backend/app/chat.py` with the real assistant, yielding the same events
-  (`text`, `picks`, `question`, `compare`, `error`, `done`); set `MODE` to something other than
-  `"stub"` so the welcome stops saying "demo". The frontend needs no change.
-- [ ] Give it the catalogue as tools (`catalogue.search`, `compare_event`, the datasheet) instead of
-  letting it write values: numbers, counts and "Show all N" links stay exact.
-- [ ] Check its output on the server before it reaches the UI: slugs exist in the catalogue, events
-  match the protocol. "Only our data" is enforced in code, not left to the prompt.
-- [ ] Brand-book rules: one question at a time, at most three before suggesting phones, each pick
-  with a one-line reason from the data, "that isn't in our data" for anything else, no emoji.
-- [ ] Before it's public: rate limits, a maximum request size, possibly sign-in; decide what is
-  logged and for how long.
-- [ ] Remove the `/error` test command, or keep it out of production.
+Built on branch `phone-finder-llm` (see README, "The assistant"). Never run against the real
+OpenRouter yet: no key was available, everything was tested with scripted models.
+
+- [ ] First live run: set `OPENROUTER_API_KEY`, try the chat by hand, then
+  `python -m phonefinder.bench run -m <models> -n 3`; read the traces, fix the prompt and the checks.
+- [ ] Choose the model(s): compare on the benchmark (pass rate, time, tokens). Check that the model id
+  default in `config.py` exists on OpenRouter.
+- [ ] Cost: `openrouter_usage` is requested but only tokens are reported; add cost per run to the
+  benchmark summary once the real response shape is seen.
+- [ ] More scenarios from real use; an LLM-judged rubric for tone and the one-line notes if the
+  programmatic checks are not enough.
+- [ ] `numbers_grounded` is a string match on numbers the assistant read; derived figures (a difference,
+  a rounded value) count as ungrounded. Decide whether to loosen it or require components for numbers.
+- [ ] The system prompt says "at most three questions before phones"; it is checked in the benchmark,
+  not enforced in code.
+- [ ] Spend cap: set a daily limit on the key in OpenRouter. The app limits a turn (10 requests, 120k
+  tokens) but not a day. No rate limit per client: few users expected; add one before it is public.
+- [ ] What is logged and for how long (errors only now). OpenRouter is asked not to keep prompts
+  (`data_collection: deny`); check that this still limits the providers you want.
+- [ ] A chart component for arbitrary query results would have to be added to the design system first.
+- [ ] Sessions live in memory (2 h): a backend restart ends every conversation.
+- [ ] Remove the `/error` test command, or keep it out of production (stub mode only).
+- [ ] WebSocket has no Origin check (no auth to protect yet).
 
 ## Prices
 
+- [ ] 496 of the 2,295 phones have no € price (343 have no price at all); the brand book says every
+  phone is due to get one. Until then a price filter or sort leaves them out and says how many.
 - [ ] When real prices arrive: drop "prices are approximate" from the count line and "Approximate"
   under the datasheet price (`priceNote`), as the brand book says.
 
 ## Quality
 
 - [ ] Try Firefox and Safari on iPhone: only Chrome was checked. The sliders rely on per-browser CSS.
+- [ ] The schema made `launch.status.state`, `display.type.technology`, `network.technologies` and
+  `sound.loudspeaker.present` optional (and added `loudspeaker.unspecified`). `format.py` handles
+  their absence, but no current record lacks them, so check again after a new parse.
 - [ ] Make the API contract explicit: Pydantic response models in FastAPI, and TypeScript types
   generated from the OpenAPI schema instead of the hand-written `src/frontend/lib/api.ts`.
 - [ ] Set up a linter for each side (ESLint for the frontend, ruff for the backend).
 - [ ] `src/backend/app/format.py` rebuilds datasheet text from structured fields with many special
   cases. After each new parse, render every datasheet and look for odd strings (empty brackets,
-  trailing commas). All 2,149 rendered cleanly on 2026-11-15 except the parser issues below.
+  trailing commas). All 2,295 rendered without errors on 2026-11-17.
 - [ ] Record which version of the design system artifact `src/frontend/design/` was copied from
   (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA), and how to bring a newer version in: copy the
   files, then port component changes into `components/pf/`.
@@ -66,4 +81,3 @@ branch, not merged yet.
 
 - [x] Parser issues found while building the app (combos rows matching the same phone, trailing
   commas in list items, one malformed dimensions entry): fixed in the parsers.
-- [ ] Open the pull request `phone-finder` → `main` and merge it.
