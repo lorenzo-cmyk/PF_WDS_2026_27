@@ -57,6 +57,8 @@ def test_a_valid_product():
         {"image": {"url": "https://example.com/a.jpg"}},  # not idealo's CDN
         {"occurrences": []},
         {"energy_class": "H"},
+        {"badges": [{"type": "discount"}]},  # a discount has its percentage
+        {"badges": [{"type": "bestseller", "discount_percent": 5}]},
         {"specs": {"os": {"version": "1"}}},  # an OS needs a name
     ],
 )

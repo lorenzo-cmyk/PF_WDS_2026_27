@@ -4,17 +4,18 @@
   "$defs": {
     "Badge": {
       "additionalProperties": false,
-      "description": "A label on the tile: 'Più venduto', or the Black Friday discount.",
+      "description": "A label on the tile: 'Più venduto', the Black Friday logo, or the '-14 %' discount.",
       "properties": {
         "type": {
           "enum": [
             "bestseller",
-            "black_friday"
+            "black_friday",
+            "discount"
           ],
           "type": "string"
         },
         "discount_percent": {
-          "description": "'-15 %' on the Black Friday badge",
+          "description": "'Discount -14' -> 14; only on a discount",
           "maximum": 99,
           "minimum": 1,
           "type": "integer"
@@ -94,8 +95,8 @@
         },
         "year": {
           "description": "'Introduzione sul mercato' of a slice split by year (Samsung, Xiaomi)",
-          "maximum": 2026,
-          "minimum": 2023,
+          "maximum": 2100,
+          "minimum": 2000,
           "type": "integer"
         }
       },
@@ -123,7 +124,7 @@
           "type": "string"
         },
         "edition": {
-          "description": "'Go' in 'Android 16 Go'",
+          "description": "'Go' in 'Android 16 Go', 'Jelly Bean' in 'Android 4.2 Jelly Bean'",
           "minLength": 1,
           "type": "string"
         }

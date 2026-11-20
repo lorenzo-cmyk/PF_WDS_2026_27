@@ -47,20 +47,15 @@ SCHEMA_VERSION = {
     "pages": "idealo.page/1",
     "products": "idealo.product/1",
 }
-YEAR_IDS = {
-    104247101: 2023,
-    104832283: 2024,
-    106477082: 2025,
-    107234535: 2026,
-}  # "Introduzione sul mercato"
 FLAGS = {"from_price", "expandable_memory"}  # only when true
-YEAR_SUFFIX = re.compile(r" (20\d\d)$")
+YEAR_SUFFIX = re.compile(r" (20\d\d)$")  # 'Samsung 2023'
+KEY_YEAR = re.compile(r"-\d+-(20\d\d)$")  # 'samsung-1860041-2023'
 
 
-def slice_year(ids: tuple[int, ...]) -> int | None:
-    """The year of a slice split by year (its filter ids hold one year id), else None."""
-    years = [YEAR_IDS[i] for i in ids if i in YEAR_IDS]
-    return years[0] if len(years) == 1 else None
+def slice_year(key: str) -> int | None:
+    """The year of a slice split by year (its key ends with it), else None."""
+    found = KEY_YEAR.search(key)
+    return int(found.group(1)) if found else None
 
 
 def _page_doc(snapshot: str, one, number: int, entry: dict, ids: list[int]) -> dict:
@@ -79,18 +74,23 @@ def _page_doc(snapshot: str, one, number: int, entry: dict, ids: list[int]) -> d
     }
 
 
-def parse_page(directory: Path, one, entry: dict) -> tuple[list[dict], list[str]]:
-    """One saved page -> (its tiles, problems with it)."""
+def parse_page(directory: Path, one, entry: dict) -> tuple[list[tuple[int, dict]], list[str]]:
+    """One saved page -> (its tiles with their position on the page, problems with it)."""
     file = f"{one.key}/{entry['file']}"
     raw = (directory / entry["file"]).read_bytes()
     problems = []
     if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
         problems.append(f"{file}: does not match its sha256 in the manifest")
     html = raw.decode("utf-8")
-    tiles = [parse_tile(t) for t in split_tiles(html)]
+    tiles = []
+    for position, text in enumerate(split_tiles(html), 1):
+        try:
+            tiles.append((position, parse_tile(text)))
+        except ValueError as error:
+            problems.append(f"{file}: tile {position}: {error}")
     if len(tiles) != entry["items"]:
         problems.append(f"{file}: {len(tiles)} tiles, the manifest says {entry['items']}")
-    if page_product_ids(html) != [t["id"] for t in tiles]:
+    if page_product_ids(html) != [t["id"] for _, t in tiles]:
         problems.append(f"{file}: the tiles are not the products the page announces")
     return tiles, problems
 
@@ -103,7 +103,7 @@ def _slice_doc(snapshot: str, one, announced: int | None, pages: int, products: 
         "label": one.label,
         "brand_id": one.ids[0],
         "brand": YEAR_SUFFIX.sub("", one.label),
-        "year": slice_year(one.ids),
+        "year": slice_year(one.key),
         "announced": announced,
         "pages": pages,
         "products": products,
@@ -118,7 +118,7 @@ def _product_doc(snapshot: str, one, page: dict, position: int, tile: dict) -> d
         "page": page["page"],
         "position": position,
         "fetched_at": page["fetched_at"],
-        "year": slice_year(one.ids),
+        "year": slice_year(one.key),
     }
     return {
         **tile,
@@ -141,9 +141,9 @@ def parse_slice(
     for number, entry in sorted((int(n), e) for n, e in manifest["pages"].items()):
         tiles, more = parse_page(directory, one, entry)
         problems += more
-        doc = _page_doc(snapshot, one, number, entry, [t["id"] for t in tiles])
+        doc = _page_doc(snapshot, one, number, entry, [t["id"] for _, t in tiles])
         pages.append({**doc, "announced": announced})
-        products += [_product_doc(snapshot, one, doc, i, t) for i, t in enumerate(tiles, 1)]
+        products += [_product_doc(snapshot, one, doc, at, t) for at, t in tiles]
     if announced is not None and announced != len(products):
         problems.append(f"{one.key}: {len(products)} tiles, the site announced {announced}")
     slice_doc = _slice_doc(snapshot, one, announced, len(pages), len(products))

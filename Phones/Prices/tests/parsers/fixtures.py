@@ -24,7 +24,8 @@ def tile(
     rating: tuple[str, str | None, str | None, str] | None = None,
     energy: str | None = None,
     bestseller: bool = False,
-    black_friday: int | None = None,
+    black_friday: bool = False,
+    discount: int | None = None,
     alt: str | None = None,
 ) -> str:
     """One `result-item` block. `rating` is (stars, review count, score out of 10, bar percent)."""
@@ -59,11 +60,19 @@ def tile(
     badges = '<div class="absolute left-1 flex flex-col gap-1 top-2">'
     if bestseller:
         badges += '<div data-testid="bestseller-badge"><span>Più venduto</span></div>'
-    if black_friday is not None:
-        badges += (
-            '<div data-testid="black-friday-badge"><svg viewBox="0 0 1 1"><path d="M0"/></svg>'
-            f"<span>-{black_friday}<!-- --> %</span></div>"
-        )
+    if black_friday or discount is not None:
+        badges += '<button data-testid="info-tooltip-trigger"><div class="flex">'
+        if black_friday:
+            badges += (
+                '<svg viewBox="0 0 1 1" data-testid="black-friday-badge" role="img" '
+                'aria-label="Black Friday"><path d="M0"/></svg>'
+            )
+        if discount is not None:
+            badges += (
+                f'<div aria-label="Discount -{discount}"><div>-<!-- -->{discount}<span> %</span>'
+                "</div></div>"
+            )
+        badges += "</div></button>"
     badges += "</div>"
     energy_html = ""
     if energy:

@@ -14,7 +14,8 @@ def test_a_full_tile():
             rating=("4.5", "347", "9", "90"),
             energy="A",
             bestseller=True,
-            black_friday=15,
+            black_friday=True,
+            discount=15,
         )
     )
     assert doc["id"] == 207643424
@@ -26,7 +27,8 @@ def test_a_full_tile():
     assert doc["energy_class"] == "A"
     assert doc["badges"] == [
         {"type": "bestseller"},
-        {"type": "black_friday", "discount_percent": 15},
+        {"type": "black_friday"},
+        {"type": "discount", "discount_percent": 15},
     ]
     assert doc["image"]["url"].endswith("mittelgross/apple-iphone-17.jpg")
     assert doc["image"]["url_2x"].endswith("gross/apple-iphone-17.jpg")
@@ -63,15 +65,17 @@ def test_a_rating_bar_that_disagrees_with_the_stars_is_a_warning():
     assert any("rating bar" in w for w in doc["warnings"])
 
 
-def test_black_friday_without_a_discount_is_a_warning():
-    html = tile().replace(
-        '<div class="absolute left-1 flex flex-col gap-1 top-2"></div>',
-        '<div data-testid="black-friday-badge"></div>',
-    )
-    html = html.replace("</div></div>", '<div data-testid="black-friday-badge"></div></div></div>')
+def test_a_discount_without_black_friday():
+    doc = parse_tile(tile(discount=14))
+    assert doc["badges"] == [{"type": "discount", "discount_percent": 14}]
+    assert "warnings" not in doc
+
+
+def test_a_discount_label_that_disagrees_with_what_is_shown_is_a_warning():
+    html = tile(discount=14).replace("-<!-- -->14", "-<!-- -->20")
     doc = parse_tile(html)
-    assert {"type": "black_friday"} in doc["badges"]
-    assert any("without a discount" in w for w in doc["warnings"])
+    assert doc["badges"] == [{"type": "discount", "discount_percent": 14}]
+    assert any("discount label" in w for w in doc["warnings"])
 
 
 def test_a_picture_that_does_not_say_the_name_is_a_warning():
@@ -132,3 +136,25 @@ def test_page_product_ids():
     page = listing([tile(1, "One"), tile(2, "Two")]).decode()
     assert page_product_ids(page) == [1, 2]
     assert page_product_ids("<html></html>") is None
+
+
+def test_a_chipset_that_looks_like_an_operating_system_is_a_warning():
+    doc = parse_tile(tile(description="Smartphone 4G, 6 pollici, Foo OS 3, 5.000 mAh"))
+    assert doc["specs"]["chipset"] == "Foo OS 3"
+    assert any("looks like an operating system" in w for w in doc["warnings"])
+    assert "warnings" not in parse_tile(tile())  # a real chipset does not
+
+
+def test_an_element_the_parser_does_not_read_is_a_warning():
+    html = tile().replace(
+        '<div data-testid="unit-product-summary">',
+        '<div data-testid="new-promo-badge"></div><div data-testid="unit-product-summary">',
+    )
+    assert any("new-promo-badge" in w for w in parse_tile(html)["warnings"])
+    assert "warnings" not in parse_tile(tile(rating=("4", "3", "8", "80"), energy="A"))
+
+
+def test_a_tile_with_neither_a_link_nor_a_form_is_a_warning():
+    html = tile(link=False).replace('data-testid="form"', "").replace('data-testid="button"', "")
+    assert any("no link" in w for w in parse_tile(html)["warnings"])
+    assert "warnings" not in parse_tile(tile(link=False))

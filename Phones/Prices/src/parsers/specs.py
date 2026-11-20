@@ -2,7 +2,8 @@
 The description under a product's title ("Smartphone 5G, 6,3 pollici, 120 Hz, 48 MP, RAM 8 GB,
 A19, iOS 26, 3.692 mAh") parsed into typed fields, and rebuilt from them.
 
-The items are comma-separated and come in a fixed order; all but the category and the chipset
+The items are comma-separated and come in a fixed order (category, market, display, camera,
+memory, chipset, operating system, battery, expandable memory); all but the category and the chipset
 carry a unit or a keyword that tells what they are. `rebuild` is the check of the parse: if the
 text it produces differs from the page's, something was lost or misread.
 """
@@ -21,8 +22,8 @@ RESOLUTION_RE = re.compile(
 OS_RE = re.compile(
     r"^(?P<name>Android|iOS|iPadOS|HarmonyOS|ColorOS|HyperOS|KaiOS|MIUI|OxygenOS|One UI"
     r"|Nokia Series|Symbian|Windows Phone|Tizen|Funtouch OS|Origin OS|MagicOS|RealmeUI"
-    r"|EMUI|Mocor OS|Volla OS|Ubuntu)"
-    r"(?: (?P<version>\d+(?:\.\d+)*\+?))?(?: (?P<edition>Go))?$"
+    r"|EMUI|Mocor OS|Volla OS|Nucleus OS|Ubuntu)"
+    r"(?: (?P<version>\d+(?:\.\d+)*\+?))?(?: (?P<edition>Go|Smart Feature|Jelly Bean))?$"
 )
 NETWORK_RE = re.compile(r"\b([2-5]G)$")
 INCHES_RE = re.compile(rf"^({NUMBER}) pollici$")
@@ -107,6 +108,7 @@ def rebuild(specs: dict) -> str:
     os_ = specs.get("os", {})
     items = [
         specs.get("category"),
+        f"Mercato {specs['market']}" if "market" in specs else None,
         f"{it_format(display['inches'])} pollici" if "inches" in display else None,
         display.get("resolution"),
         f"{it_format(display['hz'])} Hz" if "hz" in display else None,
@@ -117,7 +119,6 @@ def rebuild(specs: dict) -> str:
         " ".join(os_[k] for k in ("name", "version", "edition") if k in os_) or None,
         f"{it_format(specs['battery_mah'])} mAh" if "battery_mah" in specs else None,
         EXPANDABLE if specs.get("expandable_memory") else None,
-        f"Mercato {specs['market']}" if "market" in specs else None,
         *specs.get("other", []),
     ]
     return ", ".join(item for item in items if item)

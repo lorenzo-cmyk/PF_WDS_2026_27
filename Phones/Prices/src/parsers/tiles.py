@@ -42,8 +42,34 @@ IMAGE_RE = re.compile(
     r'alt="([^"]*)"'
 )
 SRCSET_RE = re.compile(r"(\S+) (\d)x")
-DISCOUNT_RE = re.compile(r"-\s*(\d+)\s*%")
-SVG_RE = re.compile(r"<svg.*?</svg>", re.S)
+DISCOUNT_LABEL_RE = re.compile(r'aria-label="Discount -(\d+)"')
+DISCOUNT_TEXT_RE = re.compile(r"^\s*-\s*(\d+)\s*%")
+TESTID_RE = re.compile(r'data-testid="([^"]+)"')
+# every data-testid a tile is known to hold; a new one is an element the parser does not read
+KNOWN_TESTIDS = frozenset(
+    {
+        "Icon",
+        "result-item",
+        "item-tile",
+        "wishlist-heart",
+        "result-item-image",
+        "energy-image",
+        "bestseller-badge",
+        "black-friday-badge",
+        "info-tooltip-trigger",
+        "unit-product-summary",
+        "resultItemLink",
+        "link",
+        "form",
+        "button",
+        "product-summary-title",
+        "product-rating",
+        "detailed-price-info",
+        "detailed-price-info-price",
+        "product-information-overlay-trigger",
+    }
+)
+OS_LIKE_RE = re.compile(r"\bOS\b|Android|\bUI\b|Linux")
 TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -105,16 +131,18 @@ def _rating(tile: str, warnings: list[str]) -> dict | None:
 
 
 def _badges(tile: str, warnings: list[str]) -> list[dict]:
+    """'Più venduto', the Black Friday logo, and the '-14 %' discount label."""
     badges = []
     if 'data-testid="bestseller-badge"' in tile:
         badges.append({"type": "bestseller"})
-    if (at := tile.find('data-testid="black-friday-badge"')) != -1:
-        badge = {"type": "black_friday"}
-        if discount := DISCOUNT_RE.search(_text(SVG_RE.sub("", tile[at : at + 4000]))):
-            badge["discount_percent"] = int(discount.group(1))
-        else:
-            warnings.append("Black Friday badge without a discount")
-        badges.append(badge)
+    if 'data-testid="black-friday-badge"' in tile:
+        badges.append({"type": "black_friday"})  # a logo: the percentage is the discount's
+    if label := DISCOUNT_LABEL_RE.search(tile):
+        badges.append({"type": "discount", "discount_percent": int(label.group(1))})
+        after = tile.find(">", label.end()) + 1  # what the label's element holds
+        shown = DISCOUNT_TEXT_RE.search(_text(tile[after : after + 600]))
+        if not shown or shown.group(1) != label.group(1):
+            warnings.append("the discount label and the discount shown differ")
     return badges
 
 
@@ -140,7 +168,19 @@ def _specs(text: str, warnings: list[str]) -> dict:
         warnings.append(f"the description is not what its fields say: {rebuild(specs)!r}")
     if specs.get("other"):
         warnings.append(f"description items not recognized: {specs['other']}")
+    if OS_LIKE_RE.search(specs.get("chipset", "")):
+        # the one item with no label is taken for the chipset: an operating system the parser
+        # does not know would end up here
+        warnings.append(f"the chipset {specs['chipset']!r} looks like an operating system")
     return specs
+
+
+def _unread(tile: str, has_url: bool, warnings: list[str]) -> None:
+    """Warn about what the tile holds that nothing above read: a lossless parse says so."""
+    if unknown := sorted(set(TESTID_RE.findall(tile)) - KNOWN_TESTIDS):
+        warnings.append(f"elements the parser does not read: {unknown}")
+    if not has_url and 'data-testid="form"' not in tile:
+        warnings.append("no link to the product page and no form to it either")
 
 
 def _required(tile: str) -> tuple[int, str, str, str]:
@@ -170,7 +210,8 @@ def parse_tile(tile: str) -> dict:
         "offers": offers,
         "image": _image(tile, name, warnings),
     }
-    if link := URL_RE.search(tile):
+    link = URL_RE.search(tile)
+    if link:
         doc["url"] = unescape(link.group(1))
     if rating := _rating(tile, warnings):
         doc["rating"] = rating
@@ -180,6 +221,7 @@ def parse_tile(tile: str) -> dict:
             warnings.append("the energy label's alt differs from its picture")
     if badges := _badges(tile, warnings):
         doc["badges"] = badges
+    _unread(tile, link is not None, warnings)
     if warnings:
         doc["warnings"] = warnings
     return doc

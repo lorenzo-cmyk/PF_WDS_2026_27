@@ -212,3 +212,26 @@ def test_the_report_counts_fields_and_unrecognized_items(snapshots, capsys):
     out = capsys.readouterr().out
     assert "specs.chipset" in out
     assert "unrecognized description item 'Mystery OS': 1" in out
+
+
+def test_a_tile_that_cannot_be_parsed_is_a_problem_not_a_crash(snapshots, capsys):
+    directory = build_snapshot(snapshots, {"apple-1860030": APPLE})
+    page = directory / "apple-1860030" / "page-0001.html"
+    page.write_bytes(page.read_bytes().replace(b'data-testid="result-item-image"', b"", 1))
+    manifest = directory / "apple-1860030" / "manifest.json"
+    raw = json.loads(manifest.read_text())
+    raw["pages"]["1"]["sha256"] = hashlib.sha256(page.read_bytes()).hexdigest()
+    manifest.write_text(json.dumps(raw))
+    assert products.main([]) == 1
+    out = capsys.readouterr().out
+    assert "page-0001.html: tile 1: picture not found" in out
+    assert "1 tiles, the manifest says 2" in out
+    items = parsed(snapshots, "products")
+    assert [p["id"] for p in items] == [2, 3]
+    assert items[0]["occurrences"][0]["position"] == 2  # still where it is on the page
+
+
+def test_the_year_of_a_slice_comes_from_its_key():
+    assert products.slice_year("samsung-1860041-2024") == 2024
+    assert products.slice_year("apple-1860030") is None
+    assert products.slice_year("brand-2023-1860030") is None  # a year in the name is not a year

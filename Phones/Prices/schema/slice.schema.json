@@ -29,8 +29,8 @@
       "type": "string"
     },
     "year": {
-      "maximum": 2026,
-      "minimum": 2023,
+      "maximum": 2100,
+      "minimum": 2000,
       "type": "integer"
     },
     "announced": {

@@ -53,7 +53,9 @@ class OperatingSystem(Model):
 
     name: Text
     version: Text | None = Field(None, description="as written: '16', '5.0'")
-    edition: Text | None = Field(None, description="'Go' in 'Android 16 Go'")
+    edition: Text | None = Field(
+        None, description="'Go' in 'Android 16 Go', 'Jelly Bean' in 'Android 4.2 Jelly Bean'"
+    )
 
 
 class Specs(Model):
@@ -100,12 +102,18 @@ class Rating(Model):
 
 
 class Badge(Model):
-    """A label on the tile: 'Più venduto', or the Black Friday discount."""
+    """A label on the tile: 'Più venduto', the Black Friday logo, or the '-14 %' discount."""
 
-    type: Literal["bestseller", "black_friday"]
+    type: Literal["bestseller", "black_friday", "discount"]
     discount_percent: Annotated[int, Field(ge=1, le=99)] | None = Field(
-        None, description="'-15 %' on the Black Friday badge"
+        None, description="'Discount -14' -> 14; only on a discount"
     )
+
+    @model_validator(mode="after")
+    def _percent_only_on_discounts(self):
+        if (self.type == "discount") != (self.discount_percent is not None):
+            raise ValueError("discount_percent goes with the discount badge, and only with it")
+        return self
 
 
 class Image(Model):
@@ -125,7 +133,7 @@ class Occurrence(Model):
     page: PosInt
     position: PosInt
     fetched_at: Timestamp
-    year: Annotated[int, Field(ge=2023, le=2026)] | None = Field(
+    year: Annotated[int, Field(ge=2000, le=2100)] | None = Field(
         None, description="'Introduzione sul mercato' of a slice split by year (Samsung, Xiaomi)"
     )
 
@@ -186,7 +194,7 @@ class Slice(Model):
     label: Text
     brand_id: PosInt
     brand: Text
-    year: Annotated[int, Field(ge=2023, le=2026)] | None = None
+    year: Annotated[int, Field(ge=2000, le=2100)] | None = None
     announced: Annotated[int, Field(ge=0)] | None = Field(
         None, description="products the site announced for the slice"
     )

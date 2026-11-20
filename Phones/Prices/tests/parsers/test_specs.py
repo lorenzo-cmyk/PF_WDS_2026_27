@@ -11,13 +11,18 @@ DESCRIPTIONS = [
     "Smartphone 5G, 6,3 pollici, 120 Hz, 48 MP, RAM 8 GB, A19, iOS 26, 3.692 mAh",
     "Smartphone 4G, 6,56 pollici, HD, 90 Hz, RAM 4 GB, 128 GB, T606, Android 13, 4.900 mAh, "
     "Memoria espandibile",
-    "Smartphone Dual Sim, 6,7 pollici, Full HD, 120 Hz, 50 MP, RAM 12 GB, 1 TB, Dimensity 9400, "
-    "Android 16 Go, 5.000 mAh, Mercato EU-Version",
+    "Smartphone Dual Sim, Mercato EU-Version, 6,7 pollici, Full HD, 120 Hz, 50 MP, RAM 12 GB, "
+    "1 TB, Dimensity 9400, Android 16 Go, 5.000 mAh",
     "Cellulare per anziani, 2,4 pollici, 1.000 mAh, Memoria espandibile",
     "Dumb Phone, 1,77 pollici, Nokia Series 30+, 1.450 mAh",
     "Smartphone Dual Sim",
     "Smartphone 4G, 6 pollici, Android Go",
     "Smartphone 4G, 6,0 pollici, HarmonyOS 5.0",
+    "Smartphone 5G, Mercato EU-Version, 6,7 pollici, Full HD, 120 Hz, RAM 8 GB, 256 GB, "
+    "Exynos 1680, Android 16, 5.000 mAh, Memoria espandibile",
+    "Smartphone cinese, 6,68 pollici, HD, 8 MP, Android 4.2 Jelly Bean, 2.100 mAh",
+    "Smartphone 4G, 2,8 pollici, KaiOS Smart Feature, 1.400 mAh",
+    "Smartphone Dual Sim, 1,77 pollici, Nucleus OS, 800 mAh",
 ]
 
 
@@ -100,3 +105,20 @@ def test_prune_drops_what_the_page_does_not_give():
     doc = {"a": None, "b": [], "c": {"d": None}, "flag": False, "kept": [{"x": 1, "y": None}]}
     assert prune(doc, {"flag"}) == {"kept": [{"x": 1}]}
     assert prune({"flag": True}, {"flag"}) == {"flag": True}
+
+
+def test_the_market_comes_right_after_the_category():
+    specs = parse_specs(DESCRIPTIONS[8])
+    assert specs["market"] == "EU-Version"
+    assert "other" not in specs
+
+
+def test_os_editions_and_codenames():
+    assert parse_specs(DESCRIPTIONS[9])["os"] == {
+        "name": "Android",
+        "version": "4.2",
+        "edition": "Jelly Bean",
+    }
+    assert parse_specs(DESCRIPTIONS[10])["os"] == {"name": "KaiOS", "edition": "Smart Feature"}
+    assert parse_specs(DESCRIPTIONS[11])["os"] == {"name": "Nucleus OS"}
+    assert "chipset" not in parse_specs(DESCRIPTIONS[11])
