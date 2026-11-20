@@ -1,20 +1,10 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic_ai.messages import TextPart, ToolCallPart
 
 from phonefinder.agent import Assistant
 from phonefinder.store import DuckStore
-
-
-@pytest.fixture()
-def client(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    from app.main import app
-
-    with TestClient(app) as c:
-        yield c
 
 
 def events(resp):

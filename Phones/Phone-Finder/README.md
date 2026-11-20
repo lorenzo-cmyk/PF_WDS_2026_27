@@ -81,6 +81,17 @@ sets both.
 
 ## Backend API
 
+The responses are Pydantic models (`src/backend/app/schemas.py`): FastAPI checks every response against them,
+and they are written to `src/shared/openapi.json`, from which the frontend's types are generated
+(`src/frontend/lib/api-schema.d.ts`, used by `lib/api.ts`). After changing a model:
+
+```bash
+cd src/backend && uv run python -m app.openapi && cd ../frontend && npm run api-types
+```
+
+`tests/test_schemas.py` fails when the schema file is out of date, and checks that every phone fits the models.
+The chat's events (below) are not part of the OpenAPI schema; `src/frontend/lib/chat.ts` describes them.
+
 | Endpoint                   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/phones`          | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `year`, `screen`, `weight` (at most), `battery`, `refresh`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every _other_ filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so), `hiddenBySort` and `didYouMean`. |

@@ -5,7 +5,7 @@ from pathlib import Path
 MAX_LINES = 1000
 ROOT = Path(__file__).resolve().parents[2].parent  # Phone-Finder/
 SKIP_DIRS = {".venv", "node_modules", ".next", "__pycache__", ".pytest_cache", "runs"}
-SKIP_FILES = {"package-lock.json", "uv.lock"}  # written by the package managers
+SKIP_FILES = {"package-lock.json", "uv.lock", "openapi.json", "api-schema.d.ts"}  # written by tools
 TEXT = {".py", ".ts", ".tsx", ".mjs", ".js", ".css", ".json", ".md", ".yaml", ".yml", ".toml"}
 
 

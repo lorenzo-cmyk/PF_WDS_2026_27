@@ -25,6 +25,7 @@ from phonefinder.store import DuckStore
 from phonefinder.stub import Script
 from phonefinder.turn import Turn
 
+from .schemas import Card, CatalogueResponse, ChatInfo, Datasheet, Health
 from .sessions import Sessions
 
 config.require_dataset()
@@ -95,13 +96,13 @@ def _list(s: str | None) -> list[str]:
     return [x for x in (s or "").split(",") if x]
 
 
-@app.get("/api/health")
+@app.get("/api/health", response_model=Health)
 def health() -> dict:
     c = cat()
     return {"ok": True, "phones": len(c.phones), "combos": len(c.combos)}
 
 
-@app.get("/api/phones")
+@app.get("/api/phones", response_model=CatalogueResponse, response_model_exclude_none=True)
 def phones(
     q: str = "",
     price: str | None = None,
@@ -139,7 +140,7 @@ def phones(
     return C.search(cat(), query, with_items=bool(items))
 
 
-@app.get("/api/phones/{slug}")
+@app.get("/api/phones/{slug}", response_model=Datasheet, response_model_exclude_none=True)
 def phone(slug: str) -> dict[str, Any]:
     ph = cat().by_slug.get(slug)
     if not ph:
@@ -147,7 +148,7 @@ def phone(slug: str) -> dict[str, Any]:
     return C.datasheet(cat(), ph)
 
 
-@app.get("/api/cards")
+@app.get("/api/cards", response_model=list[Card], response_model_exclude_none=True)
 def cards(slugs: str) -> list[dict]:
     """Card props for phones named by slug, in the order given (the chat's picks)."""
     out = []
@@ -158,7 +159,7 @@ def cards(slugs: str) -> list[dict]:
     return out
 
 
-@app.get("/api/chat/info")
+@app.get("/api/chat/info", response_model=ChatInfo, response_model_exclude_none=True)
 def chat_info() -> dict:
     """Which assistant answers: "stub" (scripted demo) or "llm" (and which model)."""
     a = state.get("assistant")

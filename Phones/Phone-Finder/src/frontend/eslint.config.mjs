@@ -27,5 +27,6 @@ export default defineConfig([
     "next-env.d.ts",
     "app/styles/tokens.css",
     "app/styles/components.css",
+    "lib/api-schema.d.ts",
   ]),
 ]);

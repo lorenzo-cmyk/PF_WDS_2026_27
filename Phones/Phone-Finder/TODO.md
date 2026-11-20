@@ -53,9 +53,8 @@ The assistant has been tried against OpenRouter by hand (see README, "The assist
 - [ ] The schema made `launch.status.state`, `display.type.technology`, `network.technologies` and
       `sound.loudspeaker.present` optional (and added `loudspeaker.unspecified`). `format.py` and `datasheet.py` handle
       their absence, but no current record lacks them, so check again after a new parse.
-- [ ] Make the API contract explicit: the chat request is a Pydantic model (`phonefinder/turn.py`); the responses
-      are not yet. Add response models in FastAPI, and generate TypeScript types from the OpenAPI schema instead of
-      the hand-written `src/frontend/lib/api.ts`.
+- [ ] The chat's events are not in the API contract (`lib/chat.ts` is hand-written): Pydantic models for them
+      would let the OpenAPI schema and the generated types cover them too.
 - [ ] `src/backend/phonefinder/datasheet.py` (with `format.py`) rebuilds datasheet text from structured fields with many special
       cases. `tests/test_catalogue.py` renders every datasheet and looks for odd strings (empty brackets, trailing
       commas, stray spaces): run it after each new parse. It found three (a CPU with only a scope, a chipset with only

@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "format": "prettier --write . ../shared ../backend/phonefinder ../../README.md ../../TODO.md",
     "format:check": "prettier --check . ../shared ../backend/phonefinder ../../README.md ../../TODO.md",
-    "check": "npm run format:check && npm run lint && npm run typecheck"
+    "check": "npm run format:check && npm run lint && npm run typecheck",
+    "api-types": "openapi-typescript ../shared/openapi.json -o lib/api-schema.d.ts"
   },
   "dependencies": {
     "next": "16.4.6",
@@ -27,6 +28,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
     "eslint-config-prettier": "^10.1.8",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.1",
     "typescript": "^5"
   }

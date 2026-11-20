@@ -2,6 +2,7 @@
 import os
 
 import pytest
+from fastapi.testclient import TestClient
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 
@@ -20,3 +21,13 @@ def catalogue():
 @pytest.fixture(scope="session")
 def store(catalogue):
     return DuckStore(catalogue, DATA_DIR)
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    """The API in demo mode (no OpenRouter key), lifespan included."""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    from app.main import app
+
+    with TestClient(app) as c:
+        yield c

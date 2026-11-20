@@ -1,64 +1,24 @@
-// Shapes of the FastAPI backend's responses, and how to reach it.
-import type { Capabilities, Option, PhoneCardProps, SpecMeterProps } from "@/components/pf";
+// The backend's response shapes, from its OpenAPI schema (src/shared/openapi.json -> lib/api-schema.d.ts;
+// `npm run api-types` regenerates it), and how to reach it.
+import type { components } from "./api-schema";
 
-export interface CardData extends Omit<PhoneCardProps, "onOpen" | "loading" | "compact" | "note"> {
-  slug: string;
-  href: string;
-}
-export interface CatalogueItem extends CardData {
-  cells: Record<string, string>;
-}
-export interface Histogram {
-  stops: number[];
-  bins: number[];
-}
-export interface Facets {
-  price: Histogram & { unpriced: number };
-  battery: Histogram;
-  screen: Histogram;
-  weight: Histogram;
-  brand: Option[];
-  ram: Record<string, number>;
-  storage: Record<string, number>;
-  refresh: Record<string, number>;
-  features: Record<string, number>;
-  /** Phones matching every other filter but without this spec's value: left out while it is set. */
-  missing: Record<"price" | "battery" | "screen" | "weight" | "year" | "ram" | "storage" | "refresh", number>;
-}
-export interface CatalogueResponse {
-  total: number;
-  page: number;
-  pageCount: number;
-  perPage: number;
-  catalogueSize: number;
-  facets: Facets;
-  /** Phones each filter would bring back if removed alone (for the empty state). */
-  relax: Record<string, number>;
-  hiddenBySort: number;
-  /** A search that found nothing, with misspelt words fixed, when that finds phones. */
-  didYouMean: { q: string; count: number } | null;
-  items?: CatalogueItem[];
-}
-export interface DatasheetGroupData {
-  title: string;
-  rows?: { label: string; value: string }[];
-  combos?: Capabilities;
-}
-export interface DatasheetData {
-  slug: string;
-  brand: string;
-  name: string;
-  fullName: string;
-  released?: string;
-  announced?: string;
-  status?: string;
-  image?: string;
-  price?: string;
-  priceNote?: string | null;
-  glance: SpecMeterProps[];
-  catalogueSize: string;
-  groups: DatasheetGroupData[];
-}
+/** The backend leaves out what the dataset lacks and never sends null, so `x?: T | null` is `x?: T`. */
+type NoNull<T> = T extends null
+  ? never
+  : T extends (infer U)[]
+    ? NoNull<U>[]
+    : T extends object
+      ? { [K in keyof T]: NoNull<T[K]> }
+      : T;
+type Schema<K extends keyof components["schemas"]> = NoNull<components["schemas"][K]>;
+
+export type CardData = Schema<"Card">;
+export type CatalogueItem = Schema<"CatalogueItem">;
+export type Histogram = Schema<"Histogram">;
+export type Facets = Schema<"Facets">;
+export type CatalogueResponse = Schema<"CatalogueResponse">;
+export type DatasheetGroupData = Schema<"Group">;
+export type DatasheetData = Schema<"Datasheet">;
 
 /** Server-side calls go straight to the backend; the browser goes through the Next.js rewrites. */
 export const BACKEND = process.env.BACKEND_URL ?? "http://localhost:8077";
