@@ -30,7 +30,7 @@ NEW_DAYS = 90  # a phone is "new" for 90 days after its release
 
 
 def is_new(ph: Phone, today: dt.date | None = None) -> bool:
-    """Released within the last three months. Worked out per request, so it stays true to the date."""
+    """Released within the last 90 days (NEW_DAYS). Worked out per request, so it stays true to the date."""
     if ph.released is None:
         return False
     return 0 <= ((today or dt.date.today()) - ph.released).days <= NEW_DAYS

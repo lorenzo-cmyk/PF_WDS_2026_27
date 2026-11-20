@@ -180,7 +180,7 @@ export interface components {
             price?: string | null;
             /**
              * New
-             * @description True when released in the last three months; absent otherwise
+             * @description True when released in the last 90 days; absent otherwise
              */
             new?: boolean | null;
             specs: components["schemas"]["Specs"];
@@ -225,7 +225,7 @@ export interface components {
             price?: string | null;
             /**
              * New
-             * @description True when released in the last three months; absent otherwise
+             * @description True when released in the last 90 days; absent otherwise
              */
             new?: boolean | null;
             specs: components["schemas"]["Specs"];
@@ -303,7 +303,7 @@ export interface components {
             price?: string | null;
             /**
              * New
-             * @description True when released in the last three months; absent otherwise
+             * @description True when released in the last 90 days; absent otherwise
              */
             new?: boolean | null;
             /** Pricenote */

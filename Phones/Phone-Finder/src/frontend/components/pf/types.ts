@@ -122,7 +122,7 @@ export interface Phone {
   image?: string;
   /** MSRP in €, e.g. "€279"; omit when the dataset has no EUR amount */
   price?: string;
-  /** Released in the last three months: shows the `new` badge next to the date */
+  /** Released in the last 90 days: shows the `new` badge next to the date */
   new?: boolean;
 }
 export interface PhoneCardProps extends Phone {

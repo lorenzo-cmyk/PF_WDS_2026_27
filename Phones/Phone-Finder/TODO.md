@@ -16,7 +16,7 @@ system's brand book still says "approximate" and "every phone is due to get a pr
 A price filter or sort leaves out phones without a € price and says how many (the design system's READMEs
 that say such phones "go last" are the ones to correct).
 
-Cards and datasheets show a "New" badge for phones released in the last three months (`catalogue.NEW_DAYS`).
+Cards and datasheets show a "New" badge for phones released in the last 90 days (`catalogue.NEW_DAYS`).
 
 Deployment is a demo of a few hours, started by hand (README, "Run it"): one `.env`, the backend on `uv run`, the
 frontend on `npm start`, everything through the Next.js proxy (the only public address). The dataset is read once at

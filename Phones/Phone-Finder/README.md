@@ -115,7 +115,7 @@ search finds nothing, `didYouMean` offers the closest spelling from the catalogu
 count. The backend refuses to start, with a plain message, when the dataset isn't in the data folder.
 Pictures are cached for a day (`Cache-Control`), revalidated by ETag after that.
 
-Rules from the design system that live in the backend: EUR prices only, rounded (`€279`); `new` (released in the last three months, worked out per request) for the "New" badge; "Released" from
+Rules from the design system that live in the backend: EUR prices only, rounded (`€279`); `new` (released in the last 90 days, worked out per request) for the "New" badge; "Released" from
 `launch.status.released`, else "Announced"; Qualcomm part numbers dropped on cards; wired charging first,
 else wireless; highest refresh rate; slider stops and 32-bin histograms on the non-linear scales; IP68 or
 better = dust 6 and water 8 or 9; a price filter or price sort leaves phones without a € price out and
