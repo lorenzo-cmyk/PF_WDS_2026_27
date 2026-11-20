@@ -1,8 +1,11 @@
 # Phone Finder TODO
 
-State on 2026-11-17: catalogue, datasheet and chat UI work end to end on the real dataset (2,295
-phones), on phones and laptops, light and dark. The chat answers with a scripted stub. The work is on
-`main`.
+State on 2026-11-20: catalogue, datasheet and chat work end to end on the real dataset (2,295
+phones), on phones and laptops, light and dark. The chat answers with the LLM assistant (OpenRouter) when
+`OPENROUTER_API_KEY` is set, else with a scripted demo.
+
+For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no Origin
+check on the WebSocket, no frontend tests, no CI.
 
 ## Decisions to take (design system)
 
@@ -18,30 +21,24 @@ phones), on phones and laptops, light and dark. The chat answers with a scripted
 
 ## The assistant
 
-Built on branch `phone-finder-llm` (see README, "The assistant"). Never run against the real
-OpenRouter yet: no key was available, everything was tested with scripted models.
+The assistant has been tried against OpenRouter by hand (see README, "The assistant").
 
-- [ ] First live run: set `OPENROUTER_API_KEY`, try the chat by hand, then
-      `python -m phonefinder.bench run -m <models> -n 3`; read the traces, fix the prompt and the checks.
 - [ ] Choose the model(s): compare on the benchmark (pass rate, time, tokens). Check that the model id
       default in `config.py` exists on OpenRouter.
 - [ ] Cost: `openrouter_usage` is requested but only tokens are reported; add cost per run to the
-      benchmark summary once the real response shape is seen.
+      benchmark summary (read the real response shape from a trace).
 - [ ] More scenarios from real use; an LLM-judged rubric for tone and the one-line notes if the
       programmatic checks are not enough.
 - [ ] `numbers_grounded` is a string match on numbers the assistant read; derived figures (a difference,
       a rounded value) count as ungrounded. Decide whether to loosen it or require components for numbers.
 - [ ] The system prompt says "at most three questions before phones"; it is checked in the benchmark,
       not enforced in code.
-- [ ] Spend cap: set a daily limit on the key in OpenRouter. The app limits a turn (10 requests, 120k
-      tokens) but not a day. No rate limit per client: few users expected; add one before it is public.
 - [ ] What is logged and for how long (errors only now). OpenRouter is asked not to keep prompts
       (`data_collection: deny`); check that this still limits the providers you want.
 - [ ] A chart component for arbitrary query results would have to be added to the design system first.
 - [ ] Sessions live in memory (2 h): a backend restart ends every conversation, while the chat in the browser still
       shows it (sessionStorage).
 - [ ] Remove the `/error` test command, or keep it out of production (stub mode only).
-- [ ] WebSocket has no Origin check (no auth to protect yet).
 
 ## Prices
 
@@ -59,9 +56,6 @@ OpenRouter yet: no key was available, everything was tested with scripted models
 - [ ] Make the API contract explicit: the chat request is a Pydantic model (`phonefinder/turn.py`); the responses
       are not yet. Add response models in FastAPI, and generate TypeScript types from the OpenAPI schema instead of
       the hand-written `src/frontend/lib/api.ts`.
-- [ ] No frontend tests yet (the backend has 90): a runner for `lib/filters.ts` and the chat transports would be
-      the start.
-- [ ] CI: nothing runs the backend tests, black and pylint, and the frontend's `npm run check` on a push.
 - [ ] `src/backend/phonefinder/datasheet.py` (with `format.py`) rebuilds datasheet text from structured fields with many special
       cases. `tests/test_catalogue.py` renders every datasheet and looks for odd strings (empty brackets, trailing
       commas, stray spaces): run it after each new parse. It found three (a CPU with only a scope, a chipset with only
