@@ -3,8 +3,8 @@
 Part of the `gsmarena-datasheets` repository, next to `Datasheets/` and `Phone-Finder/`. A snapshot
 of the **raw HTML** of the idealo.it smartphone catalogue
 (<https://www.idealo.it/cat/19116/cellulari-e-smartphone.html>), one file per listing page.
-There is no parsing yet: pages are kept byte-for-byte as the server sent them, so parsing can be
-written and redone offline.
+Pages are kept byte-for-byte as the server sent them, so parsing can be redone offline: the
+parsers read the saved pages into typed JSON Lines and never touch them.
 
 ```
 Prices/
@@ -18,6 +18,15 @@ Prices/
     store.py        a slice folder (page files + manifest.json) and the plan, atomic writes
     config.py       paths, category, years, delays
     errors.py       the exceptions that end a run
+  src/parsers/
+    products.py     parses a snapshot -> data/parsed/<date>/{slices,pages,products}.jsonl
+    tiles.py        one product tile of a page -> its fields
+    specs.py        the description under the title ("Smartphone 5G, 6,3 pollici, ...") <-> fields
+    models.py       Pydantic models of the three documents (the JSON Schemas come from them)
+    schemas.py      writes schema/ from the models (--check: fail if out of date)
+    base_models.py  shared base model and field types
+    text.py         Italian numbers, whitespace, pruning
+  schema/           JSON Schemas of every output document (generated)
   tests/            pytest suite (offline: a fake site, synthetic pages)
   data/             the snapshots and the Chrome profile (not in git)
 ```
@@ -77,6 +86,44 @@ more, it is asked again after 15, 45 and 120 s and only then believed (with a wa
 | `--chrome PATH` | Chrome executable (or `CHROME_PATH`); default: the first of `google-chrome-stable`, `google-chrome`, `chromium`, `chromium-browser` on `PATH` |
 | `--cdp-url URL` | attach to a Chrome you started (`--remote-debugging-port`) instead of launching one |
 | `--headless` | no window — **idealo answers 403**, kept for other sites/tests only |
+
+## Parsers
+
+```sh
+uv run python -m src.parsers.products                       # the latest snapshot
+uv run python -m src.parsers.products --snapshot 2026-11-20
+uv run python -m src.parsers.schemas --check                # schema/ is up to date?
+```
+
+Offline, from `data/snapshots/<date>/`, into `data/parsed/<date>/`:
+
+| File | One document per | Holds |
+|---|---|---|
+| `products.jsonl` | product | id, name, url, brand, description and its typed `specs`, price, offers, rating, energy class, badges, image URLs, `occurrences` (slice, file, page, position), `warnings` |
+| `pages.jsonl` | saved page | file, url, fetched_at, bytes, sha256, announced count, the product ids in page order |
+| `slices.jsonl` | slice | key, brand, year (for slices split by year), announced count, pages, products |
+
+The parse is meant to be lossless, as in `Datasheets/`: every piece of a tile goes into a typed
+field, fields the tile does not show are **omitted, never null**, and the description under the
+title is rebuilt from the parsed fields and compared with the original, so what a parse could not
+place is a `warnings` entry in the product (`specs.other` for items it did not recognize), never
+silent. Every document is validated with the Pydantic models in `models.py` before anything is
+written: if one is invalid, nothing is written.
+
+What the pages do not hold:
+
+- **The pictures.** The tile has only the address on `cdn.idealo.com` (`image.url`, and `url_2x`
+  from the srcset), so that is what is kept; nothing is downloaded.
+- **`url` of some products.** About a fifth of the tiles link through a POST form with a session
+  token instead of a link; their `url` is absent (the id is always there).
+- **Sellers, shipping, price history.** Only the lowest price and the number of offers: the rest
+  is on each product's page, which is not fetched.
+- **Brand and year** are those of the slice the tile was found in (the tile does not say).
+
+Exit status: 0 if all is well, 1 if validation failed (nothing written) or a problem was reported
+(files written): a page that no longer matches its manifest's sha256, a tile count that differs
+from the manifest's or from the product ids the page announces, a slice whose tiles do not add up
+to the count the site announced.
 
 ## Slices: the 14-page limit
 

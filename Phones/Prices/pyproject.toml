@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Raw HTML snapshot of the idealo.it smartphone catalogue, fetched by driving a real Chrome with Playwright"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["playwright>=1.55"]
+dependencies = [
+    "playwright>=1.55",
+    "pydantic>=2.14,<3",
+]
 
 [dependency-groups]
 dev = [
@@ -32,6 +35,10 @@ ignore = [".venv"]
 [tool.pylint.format]
 max-line-length = 100
 max-module-lines = 1000
+
+[tool.pylint."messages control"]
+# Pydantic models are data containers: few or no methods by design
+disable = ["too-few-public-methods"]
 
 [tool.coverage.run]
 source = ["src"]

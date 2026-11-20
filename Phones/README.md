@@ -7,4 +7,4 @@ dependencies (`pyproject.toml`) and `.gitignore`.
 |---|---|
 | [`Datasheets/`](Datasheets/) | snapshot of GSMArena spec pages and pictures (2023–2026), parsers to validated JSON Lines, CA / EN-DC combos |
 | [`Phone-Finder/`](Phone-Finder/) | web app for choosing a phone from the dataset: FastAPI backend on the parsed JSON Lines, Next.js frontend built from the Phone Finder design system, chat endpoint (scripted stub for now) |
-| [`Prices/`](Prices/) | raw HTML snapshot of the idealo.it smartphone catalogue, fetched by driving a real Chrome with Playwright (no parsing yet) |
+| [`Prices/`](Prices/) | raw HTML snapshot of the idealo.it smartphone catalogue, fetched by driving a real Chrome with Playwright, and parsers to validated JSON Lines |
