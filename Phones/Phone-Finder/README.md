@@ -226,3 +226,29 @@ cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-son
 - The catalogue's first page is rendered on the server; later changes are fetched in the browser. The
   filter rail applies changes once a control rests (250 ms), so dragging a slider sends one request.
 - Theme follows `prefers-color-scheme` (`data-theme` on `<html>`).
+
+### The design system's version
+
+The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"). `design/`
+was copied from it on 2026-11-15 (commit `49f0fae`). On 2026-11-20 it was compared with the live version
+`1795188071-cd5e` (published 2026-11-20 15:21 UTC; the design's own last change, in its index: 2026-11-15 15:09 UTC):
+`tokens.json`, `bundle.css` and `index.d.ts` are byte for byte the same; `BRAND.md` is its `README.md` with the
+catalogue's size changed (2,295 phones, not 2,149). `bundle.reference.js` (the artifact's `components/bundle.js`) was
+not compared.
+
+Departures on purpose: a `new` flag on `Phone` and its badge on cards and datasheets (`components/pf/types.ts`,
+`phone.tsx`); prices are called MSRP, not "approximate", on cards, datasheets and in the chat (the brand book still
+says "approximate").
+
+To bring a newer version in, read these files of the artifact and copy them over, then run `npm run tokens`:
+
+| In the artifact                 | In `design/`          |
+| ------------------------------- | --------------------- |
+| `project/tokens.json`           | `tokens.json`         |
+| `project/components/bundle.css` | `bundle.css`          |
+| `project/components/index.d.ts` | `index.d.ts`          |
+| `project/components/bundle.js`  | `bundle.reference.js` |
+| `project/README.md`             | `BRAND.md`            |
+
+Then port what changed in `bundle.reference.js` and `index.d.ts` into `components/pf/` (the typed React components and
+`types.ts`), keep the departures above, and update this section with the new version.

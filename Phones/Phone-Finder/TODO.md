@@ -4,6 +4,8 @@ State on 2026-11-20: catalogue, datasheet and chat work end to end on the real d
 phones), on phones and laptops, light and dark. The chat answers with the LLM assistant (OpenRouter) when
 `OPENROUTER_API_KEY` is set, else with a scripted demo.
 
+Chrome only: no other browser is supported or tried.
+
 For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no frontend tests, no CI.
 
 Prices are euros only, and they are MSRP: the list prices of the datasheets, which can differ from store prices
@@ -42,19 +44,8 @@ The assistant has been tried against OpenRouter by hand (see README, "The assist
 
 ## Quality
 
-- [ ] Try Firefox and Safari on iPhone: only Chrome was checked. The sliders rely on per-browser CSS.
-- [ ] The schema made `launch.status.state`, `display.type.technology`, `network.technologies` and
-      `sound.loudspeaker.present` optional (and added `loudspeaker.unspecified`). `format.py` and `datasheet.py` handle
-      their absence, but no current record lacks them, so check again after a new parse.
 - [ ] The chat's events are not in the API contract (`lib/chat.ts` is hand-written): Pydantic models for them
       would let the OpenAPI schema and the generated types cover them too.
-- [ ] `src/backend/phonefinder/datasheet.py` (with `format.py`) rebuilds datasheet text from structured fields with many special
-      cases. `tests/test_catalogue.py` renders every datasheet and looks for odd strings (empty brackets, trailing
-      commas, stray spaces): run it after each new parse. It found three (a CPU with only a scope, a chipset with only
-      its process, a dimensions record with only a note), now fixed.
-- [ ] Record which version of the design system artifact `src/frontend/design/` was copied from
-      (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA), and how to bring a newer version in: copy the
-      files, then port component changes into `components/pf/`.
 
 ## Elsewhere
 

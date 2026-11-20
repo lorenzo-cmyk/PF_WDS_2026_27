@@ -157,7 +157,7 @@ def test_scoped(text, scope, want):
 
 
 def test_the_datasheet_shows_euro_prices_only(catalogue):
-    """Misc -> Price lists the EUR amounts; $, GBP, INR and CAD are left out (and a phone with none reads "not listed")."""
+    """Misc -> Price lists the EUR amounts only; a phone with none reads "not listed"."""
     shown = no_price = 0
     for ph in catalogue.phones:
         rows = {r["label"]: r["value"] for g in datasheet_groups(ph.rec) for r in g.get("rows", [])}
@@ -195,3 +195,38 @@ def test_new_means_released_in_the_last_three_months(catalogue):
     assert C.is_new(ph, ph.released + dt.timedelta(days=C.NEW_DAYS)) and not C.is_new(
         ph, ph.released + dt.timedelta(days=C.NEW_DAYS + 1)
     )
+
+
+OPTIONAL_FIELDS = [
+    ("launch", "status", "state"),
+    ("display", "type", "technology"),
+    ("network", "technologies"),
+    ("sound", "loudspeaker", "present"),
+]
+
+
+def _without(rec, path):
+    """A copy of the record without the field at `path` (nothing happens where the record lacks it)."""
+    import copy
+
+    out = copy.deepcopy(rec)
+    node = out
+    for key in path[:-1]:
+        node = node.get(key) if isinstance(node, dict) else None
+        if node is None:
+            return out
+    if isinstance(node, dict):
+        node.pop(path[-1], None)
+    return out
+
+
+def test_records_without_the_optional_schema_fields_still_render(catalogue):
+    """The schema lets a record lack these fields; the app must read and render it all the same."""
+    for ph in catalogue.phones:
+        rec = ph.rec
+        for path in OPTIONAL_FIELDS:
+            rec = _without(rec, path)
+        facts = C._facts(rec)  # pylint: disable=protected-access
+        assert fmt.card(rec)["slug"] == rec["slug"]
+        assert fmt.table_cells(rec, facts)
+        assert datasheet_groups(rec)
