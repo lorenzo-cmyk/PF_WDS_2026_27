@@ -9,6 +9,7 @@ from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from phonefinder.agent import (
     MAX_HISTORY_CHARS,
     MAX_KEPT_TURNS,
+    MAX_QUESTIONS,
     Assistant,
     Conversation,
     RunResult,
@@ -260,3 +261,35 @@ def test_range_question_is_checked():
     with _pytest.raises(ui.UiError):
         ui.range_question("x" * 500, "price", None, None, "q")
     assert ui.range_question("Budget?", "price", 200, 500, "q")["range"]["value"] == [200, 500]
+
+
+def _ask_choice_call():
+    return ToolCallPart(
+        "ask_choice",
+        {"question": "What matters?", "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]},
+    )
+
+
+def test_a_fourth_question_without_phones_is_refused(store):
+    good = first_slugs(store, 1)[0]
+    steps = [[_ask_choice_call()]] * 4 + [
+        [TextPart("Here is one."), ToolCallPart("show_picks", {"items": [{"slug": good, "note": "n"}]})],
+        [TextPart("Done.")],
+    ]
+    a = Assistant(store, scripted(steps))
+    conv = Conversation()
+    for i in range(MAX_QUESTIONS):
+        r = a.run_sync(conv, f"turn {i}")
+        assert [e["type"] for e in r.events if e["type"] == "question"] == ["question"]
+    assert conv.questions == MAX_QUESTIONS
+    r = a.run_sync(conv, "turn 4")
+    kinds = [e["type"] for e in r.events]
+    assert "question" not in kinds and "picks" in kinds and r.events[-1]["type"] == "done"
+    assert conv.questions == 0  # phones are on screen: asking is allowed again
+
+
+def test_the_question_count_survives_dump_and_load(store):
+    a = Assistant(store, scripted([[_ask_choice_call()]]))
+    conv = Conversation()
+    a.run_sync(conv, "go")
+    assert Conversation.load(conv.dump()).questions == 1

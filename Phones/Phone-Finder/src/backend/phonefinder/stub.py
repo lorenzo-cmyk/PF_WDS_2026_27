@@ -11,7 +11,6 @@ Events streamed back, one JSON object each (SSE `data:` lines or WebSocket text 
     {"type": "picks", "items": [{"slug", "note"}], "more": {"count", "href"}}
     {"type": "question", "id", "kind": "range"|"choice", "question", "range"?, "options"?, "multiple"?, "context"}
     {"type": "compare", "phones": [...], "rows": [...], "note"?}
-    {"type": "error", "message"}
     {"type": "done", "suggestions": [...]}
 """
 
@@ -86,10 +85,6 @@ class Script:
                 yield e
             return
         low = text.lower()
-        if low == "/error":  # test command: shows the UI's error state
-            await asyncio.sleep(0.3)
-            yield {"type": "error", "message": "Couldn't reach the assistant. Search and filters still work."}
-            return
         if "help me choose" in low:
             async for e in self.say("Let's narrow it down, one question at a time. First, your budget."):
                 yield e

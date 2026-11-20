@@ -31,14 +31,11 @@ The assistant has been tried against OpenRouter by hand (see README, "The assist
       programmatic checks are not enough.
 - [ ] `numbers_grounded` is a string match on numbers the assistant read; derived figures (a difference,
       a rounded value) count as ungrounded. Decide whether to loosen it or require components for numbers.
-- [ ] The system prompt says "at most three questions before phones"; it is checked in the benchmark,
-      not enforced in code.
 - [ ] What is logged and for how long (errors only now). OpenRouter is asked not to keep prompts
       (`data_collection: deny`); check that this still limits the providers you want.
 - [ ] A chart component for arbitrary query results would have to be added to the design system first.
 - [ ] Sessions live in memory (2 h): a backend restart ends every conversation, while the chat in the browser still
       shows it (sessionStorage).
-- [ ] Remove the `/error` test command, or keep it out of production (stub mode only).
 
 ## Prices
 

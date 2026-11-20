@@ -61,6 +61,8 @@ TURN_TIMEOUT_S = 90
 # The history sent with every request: the last turns only, and never more than this much text, so a
 # long conversation keeps fitting in a turn's token budget.
 MAX_KEPT_TURNS = 8
+# The system prompt asks for at most this many questions before phones; the ask tools enforce it.
+MAX_QUESTIONS = 3
 MAX_HISTORY_CHARS = 150_000
 
 
@@ -91,6 +93,7 @@ class Conversation:
     messages: list[ModelMessage] = field(default_factory=list)
     last_picks: list[str] = field(default_factory=list)
     pending_question: dict | None = None
+    questions: int = 0  # asked since phones were last shown
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def dump(self) -> dict:
@@ -98,6 +101,7 @@ class Conversation:
             "id": self.id,
             "last_picks": self.last_picks,
             "pending_question": self.pending_question,
+            "questions": self.questions,
             "messages": json.loads(ModelMessagesTypeAdapter.dump_json(self.messages)),
         }
 
@@ -107,6 +111,7 @@ class Conversation:
             ModelMessagesTypeAdapter.validate_python(d["messages"]),
             d.get("last_picks", []),
             d.get("pending_question"),
+            d.get("questions", 0),
             d.get("id") or uuid.uuid4().hex,
         )
 
@@ -119,6 +124,7 @@ class Deps:
     followups: list[str] = field(default_factory=list)
     picks: list[str] = field(default_factory=list)
     tool_calls: list[dict] = field(default_factory=list)
+    questions: int = 0
 
     @property
     def cat(self):
@@ -133,6 +139,8 @@ class Deps:
         self.emit(ev)
         if ev["type"] == "picks":
             self.picks = [i["slug"] for i in ev["items"]]
+        if ev["type"] in ("picks", "compare", "table"):
+            self.questions = 0  # phones are on screen: the user may be asked again
         return "Shown to the user."
 
 
@@ -148,24 +156,30 @@ def _guard(fn):
     return wrapper
 
 
+def _ask(ctx: RunContext[Deps], build) -> dict:
+    """Show a question and end the turn. After MAX_QUESTIONS without phones the model is sent back to show some."""
+    if ctx.deps.questions >= MAX_QUESTIONS:
+        raise ModelRetry(
+            f"You have already asked {MAX_QUESTIONS} questions without showing phones. Do not ask again: "
+            "use run_sql with what you know, then show_picks."
+        )
+    try:
+        ev = build()
+    except ui.UiError as e:
+        raise ModelRetry(str(e)) from None
+    ctx.deps.questions += 1
+    ctx.deps.emit(ev)
+    return ev
+
+
 def _ask_range(
     ctx: RunContext[Deps], question: str, field: ui.RangeField, low: float | None = None, high: float | None = None
 ) -> dict:
-    try:
-        ev = ui.range_question(question, field, low, high, uuid.uuid4().hex[:8])
-    except ui.UiError as e:
-        raise ModelRetry(str(e)) from None
-    ctx.deps.emit(ev)
-    return ev
+    return _ask(ctx, lambda: ui.range_question(question, field, low, high, uuid.uuid4().hex[:8]))
 
 
 def _ask_choice(ctx: RunContext[Deps], question: str, options: list[ui.Option], multiple: bool = False) -> dict:
-    try:
-        ev = ui.choice_question(question, options, multiple, uuid.uuid4().hex[:8])
-    except ui.UiError as e:
-        raise ModelRetry(str(e)) from None
-    ctx.deps.emit(ev)
-    return ev
+    return _ask(ctx, lambda: ui.choice_question(question, options, multiple, uuid.uuid4().hex[:8]))
 
 
 def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
@@ -374,7 +388,7 @@ class Assistant:
             return
 
         queue: list[dict] = []
-        deps = Deps(self.store, ctx, queue.append)
+        deps = Deps(self.store, ctx, queue.append, questions=conv.questions)
         say = []
         usage: dict = {}
         error = None
@@ -435,6 +449,7 @@ class Assistant:
             error = repr(e)
             yield {"type": "error", "message": UNREACHABLE}
         else:
+            conv.questions = deps.questions
             if deps.picks:
                 conv.last_picks = deps.picks
             q = next((e for e in out if e["type"] == "question"), None)
