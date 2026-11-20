@@ -12,7 +12,11 @@ function useBack() {
   const router = useRouter();
   return () => {
     let url = "/";
-    try { url = sessionStorage.getItem(BACK_KEY) || "/"; } catch { /* ignore */ }
+    try {
+      url = sessionStorage.getItem(BACK_KEY) || "/";
+    } catch {
+      /* ignore */
+    }
     router.push(url);
   };
 }
@@ -21,13 +25,33 @@ export function DatasheetView({ data }: { data: DatasheetData }) {
   const back = useBack();
   const { setPage } = useChat();
   // Opening the assistant from here suggests "Tell me about the <name>".
-  useEffect(() => { setPage({ slug: data.slug, name: data.name }); return () => setPage(null); }, [data.slug, data.name, setPage]);
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [data.slug]);
-  const groups = data.groups.map((g) => (g.combos ? { title: g.title, content: <NetworkCombos capabilities={g.combos} /> } : { title: g.title, rows: g.rows }));
+  useEffect(() => {
+    setPage({ slug: data.slug, name: data.name });
+    return () => setPage(null);
+  }, [data.slug, data.name, setPage]);
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [data.slug]);
+  const groups = data.groups.map((g) =>
+    g.combos
+      ? { title: g.title, content: <NetworkCombos capabilities={g.combos} /> }
+      : { title: g.title, rows: g.rows },
+  );
   return (
-    <Datasheet brand={data.brand} name={data.name} released={data.released} announced={data.announced} status={data.status}
-      image={data.image} price={data.price} priceNote={data.priceNote} glance={data.glance} catalogueSize={data.catalogueSize}
-      groups={groups} onBack={back} />
+    <Datasheet
+      brand={data.brand}
+      name={data.name}
+      released={data.released}
+      announced={data.announced}
+      status={data.status}
+      image={data.image}
+      price={data.price}
+      priceNote={data.priceNote}
+      glance={data.glance}
+      catalogueSize={data.catalogueSize}
+      groups={groups}
+      onBack={back}
+    />
   );
 }
 
@@ -38,7 +62,13 @@ export function DatasheetLoading() {
 
 function BackRow() {
   const back = useBack();
-  return <div className="pf-sheet-back"><Button variant="ghost" icon={icons.back()} onClick={back}>Catalogue</Button></div>;
+  return (
+    <div className="pf-sheet-back">
+      <Button variant="ghost" icon={icons.back()} onClick={back}>
+        Catalogue
+      </Button>
+    </div>
+  );
 }
 
 /** A wrong or old link: name the model if the link says it. */
@@ -50,9 +80,20 @@ export function DatasheetNotFound({ slug }: { slug: string }) {
   return (
     <>
       <BackRow />
-      <EmptyState title="We couldn't find that phone"
-        action={<><Button variant="primary" onClick={back}>Back to catalogue</Button><Button onClick={() => router.push("/?q=" + encodeURIComponent(words))}>Search the catalogue</Button></>}>
-        {name ? `The link points to "${name}", which isn't in our catalogue.` : "This link doesn't point to a phone in our catalogue."}
+      <EmptyState
+        title="We couldn't find that phone"
+        action={
+          <>
+            <Button variant="primary" onClick={back}>
+              Back to catalogue
+            </Button>
+            <Button onClick={() => router.push("/?q=" + encodeURIComponent(words))}>Search the catalogue</Button>
+          </>
+        }
+      >
+        {name
+          ? `The link points to "${name}", which isn't in our catalogue.`
+          : "This link doesn't point to a phone in our catalogue."}
       </EmptyState>
     </>
   );
@@ -62,7 +103,14 @@ export function DatasheetFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <>
       <BackRow />
-      <EmptyState title="Couldn't load this datasheet" action={<Button variant="primary" onClick={onRetry}>Try again</Button>}>
+      <EmptyState
+        title="Couldn't load this datasheet"
+        action={
+          <Button variant="primary" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      >
         Check your connection, then try again.
       </EmptyState>
     </>

@@ -1,0 +1,8 @@
+design
+.next
+node_modules
+package-lock.json
+next-env.d.ts
+app/styles/tokens.css
+app/styles/components.css
+lib/scales.json

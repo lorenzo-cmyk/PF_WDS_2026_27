@@ -7,36 +7,104 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: "md" | "sm";
   icon?: React.ReactNode;
 }
-export interface BadgeProps { tone?: "neutral" | "new" | "warn" | "danger"; children?: React.ReactNode; className?: string }
-export interface SearchFieldProps { value?: string; defaultValue?: string; onChange?: (value: string) => void; placeholder?: string; className?: string }
-export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> { label?: string; options: { value: string; label: string }[] }
-export interface ChipProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { selected?: boolean }
+export interface BadgeProps {
+  tone?: "neutral" | "new" | "warn" | "danger";
+  children?: React.ReactNode;
+  className?: string;
+}
+export interface SearchFieldProps {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+}
+export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  label?: string;
+  options: { value: string; label: string }[];
+}
+export interface ChipProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  selected?: boolean;
+}
 export interface RangeSliderProps {
   /** Values at equal distances along the track (non-linear scale); or min + max for a linear one */
-  stops?: number[]; min?: number; max?: number;
+  stops?: number[];
+  min?: number;
+  max?: number;
   /** Minimum step; grows with wide segments */
   step?: number;
   tickFormat?: (n: number) => string;
   /** [lo, hi]; a thumb at min/max means no limit on that side */
-  value?: [number, number]; defaultValue?: [number, number]; onChange?: (value: [number, number]) => void;
+  value?: [number, number];
+  defaultValue?: [number, number];
+  onChange?: (value: [number, number]) => void;
   /** One thumb: "at most" */
   single?: "max";
-  format?: (n: number) => string; label?: string;
+  format?: (n: number) => string;
+  label?: string;
   /** Phone counts per equal bucket across [min, max] */
   histogram?: number[];
   ticks?: number[];
   /** Readout while untouched (both ends open), e.g. "Any price" */
   anyLabel?: string;
-  anyMinLabel?: string; anyMaxLabel?: string; openMin?: boolean; openMax?: boolean;
+  anyMinLabel?: string;
+  anyMaxLabel?: string;
+  openMin?: boolean;
+  openMax?: boolean;
   className?: string;
 }
-export interface Option { value: string; label: string; count?: number }
-export interface CheckboxListProps { options: Option[]; value?: string[]; defaultValue?: string[]; onChange?: (value: string[]) => void; searchable?: boolean; searchPlaceholder?: string; limit?: number; className?: string }
-export interface SwitchProps { label: string; hint?: string; count?: number; checked?: boolean; defaultChecked?: boolean; onChange?: (on: boolean) => void; disabled?: boolean; className?: string }
-export interface SegmentedControlProps { options: Option[]; value?: string; defaultValue?: string; onChange?: (value: string) => void; label?: string; className?: string }
-export interface FilterSectionProps { title: string; summary?: string | null; onReset?: () => void; defaultOpen?: boolean; children?: React.ReactNode; className?: string }
-export interface FilterFieldProps { label?: string; note?: string | null; children?: React.ReactNode }
-export interface FilterPanelProps { title?: string | false; onReset?: (() => void) | null; children?: React.ReactNode; className?: string }
+export interface Option {
+  value: string;
+  label: string;
+  count?: number;
+}
+export interface CheckboxListProps {
+  options: Option[];
+  value?: string[];
+  defaultValue?: string[];
+  onChange?: (value: string[]) => void;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  limit?: number;
+  className?: string;
+}
+export interface SwitchProps {
+  label: string;
+  hint?: string;
+  count?: number;
+  checked?: boolean;
+  defaultChecked?: boolean;
+  onChange?: (on: boolean) => void;
+  disabled?: boolean;
+  className?: string;
+}
+export interface SegmentedControlProps {
+  options: Option[];
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  label?: string;
+  className?: string;
+}
+export interface FilterSectionProps {
+  title: string;
+  summary?: string | null;
+  onReset?: () => void;
+  defaultOpen?: boolean;
+  children?: React.ReactNode;
+  className?: string;
+}
+export interface FilterFieldProps {
+  label?: string;
+  note?: string | null;
+  children?: React.ReactNode;
+}
+export interface FilterPanelProps {
+  title?: string | false;
+  onReset?: (() => void) | null;
+  children?: React.ReactNode;
+  className?: string;
+}
 
 /** A value, plus an optional short detail shown after a middle dot. */
 export type Spec = string | { value: string; detail?: string };
@@ -64,41 +132,175 @@ export interface PhoneCardProps extends Phone {
   onOpen?: (e: React.MouseEvent) => void;
   className?: string;
 }
-export interface ActiveFilterItem { key?: string; label: string }
-export interface ActiveFiltersProps { items: ActiveFilterItem[]; onRemove?: (item: ActiveFilterItem) => void; onClear?: () => void; className?: string }
-export interface FilterSheetProps { count?: number; onApply?: () => void; onClear?: () => void; onClose?: () => void; floating?: boolean; children?: React.ReactNode; className?: string }
-export interface EmptyStateProps { title: string; children?: React.ReactNode; action?: React.ReactNode; className?: string }
-export interface TableColumn { key: string; label: string; numeric?: boolean; sortable?: boolean }
-export interface TableRow { href?: string; brand: string; name: string; image?: string; cells: Record<string, React.ReactNode>; num?: Record<string, number | null> }
+export interface ActiveFilterItem {
+  key?: string;
+  label: string;
+}
+export interface ActiveFiltersProps {
+  items: ActiveFilterItem[];
+  onRemove?: (item: ActiveFilterItem) => void;
+  onClear?: () => void;
+  className?: string;
+}
+export interface FilterSheetProps {
+  count?: number;
+  onApply?: () => void;
+  onClear?: () => void;
+  onClose?: () => void;
+  floating?: boolean;
+  children?: React.ReactNode;
+  className?: string;
+}
+export interface EmptyStateProps {
+  title: string;
+  children?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+}
+export interface TableColumn {
+  key: string;
+  label: string;
+  numeric?: boolean;
+  sortable?: boolean;
+}
+export interface TableRow {
+  href?: string;
+  brand: string;
+  name: string;
+  image?: string;
+  cells: Record<string, React.ReactNode>;
+  num?: Record<string, number | null>;
+}
 export type SortState = { key: string; dir: "asc" | "desc" };
-export interface PhoneTableProps { columns: TableColumn[]; rows: TableRow[]; sort?: SortState | null; defaultSort?: SortState; onSort?: (sort: SortState) => void; onOpen?: (row: TableRow, e: React.MouseEvent) => void; className?: string }
-export interface SpecMeterProps { label: string; value: string; at: number; min: number; max: number; bins: number[]; sentence: string; className?: string }
-export interface Capabilities { lte_ca_max?: number; nr_nsa?: "yes" | "partial"; nr_bands?: number[]; nr_ca_intra?: boolean; nr_ca_inter?: boolean; endc_combos?: { nr: number[]; lte_cc?: number }[] }
+export interface PhoneTableProps {
+  columns: TableColumn[];
+  rows: TableRow[];
+  sort?: SortState | null;
+  defaultSort?: SortState;
+  onSort?: (sort: SortState) => void;
+  onOpen?: (row: TableRow, e: React.MouseEvent) => void;
+  className?: string;
+}
+export interface SpecMeterProps {
+  label: string;
+  value: string;
+  at: number;
+  min: number;
+  max: number;
+  bins: number[];
+  sentence: string;
+  className?: string;
+}
+export interface Capabilities {
+  lte_ca_max?: number;
+  nr_nsa?: "yes" | "partial";
+  nr_bands?: number[];
+  nr_ca_intra?: boolean;
+  nr_ca_inter?: boolean;
+  endc_combos?: { nr: number[]; lte_cc?: number }[];
+}
 export interface NetworkCombosProps {
   /** The `capabilities` block from parsed/combos.jsonl, the only part read: supported features only, numbers are lower bounds */
   capabilities?: Capabilities;
   className?: string;
 }
-export interface PaginationProps { page: number; pageCount: number; perPage?: number; total?: number; onChange?: (page: number) => void; className?: string }
-export interface DatasheetRow { label: string; value?: string | null }
-export interface DatasheetGroup { title: string; rows?: DatasheetRow[]; /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode }
-export interface DatasheetProps extends Phone { priceNote?: string | null; loading?: boolean; groups: DatasheetGroup[]; glance?: SpecMeterProps[]; catalogueSize?: string; onBack?: () => void; className?: string }
-export interface ChatLauncherProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { floating?: boolean }
-export interface ChatPanelProps { title?: string; subtitle?: string; onClose?: () => void; composer?: React.ReactNode; children?: React.ReactNode; floating?: boolean; className?: string; actions?: React.ReactNode }
-export interface Starter { label: string; hint?: string }
-export interface ChatWelcomeProps { title?: string; children?: React.ReactNode; starters?: Starter[]; onStart?: (starter: Starter) => void; className?: string }
-export interface ChatMessageProps { role?: "assistant" | "user"; typing?: boolean; error?: boolean; picks?: React.ReactNode; children?: React.ReactNode; className?: string }
+export interface PaginationProps {
+  page: number;
+  pageCount: number;
+  perPage?: number;
+  total?: number;
+  onChange?: (page: number) => void;
+  className?: string;
+}
+export interface DatasheetRow {
+  label: string;
+  value?: string | null;
+}
+export interface DatasheetGroup {
+  title: string;
+  rows?: DatasheetRow[];
+  /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode;
+}
+export interface DatasheetProps extends Phone {
+  priceNote?: string | null;
+  loading?: boolean;
+  groups: DatasheetGroup[];
+  glance?: SpecMeterProps[];
+  catalogueSize?: string;
+  onBack?: () => void;
+  className?: string;
+}
+export interface ChatLauncherProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  floating?: boolean;
+}
+export interface ChatPanelProps {
+  title?: string;
+  subtitle?: string;
+  onClose?: () => void;
+  composer?: React.ReactNode;
+  children?: React.ReactNode;
+  floating?: boolean;
+  className?: string;
+  actions?: React.ReactNode;
+}
+export interface Starter {
+  label: string;
+  hint?: string;
+}
+export interface ChatWelcomeProps {
+  title?: string;
+  children?: React.ReactNode;
+  starters?: Starter[];
+  onStart?: (starter: Starter) => void;
+  className?: string;
+}
+export interface ChatMessageProps {
+  role?: "assistant" | "user";
+  typing?: boolean;
+  error?: boolean;
+  picks?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}
 export interface ChatQuestionProps {
-  question: string; kind: "range" | "choice";
+  question: string;
+  kind: "range" | "choice";
   range?: RangeSliderProps & { answer?: (v: [number, number]) => string };
   options?: { value: string; label: string; hint?: string }[];
-  multiple?: boolean; name?: string;
-  onAnswer?: (value: unknown, text: string) => void; onSkip?: () => void;
+  multiple?: boolean;
+  name?: string;
+  onAnswer?: (value: unknown, text: string) => void;
+  onSkip?: () => void;
   /** Already answered (restored conversation): locked. */
   done?: boolean;
   className?: string;
 }
-export interface CompareRow { label: string; values: (string | null)[]; raw?: (number | null)[]; better?: "low" | "high" }
-export interface ComparePhone { brand: string; name: string; image?: string; href?: string }
-export interface CompareTableProps { phones: ComparePhone[]; rows: CompareRow[]; note?: string; onOpen?: (phone: ComparePhone, e: React.MouseEvent) => void; className?: string }
-export interface ChatComposerProps { value?: string; defaultValue?: string; onChange?: (value: string) => void; onSend?: (text: string) => void; suggestions?: string[]; placeholder?: string; disabled?: boolean; className?: string }
+export interface CompareRow {
+  label: string;
+  values: (string | null)[];
+  raw?: (number | null)[];
+  better?: "low" | "high";
+}
+export interface ComparePhone {
+  brand: string;
+  name: string;
+  image?: string;
+  href?: string;
+}
+export interface CompareTableProps {
+  phones: ComparePhone[];
+  rows: CompareRow[];
+  note?: string;
+  onOpen?: (phone: ComparePhone, e: React.MouseEvent) => void;
+  className?: string;
+}
+export interface ChatComposerProps {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  onSend?: (text: string) => void;
+  suggestions?: string[];
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+}

@@ -35,8 +35,19 @@ const years = () => Array.from({ length: scales.year.max - scales.year.min + 1 }
 
 const end = (s: number[]): Range => [s[0], s[s.length - 1]];
 export const DEFAULTS: Filters = {
-  q: "", price: end(STOPS.price), brand: [], year: [scales.year.min, scales.year.max], screen: end(STOPS.screen), weight: top(STOPS.weight),
-  battery: end(STOPS.battery), refresh: "any", ram: "any", storage: "any", f: [], sort: "released", dir: "desc",
+  q: "",
+  price: end(STOPS.price),
+  brand: [],
+  year: [scales.year.min, scales.year.max],
+  screen: end(STOPS.screen),
+  weight: top(STOPS.weight),
+  battery: end(STOPS.battery),
+  refresh: "any",
+  ram: "any",
+  storage: "any",
+  f: [],
+  sort: "released",
+  dir: "desc",
 };
 
 export const eur = (x: number) => "€" + Math.round(x).toLocaleString("en");
@@ -46,11 +57,52 @@ export const grams = (x: number) => x.toLocaleString("en") + " g";
 
 /** Slider settings shared by the filter panel and the chat's questions. */
 export const SLIDERS: Record<"price" | "battery" | "screen" | "weight" | "year", RangeSliderProps> = {
-  price: { label: "Price", stops: STOPS.price, step: scales.price.step, format: eur, anyLabel: "Any price", ticks: everyOther(STOPS.price), tickFormat: (x) => (x === top(STOPS.price) ? eur(x) + "+" : eur(x)) },
-  battery: { label: "Battery", stops: STOPS.battery, step: scales.battery.step, format: mah, anyLabel: "Any capacity", ticks: everyOther(STOPS.battery), tickFormat: (x) => x.toLocaleString("en") + (x === top(STOPS.battery) ? "+" : "") },
-  screen: { label: "Screen size", stops: STOPS.screen, step: scales.screen.step, format: inch, anyLabel: "Any size", ticks: everyOther(STOPS.screen), tickFormat: (x) => inch(x) + (x === top(STOPS.screen) ? "+" : "") },
-  weight: { label: "Weight", single: "max", stops: STOPS.weight, step: scales.weight.step, format: grams, anyLabel: "Any weight", ticks: everyOther(STOPS.weight), tickFormat: (x) => (x === top(STOPS.weight) ? x + "+ g" : grams(x)) },
-  year: { label: "Announced", min: scales.year.min, max: scales.year.max, step: 1, openMin: false, openMax: false, ticks: years() },
+  price: {
+    label: "Price",
+    stops: STOPS.price,
+    step: scales.price.step,
+    format: eur,
+    anyLabel: "Any price",
+    ticks: everyOther(STOPS.price),
+    tickFormat: (x) => (x === top(STOPS.price) ? eur(x) + "+" : eur(x)),
+  },
+  battery: {
+    label: "Battery",
+    stops: STOPS.battery,
+    step: scales.battery.step,
+    format: mah,
+    anyLabel: "Any capacity",
+    ticks: everyOther(STOPS.battery),
+    tickFormat: (x) => x.toLocaleString("en") + (x === top(STOPS.battery) ? "+" : ""),
+  },
+  screen: {
+    label: "Screen size",
+    stops: STOPS.screen,
+    step: scales.screen.step,
+    format: inch,
+    anyLabel: "Any size",
+    ticks: everyOther(STOPS.screen),
+    tickFormat: (x) => inch(x) + (x === top(STOPS.screen) ? "+" : ""),
+  },
+  weight: {
+    label: "Weight",
+    single: "max",
+    stops: STOPS.weight,
+    step: scales.weight.step,
+    format: grams,
+    anyLabel: "Any weight",
+    ticks: everyOther(STOPS.weight),
+    tickFormat: (x) => (x === top(STOPS.weight) ? x + "+ g" : grams(x)),
+  },
+  year: {
+    label: "Announced",
+    min: scales.year.min,
+    max: scales.year.max,
+    step: 1,
+    openMin: false,
+    openMax: false,
+    ticks: years(),
+  },
 };
 
 export const FEATURES: { key: string; label: string; tag: string; hint?: string }[] = [
@@ -73,7 +125,8 @@ export const SORTS = [
 function parseRange(s: string | null, d: Range): Range {
   if (!s || !s.includes("-")) return d;
   const [a, b] = s.split("-");
-  const lo = a ? Number(a) : d[0], hi = b ? Number(b) : d[1];
+  const lo = a ? Number(a) : d[0],
+    hi = b ? Number(b) : d[1];
   return [Number.isFinite(lo) ? lo : d[0], Number.isFinite(hi) ? hi : d[1]];
 }
 const list = (s: string | null) => (s ? s.split(",").filter(Boolean) : []);
@@ -106,7 +159,10 @@ function rangeParam(v: Range, d: Range): string | null {
 export function serialize(f: Filters, page = 1): string {
   const p = new URLSearchParams();
   if (f.q.trim()) p.set("q", f.q.trim());
-  const r = (k: string, v: Range, d: Range) => { const s = rangeParam(v, d); if (s) p.set(k, s); };
+  const r = (k: string, v: Range, d: Range) => {
+    const s = rangeParam(v, d);
+    if (s) p.set(k, s);
+  };
   r("price", f.price, DEFAULTS.price);
   if (f.brand.length) p.set("brand", f.brand.join(","));
   if (f.year[0] !== DEFAULTS.year[0] || f.year[1] !== DEFAULTS.year[1]) p.set("year", f.year[0] + "-" + f.year[1]);
@@ -117,14 +173,18 @@ export function serialize(f: Filters, page = 1): string {
   if (f.ram !== "any") p.set("ram", f.ram);
   if (f.storage !== "any") p.set("storage", f.storage);
   if (f.f.length) p.set("f", f.f.join(","));
-  if (f.sort !== "released" || f.dir !== "desc") { p.set("sort", f.sort); p.set("dir", f.dir); }
+  if (f.sort !== "released" || f.dir !== "desc") {
+    p.set("sort", f.sort);
+    p.set("dir", f.dir);
+  }
   if (page > 1) p.set("page", String(page));
   return p.toString();
 }
 
 /** "€200–€400", "Up to €400", "€200 and up"; null when untouched. Same words as the slider readout. */
 export function rangeText(v: Range, d: Range, fmt: (n: number) => string): string | null {
-  const lo = v[0] > d[0], hi = v[1] < d[1];
+  const lo = v[0] > d[0],
+    hi = v[1] < d[1];
   if (!lo && !hi) return null;
   if (!lo) return "Up to " + fmt(v[1]);
   if (!hi) return fmt(v[0]) + " and up";
@@ -142,14 +202,30 @@ export const summaries = (f: Filters) => {
     price: rangeText(f.price, DEFAULTS.price, eur),
     brand: f.brand.length ? f.brand.join(", ") : null,
     year: yearText(f.year),
-    size: [rangeText(f.screen, DEFAULTS.screen, inch), f.weight < DEFAULTS.weight ? "Up to " + grams(f.weight) : null, f.refresh !== "any" ? f.refresh + "+ Hz" : null].filter(Boolean).join(", ") || null,
-    battery: [rangeText(f.battery, DEFAULTS.battery, mah), f.f.includes("wireless") ? "Wireless charging" : null].filter(Boolean).join(", ") || null,
-    memory: [f.ram !== "any" ? f.ram + "+ GB RAM" : null, f.storage !== "any" ? f.storage + "+ GB storage" : null].filter(Boolean).join(", ") || null,
+    size:
+      [
+        rangeText(f.screen, DEFAULTS.screen, inch),
+        f.weight < DEFAULTS.weight ? "Up to " + grams(f.weight) : null,
+        f.refresh !== "any" ? f.refresh + "+ Hz" : null,
+      ]
+        .filter(Boolean)
+        .join(", ") || null,
+    battery:
+      [rangeText(f.battery, DEFAULTS.battery, mah), f.f.includes("wireless") ? "Wireless charging" : null]
+        .filter(Boolean)
+        .join(", ") || null,
+    memory:
+      [f.ram !== "any" ? f.ram + "+ GB RAM" : null, f.storage !== "any" ? f.storage + "+ GB storage" : null]
+        .filter(Boolean)
+        .join(", ") || null,
     features: features ? features + " on" : null,
   };
 };
 
-export interface ActiveItem { key: string; label: string }
+export interface ActiveItem {
+  key: string;
+  label: string;
+}
 
 /** One tag per set filter, worded like its section summary. */
 export function activeItems(f: Filters): ActiveItem[] {
@@ -177,7 +253,8 @@ export function without(f: Filters, key: string): Filters {
   if (key.startsWith("f:")) return { ...f, f: f.f.filter((x) => x !== key.slice(2)) };
   if (key === "q") return { ...f, q: "" };
   if (key === "weight") return { ...f, weight: DEFAULTS.weight };
-  if (["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"].includes(key)) return { ...f, f: f.f.filter((x) => x !== key) };
+  if (["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"].includes(key))
+    return { ...f, f: f.f.filter((x) => x !== key) };
   return { ...f, [key]: (DEFAULTS as unknown as Record<string, unknown>)[key] } as Filters;
 }
 
@@ -188,7 +265,20 @@ export const filterCount = (f: Filters) => activeItems(f).filter((i) => i.key !=
 export function relaxWords(key: string): { verb: string; button: string } {
   const sw = FEATURES.find((x) => x.key === key) || (key === "wireless" ? { tag: "wireless charging" } : null);
   if (sw) return { verb: "Turn off " + sw.tag, button: "Turn off " + sw.tag };
-  const names: Record<string, string> = { q: "search", price: "price", brand: "brand", year: "announced years", screen: "screen size", weight: "weight", battery: "battery", refresh: "refresh rate", ram: "RAM", storage: "storage" };
+  const names: Record<string, string> = {
+    q: "search",
+    price: "price",
+    brand: "brand",
+    year: "announced years",
+    screen: "screen size",
+    weight: "weight",
+    battery: "battery",
+    refresh: "refresh rate",
+    ram: "RAM",
+    storage: "storage",
+  };
   const n = names[key] || key;
-  return key === "q" ? { verb: "Clear the search", button: "Clear search" } : { verb: "Reset the " + n, button: "Reset " + n };
+  return key === "q"
+    ? { verb: "Clear the search", button: "Clear search" }
+    : { verb: "Reset the " + n, button: "Reset " + n };
 }

@@ -46,6 +46,17 @@ cd src/frontend && npm install && npm run dev
 
 Then open http://localhost:3077.
 
+Format and lint (Prettier, print width 120; ESLint with the Next.js, React hooks and typescript-eslint rules; then
+the typecheck), all three with one command:
+
+```bash
+cd src/frontend && npm run check
+```
+
+`npm run format` rewrites the files; `npm run lint` and `npm run typecheck` run on their own. `design/` (the design
+system's sources) and the generated files are left alone. Where a rule is switched off for one line, the comment
+says why.
+
 ### Settings
 
 | Where | Variable | Default |

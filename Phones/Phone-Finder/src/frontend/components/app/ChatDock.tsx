@@ -5,7 +5,19 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Button, ChatComposer, ChatLauncher, ChatMessage, ChatPanel, ChatQuestion, ChatWelcome, CompareTable, NetworkCombos, PhoneCard, PhoneTable, SpecMeter, useNarrow,
+  Button,
+  ChatComposer,
+  ChatLauncher,
+  ChatMessage,
+  ChatPanel,
+  ChatQuestion,
+  ChatWelcome,
+  CompareTable,
+  NetworkCombos,
+  PhoneCard,
+  PhoneTable,
+  SpecMeter,
+  useNarrow,
   type Starter,
 } from "@/components/pf";
 import { rangeText, SLIDERS, DEFAULTS } from "@/lib/filters";
@@ -19,7 +31,9 @@ export function ChatDock() {
   const end = useRef<HTMLDivElement>(null);
 
   // Keep the newest message in view.
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [chat.items, chat.open]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [chat.items, chat.open]);
 
   function openPhone(href: string, e?: MouseEvent) {
     e?.preventDefault();
@@ -29,11 +43,16 @@ export function ChatDock() {
 
   const size = chat.catalogueSize != null ? chat.catalogueSize.toLocaleString("en") : null;
   const starters: Starter[] = [
-    chat.page ? { label: "Tell me about the " + chat.page.name, hint: "Its key values, from our datasheet" } : { label: "Help me choose", hint: "Two questions, then three phones that fit" },
+    chat.page
+      ? { label: "Tell me about the " + chat.page.name, hint: "Its key values, from our datasheet" }
+      : { label: "Help me choose", hint: "Two questions, then three phones that fit" },
     { label: "Best battery for my budget", hint: "The biggest batteries in your price range" },
     { label: "Compare two phones", hint: "Side by side, the better value marked" },
   ];
-  const lastQuestionOpen = (() => { const l = chat.items[chat.items.length - 1]; return l?.kind === "question" && !l.answered; })();
+  const lastQuestionOpen = (() => {
+    const l = chat.items[chat.items.length - 1];
+    return l?.kind === "question" && !l.answered;
+  })();
 
   // Closing the chat returns focus to the launcher. The overlay can't record it as the opener:
   // the launcher is hidden as the panel opens, which drops its focus.
@@ -45,30 +64,44 @@ export function ChatDock() {
     wasOpen.current = chat.open;
   }, [chat.open]);
   // The launcher stays mounted, hidden while the chat is open.
-  const launcher = <ChatLauncher onClick={() => chat.setOpen(true)} style={chat.open ? { display: "none" } : undefined} />;
+  const launcher = (
+    <ChatLauncher onClick={() => chat.setOpen(true)} style={chat.open ? { display: "none" } : undefined} />
+  );
   if (!chat.open) return launcher;
 
   return (
     <>
-    {launcher}
-    <ChatPanel
-      subtitle={size ? `Answers from our catalogue of ${size} phones` : "Answers from our catalogue"}
-      onClose={() => chat.setOpen(false)}
-      actions={chat.items.length ? <Button variant="ghost" size="sm" onClick={chat.reset}>New chat</Button> : null}
-      composer={
-        <ChatComposer onSend={chat.sendText} disabled={chat.busy} suggestions={lastQuestionOpen || chat.busy ? [] : chat.suggestions}
-          placeholder="What do you need in a phone?" />
-      }
-    >
-      {chat.items.length === 0 ? (
-        <ChatWelcome starters={starters} onStart={(s) => chat.sendText(s.label)}>
-          {(size ? `I answer from our catalogue of ${size} phones.` : "I answer from our catalogue.")
-            + (chat.mode === "stub" ? " This is a demo for now: I understand only a few requests, like these." : "")}
-        </ChatWelcome>
-      ) : null}
-      {chat.items.map((it) => <Item key={it.id} it={it} openPhone={openPhone} />)}
-      <div ref={end} />
-    </ChatPanel>
+      {launcher}
+      <ChatPanel
+        subtitle={size ? `Answers from our catalogue of ${size} phones` : "Answers from our catalogue"}
+        onClose={() => chat.setOpen(false)}
+        actions={
+          chat.items.length ? (
+            <Button variant="ghost" size="sm" onClick={chat.reset}>
+              New chat
+            </Button>
+          ) : null
+        }
+        composer={
+          <ChatComposer
+            onSend={chat.sendText}
+            disabled={chat.busy}
+            suggestions={lastQuestionOpen || chat.busy ? [] : chat.suggestions}
+            placeholder="What do you need in a phone?"
+          />
+        }
+      >
+        {chat.items.length === 0 ? (
+          <ChatWelcome starters={starters} onStart={(s) => chat.sendText(s.label)}>
+            {(size ? `I answer from our catalogue of ${size} phones.` : "I answer from our catalogue.") +
+              (chat.mode === "stub" ? " This is a demo for now: I understand only a few requests, like these." : "")}
+          </ChatWelcome>
+        ) : null}
+        {chat.items.map((it) => (
+          <Item key={it.id} it={it} openPhone={openPhone} />
+        ))}
+        <div ref={end} />
+      </ChatPanel>
     </>
   );
 }
@@ -79,20 +112,46 @@ function Item({ it, openPhone }: { it: ThreadItem; openPhone: (href: string, e?:
   const chat = useChat();
   if (it.kind === "user") return <ChatMessage role="user">{it.text}</ChatMessage>;
   if (it.kind === "compare") {
-    return <CompareTable phones={it.data.phones} rows={it.data.rows} note={it.data.note} onOpen={(ph, e) => openPhone(ph.href!, e)} />;
+    return (
+      <CompareTable
+        phones={it.data.phones}
+        rows={it.data.rows}
+        note={it.data.note}
+        onOpen={(ph, e) => openPhone(ph.href!, e)}
+      />
+    );
   }
   if (it.kind === "table") {
     return (
-      <PhoneTable columns={CHAT_COLUMNS} onOpen={(r, e) => openPhone(r.href!, e)}
-        rows={it.data.items.map((r) => ({ href: r.href, brand: r.brand, name: r.name, image: r.image, cells: r.cells }))} />
+      <PhoneTable
+        columns={CHAT_COLUMNS}
+        onOpen={(r, e) => openPhone(r.href!, e)}
+        rows={it.data.items.map((r) => ({
+          href: r.href,
+          brand: r.brand,
+          name: r.name,
+          image: r.image,
+          cells: r.cells,
+        }))}
+      />
     );
   }
   if (it.kind === "meter") {
     const { brand, name, slug: _s, type: _t, ...m } = it.data;
-    return <div><p className="app-count">{brand + " " + name}</p><SpecMeter {...m} /></div>;
+    return (
+      <div>
+        <p className="app-count">{brand + " " + name}</p>
+        <SpecMeter {...m} />
+      </div>
+    );
   }
   if (it.kind === "combos") {
-    return <div><p className="app-count">{it.data.brand + " " + it.data.name}</p><NetworkCombos capabilities={it.data.capabilities} /></div>;
+    return (
+      <div>
+        <p className="app-count">{it.data.brand + " " + it.data.name}</p>
+        <NetworkCombos capabilities={it.data.capabilities} />
+      </div>
+    );
   }
   if (it.kind === "question") {
     const q = it.q;
@@ -102,35 +161,67 @@ function Item({ it, openPhone }: { it: ThreadItem; openPhone: (href: string, e?:
       const d = DEFAULTS[field] as [number, number];
       const hist = chat.facets?.[field]?.bins;
       return (
-        <ChatQuestion question={q.question} kind="range" done={it.answered}
-          range={{ ...base, histogram: hist, defaultValue: q.range.value, answer: (v) => sentence(rangeText(v, d, base.format!) || base.anyLabel || "Any") }}
+        <ChatQuestion
+          question={q.question}
+          kind="range"
+          done={it.answered}
+          range={{
+            ...base,
+            histogram: hist,
+            defaultValue: q.range.value,
+            answer: (v) => sentence(rangeText(v, d, base.format!) || base.anyLabel || "Any"),
+          }}
           onAnswer={(v, text) => chat.answer(q, v, text, it.id)}
-          onSkip={() => chat.answer(q, d, base.anyLabel || "Any", it.id)} />
+          onSkip={() => chat.answer(q, d, base.anyLabel || "Any", it.id)}
+        />
       );
     }
     return (
-      <ChatQuestion question={q.question} kind="choice" options={q.options} multiple={q.multiple} name={it.id} done={it.answered}
+      <ChatQuestion
+        question={q.question}
+        kind="choice"
+        options={q.options}
+        multiple={q.multiple}
+        name={it.id}
+        done={it.answered}
         onAnswer={(v, text) => chat.answer(q, v, text, it.id)}
-        onSkip={() => chat.answer(q, q.multiple ? [] : null, "Skip", it.id)} />
+        onSkip={() => chat.answer(q, q.multiple ? [] : null, "Skip", it.id)}
+      />
     );
   }
   const picks = it.picks?.length ? (
     <>
       {it.picks.map((p) => {
         const c = chat.cards[p.slug];
-        return c
-          ? <PhoneCard key={p.slug} {...c} compact note={p.note} onOpen={(e) => openPhone(c.href, e)} />
-          : <PhoneCard key={p.slug} brand="" name="" loading />;
+        return c ? (
+          <PhoneCard key={p.slug} {...c} compact note={p.note} onOpen={(e) => openPhone(c.href, e)} />
+        ) : (
+          <PhoneCard key={p.slug} brand="" name="" loading />
+        );
       })}
       {it.more ? (
-        <div><Button variant="ghost" size="sm" onClick={() => openPhone(it.more!.href)}>{`Show all ${it.more.count.toLocaleString("en")} in the catalogue`}</Button></div>
+        <div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => openPhone(it.more!.href)}
+          >{`Show all ${it.more.count.toLocaleString("en")} in the catalogue`}</Button>
+        </div>
       ) : null}
     </>
   ) : null;
   return (
     <>
-      <ChatMessage typing={it.typing && !it.text} error={!!it.error} picks={picks}>{it.text}</ChatMessage>
-      {it.error && it.retry ? <div><Button size="sm" onClick={() => chat.retry(it.id)}>Try again</Button></div> : null}
+      <ChatMessage typing={it.typing && !it.text} error={!!it.error} picks={picks}>
+        {it.text}
+      </ChatMessage>
+      {it.error && it.retry ? (
+        <div>
+          <Button size="sm" onClick={() => chat.retry(it.id)}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }

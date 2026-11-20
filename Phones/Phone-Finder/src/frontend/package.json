@@ -9,7 +9,11 @@
     "prebuild": "npm run tokens",
     "build": "next build",
     "start": "next start --port 3077",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm run typecheck"
   },
   "dependencies": {
     "next": "16.4.6",
@@ -20,6 +24,10 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "eslint-config-prettier": "^10.1.8",
+    "prettier": "^3.10.1",
     "typescript": "^5"
   }
 }

@@ -8,7 +8,10 @@ export interface CardData extends Omit<PhoneCardProps, "onOpen" | "loading" | "c
 export interface CatalogueItem extends CardData {
   cells: Record<string, string>;
 }
-export interface Histogram { stops: number[]; bins: number[] }
+export interface Histogram {
+  stops: number[];
+  bins: number[];
+}
 export interface Facets {
   price: Histogram & { unpriced: number };
   battery: Histogram;
@@ -36,10 +39,21 @@ export interface CatalogueResponse {
   didYouMean: { q: string; count: number } | null;
   items?: CatalogueItem[];
 }
-export interface DatasheetGroupData { title: string; rows?: { label: string; value: string }[]; combos?: Capabilities }
+export interface DatasheetGroupData {
+  title: string;
+  rows?: { label: string; value: string }[];
+  combos?: Capabilities;
+}
 export interface DatasheetData {
-  slug: string; brand: string; name: string; fullName: string;
-  released?: string; announced?: string; status?: string; image?: string; price?: string;
+  slug: string;
+  brand: string;
+  name: string;
+  fullName: string;
+  released?: string;
+  announced?: string;
+  status?: string;
+  image?: string;
+  price?: string;
   priceNote?: string | null;
   glance: SpecMeterProps[];
   catalogueSize: string;

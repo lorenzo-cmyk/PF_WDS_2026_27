@@ -59,9 +59,9 @@ OpenRouter yet: no key was available, everything was tested with scripted models
 - [ ] Make the API contract explicit: the chat request is a Pydantic model (`phonefinder/turn.py`); the responses
   are not yet. Add response models in FastAPI, and generate TypeScript types from the OpenAPI schema instead of
   the hand-written `src/frontend/lib/api.ts`.
-- [ ] Set up ESLint for the frontend (black and pylint are set up for the backend, see the README). No frontend
-  tests yet (the backend has 90): a runner for `lib/filters.ts` and the chat transports would be the start.
-- [ ] CI: nothing runs the tests, `ruff` and `tsc --noEmit` on a push.
+- [ ] No frontend tests yet (the backend has 90): a runner for `lib/filters.ts` and the chat transports would be
+  the start.
+- [ ] CI: nothing runs the backend tests, black and pylint, and the frontend's `npm run check` on a push.
 - [ ] `src/backend/phonefinder/format.py` rebuilds datasheet text from structured fields with many special
   cases. `tests/test_catalogue.py` renders every datasheet and looks for odd strings (empty brackets, trailing
   commas, stray spaces): run it after each new parse. It found three (a CPU with only a scope, a chipset with only
