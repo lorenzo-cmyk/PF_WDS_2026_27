@@ -34,6 +34,8 @@ describe("PhoneCard", () => {
     const link = screen.getByRole("link");
     fireEvent.click(link);
     expect(onOpen).toHaveBeenCalledTimes(1);
+    // The browser would follow a modified click; jsdom cannot, so the default is cancelled to keep it quiet.
+    link.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(link, { ctrlKey: true });
     expect(onOpen).toHaveBeenCalledTimes(1);
   });

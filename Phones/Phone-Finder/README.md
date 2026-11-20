@@ -62,12 +62,16 @@ goes in brackets: `http://[2001:db8::1]:8080`). No flags: the defaults are the o
 `uv run uvicorn app.main:app --reload` instead of `phonefinder-api`. Tests (no network, no key; the assistant runs on scripted stand-in models):
 
 ```bash
-cd src/backend && uv run pytest
-cd src/frontend && npm test
+cd src/backend && uv run pytest --cov
+cd src/frontend && npm run coverage
 ```
 
-The frontend's tests (Vitest, `src/frontend/tests/`) cover the URL state and wording of the filters, the chat's
-event stream (a mocked `fetch`), the slider scale and the main components (jsdom, Testing Library).
+Both fail below 90% coverage (backend: `fail_under` in `pyproject.toml`; frontend: `thresholds` in `vitest.config.ts`).
+`uv run pytest` and `npm test` run the tests without the coverage report. The frontend leaves out only the generated
+API types, `components/pf/types.ts` (types), `components/pf/index.ts` (a re-export) and the root layout.
+
+The frontend's tests (Vitest, `src/frontend/tests/`) cover the filters' URL state and wording, the chat's event stream
+(a mocked `fetch`), the slider scale and every component (jsdom, Testing Library).
 
 No file is longer than 1,000 lines (lock files aside): pylint and ESLint say so as you edit, and
 `tests/test_repo.py` checks every text file.
@@ -79,7 +83,7 @@ cd src/backend && uv run black phonefinder app tests && uv run pylint phonefinde
 ```
 
 Format, lint and test, frontend (Prettier, print width 120; ESLint with the Next.js, React hooks and
-typescript-eslint rules; the typecheck; then the tests), all with one command:
+typescript-eslint rules; the typecheck; then the tests with coverage), all with one command:
 
 ```bash
 cd src/frontend && npm run check
