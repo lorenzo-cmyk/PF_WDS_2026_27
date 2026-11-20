@@ -13,7 +13,10 @@
     "lint": "eslint .",
     "format": "prettier --write . ../shared ../backend/phonefinder ../../README.md ../../TODO.md",
     "format:check": "prettier --check . ../shared ../backend/phonefinder ../../README.md ../../TODO.md",
-    "check": "npm run format:check && npm run lint && npm run typecheck",
+    "pretest": "npm run tokens",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "api-types": "openapi-typescript ../shared/openapi.json -o lib/api-schema.d.ts"
   },
   "dependencies": {
@@ -22,14 +25,18 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
     "eslint-config-prettier": "^10.1.8",
+    "jsdom": "^31.0.1",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

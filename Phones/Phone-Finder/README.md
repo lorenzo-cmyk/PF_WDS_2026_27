@@ -63,7 +63,11 @@ goes in brackets: `http://[2001:db8::1]:8080`). No flags: the defaults are the o
 
 ```bash
 cd src/backend && uv run pytest
+cd src/frontend && npm test
 ```
+
+The frontend's tests (Vitest, `src/frontend/tests/`) cover the URL state and wording of the filters, the chat's
+event stream (a mocked `fetch`), the slider scale and the main components (jsdom, Testing Library).
 
 No file is longer than 1,000 lines (lock files aside): pylint and ESLint say so as you edit, and
 `tests/test_repo.py` checks every text file.
@@ -74,14 +78,14 @@ Format and lint, backend (black, line length 120; pylint, configured in `pyproje
 cd src/backend && uv run black phonefinder app tests && uv run pylint phonefinder app tests
 ```
 
-Format and lint, frontend (Prettier, print width 120; ESLint with the Next.js, React hooks and typescript-eslint
-rules; then the typecheck), all three with one command:
+Format, lint and test, frontend (Prettier, print width 120; ESLint with the Next.js, React hooks and
+typescript-eslint rules; the typecheck; then the tests), all with one command:
 
 ```bash
 cd src/frontend && npm run check
 ```
 
-`npm run format` rewrites the files; `npm run lint` and `npm run typecheck` run on their own. `design/` (the design
+`npm run format` rewrites the files; `npm run lint`, `npm run typecheck` and `npm test` run on their own. `design/` (the design
 system's sources) and the generated files are left alone. Prettier also formats this README, the TODO, the system
 prompt, the benchmark scenarios and `src/shared`. Where a rule is switched off for one line, the comment says why.
 
