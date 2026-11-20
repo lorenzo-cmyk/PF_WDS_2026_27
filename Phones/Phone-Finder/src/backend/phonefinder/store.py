@@ -39,7 +39,7 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   year INTEGER         year announced
   announced DATE, released DATE   release date may be NULL; month-only dates fall on the 1st
   status VARCHAR       NULL when available; else coming_soon, discontinued, cancelled, rumored
-  price_eur DOUBLE     approximate EUR price, NULL when the dataset has none
+  price_eur DOUBLE     MSRP in EUR (a list price: stores, discounts and promos may differ), NULL when the dataset has none
   screen_in DOUBLE     diagonal in inches
   weight_g DOUBLE
   battery_mah INTEGER  first battery listed

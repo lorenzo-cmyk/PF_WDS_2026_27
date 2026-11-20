@@ -175,7 +175,7 @@ export interface components {
             image?: string | null;
             /**
              * Price
-             * @description Approximate EUR price, e.g. "€279"; absent when the dataset has none
+             * @description MSRP in EUR, e.g. "€279"; absent when the dataset has none
              */
             price?: string | null;
             /**
@@ -220,7 +220,7 @@ export interface components {
             image?: string | null;
             /**
              * Price
-             * @description Approximate EUR price, e.g. "€279"; absent when the dataset has none
+             * @description MSRP in EUR, e.g. "€279"; absent when the dataset has none
              */
             price?: string | null;
             /**

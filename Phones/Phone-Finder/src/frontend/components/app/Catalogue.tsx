@@ -286,7 +286,7 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
 
   const count = data ? (
     <p className="app-count" aria-live="polite">
-      {data.total.toLocaleString("en") + (data.total === 1 ? " phone" : " phones") + " · prices are approximate"}
+      {data.total.toLocaleString("en") + (data.total === 1 ? " phone" : " phones") + " · prices are MSRP"}
       {data.hiddenBySort
         ? ` · ${data.hiddenBySort.toLocaleString("en")} without a € price are hidden while sorting by price`
         : ""}

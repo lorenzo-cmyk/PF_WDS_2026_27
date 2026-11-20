@@ -124,7 +124,7 @@ def test_datasheet_has_glance_and_groups(catalogue):
     )
     d = C.datasheet(catalogue, ph)
     assert [g["label"] for g in d["glance"]] == ["Price", "Battery", "Screen", "Weight"]
-    assert d["groups"] and d["fullName"] == ph.rec["name"] and d["priceNote"] == "Approximate"
+    assert d["groups"] and d["fullName"] == ph.rec["name"] and d["priceNote"].startswith("MSRP")
 
 
 # Odd strings the formatter must never produce (see TODO: "render every datasheet and look for odd strings").

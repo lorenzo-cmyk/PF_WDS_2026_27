@@ -546,7 +546,7 @@
        }
       ],
       "title": "Price",
-      "description": "Approximate EUR price, e.g. \"€279\"; absent when the dataset has none"
+      "description": "MSRP in EUR, e.g. \"€279\"; absent when the dataset has none"
      },
      "new": {
       "anyOf": [
@@ -651,7 +651,7 @@
        }
       ],
       "title": "Price",
-      "description": "Approximate EUR price, e.g. \"€279\"; absent when the dataset has none"
+      "description": "MSRP in EUR, e.g. \"€279\"; absent when the dataset has none"
      },
      "new": {
       "anyOf": [

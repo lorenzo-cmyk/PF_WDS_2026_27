@@ -7,7 +7,10 @@ phones), on phones and laptops, light and dark. The chat answers with the LLM as
 For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no Origin
 check on the WebSocket, no frontend tests, no CI.
 
-Prices are euros only: other currencies are never shown, on cards, datasheets or in the assistant's answers.
+Prices are euros only, and they are MSRP: the list prices of the datasheets, which can differ from store prices
+(discounts, promotions). The app calls them MSRP, never "approximate"; a phone without a € price simply has none
+listed. Other currencies are never shown, on cards, datasheets or in the assistant's answers. The design
+system's brand book still says "approximate" and "every phone is due to get a price": to correct there.
 A price filter or sort leaves out phones without a € price and says how many (the design system's READMEs
 that say such phones "go last" are the ones to correct).
 
@@ -33,13 +36,6 @@ The assistant has been tried against OpenRouter by hand (see README, "The assist
 - [ ] A chart component for arbitrary query results would have to be added to the design system first.
 - [ ] Sessions live in memory (2 h): a backend restart ends every conversation, while the chat in the browser still
       shows it (sessionStorage).
-
-## Prices
-
-- [ ] 496 of the 2,295 phones have no € price (343 have no price at all); the brand book says every
-      phone is due to get one. Until then a price filter or sort leaves them out and says how many.
-- [ ] When real prices arrive: drop "prices are approximate" from the count line and "Approximate"
-      under the datasheet price (`priceNote`), as the brand book says.
 
 ## Quality
 

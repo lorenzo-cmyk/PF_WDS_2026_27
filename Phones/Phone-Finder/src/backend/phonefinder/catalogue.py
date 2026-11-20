@@ -428,7 +428,7 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
         **{k: c[k] for k in ("slug", "brand", "name", "released", "announced", "status", "image", "price") if k in c},
         **({"new": True} if is_new(ph) else {}),
         "fullName": ph.rec["name"],
-        "priceNote": "Approximate" if "price" in c else None,
+        "priceNote": "MSRP, may differ from store prices" if "price" in c else None,
         "glance": glance(cat, ph),
         "catalogueSize": f"{len(cat.phones):,}",
         "groups": groups,

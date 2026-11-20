@@ -268,7 +268,7 @@ class Script:
             if c.get("released")
             else (f"Announced {c['announced']}" if c.get("announced") else "Its date is not listed")
         )
-        price = f" Its approximate price is {c['price']}." if c.get("price") else " Its € price is not listed."
+        price = f" Its MSRP is {c['price']}." if c.get("price") else " Its € price is not listed."
         body = (
             f"The {ph.rec['name']} has "
             + (

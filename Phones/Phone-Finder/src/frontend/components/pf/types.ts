@@ -120,7 +120,7 @@ export interface Phone {
   status?: string;
   /** picture.file: 160×212 JPEG on white */
   image?: string;
-  /** Approximate € price, e.g. "€279"; omit when the dataset has no EUR amount */
+  /** MSRP in €, e.g. "€279"; omit when the dataset has no EUR amount */
   price?: string;
   /** Released in the last three months: shows the `new` badge next to the date */
   new?: boolean;
