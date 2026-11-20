@@ -1,0 +1,6 @@
+# Matches decided by a person, kept in git. They win over the algorithm (src/matching).
+#
+#   idealo_id <TAB> gsmarena_id | none <TAB> note (optional)
+#
+# "none": the product has no phone on GSMArena (it leaves the review list).
+# The list to look at is data/parsed/<snapshot>/review.tsv.

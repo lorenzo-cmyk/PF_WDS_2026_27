@@ -33,3 +33,13 @@ def prune(v, flags: frozenset[str] | set[str]):
     if isinstance(v, list):
         return [prune(x, flags) for x in v]
     return v
+
+
+def report_validation(errors: list[str], what: str) -> bool:
+    """Print the validation errors of a run (the first twenty); True when there are any."""
+    print(f"validation errors ({what}): {len(errors)}")
+    for error in errors[:20]:
+        print("  ", error)
+    if errors:
+        print("nothing written")
+    return bool(errors)

@@ -36,7 +36,7 @@ from pydantic import ValidationError
 
 from ..scraper.store import read_plan
 from .models import DOCUMENTS
-from .text import prune
+from .text import prune, report_validation
 from .tiles import page_product_ids, parse_tile, split_tiles
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -272,11 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     for problem in problems:
         print("problem:", problem)
     out, errors = validate(out)
-    print(f"validation errors (Pydantic models): {len(errors)}")
-    for error in errors[:20]:
-        print("  ", error)
-    if errors:
-        print("nothing written")
+    if report_validation(errors, "Pydantic models"):
         return 1
     target = OUT_DIR / directory.name
     write(out, target)

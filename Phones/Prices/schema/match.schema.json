@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:idealo-prices:match:1",
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "description": "A GSMArena phone that came close.",
+      "properties": {
+        "gsmarena_id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "slug": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "score": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "gsmarena_id",
+        "slug",
+        "name",
+        "score"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "description": "One figure both sides give, and whether they fit.",
+      "properties": {
+        "name": {
+          "enum": [
+            "inches",
+            "battery_mah",
+            "chipset",
+            "memory",
+            "camera_mp",
+            "generation",
+            "year",
+            "region"
+          ],
+          "type": "string"
+        },
+        "idealo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "what idealo says"
+        },
+        "gsmarena": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "what GSMArena says"
+        },
+        "agrees": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "gsmarena",
+        "agrees"
+      ],
+      "title": "Fact",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What the matching says about one idealo product.",
+  "properties": {
+    "_schema": {
+      "const": "idealo.match/1",
+      "type": "string"
+    },
+    "snapshot": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "idealo_id": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "name": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "brand": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "matched",
+        "ambiguous",
+        "unmatched"
+      ],
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "algorithm",
+        "override"
+      ],
+      "type": "string"
+    },
+    "gsmarena_id": {
+      "description": "the phone, when matched",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "slug": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "gsmarena_name": {
+      "description": "the phone's name on GSMArena",
+      "minLength": 1,
+      "type": "string"
+    },
+    "confidence": {
+      "description": "high: the phone's whole name is in the product's, the score is high and the next phone is far behind",
+      "enum": [
+        "high",
+        "medium"
+      ],
+      "type": "string"
+    },
+    "score": {
+      "type": "number"
+    },
+    "margin": {
+      "description": "the score's lead over the next phone",
+      "type": "number"
+    },
+    "left_over": {
+      "description": "words of the product's name that are not the phone's: colours, ...",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "missing": {
+      "description": "words of the phone's name that the product's name lacks",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "facts": {
+      "description": "what was compared with the matched (or best) phone",
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "candidates": {
+      "description": "the other phones that came close, best first",
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "reason": {
+      "description": "unmatched: no phone of the brand shares a word, or none fits",
+      "enum": [
+        "no_candidate",
+        "low_score"
+      ],
+      "type": "string"
+    },
+    "note": {
+      "description": "the override's note",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "_schema",
+    "snapshot",
+    "idealo_id",
+    "name",
+    "brand",
+    "status",
+    "method"
+  ],
+  "title": "idealo.match/1",
+  "type": "object"
+}

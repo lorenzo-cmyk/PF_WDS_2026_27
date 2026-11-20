@@ -1,0 +1,139 @@
+"""
+Match every idealo product to a GSMArena phone, or say why not.
+
+Each product is scored against the phones of its brand (see score.py). The best candidate is a
+match when it scores high enough and clearly beats the next different phone; a close call is
+`ambiguous` and goes to a person, and a product with nothing close is `unmatched`. Phones that
+differ only by region ('(China)') count as one when the product does not say which it is.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+
+from .names import strip_leading, tokens
+from .pool import Device
+from .score import Candidate, Vocabulary, score_candidate
+from .variants import learn_lexicon
+
+ACCEPT = 5.0  # the best candidate must score at least this to be a match
+REVIEW = 3.0  # below this, nothing is close enough to be worth a look
+MARGIN = 1.0  # ... and beat the next different phone by this much
+HIGH_SCORE, HIGH_MARGIN = 8.0, 2.0
+MODEL_WORD_NAMES = 60  # a word in this many GSMArena names is a model word (Pro, Ultra, ...)
+KEPT = 3  # candidates kept for a close call
+
+
+@dataclass
+class Decision:
+    """What the matching says about one product."""
+
+    status: str  # matched | ambiguous | unmatched
+    best: Candidate | None
+    others: list[Candidate]
+    margin: float | None
+    confidence: str | None
+
+
+class Matcher:
+    """Matches idealo products against a pool of GSMArena phones."""
+
+    def __init__(self, pool: list[Device], products: list[dict]):
+        self.brand_words = self._brand_words(pool, products)
+        counts = Counter(w for d in pool for w in set(tokens(d.full_name)))
+        model_words = frozenset(w for w, n in counts.items() if n >= MODEL_WORD_NAMES)
+        self.vocabulary = Vocabulary(learn_lexicon(products, model_words), model_words)
+        self.index: dict[str, list[Device]] = defaultdict(list)
+        self.words: dict[int, list[str]] = {}
+        for device in pool:
+            words = tokens(device.full_name)
+            self.words[device.gsmarena_id] = strip_leading(words, self.brand_words)
+            for word in set(self._lead(words)) | set(tokens(device.brand)):
+                self.index[word].append(device)
+
+    @staticmethod
+    def _brand_words(pool: list[Device], products: list[dict]) -> frozenset[str]:
+        found: set[str] = set()
+        for device in pool:
+            found.update(tokens(device.brand))
+        for product in products:
+            found.update(tokens(product["brand"]))
+        return frozenset(found)
+
+    def _lead(self, words: list[str]) -> list[str]:
+        lead = []
+        for word in words:
+            if word not in self.brand_words:
+                break
+            lead.append(word)
+        return lead
+
+    def candidates(self, product: dict) -> list[Candidate]:
+        """Every phone of the product's brand that shares a model word with it, best first."""
+        words = tokens(product["name"])
+        found: dict[int, Device] = {}
+        for word in set(self._lead(words)) | set(tokens(product["brand"])):
+            for device in self.index.get(word, ()):
+                found[device.gsmarena_id] = device
+        mine = strip_leading(words, self.brand_words)
+        scored = [
+            score_candidate(
+                product,
+                mine,
+                device,
+                self.words[device.gsmarena_id],
+                self.vocabulary,
+            )
+            for device in found.values()
+            if set(self.words[device.gsmarena_id]) & set(mine)
+        ]
+        return sorted(scored, key=lambda c: (-c.score, c.device.region is not None))
+
+    def score_one(self, product: dict, device: Device) -> Candidate:
+        """The score of one given phone for the product (for a person's override)."""
+        words = strip_leading(tokens(product["name"]), self.brand_words)
+        return score_candidate(
+            product,
+            words,
+            device,
+            self.words[device.gsmarena_id],
+            self.vocabulary,
+        )
+
+    def decide(self, product: dict) -> Decision:
+        """Match, ambiguous or unmatched, with the candidates that mattered."""
+        ranked = _one_per_model(self.candidates(product), product)
+        if not ranked or ranked[0].score < REVIEW:
+            return Decision("unmatched", None, ranked[:KEPT], None, None)
+        best, others = ranked[0], ranked[1:]
+        margin = best.score - others[0].score if others else None
+        if best.score >= ACCEPT and (margin is None or margin >= MARGIN):
+            high = (
+                best.score >= HIGH_SCORE
+                and (margin is None or margin >= HIGH_MARGIN)
+                and not best.missing  # the whole name of the phone is in the product's
+                and not best.unexplained  # and the rest of it is memory, colour, generation
+            )
+            return Decision(
+                "matched", best, others[: KEPT - 1], margin, "high" if high else "medium"
+            )
+        return Decision("ambiguous", best, others[: KEPT - 1], margin, None)
+
+
+def _one_per_model(ranked: list[Candidate], product: dict) -> list[Candidate]:
+    """Phones with the same name are regional versions of one model: keep the best of them,
+    preferring the plain one unless the product says it is a regional version."""
+    says_region = bool(product["specs"].get("market"))
+    kept: dict[str, Candidate] = {}
+    for candidate in ranked:
+        key = candidate.device.full_name.lower()
+        current = kept.get(key)
+        if current is None or (
+            not says_region
+            and current.device.region is not None
+            and candidate.device.region is None
+            and candidate.score >= current.score - 0.5
+        ):
+            kept[key] = candidate
+    return sorted(kept.values(), key=lambda c: -c.score)

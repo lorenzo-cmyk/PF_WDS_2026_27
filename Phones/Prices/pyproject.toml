@@ -1,7 +1,7 @@
 [project]
 name = "gsmarena-prices"
 version = "0.1.0"
-description = "Raw HTML snapshot of the idealo.it smartphone catalogue (a real Chrome driven by Playwright) and offline parsers to validated JSON Lines"
+description = "Raw HTML snapshot of the idealo.it smartphone catalogue (a real Chrome driven by Playwright) offline parsers to validated JSON Lines, and the matching of its products to GSMArena phones"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

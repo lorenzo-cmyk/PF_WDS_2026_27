@@ -26,6 +26,16 @@ Prices/
     schemas.py      writes schema/ from the models (--check: fail if out of date)
     base_models.py  shared base model and field types
     text.py         Italian numbers, whitespace, pruning
+  src/matching/
+    cli.py          `uv run python -m src.matching`: match, apply overrides, validate, write
+    match.py        decides per product: matched, ambiguous or unmatched
+    score.py        a phone's fit to a product: the name, then the facts both sides give
+    pool.py         the GSMArena side: Datasheets' parsed phones, reduced to what is compared
+    variants.py     what idealo adds to a model's name (memory, colours), learned from idealo
+    names.py        names as tokens; brand words stripped so that both sites meet
+    overrides.py    reads overrides.tsv
+    models.py       the match document (the JSON Schema comes from it)
+  overrides.tsv     matches decided by a person (in git)
   schema/           JSON Schemas of every output document (generated)
   tests/            pytest suite (offline: a fake site, synthetic pages)
   data/             the snapshots and the Chrome profile (not in git)
@@ -128,6 +138,52 @@ Exit status: 0 if all is well, 1 if validation failed (nothing written) or a pro
 (files written): a page that no longer matches its manifest's sha256, a tile count that differs
 from the manifest's or from the product ids the page announces, a slice whose tiles do not add up
 to the count the site announced.
+
+## Matching to GSMArena
+
+```sh
+uv run python -m src.matching                          # the latest parsed snapshot
+uv run python -m src.matching --snapshot 2026-11-20
+```
+
+Offline: reads `data/parsed/<date>/products.jsonl` and the phones of `../Datasheets/data/parsed/`
+(`devices.jsonl`, `datasheets.jsonl`; the two subprojects meet at those files, not at imports),
+and writes `matches.jsonl` (one document per product, `schema/match.schema.json`) and `review.tsv`
+next to them.
+
+**Many products, few phones.** Most idealo products are one phone in a colour and a memory size
+(`Apple iPhone 17 256GB Black`), so many products map to one `gsmarena_id`. Memory and colour are
+not part of the match: memory is a fact that is checked, colours are words learned from idealo
+itself (what a product adds to the shorter name of one with the same display, battery and
+chipset).
+
+**How a product is scored against the phones of its brand** (`score.py`, every figure is kept in
+the document as `facts`):
+
+- *name*: how much of the phone's name the product's name holds; what is left over costs a little
+  (more for a word like Pro or Ultra, more still for a model number: 'A14' is not 'M13'). A phone
+  with another model number than the product never matches by facts alone.
+- *facts both sides give*: display (±0.15"), battery (±7%), chipset, memory combinations, camera,
+  4G/5G, announcement year, regional version. A fact only one side gives is not counted; a
+  conflict weighs more than an agreement.
+- Phones that differ only by region (`(China)`) are one model unless the product says its market.
+
+**`status`**: `matched` (best phone scores high enough and clearly beats the next different
+one; `confidence` is `high` when the phone's whole name is in the product's and what is left is
+only memory, generation or a known colour), `ambiguous` (a close call: the best phones are in
+`candidates`), `unmatched` (`reason`: `no_candidate`, no phone of the brand shares a word, as for
+brands GSMArena does not have; or `low_score`).
+
+**Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`, `gsmarena_id` or
+`none`, a note. It always wins, and keeps the answer across snapshots. Work through `review.tsv`
+(ambiguous products and near misses), add lines to `overrides.tsv`, run again.
+
+Exit status: 0 if all is well, 1 if validation failed (nothing written) or an override names a
+phone GSMArena does not have (files written). Products that are ambiguous or unmatched are the
+review list, not a failure.
+
+There is no ground truth to measure against: the score is checked by reading samples, and by the
+parser's own consistency (variants of a model get the same phone).
 
 ## Slices: the 14-page limit
 
