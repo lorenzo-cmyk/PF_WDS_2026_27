@@ -22,7 +22,10 @@ def p_battery_type(row):
             for p in items_of(part):
                 m = re.fullmatch(rf"({CHEM} )?(\d+)(?: ?mAh)?(?: battery)?(?: \((.+)\))?", p)
                 if m and "mah" not in b:
-                    b["chemistry"] = (m.group(1) or "").strip() or None
+                    chemistry = (m.group(1) or "").strip() or None
+                    if b.get("chemistry") and chemistry and b["chemistry"] != chemistry:
+                        b["notes"].append(b["chemistry"])  # 'Li-Ion, Li-Po 3000 mAh': both kept
+                    b["chemistry"] = chemistry or b.get("chemistry")
                     b["mah"] = int(m.group(2))
                     b["scope"] = "; ".join(x for x in (m.group(3), b["scope"]) if x) or None
                 elif p.lower() in ("removable", "user replaceable", "user-replaceable"):
@@ -107,7 +110,7 @@ def p_sar(row):
     out = {}
     for value, where in re.findall(rf"({NUM}) W/kg \((head|body)\)", text):
         out[f"{where}_w_kg"] = n(value)
-    rest = re.sub(rf"{NUM} W/kg \((head|body)\)", "", text).strip()
+    rest = re.sub(rf"{NUM} W/kg \((head|body)\)", "", text).strip(" \t\n,;")
     if rest:
         out["notes"] = [rest]
     return out

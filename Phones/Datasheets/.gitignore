@@ -7,3 +7,8 @@ __pycache__/
 *.part
 
 .venv/
+
+# Tooling
+.coverage
+.pytest_cache/
+.ruff_cache/

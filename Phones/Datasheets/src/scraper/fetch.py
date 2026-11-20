@@ -180,7 +180,8 @@ def select_slugs(args, known: dict[str, dict]) -> list[str]:
         return targets_from_args(args.targets)
     if not known:
         sys.exit(
-            "data/phones.tsv is empty: run `python3 -m src.scraper discover` first (or pass slugs)."
+            "data/phones.tsv is empty: run `uv run python -m src.scraper discover` first "
+            "(or pass slugs)."
         )
     rows = [r for r in known.values() if r.get("kind", "phone") == "phone"]
     if args.brand:

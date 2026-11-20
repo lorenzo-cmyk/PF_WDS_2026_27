@@ -74,7 +74,7 @@ GLOBAL_FLAGS = {
 def build_parser() -> argparse.ArgumentParser:
     """Return the argument parser of the four commands."""
     ap = argparse.ArgumentParser(
-        prog="python3 -m src.scraper",
+        prog="uv run python -m src.scraper",
         description=DESCRIPTION,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

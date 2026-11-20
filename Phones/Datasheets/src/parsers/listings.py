@@ -22,7 +22,7 @@ missing provenance file, phones.tsv disagreeing with this parse. The brand count
 differ from the index are printed as a warning and do not change it (see "Known limits" in
 README.md).
 
-    .venv/bin/python -m src.parsers.listings     # parse, validate, write, print a coverage report
+    uv run python -m src.parsers.listings     # parse, validate, write, print a coverage report
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 LISTINGS_DIR = DATA / "listings"
 OUT_DIR = DATA / "parsed"
-PHONES_TSV = DATA / "phones.tsv"  # written by `python3 -m src.scraper discover`
+PHONES_TSV = DATA / "phones.tsv"  # written by `uv run python -m src.scraper discover`
 BASE = "https://www.gsmarena.com/"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 PLACEHOLDER_IMAGE = "/bigpic/smartphone.jpg"
@@ -352,7 +352,7 @@ def parse_blurb(blurb: str | None) -> tuple[dict, list[str]]:
     warnings: list[str] = []
     out = {"full_name": None, "os": None, "blurb_type": None}
     out.update(announcement=parse_announcement(None), specs=parse_specs(None, []))
-    if blurb is None:
+    if blurb is None or not blurb.strip():
         return out, ["blurb: missing"]
     m = next((m for rx in BLURB_RES if (m := rx.match(blurb))), None)
     if not m:
@@ -792,6 +792,8 @@ def main() -> int:
     problems += more
     out = {"brands": brands, "pages": pages, "devices": devices}
     out = {k: [prune(d, FLAGS) for d in docs] for k, docs in out.items()}
+    for device in out["devices"]:
+        device.setdefault("specs", {})  # required by the model, but prune drops an empty one
     problems += check_pages(out["pages"], out["brands"]) + check_against_tsv(out["devices"])
     print(f"brands {len(out['brands'])}, pages {len(out['pages'])}, devices {len(out['devices'])}")
     for p in problems:

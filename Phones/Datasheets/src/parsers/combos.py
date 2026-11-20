@@ -1,10 +1,10 @@
 """
 Parses the saved CA / EN-DC combos list (data/combos/phone-combo-data.js, downloaded by
-`python3 -m src.scraper combos`) into data/parsed/combos.jsonl, one document per phone,
+`uv run python -m src.scraper combos`) into data/parsed/combos.jsonl, one document per phone,
 validated with combo_models.py. Each phone is matched to a GSMArena device of
 data/parsed/devices.jsonl (run src.parsers.listings first) by name.
 
-    .venv/bin/python -m src.parsers.combos
+    uv run python -m src.parsers.combos
 
 The list was made for Taiwan's networks (CHT, FET, TWM), whose bands are largely
 Italy's: B1, B3, B7, B28, n1, n28, n38, n78 (not B20, B32, B40).
@@ -414,7 +414,10 @@ def report(docs: list[dict], problems: list[str], unmatched: list[str]) -> list[
 
 def main() -> int:
     """Parse, validate, write, report."""
-    for path, hint in ((SRC, "python3 -m src.scraper combos"), (DEVICES, "src.parsers.listings")):
+    for path, hint in (
+        (SRC, "uv run python -m src.scraper combos"),
+        (DEVICES, "src.parsers.listings"),
+    ):
         if not path.exists():
             print(f"{path.relative_to(ROOT)} is missing: run {hint} first")
             return 1
