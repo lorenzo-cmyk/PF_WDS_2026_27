@@ -200,7 +200,7 @@ result = assistant.run_sync(Conversation(), "Best battery under €300")   # .ev
 **Benchmarks.** `phonefinder/bench/scenarios/*.yaml` hold scripted conversations (user lines, answers to the
 assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
-appears in what the assistant read, no SQL errors, at most three questions before phones, "that isn't in
+appears in what the assistant read, no SQL errors, "that isn't in
 our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
 tool call) and prints pass rate, time, tokens and tool calls per scenario and model.
 

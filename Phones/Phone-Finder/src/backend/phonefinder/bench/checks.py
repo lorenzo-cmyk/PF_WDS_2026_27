@@ -85,16 +85,6 @@ def slugs_exist(run, arg, store):
     return not bad, "unknown: " + ", ".join(bad)
 
 
-def max_questions_before_picks(run, arg, store):
-    n = 0
-    for e in _all_events(run):
-        if e["type"] == "question":
-            n += 1
-        if e["type"] in ("picks", "compare", "table"):
-            break
-    return n <= int(arg), f"{n} questions"
-
-
 def ends_with(run, arg, store):
     kinds = [e["type"] for e in _all_events(run)]
     return arg in kinds, ""
@@ -167,7 +157,6 @@ CHECKS: dict[str, Callable[[Any, Any, Any], tuple[bool, str]]] = {
         picks_min,
         picks_where,
         slugs_exist,
-        max_questions_before_picks,
         ends_with,
         text_contains_any,
         text_contains_sql,

@@ -33,7 +33,6 @@
     - answer_choice: [battery]
   checks:
     emitted: [question, picks]
-    max_questions_before_picks: 3
     picks_where: "price_eur <= 500"
 
 - id: compare-two

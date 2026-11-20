@@ -20,7 +20,7 @@ frontend on `npm start`, everything through the Next.js proxy (the only public a
 start; a new parse means restarting. No Docker, no process manager, no CDN, no logs beyond the console.
 
 The assistant is left as free as possible: its limits are the per-turn ones (requests, tokens, time) and the
-read-only store; the system prompt guides how many questions it asks, nothing enforces it in code.
+read-only store; nothing limits how many questions it asks, in the prompt or in the code.
 
 ## The assistant
 
