@@ -6,7 +6,8 @@ phones), on phones and laptops, light and dark. The chat answers with the LLM as
 
 Chrome only: no other browser is supported or tried.
 
-For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no frontend tests, no CI.
+For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no frontend tests, no CI, and the chat's streamed events stay
+described by hand in `lib/chat.ts` (the HTTP responses have generated types, the events do not).
 
 Prices are euros only, and they are MSRP: the list prices of the datasheets, which can differ from store prices
 (discounts, promotions). The app calls them MSRP, never "approximate"; a phone without a € price simply has none
@@ -41,11 +42,6 @@ The assistant has been tried against OpenRouter by hand (see README, "The assist
 - [ ] A chart component for arbitrary query results would have to be added to the design system first.
 - [ ] Sessions live in memory (2 h): a backend restart ends every conversation, while the chat in the browser still
       shows it (sessionStorage).
-
-## Quality
-
-- [ ] The chat's events are not in the API contract (`lib/chat.ts` is hand-written): Pydantic models for them
-      would let the OpenAPI schema and the generated types cover them too.
 
 ## Elsewhere
 
