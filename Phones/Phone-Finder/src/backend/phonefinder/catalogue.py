@@ -26,7 +26,7 @@ SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery"
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
 SWITCHES = ["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
-NEW_DAYS = 92  # a phone is "new" for about three months after its release
+NEW_DAYS = 90  # a phone is "new" for 90 days after its release
 
 
 def is_new(ph: Phone, today: dt.date | None = None) -> bool:
