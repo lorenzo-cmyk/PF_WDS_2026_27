@@ -1,0 +1,11 @@
+# Downloaded snapshot (raw pages, manifest, Chrome profile) -- not source code
+data/
+
+__pycache__/
+*.pyc
+
+.venv/
+
+# Tooling
+.coverage
+.pytest_cache/

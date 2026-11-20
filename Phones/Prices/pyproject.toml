@@ -1,0 +1,45 @@
+[project]
+name = "gsmarena-prices"
+version = "0.1.0"
+description = "Raw HTML snapshot of the idealo.it smartphone catalogue, fetched by driving a real Chrome with Playwright"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["playwright>=1.55"]
+
+[dependency-groups]
+dev = [
+    "black>=26.1",
+    "pylint>=4.1",
+    "pytest>=9",
+    "pytest-cov>=7.1",
+]
+
+[tool.uv]
+# An application run as modules (`uv run python -m src.scraper ...`), not an installable package.
+package = false
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.black]
+line-length = 100
+target-version = ["py310"]
+
+[tool.pylint.main]
+ignore = [".venv"]
+
+[tool.pylint.format]
+max-line-length = 100
+max-module-lines = 1000
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+# Needs a real Chrome: exercised by running the scraper, not by the offline suite
+omit = ["src/scraper/browser.py"]
+
+[tool.coverage.report]
+fail_under = 90  # `uv run pytest --cov` fails below this
+show_missing = true
+skip_covered = true

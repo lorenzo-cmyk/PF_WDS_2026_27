@@ -1,0 +1,155 @@
+"""Arguments, wiring and exit statuses."""
+
+import argparse
+import logging
+import sys
+from contextlib import AbstractContextManager
+from datetime import date
+from pathlib import Path
+from typing import Callable, Sequence
+
+from . import config
+from .browser import open_chrome
+from .errors import Blocked, ScraperError
+from .fetch import Fetcher, fetch_catalog
+from .catalog import fits
+from .store import Snapshot, read_plan
+
+log = logging.getLogger("prices")
+
+EXIT_OK, EXIT_ERROR, EXIT_STOPPED = 0, 1, 2
+
+BrowserFactory = Callable[..., AbstractContextManager[Fetcher]]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command line."""
+    parser = argparse.ArgumentParser(prog="python -m src.scraper", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    fetch = commands.add_parser("fetch", help="save the catalogue pages as raw HTML")
+    fetch.add_argument("--snapshot", help="snapshot name (default: today, YYYY-MM-DD)")
+    fetch.add_argument("--refresh", action="store_true", help="download saved pages again")
+    fetch.add_argument("--max-pages", type=int, metavar="N", help="stop each slice after page N")
+    fetch.add_argument(
+        "--only",
+        metavar="KEYS",
+        help="only the slices whose key starts with one of these (comma-separated)",
+    )
+    fetch.add_argument(
+        "--delay",
+        type=float,
+        default=config.DELAY_SECONDS,
+        metavar="SECONDS",
+        help="pause between pages, up to %(default)s x1.5 (default %(default)s)",
+    )
+    fetch.add_argument(
+        "--headless",
+        action="store_true",
+        help="no Chrome window (Akamai is more likely to refuse it)",
+    )
+    fetch.add_argument("--chrome", metavar="PATH", help="Chrome executable (or set CHROME_PATH)")
+    fetch.add_argument(
+        "--cdp-url",
+        metavar="URL",
+        help="attach to a running Chrome instead, e.g. http://localhost:9222",
+    )
+
+    status = commands.add_parser("status", help="what a snapshot holds and what is missing")
+    status.add_argument("--snapshot", help="snapshot name (default: the latest)")
+    return parser
+
+
+def _latest_snapshot(root: Path) -> str | None:
+    names = sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+    return names[-1] if names else None
+
+
+def cmd_fetch(args: argparse.Namespace, browser: BrowserFactory, root: Path) -> int:
+    """`fetch`: save the catalogue slices."""
+    name = args.snapshot or date.today().isoformat()
+    directory = root / name
+    log.info("snapshot %s", directory)
+    only = [key for key in (args.only or "").split(",") if key] or None
+    with browser(chrome=args.chrome, headless=args.headless, cdp_url=args.cdp_url) as fetcher:
+        try:
+            summary = fetch_catalog(
+                fetcher,
+                directory,
+                refresh=args.refresh,
+                max_pages=args.max_pages,
+                only=only,
+                delay=args.delay,
+            )
+        except Blocked as error:
+            log.error("%s", error)
+            log.error("stopped; run the same command again to resume")
+            return EXIT_STOPPED
+    log.info(
+        "done: %d slices, %d pages fetched, %d already saved",
+        summary.slices,
+        summary.fetched,
+        summary.skipped,
+    )
+    if summary.truncated:
+        log.warning(
+            "%d slices are cut off at 14 pages: %s",
+            len(summary.truncated),
+            ", ".join(summary.truncated),
+        )
+    return EXIT_OK
+
+
+def cmd_status(args: argparse.Namespace, root: Path) -> int:
+    """`status`: what a snapshot holds."""
+    name = args.snapshot or _latest_snapshot(root)
+    plan = read_plan(root / name) if name else None
+    if plan is None:
+        print("no snapshot with a plan yet: run `fetch` first")
+        return EXIT_ERROR
+    slices = [(one, Snapshot(root / name / one.key)) for one in plan.slices]
+    complete = [
+        one.key
+        for one, snap in slices
+        if snap.pages and snap.expected_pages() and not snap.missing()
+    ]
+    todo = [one.key for one, _ in slices if one.key not in complete]
+    cut = [one.key for one, snap in slices if not fits(snap.total)]
+    pages = sum(len(snap.pages) for _, snap in slices)
+    tiles = sum(e["items"] for _, snap in slices for e in snap.pages.values())
+    size = sum(e["bytes"] for _, snap in slices for e in snap.pages.values())
+    print(
+        f"snapshot {name}: {len(complete)}/{len(slices)} slices complete, {pages} pages, "
+        f"{tiles} product tiles, {size / 1_048_576:.1f} MiB"
+    )
+    if todo:
+        print(f"to fetch {len(todo)}: " + ", ".join(todo[:12]) + (" ..." if len(todo) > 12 else ""))
+    if cut:
+        print(f"cut off at 14 pages {len(cut)}: " + ", ".join(cut))
+    announced = sum(snap.total or one.count or 0 for one, snap in slices)
+    if plan.total and announced != plan.total:
+        print(f"coverage: the slices announce {announced} of {plan.total} products")
+    return EXIT_OK
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    browser: BrowserFactory = open_chrome,
+    root: Path = config.SNAPSHOTS_DIR,
+) -> int:
+    """Run the command line; returns the exit status."""
+    logging.basicConfig(
+        level=logging.INFO,
+        stream=sys.stderr,
+        format="%(asctime)s %(levelname)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "fetch":
+            return cmd_fetch(args, browser, root)
+        return cmd_status(args, root)
+    except ScraperError as error:
+        log.error("%s", error)
+        return EXIT_ERROR
