@@ -134,8 +134,9 @@ def fetch_slice(  # pylint: disable=too-many-arguments
 ) -> tuple[int, int]:
     """Save the pages of one slice into `snapshot`; returns (fetched, skipped).
 
-    The loop runs to the last page the pagination bar announces, or to the page after which the
-    site answers with page 1. A page that stays invalid raises Blocked; what was saved stays saved.
+    The loop runs to the last page the pagination bar shows or the announced product count takes,
+    whichever is larger, or to the page after which the site answers with page 1. A page that
+    stays invalid raises Blocked; what was saved stays saved.
     """
     if snapshot.pages and snapshot.selection != selection:
         if not refresh:

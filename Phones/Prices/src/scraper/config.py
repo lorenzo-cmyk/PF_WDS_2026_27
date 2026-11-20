@@ -14,8 +14,9 @@ CATEGORY_SLUG = "cellulari-e-smartphone"
 # the page's own pagination: the fetcher refuses a page whose current number is not n).
 PAGE_STEP = 15
 TILES_PER_PAGE = 36
-# A listing is served up to page 14 only: anything deeper is answered with page 1. Whatever the
-# pagination bar announces, one slice therefore holds at most this many products.
+# A listing is served up to page 14 only: anything deeper is answered with page 1, whatever the
+# pagination bar or the announced count suggest. One slice therefore holds at most this many
+# products.
 MAX_PAGES = 14
 SLICE_CAPACITY = TILES_PER_PAGE * MAX_PAGES
 
@@ -31,5 +32,5 @@ RETRY_WAITS = (15, 45, 120)  # seconds waited before each retry of an invalid pa
 
 CHROME_COMMANDS = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser")
 NAVIGATION_TIMEOUT_MS = 45_000
-PAGINATION_TIMEOUT_MS = 15_000
+ELEMENT_TIMEOUT_MS = 15_000  # how long to wait for a page element (product tiles, a switch)
 COOKIE_BANNER_TIMEOUT_MS = 10_000

@@ -118,7 +118,7 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
         self._accept_cookies()
         try:
             switch = self._tab.locator(_USED_SWITCH)
-            switch.wait_for(state="attached", timeout=config.PAGINATION_TIMEOUT_MS)
+            switch.wait_for(state="attached", timeout=config.ELEMENT_TIMEOUT_MS)
             if (switch.get_attribute("aria-label", timeout=5_000) or "").endswith(": Sì"):
                 self._tab.locator(_USED_SWITCH_LABEL).click(timeout=10_000)
             self._tab.wait_for_function(
@@ -155,6 +155,7 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
             years[year] = _the_new_id(ids, known, f"year {year}")
             known = ids
         with_years = self._tab.url
+        self._wait_for_years_in_title()
         total = self._tab.evaluate(_LISTING_JS)["total"]
         log.info("years: %s (%s products)", years, total)
         options_list = self._filter_script(config.BRAND_FILTER, "", -1, "list")
@@ -179,6 +180,21 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
                 brand_id,
             )
         return Discovery(years, brands, total)
+
+    def _wait_for_years_in_title(self) -> None:
+        """The address changes before the listing is redrawn; the title (which holds the count)
+        names every selected filter once the new results are in."""
+        try:
+            self._tab.wait_for_function(
+                """(years) => {
+                  const title = document.querySelector('[data-testid="result-title-container"]');
+                  return !!title && years.every((year) => title.textContent.includes(year));
+                }""",
+                arg=[str(year) for year in config.YEARS],
+                timeout=config.NAVIGATION_TIMEOUT_MS,
+            )
+        except PlaywrightError as error:
+            raise PageRejected(f"the listing did not show the selected years: {error}") from error
 
     def _filter_script(self, group: str, label: str, index: int, action: str):
         try:
@@ -224,7 +240,7 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
             raise PageRejected(f"the cookie banner could not be accepted: {error}") from error
 
     def get(self, url: str) -> Page:
-        """Navigate to `url`; return the server's HTML and what the pagination bar says."""
+        """Navigate to `url`; return the server's HTML and what the listing says about itself."""
         try:
             response = self._tab.goto(url, wait_until="load", timeout=config.NAVIGATION_TIMEOUT_MS)
             if response is None:
@@ -235,18 +251,25 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
                 self._tab.wait_for_selector(
                     '[data-testid="result-item"]',
                     state="attached",
-                    timeout=config.PAGINATION_TIMEOUT_MS,
+                    timeout=config.ELEMENT_TIMEOUT_MS,
                 )
                 numbers = self._tab.evaluate(_LISTING_JS)
-            except PlaywrightError:
+            except PlaywrightError as error:
+                if _is_closed(error):
+                    raise
                 numbers = {"current": None, "last": None, "total": None}
             return Page(
                 response.status, body, numbers["current"], numbers["last"], numbers["total"]
             )
         except PlaywrightError as error:
-            if "has been closed" in str(error):  # retrying cannot help: nobody is there
+            if _is_closed(error):  # retrying cannot help: nobody is there
                 raise BrowserError("Chrome was closed during the run") from error
             raise PageRejected(f"navigation failed: {error}") from error
+
+
+def _is_closed(error: PlaywrightError) -> bool:
+    """True when Playwright says the page, context or browser is gone."""
+    return "has been closed" in str(error)
 
 
 def _the_new_id(ids: set[int], known: set[int], what: str) -> int:
