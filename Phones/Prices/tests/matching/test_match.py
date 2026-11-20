@@ -67,6 +67,23 @@ def test_regional_versions_are_one_model_and_the_plain_one_wins():
     assert matcher(*phones).decide(china).best.device.gsmarena_id == 1
 
 
+def test_a_year_early_does_not_make_the_regional_version_win():
+    phones = [
+        device(1, "Acme Phone 1", region="china", year=2023),
+        device(2, "Acme Phone 1", year=2024),
+    ]
+    found = matcher(*phones).decide(product("Acme Phone 1", year=2023))
+    assert found.status == "matched" and found.best.device.gsmarena_id == 2
+
+
+def test_a_name_written_with_other_spaces_is_still_a_candidate():
+    phones = [device(1, "Acme Fort 1"), device(2, "Acme Fort 5")]
+    found = matcher(*phones).decide(product("Acme Fort1 256GB Black"))
+    assert found.status == "matched" and found.best.device.gsmarena_id == 1
+    reverse = matcher(device(1, "Acme Color8")).decide(product("Acme Color 8"))
+    assert reverse.status == "matched" and reverse.best.device.gsmarena_id == 1
+
+
 def test_a_brand_with_no_phones_has_no_candidates():
     found = matcher(device(1, "Acme Phone 1")).decide(product("Other Thing 1", brand="Other"))
     assert found.status == "unmatched" and found.best is None and not found.others

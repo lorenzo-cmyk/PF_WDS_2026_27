@@ -130,6 +130,9 @@ def test_years():
     assert not verdicts(product(year=2025), device(year=2019))["year"]
     assert verdicts(product(), device(year=2023))["year"]  # no year given: 2020-2026
     assert not verdicts(product(), device(year=2012))["year"]
+    # idealo's year can be a year early: announced in January 2024, listed as 2023
+    assert verdicts(product(year=2023), device(year=2024))["year"]
+    assert not verdicts(product(year=2023), device(year=2025))["year"]
 
 
 def test_region_only_counts_when_the_product_says_one():

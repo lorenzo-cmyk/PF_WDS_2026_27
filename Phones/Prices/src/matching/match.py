@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from .names import model_name, strip_leading, tokens
 from .pool import Device
-from .score import MODEL_SUFFIXES, Candidate, Vocabulary, score_candidate
+from .score import MODEL_SUFFIXES, Candidate, Vocabulary, score_candidate, shares_name
 from .variants import learn_lexicon
 
 ACCEPT = 5.0  # the best candidate must score at least this to be a match
@@ -91,7 +91,7 @@ class Matcher:
                 self.vocabulary,
             )
             for device in found.values()
-            if set(self.words[device.gsmarena_id]) & set(mine)
+            if shares_name(mine, self.words[device.gsmarena_id])
         ]
         return sorted(scored, key=lambda c: (-c.score, c.device.region is not None))
 

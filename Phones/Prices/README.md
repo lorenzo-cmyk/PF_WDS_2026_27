@@ -170,6 +170,10 @@ the document as `facts`):
   a 4G smartphone). A fact only one side gives is not counted; a conflict weighs more than an
   agreement.
 - Phones that differ only by region (`(China)`) are one model unless the product says its market.
+- Idealo's year can be a year early (a phone announced in January 2024 listed as 2023), so a
+  phone announced the year after the product's still agrees; two years before or later does not.
+- 'Fort1' and 'Fort 1' are the same name: a phone is a candidate when the product's first words,
+  written with other spaces, are its name.
 - What is sold with a phone (`... Black + Charger + Headphones`) is not part of its name.
 
 **When facts are not enough.** If exactly one phone has the product's name (a colour or an
@@ -187,8 +191,8 @@ brands GSMArena does not have; or `low_score`).
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`, `gsmarena_id` or
 `none`, a note. It always wins, and keeps the answer across snapshots. Work through `review.tsv`
 (ambiguous products and near misses), add lines to `overrides.tsv`, run again. The 2026-11-20
-review left 17 products open (Samsung Galaxy A14, TCL 50 Pro NxtPaper, Nokia 235 4G (2026), Vivo
-Y28, Telekom T-Phone Pro): the data does not say which phone they are.
+review left 13 products open (Samsung Galaxy A14, TCL 50 Pro NxtPaper, Vivo Y28, Telekom T-Phone
+Pro): the data does not say which phone they are.
 
 Exit status: 0 if all is well, 1 if validation failed (nothing written) or an override names a
 phone GSMArena does not have (files written). Products that are ambiguous or unmatched are the

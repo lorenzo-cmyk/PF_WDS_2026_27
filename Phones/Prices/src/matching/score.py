@@ -152,6 +152,17 @@ def name_part(
     return NAME_POINTS * 0.6 * covered / max(len(wanted), 1), left, missing
 
 
+def shares_name(product_words: list[str], device_words: list[str]) -> bool:
+    """Whether a device can be the product's at all: they share a word, or the product's first
+    words are the device's name written with other spaces ('Fort1' and 'Fort 1')."""
+    if set(device_words) & set(product_words):
+        return True
+    mine, wanted = _model_words(product_words), _model_words(device_words)
+    return bool(wanted) and any(
+        compact(mine[:size]) == compact(wanted) for size in range(1, len(mine) + 1)
+    )
+
+
 def idealo_storage_mb(size: dict | None) -> int | None:
     """Idealo writes 1 TB as '1.000 GB' and 2 TB as '2.000 GB'."""
     if size and size["unit"] == "GB" and size["amount"] in (1000, 2000):
@@ -241,7 +252,8 @@ def _year(year: int | None, device: Device) -> Fact | None:
     if not device.year:
         return None
     if year:
-        return Fact("year", year, device.year, year - 2 <= device.year <= year)
+        # idealo's year can be a year early: a phone announced in January 2024 may be listed 2023
+        return Fact("year", year, device.year, year - 2 <= device.year <= year + 1)
     return Fact("year", None, device.year, FIRST_YEAR <= device.year <= LAST_YEAR)
 
 
