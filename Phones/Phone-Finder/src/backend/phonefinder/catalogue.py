@@ -7,6 +7,7 @@ the user would get by moving that control.
 
 from __future__ import annotations
 
+import datetime as dt
 import difflib
 import json
 import math
@@ -25,6 +26,21 @@ SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery"
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
 SWITCHES = ["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
+NEW_DAYS = 92  # a phone is "new" for about three months after its release
+
+
+def is_new(ph: Phone, today: dt.date | None = None) -> bool:
+    """Released within the last three months. Worked out per request, so it stays true to the date."""
+    if ph.released is None:
+        return False
+    return 0 <= ((today or dt.date.today()) - ph.released).days <= NEW_DAYS
+
+
+def card_of(ph: Phone, today: dt.date | None = None) -> dict:
+    """The phone's card props, with `new` when it is new."""
+    return {**ph.card, "new": True} if is_new(ph, today) else ph.card
+
+
 SORTS = {  # key -> fact; every sort puts phones without the value last
     "released": "date",
     "price": "price",
@@ -46,6 +62,7 @@ class Phone:
     cells: dict
     search: str  # "apple iphone 17": brand and name, lowercase
     compact: str  # "appleiphone17": the same without spaces and punctuation
+    released: dt.date | None = None  # launch.status.released, when the dataset has it
 
 
 @dataclass
@@ -116,6 +133,7 @@ def load(data_dir: Path) -> Catalogue:
                 cells=fmt.table_cells(rec, facts),
                 search=f"{rec['brand']} {rec['name']}".lower(),
                 compact=compact(f"{rec['brand']} {rec['name']}"),
+                released=fmt.as_date(fmt.g(rec, "launch", "status", "released")),
             )
             cat.phones.append(ph)
             cat.by_slug[rec["slug"]] = ph
@@ -334,7 +352,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
         "didYouMean": did_you_mean(cat, q) if suggest and total == 0 and q.q.strip() else None,
     }
     if with_items:
-        out["items"] = [{**p.card, "cells": p.cells} for p in ordered[(page - 1) * PER_PAGE : page * PER_PAGE]]
+        out["items"] = [{**card_of(p), "cells": p.cells} for p in ordered[(page - 1) * PER_PAGE : page * PER_PAGE]]
     return out
 
 
@@ -408,6 +426,7 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
     c = ph.card
     return {
         **{k: c[k] for k in ("slug", "brand", "name", "released", "announced", "status", "image", "price") if k in c},
+        **({"new": True} if is_new(ph) else {}),
         "fullName": ph.rec["name"],
         "priceNote": "Approximate" if "price" in c else None,
         "glance": glance(cat, ph),

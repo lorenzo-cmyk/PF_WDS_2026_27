@@ -175,3 +175,23 @@ def test_the_datasheet_shows_euro_prices_only(catalogue):
             no_price += 1
             assert value is None, (ph.rec["slug"], value)
     assert shown > 1000 and no_price > 100
+
+
+def test_new_means_released_in_the_last_three_months(catalogue):
+    import datetime as dt
+
+    today = dt.date(2026, 11, 20)
+    new = [p for p in catalogue.phones if C.is_new(p, today)]
+    assert new
+    for p in catalogue.phones:
+        if p.released is None or p.released > today:
+            assert not C.is_new(p, today), p.rec["slug"]  # no date, or not released yet
+        else:
+            assert C.is_new(p, today) == ((today - p.released).days <= C.NEW_DAYS)
+    ph = new[0]
+    assert C.card_of(ph, today)["new"] is True and "new" not in ph.card  # the stored card stays untouched
+    old = next(p for p in catalogue.phones if p.released and (today - p.released).days > 400)
+    assert "new" not in C.card_of(old, today)
+    assert C.is_new(ph, ph.released + dt.timedelta(days=C.NEW_DAYS)) and not C.is_new(
+        ph, ph.released + dt.timedelta(days=C.NEW_DAYS + 1)
+    )

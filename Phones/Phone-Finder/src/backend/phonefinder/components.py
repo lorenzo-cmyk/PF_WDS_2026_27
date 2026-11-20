@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import format as fmt
 from .datasheet import datasheet_groups
-from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, glance, search
+from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, card_of, glance, search
 
 RangeField = Literal["price", "battery", "screen", "weight"]
 Feature = Literal["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
@@ -169,7 +169,7 @@ def table_event(cat: Catalogue, slugs: list[str], sort: SortKey | None, directio
             [p for p in phones if p.facts[fact] is not None], key=lambda p: p.facts[fact], reverse=direction != "asc"
         )
         phones = have + [p for p in phones if p.facts[fact] is None]
-    return {"type": "table", "items": [{**p.card, "cells": p.cells} for p in phones]}
+    return {"type": "table", "items": [{**card_of(p), "cells": p.cells} for p in phones]}
 
 
 METERS = {"price": "Price", "battery": "Battery", "screen": "Screen", "weight": "Weight"}

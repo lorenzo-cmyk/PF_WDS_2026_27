@@ -7,6 +7,7 @@ PhoneTable and Datasheet guidelines.
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Any, Iterable
 
@@ -104,6 +105,13 @@ def date_short(d: dict | None) -> str | None:
     if d.get("quarter"):
         return f"Q{d['quarter']} {d['year']}"
     return str(d["year"])
+
+
+def as_date(d: dict | None) -> dt.date | None:
+    """A record's date as a date; a month-only date falls on the 1st, a year-only date on 1 January."""
+    if not d or not d.get("year"):
+        return None
+    return dt.date(d["year"], d.get("month") or 1, d.get("day") or 1)
 
 
 def date_key(d: dict | None) -> tuple | None:

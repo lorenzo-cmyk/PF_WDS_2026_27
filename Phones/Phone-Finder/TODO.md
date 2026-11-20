@@ -11,13 +11,10 @@ Prices are euros only: other currencies are never shown, on cards, datasheets or
 A price filter or sort leaves out phones without a € price and says how many (the design system's READMEs
 that say such phones "go last" are the ones to correct).
 
+Cards and datasheets show a "New" badge for phones released in the last three months (`catalogue.NEW_DAYS`).
+
 The assistant is left as free as possible: its limits are the per-turn ones (requests, tokens, time) and the
 read-only store; the system prompt guides how many questions it asks, nothing enforces it in code.
-
-## Decisions to take (design system)
-
-- [ ] **"New" badge.** Badge defines a `new` tone (released in the last three months); the reference
-      PhoneCard never shows it. Decide whether cards show it.
 
 ## The assistant
 

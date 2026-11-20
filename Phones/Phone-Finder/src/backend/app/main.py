@@ -155,7 +155,7 @@ def cards(slugs: str) -> list[dict]:
     for s in _list(slugs)[:MAX_CARDS]:
         ph = cat().by_slug.get(s)
         if ph:
-            out.append(ph.card)
+            out.append(C.card_of(ph))
     return out
 
 

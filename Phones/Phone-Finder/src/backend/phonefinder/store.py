@@ -110,12 +110,6 @@ def _jsonable(v: Any) -> Any:
     return v
 
 
-def _date(d: dict | None) -> dt.date | None:
-    if not d or not d.get("year"):
-        return None
-    return dt.date(d["year"], d.get("month") or 1, d.get("day") or 1)
-
-
 class DuckStore:
     def __init__(self, catalogue: Catalogue, data_dir: Path):
         self.catalogue = catalogue
@@ -155,8 +149,8 @@ class DuckStore:
                     f["brand"],
                     r["name"],
                     f["year"],
-                    _date(fmt.g(r, "launch", "announced", "date")),
-                    _date(fmt.g(r, "launch", "status", "released")),
+                    fmt.as_date(fmt.g(r, "launch", "announced", "date")),
+                    fmt.as_date(fmt.g(r, "launch", "status", "released")),
                     None if st in (None, "available") else st,
                     f["price"],
                     f["screen"],

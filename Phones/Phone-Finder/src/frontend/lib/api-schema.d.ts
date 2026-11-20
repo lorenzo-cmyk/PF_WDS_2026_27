@@ -178,6 +178,11 @@ export interface components {
              * @description Approximate EUR price, e.g. "€279"; absent when the dataset has none
              */
             price?: string | null;
+            /**
+             * New
+             * @description True when released in the last three months; absent otherwise
+             */
+            new?: boolean | null;
             specs: components["schemas"]["Specs"];
         };
         /**
@@ -218,6 +223,11 @@ export interface components {
              * @description Approximate EUR price, e.g. "€279"; absent when the dataset has none
              */
             price?: string | null;
+            /**
+             * New
+             * @description True when released in the last three months; absent otherwise
+             */
+            new?: boolean | null;
             specs: components["schemas"]["Specs"];
             /** Cells */
             cells: {
@@ -291,6 +301,11 @@ export interface components {
             image?: string | null;
             /** Price */
             price?: string | null;
+            /**
+             * New
+             * @description True when released in the last three months; absent otherwise
+             */
+            new?: boolean | null;
             /** Pricenote */
             priceNote?: string | null;
             /** Glance */

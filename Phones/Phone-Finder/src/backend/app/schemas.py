@@ -43,6 +43,7 @@ class Card(BaseModel):
     status: str | None = Field(None, description='Only when not available: "Coming soon", "Discontinued", ...')
     image: str | None = None
     price: str | None = Field(None, description='Approximate EUR price, e.g. "€279"; absent when the dataset has none')
+    new: bool | None = Field(None, description="True when released in the last three months; absent otherwise")
     specs: Specs
 
 
@@ -151,6 +152,7 @@ class Datasheet(BaseModel):
     status: str | None = None
     image: str | None = None
     price: str | None = None
+    new: bool | None = Field(None, description="True when released in the last three months; absent otherwise")
     priceNote: str | None = None
     glance: list[Meter]
     catalogueSize: str

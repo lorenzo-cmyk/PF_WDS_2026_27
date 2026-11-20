@@ -122,6 +122,8 @@ export interface Phone {
   image?: string;
   /** Approximate € price, e.g. "€279"; omit when the dataset has no EUR amount */
   price?: string;
+  /** Released in the last three months: shows the `new` badge next to the date */
+  new?: boolean;
 }
 export interface PhoneCardProps extends Phone {
   specs?: { soc?: Spec; memory?: Spec; rearCamera?: Spec; frontCamera?: Spec; battery?: Spec; screen?: Spec };

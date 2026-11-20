@@ -92,6 +92,7 @@ export function PhoneCard(p: PhoneCardProps) {
           <h3 className="pf-card-name">{p.name}</h3>
           <div className="pf-card-meta">
             <span>{dateLine(p)}</span>
+            {p.new ? <Badge tone="new">New</Badge> : null}
             {p.status ? <Badge tone="warn">{p.status}</Badge> : null}
           </div>
           <div className="pf-card-pricebox">{price}</div>
@@ -467,6 +468,7 @@ export function Datasheet(p: DatasheetProps) {
             <h1 className="pf-sheet-name">{p.name}</h1>
             <div className="pf-card-meta">
               <span>{dateLine(p)}</span>
+              {p.new ? <Badge tone="new">New</Badge> : null}
               {p.status ? <Badge tone="warn">{p.status}</Badge> : null}
             </div>
             <div className="pf-sheet-price">

@@ -44,6 +44,7 @@ export function DatasheetView({ data }: { data: DatasheetData }) {
       released={data.released}
       announced={data.announced}
       status={data.status}
+      new={data.new}
       image={data.image}
       price={data.price}
       priceNote={data.priceNote}
