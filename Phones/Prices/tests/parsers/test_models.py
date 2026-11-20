@@ -87,3 +87,15 @@ def test_schemas_main_check_and_write(monkeypatch, tmp_path, capsys):
     assert len(list((tmp_path / "schema").glob("*.json"))) == 3
     monkeypatch.setattr("sys.argv", ["schemas", "--check"])
     assert schemas.main() == 0
+
+
+def test_valid_badges():
+    badges = [
+        {"type": "bestseller"},
+        {"type": "black_friday"},
+        {"type": "discount", "discount_percent": 14},
+    ]
+    dumped = Product.model_validate(product(badges=badges)).model_dump(
+        by_alias=True, exclude_none=True
+    )
+    assert dumped["badges"] == badges

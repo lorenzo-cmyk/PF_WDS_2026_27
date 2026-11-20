@@ -110,6 +110,10 @@ place is a `warnings` entry in the product (`specs.other` for items it did not r
 silent. Every document is validated with the Pydantic models in `models.py` before anything is
 written: if one is invalid, nothing is written.
 
+A tile's `badges` are `bestseller` ('Più venduto'), `black_friday` (only a logo) and `discount`
+(the '-14 %' label, with `discount_percent`). A product's `warnings` also report an element of the
+tile that the parser does not read, so a change in idealo's markup shows up instead of being lost.
+
 What the pages do not hold:
 
 - **The pictures.** The tile has only the address on `cdn.idealo.com` (`image.url`, and `url_2x`

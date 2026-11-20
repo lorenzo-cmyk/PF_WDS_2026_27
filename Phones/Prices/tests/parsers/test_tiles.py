@@ -158,3 +158,17 @@ def test_a_tile_with_neither_a_link_nor_a_form_is_a_warning():
     html = tile(link=False).replace('data-testid="form"', "").replace('data-testid="button"', "")
     assert any("no link" in w for w in parse_tile(html)["warnings"])
     assert "warnings" not in parse_tile(tile(link=False))
+
+
+def test_a_picture_without_a_2x_has_no_url_2x():
+    html = tile().replace(
+        ", https://cdn.idealo.com/folder/Product/207643424/s10_produktbild_gross/"
+        "apple-iphone-17.jpg 2x",
+        "",
+    )
+    assert "url_2x" not in parse_tile(html)["image"]
+
+
+def test_a_price_that_does_not_read_as_a_number_is_a_warning():
+    doc = parse_tile(tile(price="€ 1.23,50"))
+    assert any("is not what its number says" in w for w in doc["warnings"])
