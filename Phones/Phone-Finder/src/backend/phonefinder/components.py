@@ -7,15 +7,18 @@ events the scripted stub speaks, so the frontend renders them with the design sy
 components: PhoneCard, ChatQuestion (RangeSlider / choices), CompareTable, PhoneTable,
 SpecMeter, NetworkCombos.
 """
+
 from __future__ import annotations
 
+import math
 from typing import Any, Literal
+from urllib.parse import urlencode
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from . import format as fmt
-from .catalogue import SORTS, SWITCHES, Catalogue, Phone, Query, glance, search
-from .stub import compare_event, query_href
+from .datasheet import datasheet_groups
+from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, card_of, glance, search
 
 RangeField = Literal["price", "battery", "screen", "weight"]
 Feature = Literal["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
@@ -28,6 +31,7 @@ class UiError(ValueError):
 
 class Filters(BaseModel):
     """The catalogue filters (the same as the filter panel). Leave unset what the user did not ask for."""
+
     q: str | None = Field(None, description="Words in the brand or model name")
     price_min: float | None = None
     price_max: float | None = Field(None, description="EUR")
@@ -48,23 +52,34 @@ class Filters(BaseModel):
 
     def to_query(self) -> Query:
         return Query(
-            q=self.q or "", price=(self.price_min, self.price_max), brand=self.brands or [],
-            year=(self.year_min, self.year_max), screen=(self.screen_min, self.screen_max), weight=self.weight_max,
-            battery=(self.battery_min, self.battery_max), refresh=self.refresh_min, ram=self.ram_min,
-            storage=self.storage_min, features=[f for f in (self.features or []) if f in SWITCHES],
-            sort=self.sort, dir=self.dir,
+            q=self.q or "",
+            price=(self.price_min, self.price_max),
+            brand=self.brands or [],
+            year=(self.year_min, self.year_max),
+            screen=(self.screen_min, self.screen_max),
+            weight=self.weight_max,
+            battery=(self.battery_min, self.battery_max),
+            refresh=self.refresh_min,
+            ram=self.ram_min,
+            storage=self.storage_min,
+            features=[f for f in (self.features or []) if f in SWITCHES],
+            sort=self.sort,
+            dir=self.dir,
         )
 
 
 class Pick(BaseModel):
     slug: str
-    note: str = Field(description="One line, built only from values you read in the data, e.g. '6.3\", 186 g, 5,100 mAh'")
+    note: str = Field(
+        max_length=200,
+        description="One line, built only from values you read in the data, e.g. '6.3\", 186 g, 5,100 mAh'",
+    )
 
 
 class Option(BaseModel):
-    value: str
-    label: str
-    hint: str | None = Field(None, description="Optional one-line explanation")
+    value: str = Field(max_length=40)
+    label: str = Field(max_length=60)
+    hint: str | None = Field(None, max_length=120, description="Optional one-line explanation")
 
 
 def _phone(cat: Catalogue, slug: str) -> Phone:
@@ -87,7 +102,10 @@ def _phones(cat: Catalogue, slugs: list[str], lo: int, hi: int, what: str) -> li
 def picks_event(cat: Catalogue, picks: list[Pick], more: Filters | None = None) -> dict:
     phones = _phones(cat, [p.slug for p in picks], 1, 3, "show_picks")
     by = {p.slug: p.note.strip() for p in picks}
-    ev: dict[str, Any] = {"type": "picks", "items": [{"slug": p.rec["slug"], "note": by[p.rec["slug"]]} for p in phones]}
+    ev: dict[str, Any] = {
+        "type": "picks",
+        "items": [{"slug": p.rec["slug"], "note": by[p.rec["slug"]]} for p in phones],
+    }
     if more:
         q = more.to_query()
         total = search(cat, q, with_items=False)["total"]
@@ -96,10 +114,29 @@ def picks_event(cat: Catalogue, picks: list[Pick], more: Filters | None = None) 
     return ev
 
 
+MAX_QUESTION = 200
+
+
+def _question_text(question: str) -> str:
+    q = question.strip()
+    if not q or len(q) > MAX_QUESTION:
+        raise UiError(f"The question must be one to {MAX_QUESTION} characters.")
+    return q
+
+
 def range_question(question: str, field: RangeField, low: float | None, high: float | None, qid: str) -> dict:
-    ev: dict[str, Any] = {"type": "question", "id": qid, "kind": "range", "question": question.strip(),
-                          "range": {"field": field}, "context": {"field": field}}
+    ev: dict[str, Any] = {
+        "type": "question",
+        "id": qid,
+        "kind": "range",
+        "question": _question_text(question),
+        "range": {"field": field},
+        "context": {"field": field},
+    }
     if low is not None and high is not None:
+        lo, hi = SCALES[field][0], SCALES[field][-1]
+        if not (math.isfinite(low) and math.isfinite(high) and lo <= low <= high <= hi):
+            raise UiError(f"`low` and `high` must satisfy {lo:g} <= low <= high <= {hi:g} for {field}.")
         ev["range"]["value"] = [low, high]
     return ev
 
@@ -109,8 +146,15 @@ def choice_question(question: str, options: list[Option], multiple: bool, qid: s
         raise UiError("ask_choice takes 2 to 5 options.")
     if len({o.value for o in options}) != len(options):
         raise UiError("Option values must be different.")
-    return {"type": "question", "id": qid, "kind": "choice", "question": question.strip(), "multiple": multiple,
-            "options": [o.model_dump(exclude_none=True) for o in options], "context": {}}
+    return {
+        "type": "question",
+        "id": qid,
+        "kind": "choice",
+        "question": _question_text(question),
+        "multiple": multiple,
+        "options": [o.model_dump(exclude_none=True) for o in options],
+        "context": {},
+    }
 
 
 def compare(cat: Catalogue, slugs: list[str]) -> dict:
@@ -121,9 +165,11 @@ def table_event(cat: Catalogue, slugs: list[str], sort: SortKey | None, directio
     phones = _phones(cat, slugs, 1, 10, "show_table")
     if sort:
         fact = SORTS[sort]
-        have = sorted([p for p in phones if p.facts[fact] is not None], key=lambda p: p.facts[fact], reverse=direction != "asc")
+        have = sorted(
+            [p for p in phones if p.facts[fact] is not None], key=lambda p: p.facts[fact], reverse=direction != "asc"
+        )
         phones = have + [p for p in phones if p.facts[fact] is None]
-    return {"type": "table", "items": [{**p.card, "cells": p.cells} for p in phones]}
+    return {"type": "table", "items": [{**card_of(p), "cells": p.cells} for p in phones]}
 
 
 METERS = {"price": "Price", "battery": "Battery", "screen": "Screen", "weight": "Weight"}
@@ -150,8 +196,110 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
     ph = _phone(cat, slug)
     want = {g.lower() for g in groups or []}
     out = {}
-    for g in fmt.datasheet_groups(ph.rec):
+    for g in datasheet_groups(ph.rec):
         if want and g["title"].lower() not in want:
             continue
         out[g["title"]] = {r["label"]: r["value"] for r in g.get("rows", [])}
-    return {"slug": slug, "name": ph.rec["name"], "groups": out, "available_groups": [g["title"] for g in fmt.datasheet_groups(ph.rec)]}
+    return {
+        "slug": slug,
+        "name": ph.rec["name"],
+        "groups": out,
+        "available_groups": [g["title"] for g in datasheet_groups(ph.rec)],
+    }
+
+
+def query_href(q: Query) -> str:
+    """The catalogue URL that applies the same filters (same parameters as the frontend)."""
+    p: dict[str, str] = {}
+
+    def rng(r):
+        lo, hi = r
+        return (
+            f"{'' if lo is None else fmt.num(lo).replace(',', '')}-{'' if hi is None else fmt.num(hi).replace(',', '')}"
+        )
+
+    if q.price != (None, None):
+        p["price"] = rng(q.price)
+    if q.screen != (None, None):
+        p["screen"] = rng(q.screen)
+    if q.battery != (None, None):
+        p["battery"] = rng(q.battery)
+    if q.weight is not None:
+        p["weight"] = fmt.num(q.weight).replace(",", "")
+    if q.features:
+        p["f"] = ",".join(q.features)
+    if q.sort != "released" or q.dir != "desc":
+        p["sort"], p["dir"] = q.sort, q.dir
+    return "/" + ("?" + urlencode(p) if p else "")
+
+
+def compare_event(phones: list[Phone]) -> dict:
+    def val(p: Phone, key: str):
+        c, f, s = p.card, p.facts, p.card["specs"]
+        if key == "Price":
+            return c.get("price"), f["price"]
+        if key == "Screen":
+            return (s.get("screen") or {}).get("value"), None
+        if key == "Refresh":
+            return (f"{fmt.num(f['refresh'])} Hz" if f["refresh"] else None), None
+        if key == "Weight":
+            return (f"{fmt.num(f['weight'])} g" if f["weight"] else None), f["weight"]
+        if key == "Battery":
+            return (f"{fmt.num(f['battery'])} mAh" if f["battery"] else None), f["battery"]
+        if key == "Wired charging":
+            return (f"{fmt.num(f['charging'])} W" if f["charging"] else None), None
+        if key == "Chipset":
+            return (s.get("soc") or {}).get("value"), None
+        if key == "RAM":
+            return p.cells.get("ram"), f["ram"]
+        if key == "Storage":
+            return p.cells.get("storage"), f["storage"]
+        if key == "Rear camera":
+            return s.get("rearCamera"), None
+        if key == "Front camera":
+            return s.get("frontCamera"), None
+        if key == "Date":
+            return (
+                ("Released " + c["released"])
+                if c.get("released")
+                else (("Announced " + c["announced"]) if c.get("announced") else None)
+            ), None
+        return None, None
+
+    better = {"Price": "low", "Weight": "low", "Battery": "high", "RAM": "high", "Storage": "high"}
+    rows = []
+    for key in [
+        "Price",
+        "Screen",
+        "Refresh",
+        "Weight",
+        "Battery",
+        "Wired charging",
+        "Chipset",
+        "RAM",
+        "Storage",
+        "Rear camera",
+        "Front camera",
+        "Date",
+    ]:
+        vals = [val(p, key) for p in phones]
+        row: dict[str, Any] = {"label": key, "values": [v[0] for v in vals]}
+        if key in better:
+            row["raw"] = [v[1] for v in vals]
+            row["better"] = better[key]
+        rows.append(row)
+    return {
+        "type": "compare",
+        "phones": [
+            {
+                "slug": p.rec["slug"],
+                "brand": p.card["brand"],
+                "name": p.card["name"],
+                "image": p.card.get("image"),
+                "href": p.card["href"],
+            }
+            for p in phones
+        ],
+        "rows": rows,
+        "note": "Prices are MSRP. RAM and storage are the largest configuration.",
+    }

@@ -1,0 +1,1425 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Phone Finder API",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/phones": {
+   "get": {
+    "summary": "Phones",
+    "description": "Catalogue search: filters, sort, 24 per page, facet counts and histograms.",
+    "operationId": "phones_api_phones_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "Q"
+      }
+     },
+     {
+      "name": "price",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Price"
+      }
+     },
+     {
+      "name": "brand",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Brand"
+      }
+     },
+     {
+      "name": "year",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Year"
+      }
+     },
+     {
+      "name": "screen",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Screen"
+      }
+     },
+     {
+      "name": "weight",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Weight"
+      }
+     },
+     {
+      "name": "battery",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Battery"
+      }
+     },
+     {
+      "name": "refresh",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Refresh"
+      }
+     },
+     {
+      "name": "ram",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Ram"
+      }
+     },
+     {
+      "name": "storage",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Storage"
+      }
+     },
+     {
+      "name": "f",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "F"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "released",
+       "title": "Sort"
+      }
+     },
+     {
+      "name": "dir",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(asc|desc)$",
+       "default": "desc",
+       "title": "Dir"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "items",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 1,
+       "title": "Items"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatalogueResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/phones/{slug}": {
+   "get": {
+    "summary": "Phone",
+    "operationId": "phone_api_phones__slug__get",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Datasheet"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/cards": {
+   "get": {
+    "summary": "Cards",
+    "description": "Card props for phones named by slug, in the order given (the chat's picks).",
+    "operationId": "cards_api_cards_get",
+    "parameters": [
+     {
+      "name": "slugs",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slugs"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Card"
+         },
+         "title": "Response Cards Api Cards Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat/info": {
+   "get": {
+    "summary": "Chat Info",
+    "description": "Which assistant answers: \"stub\" (scripted demo) or \"llm\" (and which model).",
+    "operationId": "chat_info_api_chat_info_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChatInfo"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat": {
+   "post": {
+    "summary": "Chat Sse",
+    "description": "The chat stream over HTTP: Server-Sent Events, one structured message per event.",
+    "operationId": "chat_sse_api_chat_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Capabilities": {
+    "properties": {
+     "lte_ca_max": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lte Ca Max"
+     },
+     "nr_nsa": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "yes",
+         "partial"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nr Nsa"
+     },
+     "nr_bands": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nr Bands"
+     },
+     "nr_ca_intra": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nr Ca Intra"
+     },
+     "nr_ca_inter": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nr Ca Inter"
+     },
+     "endc_combos": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/EndcCombo"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Endc Combos"
+     }
+    },
+    "type": "object",
+    "title": "Capabilities",
+    "description": "The capabilities block of combos.jsonl: supported features only, numbers are lower bounds."
+   },
+   "Card": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "href": {
+      "type": "string",
+      "title": "Href"
+     },
+     "brand": {
+      "type": "string",
+      "title": "Brand"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "Model name without the brand"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released",
+      "description": "e.g. \"9 April 2025\""
+     },
+     "announced": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Announced",
+      "description": "Only when there is no release date"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status",
+      "description": "Only when not available: \"Coming soon\", \"Discontinued\", ..."
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price",
+      "description": "MSRP in EUR, e.g. \"€279\"; absent when the dataset has none"
+     },
+     "new": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New",
+      "description": "True when released in the last 90 days; absent otherwise"
+     },
+     "specs": {
+      "$ref": "#/components/schemas/Specs"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "href",
+     "brand",
+     "name",
+     "specs"
+    ],
+    "title": "Card",
+    "description": "A phone as the PhoneCard shows it."
+   },
+   "CatalogueItem": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "href": {
+      "type": "string",
+      "title": "Href"
+     },
+     "brand": {
+      "type": "string",
+      "title": "Brand"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "Model name without the brand"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released",
+      "description": "e.g. \"9 April 2025\""
+     },
+     "announced": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Announced",
+      "description": "Only when there is no release date"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status",
+      "description": "Only when not available: \"Coming soon\", \"Discontinued\", ..."
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price",
+      "description": "MSRP in EUR, e.g. \"€279\"; absent when the dataset has none"
+     },
+     "new": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New",
+      "description": "True when released in the last 90 days; absent otherwise"
+     },
+     "specs": {
+      "$ref": "#/components/schemas/Specs"
+     },
+     "cells": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object",
+      "title": "Cells"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "href",
+     "brand",
+     "name",
+     "specs",
+     "cells"
+    ],
+    "title": "CatalogueItem",
+    "description": "A card plus the cells of the table view, by column key."
+   },
+   "CatalogueResponse": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "pageCount": {
+      "type": "integer",
+      "title": "Pagecount"
+     },
+     "perPage": {
+      "type": "integer",
+      "title": "Perpage"
+     },
+     "catalogueSize": {
+      "type": "integer",
+      "title": "Cataloguesize"
+     },
+     "facets": {
+      "$ref": "#/components/schemas/Facets"
+     },
+     "relax": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Relax",
+      "description": "Phones each filter would bring back if removed alone"
+     },
+     "hiddenBySort": {
+      "type": "integer",
+      "title": "Hiddenbysort",
+      "description": "Phones a price sort leaves out for lack of a EUR price"
+     },
+     "didYouMean": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DidYouMean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A search that found nothing, with misspelt words fixed"
+     },
+     "items": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/CatalogueItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Items",
+      "description": "The page's phones; absent with items=0"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "page",
+     "pageCount",
+     "perPage",
+     "catalogueSize",
+     "facets",
+     "relax",
+     "hiddenBySort"
+    ],
+    "title": "CatalogueResponse"
+   },
+   "ChatInfo": {
+    "properties": {
+     "mode": {
+      "type": "string",
+      "enum": [
+       "stub",
+       "llm"
+      ],
+      "title": "Mode",
+      "description": "Which assistant answers: the scripted demo or the LLM"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "The model id, in llm mode"
+     }
+    },
+    "type": "object",
+    "required": [
+     "mode"
+    ],
+    "title": "ChatInfo"
+   },
+   "Datasheet": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "brand": {
+      "type": "string",
+      "title": "Brand"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "fullName": {
+      "type": "string",
+      "title": "Fullname"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
+     },
+     "announced": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Announced"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "new": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New",
+      "description": "True when released in the last 90 days; absent otherwise"
+     },
+     "priceNote": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pricenote"
+     },
+     "glance": {
+      "items": {
+       "$ref": "#/components/schemas/Meter"
+      },
+      "type": "array",
+      "title": "Glance"
+     },
+     "catalogueSize": {
+      "type": "string",
+      "title": "Cataloguesize"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/Group"
+      },
+      "type": "array",
+      "title": "Groups"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "brand",
+     "name",
+     "fullName",
+     "glance",
+     "catalogueSize",
+     "groups"
+    ],
+    "title": "Datasheet"
+   },
+   "DidYouMean": {
+    "properties": {
+     "q": {
+      "type": "string",
+      "title": "Q"
+     },
+     "count": {
+      "type": "integer",
+      "title": "Count"
+     }
+    },
+    "type": "object",
+    "required": [
+     "q",
+     "count"
+    ],
+    "title": "DidYouMean"
+   },
+   "EndcCombo": {
+    "properties": {
+     "nr": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Nr"
+     },
+     "lte_cc": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lte Cc"
+     }
+    },
+    "type": "object",
+    "required": [
+     "nr"
+    ],
+    "title": "EndcCombo"
+   },
+   "FacetOption": {
+    "properties": {
+     "value": {
+      "type": "string",
+      "title": "Value"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "count": {
+      "type": "integer",
+      "title": "Count"
+     }
+    },
+    "type": "object",
+    "required": [
+     "value",
+     "label",
+     "count"
+    ],
+    "title": "FacetOption"
+   },
+   "Facets": {
+    "properties": {
+     "price": {
+      "$ref": "#/components/schemas/PriceHistogram"
+     },
+     "battery": {
+      "$ref": "#/components/schemas/Histogram"
+     },
+     "screen": {
+      "$ref": "#/components/schemas/Histogram"
+     },
+     "weight": {
+      "$ref": "#/components/schemas/Histogram"
+     },
+     "brand": {
+      "items": {
+       "$ref": "#/components/schemas/FacetOption"
+      },
+      "type": "array",
+      "title": "Brand"
+     },
+     "ram": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Ram",
+      "description": "Phones with at least this much, by threshold (\"8\": 1200)"
+     },
+     "storage": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Storage"
+     },
+     "refresh": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Refresh"
+     },
+     "features": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Features",
+      "description": "Phones with the feature, by switch key"
+     },
+     "missing": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Missing",
+      "description": "Phones matching every other filter but lacking this spec's value"
+     }
+    },
+    "type": "object",
+    "required": [
+     "price",
+     "battery",
+     "screen",
+     "weight",
+     "brand",
+     "ram",
+     "storage",
+     "refresh",
+     "features",
+     "missing"
+    ],
+    "title": "Facets",
+    "description": "Each control's counts apply every other filter in force, but not its own."
+   },
+   "Group": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "rows": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Row"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rows"
+     },
+     "combos": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Capabilities"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "title"
+    ],
+    "title": "Group",
+    "description": "A datasheet group: rows, or (Network combos) the capabilities."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Health": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "phones": {
+      "type": "integer",
+      "title": "Phones"
+     },
+     "combos": {
+      "type": "integer",
+      "title": "Combos"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ok",
+     "phones",
+     "combos"
+    ],
+    "title": "Health"
+   },
+   "Histogram": {
+    "properties": {
+     "stops": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array",
+      "title": "Stops",
+      "description": "Slider stops: values at equal distances along the track"
+     },
+     "bins": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Bins",
+      "description": "Phones per bin along the track, on the other filters in force"
+     }
+    },
+    "type": "object",
+    "required": [
+     "stops",
+     "bins"
+    ],
+    "title": "Histogram"
+   },
+   "Meter": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "value": {
+      "type": "string",
+      "title": "Value"
+     },
+     "at": {
+      "type": "number",
+      "title": "At"
+     },
+     "min": {
+      "type": "number",
+      "title": "Min"
+     },
+     "max": {
+      "type": "number",
+      "title": "Max"
+     },
+     "bins": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Bins"
+     },
+     "sentence": {
+      "type": "string",
+      "title": "Sentence"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "value",
+     "at",
+     "min",
+     "max",
+     "bins",
+     "sentence"
+    ],
+    "title": "Meter",
+    "description": "One At a glance meter: where the phone sits in the whole catalogue."
+   },
+   "PriceHistogram": {
+    "properties": {
+     "stops": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array",
+      "title": "Stops",
+      "description": "Slider stops: values at equal distances along the track"
+     },
+     "bins": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Bins",
+      "description": "Phones per bin along the track, on the other filters in force"
+     },
+     "unpriced": {
+      "type": "integer",
+      "title": "Unpriced",
+      "description": "Phones matching every other filter that have no EUR price"
+     }
+    },
+    "type": "object",
+    "required": [
+     "stops",
+     "bins",
+     "unpriced"
+    ],
+    "title": "PriceHistogram"
+   },
+   "Row": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "value": {
+      "type": "string",
+      "title": "Value"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "value"
+    ],
+    "title": "Row"
+   },
+   "Spec": {
+    "properties": {
+     "value": {
+      "type": "string",
+      "title": "Value"
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "required": [
+     "value"
+    ],
+    "title": "Spec",
+    "description": "A value plus a short detail, shown after a middle dot."
+   },
+   "Specs": {
+    "properties": {
+     "soc": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Soc"
+     },
+     "memory": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory"
+     },
+     "rearCamera": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rearcamera"
+     },
+     "frontCamera": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Frontcamera"
+     },
+     "battery": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Battery"
+     },
+     "screen": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Screen"
+     }
+    },
+    "type": "object",
+    "title": "Specs",
+    "description": "The spec lines of a card; a line the dataset lacks is left out. Each is a string or a Spec."
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

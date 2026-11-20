@@ -4,11 +4,32 @@
 // doesn't lose it; "New chat" clears it.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCards, type CardData, type Facets } from "@/lib/api";
-import { makeTransport, UNREACHABLE, type ChatEvent, type ChatRequest, type CombosEvent, type CompareEvent, type MeterEvent, type PickItem, type QuestionEvent, type TableEvent } from "@/lib/chat";
+import {
+  sendChat,
+  UNREACHABLE,
+  type ChatEvent,
+  type ChatRequest,
+  type CombosEvent,
+  type CompareEvent,
+  type MeterEvent,
+  type PickItem,
+  type QuestionEvent,
+  type TableEvent,
+} from "@/lib/chat";
 
 export type ThreadItem =
   | { kind: "user"; id: string; text: string }
-  | { kind: "assistant"; id: string; turn: string; text: string; typing?: boolean; error?: string; retry?: ChatRequest; picks?: PickItem[]; more?: { count: number; href: string } }
+  | {
+      kind: "assistant";
+      id: string;
+      turn: string;
+      text: string;
+      typing?: boolean;
+      error?: string;
+      retry?: ChatRequest;
+      picks?: PickItem[];
+      more?: { count: number; href: string };
+    }
   | { kind: "question"; id: string; turn: string; q: QuestionEvent; answered?: boolean }
   | { kind: "compare"; id: string; turn: string; data: CompareEvent }
   | { kind: "table"; id: string; turn: string; data: TableEvent }
@@ -46,12 +67,20 @@ const KEY = "pf-chat";
 const SID_KEY = "pf-chat-session";
 /** The server keeps the assistant's history per session; "New chat" starts a fresh one. */
 function newSession(): string {
-  const id = (globalThis.crypto?.randomUUID?.() ?? uid() + Math.random().toString(36).slice(2));
-  try { sessionStorage.setItem(SID_KEY, id); } catch { /* storage unavailable */ }
+  const id = globalThis.crypto?.randomUUID?.() ?? uid() + Math.random().toString(36).slice(2);
+  try {
+    sessionStorage.setItem(SID_KEY, id);
+  } catch {
+    /* storage unavailable */
+  }
   return id;
 }
 function currentSession(): string {
-  try { return sessionStorage.getItem(SID_KEY) || newSession(); } catch { return newSession(); }
+  try {
+    return sessionStorage.getItem(SID_KEY) || newSession();
+  } catch {
+    return newSession();
+  }
 }
 let seq = 0;
 const uid = () => Date.now().toString(36) + "-" + (seq++).toString(36);
@@ -66,11 +95,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [facets, setFacets] = useState<Facets | null>(null);
   const [page, setPage] = useState<{ slug: string; name: string } | null>(null);
   const [mode, setMode] = useState<string | null>(null);
-  const transport = useRef(makeTransport());
   const abort = useRef<AbortController | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const itemsRef = useRef<ThreadItem[]>([]);
-  itemsRef.current = items;
+  useEffect(() => {
+    itemsRef.current = items;
+  });
 
   // Restore the conversation after a reload; save it as it changes.
   useEffect(() => {
@@ -78,35 +108,64 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
       if (s) {
         // A reply cut off by the reload can't resume: drop its typing state.
-        setItems((s.items || []).filter((i: ThreadItem) => !(i.kind === "assistant" && i.typing && !i.text)).map((i: ThreadItem) => (i.kind === "question" ? { ...i, answered: true } : i)));
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- restored after mount: sessionStorage does not exist on the server
+        setItems(
+          (s.items || [])
+            .filter((i: ThreadItem) => !(i.kind === "assistant" && i.typing && !i.text))
+            .map((i: ThreadItem) => (i.kind === "question" ? { ...i, answered: true } : i)),
+        );
         setSuggestions(s.suggestions || []);
         setOpenState(!!s.open);
       }
-    } catch { /* storage unavailable */ }
+    } catch {
+      /* storage unavailable */
+    }
     setHydrated(true);
   }, []);
   // Saving starts only once the restored state is in place.
   useEffect(() => {
     if (!hydrated) return;
-    try { sessionStorage.setItem(KEY, JSON.stringify({ items, suggestions, open })); } catch { /* ignore */ }
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify({ items, suggestions, open }));
+    } catch {
+      /* ignore */
+    }
   }, [hydrated, items, suggestions, open]);
 
   // The catalogue's size (welcome text, subtitle) and distributions (budget slider histogram).
   useEffect(() => {
-    fetch("/api/phones?items=0").then((r) => r.json()).then((d) => { setSize(d.catalogueSize); setFacets(d.facets); }).catch(() => {});
-    fetch("/api/chat/info").then((r) => r.json()).then((d) => setMode(d.mode)).catch(() => {});
+    fetch("/api/phones?items=0")
+      .then((r) => r.json())
+      .then((d) => {
+        setSize(d.catalogueSize);
+        setFacets(d.facets);
+      })
+      .catch(() => {});
+    fetch("/api/chat/info")
+      .then((r) => r.json())
+      .then((d) => setMode(d.mode))
+      .catch(() => {});
   }, []);
 
-  // Card data for every phone the thread mentions.
+  // Card data for every phone the thread mentions. Each slug is asked for once: one the catalogue no
+  // longer has (a thread restored after a new parse) must not be asked for again on every update.
+  const asked = useRef(new Set<string>());
   useEffect(() => {
     const need = new Set<string>();
-    for (const i of items) if (i.kind === "assistant") for (const p of i.picks || []) if (!cards[p.slug]) need.add(p.slug);
+    for (const i of items)
+      if (i.kind === "assistant") for (const p of i.picks || []) if (!asked.current.has(p.slug)) need.add(p.slug);
     if (!need.size) return;
-    getCards(Array.from(need)).then((list) => setCards((c) => ({ ...c, ...Object.fromEntries(list.map((x) => [x.slug, x])) }))).catch(() => {});
-  }, [items, cards]);
+    need.forEach((s) => asked.current.add(s));
+    getCards(Array.from(need))
+      .then((list) => setCards((c) => ({ ...c, ...Object.fromEntries(list.map((x) => [x.slug, x])) })))
+      .catch(() => need.forEach((s) => asked.current.delete(s))); // a failed request may be retried by the next update
+  }, [items]);
 
   const lastPicks = useCallback((list: ThreadItem[]) => {
-    for (let i = list.length - 1; i >= 0; i--) { const it = list[i]; if (it.kind === "assistant" && it.picks?.length) return it.picks.map((p) => p.slug); }
+    for (let i = list.length - 1; i >= 0; i--) {
+      const it = list[i];
+      if (it.kind === "assistant" && it.picks?.length) return it.picks.map((p) => p.slug);
+    }
     return [];
   }, []);
 
@@ -121,7 +180,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setItems((list) => [...list, { kind: "assistant", id: current!, turn, text: "", typing: true }]);
 
     // The target message is fixed when the event arrives: updaters run later, at render.
-    const patchCurrent = (f: (i: Extract<ThreadItem, { kind: "assistant" }>) => Extract<ThreadItem, { kind: "assistant" }>) => {
+    const patchCurrent = (
+      f: (i: Extract<ThreadItem, { kind: "assistant" }>) => Extract<ThreadItem, { kind: "assistant" }>,
+    ) => {
       if (!current) current = uid();
       const id = current;
       setItems((list) => {
@@ -129,7 +190,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         return list.map((i) => (i.id === id && i.kind === "assistant" ? f(i) : i));
       });
     };
-    const dropEmpty = (list: ThreadItem[]) => list.filter((i) => !(i.kind === "assistant" && i.turn === turn && !i.text && !i.picks && !i.error));
+    const dropEmpty = (list: ThreadItem[]) =>
+      list.filter((i) => !(i.kind === "assistant" && i.turn === turn && !i.text && !i.picks && !i.error));
 
     function onEvent(e: ChatEvent) {
       if (ac.signal.aborted) return;
@@ -147,59 +209,93 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         case "table":
         case "meter":
         case "combos": {
-          const item: ThreadItem = e.type === "question" ? { kind: "question", id: uid(), turn, q: e }
-            : e.type === "compare" ? { kind: "compare", id: uid(), turn, data: e }
-            : e.type === "table" ? { kind: "table", id: uid(), turn, data: e }
-            : e.type === "meter" ? { kind: "meter", id: uid(), turn, data: e }
-            : { kind: "combos", id: uid(), turn, data: e };
+          const item: ThreadItem =
+            e.type === "question"
+              ? { kind: "question", id: uid(), turn, q: e }
+              : e.type === "compare"
+                ? { kind: "compare", id: uid(), turn, data: e }
+                : e.type === "table"
+                  ? { kind: "table", id: uid(), turn, data: e }
+                  : e.type === "meter"
+                    ? { kind: "meter", id: uid(), turn, data: e }
+                    : { kind: "combos", id: uid(), turn, data: e };
           setItems((list) => [...dropEmpty(list), item]);
           current = null; // later text starts a new message below
           break;
         }
         case "error":
-          patchCurrent((i) => ({ ...i, typing: false, text: e.message || UNREACHABLE, error: e.message || UNREACHABLE, retry: req }));
+          patchCurrent((i) => ({
+            ...i,
+            typing: false,
+            text: e.message || UNREACHABLE,
+            error: e.message || UNREACHABLE,
+            retry: req,
+          }));
           break;
         case "done":
           setSuggestions(e.suggestions || []);
-          setItems((list) => dropEmpty(list).map((i) => (i.kind === "assistant" && i.turn === turn ? { ...i, typing: false } : i)));
+          setItems((list) =>
+            dropEmpty(list).map((i) => (i.kind === "assistant" && i.turn === turn ? { ...i, typing: false } : i)),
+          );
           break;
       }
     }
 
-    transport.current.send(req, onEvent, ac.signal)
-      .catch((err) => { if (err?.name !== "AbortError") onEvent({ type: "error", message: UNREACHABLE }); })
-      .finally(() => { if (abort.current === ac) { setBusy(false); setItems((list) => dropEmpty(list)); } });
+    sendChat(req, onEvent, ac.signal)
+      .catch((err) => {
+        if (err?.name !== "AbortError") onEvent({ type: "error", message: UNREACHABLE });
+      })
+      .finally(() => {
+        if (abort.current === ac) {
+          setBusy(false);
+          setItems((list) => dropEmpty(list));
+        }
+      });
   }, []);
 
-  const withContext = useCallback((req: ChatRequest, list: ThreadItem[]): ChatRequest => ({
-    ...req, session: currentSession(), context: { slug: page?.slug, lastPicks: lastPicks(list) },
-  }), [page, lastPicks]);
+  const withContext = useCallback(
+    (req: ChatRequest, list: ThreadItem[]): ChatRequest => ({
+      ...req,
+      session: currentSession(),
+      context: { slug: page?.slug, lastPicks: lastPicks(list) },
+    }),
+    [page, lastPicks],
+  );
 
-  const sendText = useCallback((text: string) => {
-    const next: ThreadItem[] = [...itemsRef.current, { kind: "user", id: uid(), text }];
-    itemsRef.current = next;
-    setItems(next);
-    run(withContext({ text }, next));
-  }, [run, withContext]);
+  const sendText = useCallback(
+    (text: string) => {
+      const next: ThreadItem[] = [...itemsRef.current, { kind: "user", id: uid(), text }];
+      itemsRef.current = next;
+      setItems(next);
+      run(withContext({ text }, next));
+    },
+    [run, withContext],
+  );
 
-  const answer = useCallback((q: QuestionEvent, value: unknown, text: string, itemId: string) => {
-    const next: ThreadItem[] = [
-      ...itemsRef.current.map((i) => (i.id === itemId && i.kind === "question" ? { ...i, answered: true } : i)),
-      { kind: "user", id: uid(), text },
-    ];
-    itemsRef.current = next;
-    setItems(next);
-    run(withContext({ answer: { questionId: q.id, value, context: q.context }, text }, next));
-  }, [run, withContext]);
+  const answer = useCallback(
+    (q: QuestionEvent, value: unknown, text: string, itemId: string) => {
+      const next: ThreadItem[] = [
+        ...itemsRef.current.map((i) => (i.id === itemId && i.kind === "question" ? { ...i, answered: true } : i)),
+        { kind: "user", id: uid(), text },
+      ];
+      itemsRef.current = next;
+      setItems(next);
+      run(withContext({ answer: { questionId: q.id, value, context: q.context }, text }, next));
+    },
+    [run, withContext],
+  );
 
-  const retry = useCallback((itemId: string) => {
-    const it = itemsRef.current.find((i) => i.id === itemId);
-    if (!it || it.kind !== "assistant" || !it.retry) return;
-    const next = itemsRef.current.filter((i) => i.id !== itemId);
-    itemsRef.current = next;
-    setItems(next);
-    run(it.retry);
-  }, [run]);
+  const retry = useCallback(
+    (itemId: string) => {
+      const it = itemsRef.current.find((i) => i.id === itemId);
+      if (!it || it.kind !== "assistant" || !it.retry) return;
+      const next = itemsRef.current.filter((i) => i.id !== itemId);
+      itemsRef.current = next;
+      setItems(next);
+      run(it.retry);
+    },
+    [run],
+  );
 
   const reset = useCallback(() => {
     abort.current?.abort();
@@ -209,9 +305,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setBusy(false);
   }, []);
 
-  const value = useMemo<ChatState>(() => ({
-    open, setOpen: setOpenState, items, suggestions, busy, cards, catalogueSize, facets, page, setPage,
-    sendText, answer, retry, reset, mode,
-  }), [open, items, suggestions, busy, cards, catalogueSize, facets, page, sendText, answer, retry, reset, mode]);
+  const value = useMemo<ChatState>(
+    () => ({
+      open,
+      setOpen: setOpenState,
+      items,
+      suggestions,
+      busy,
+      cards,
+      catalogueSize,
+      facets,
+      page,
+      setPage,
+      sendText,
+      answer,
+      retry,
+      reset,
+      mode,
+    }),
+    [open, items, suggestions, busy, cards, catalogueSize, facets, page, sendText, answer, retry, reset, mode],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

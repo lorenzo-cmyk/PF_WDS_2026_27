@@ -7,7 +7,12 @@ import "./styles/components.css";
 import "./styles/app.css";
 
 // Instrument Sans at 400, 500 and 600, self-hosted (the design system's only family).
-const sans = Instrument_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-instrument", display: "swap" });
+const sans = Instrument_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-instrument",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Phone Finder",

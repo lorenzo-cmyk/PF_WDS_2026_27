@@ -11,13 +11,14 @@ statement of type SELECT, no file or network access (switched off and locked aft
 memory cap, a timeout and a row cap. A different database later means a different Store: only
 `schema()` and `query()` are used.
 """
+
 from __future__ import annotations
 
 import datetime as dt
 import decimal
 import json
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -28,6 +29,8 @@ from .catalogue import Catalogue
 
 MAX_ROWS = 100
 TIMEOUT_S = 5.0
+GRACE_S = 1.0  # extra wait for a stopped query to unwind before the caller gets its error
+MAX_QUERIES = 2  # running at once: a slow query takes one slot, not the whole store
 
 PHONES_DOC = """\
 phones: one row per phone (the catalogue). Prefer it for anything on the list below.
@@ -36,7 +39,7 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   year INTEGER         year announced
   announced DATE, released DATE   release date may be NULL; month-only dates fall on the 1st
   status VARCHAR       NULL when available; else coming_soon, discontinued, cancelled, rumored
-  price_eur DOUBLE     approximate EUR price, NULL when the dataset has none
+  price_eur DOUBLE     MSRP in EUR (a list price: stores, discounts and promos may differ), NULL when the dataset has none
   screen_in DOUBLE     diagonal in inches
   weight_g DOUBLE
   battery_mah INTEGER  first battery listed
@@ -60,7 +63,8 @@ Only supported features are listed: a missing value means "not listed", not "uns
 DATASHEETS_DOC = """\
 datasheets: the full record per phone, nested. Use it for anything phones lacks, e.g.
   datasheets.battery.type[1].mah, datasheets.display.protection, datasheets.main_camera.modules,
-  datasheets.platform.chipset[1].process_nm, datasheets.misc.price.amounts, datasheets.comms.*
+  datasheets.platform.chipset[1].process_nm, datasheets.comms.*
+Prices: only phones.price_eur (euros) counts; amounts in other currencies in the record are not used.
 DuckDB lists are 1-indexed; use unnest(), list_filter(), len(), struct.field notation.
 describe_schema("<column>") shows the full type of one column, e.g. "display" or "main_camera".
 """
@@ -106,12 +110,6 @@ def _jsonable(v: Any) -> Any:
     return v
 
 
-def _date(d: dict | None) -> dt.date | None:
-    if not d or not d.get("year"):
-        return None
-    return dt.date(d["year"], d.get("month") or 1, d.get("day") or 1)
-
-
 class DuckStore:
     def __init__(self, catalogue: Catalogue, data_dir: Path):
         self.catalogue = catalogue
@@ -129,7 +127,8 @@ class DuckStore:
         con.execute("SET threads=2")
         con.execute("SET lock_configuration=true")
         self._con = con
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # only around cursor creation: queries run on their own cursor
+        self._slots = threading.BoundedSemaphore(MAX_QUERIES)
 
     def _build_phones(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute("""CREATE TABLE phones (
@@ -144,22 +143,49 @@ class DuckStore:
             st = fmt.g(r, "launch", "status", "state")
             chip = fmt.chipset_short(fmt.g(r, "platform", "chipset", 0))
             os_ = fmt.g(r, "platform", "os")
-            rows.append((
-                r["slug"], f["brand"], r["name"], f["year"],
-                _date(fmt.g(r, "launch", "announced", "date")), _date(fmt.g(r, "launch", "status", "released")),
-                None if st in (None, "available") else st,
-                f["price"], f["screen"], f["weight"], f["battery"], f["refresh"], f["charging"], f["ram"], f["storage"],
-                f["5g"], f["nfc"], f["esim"], f["wireless"], f["jack"], f["card"], f["ip68"],
-                chip, " ".join(x for x in (os_.get("name"), os_.get("version")) if x) if os_ else None,
-            ))
+            rows.append(
+                (
+                    r["slug"],
+                    f["brand"],
+                    r["name"],
+                    f["year"],
+                    fmt.as_date(fmt.g(r, "launch", "announced", "date")),
+                    fmt.as_date(fmt.g(r, "launch", "status", "released")),
+                    None if st in (None, "available") else st,
+                    f["price"],
+                    f["screen"],
+                    f["weight"],
+                    f["battery"],
+                    f["refresh"],
+                    f["charging"],
+                    f["ram"],
+                    f["storage"],
+                    f["5g"],
+                    f["nfc"],
+                    f["esim"],
+                    f["wireless"],
+                    f["jack"],
+                    f["card"],
+                    f["ip68"],
+                    chip,
+                    " ".join(x for x in (os_.get("name"), os_.get("version")) if x) if os_ else None,
+                )
+            )
         con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 24) + ")", rows)
 
     def _build_combos(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute("""CREATE TABLE combos (slug VARCHAR, lte_ca_max INTEGER, nr_nsa VARCHAR, nr_bands INTEGER[],
             nr_ca_intra BOOLEAN, nr_ca_inter BOOLEAN, endc_combos JSON)""")
         rows = [
-            (slug, c.get("lte_ca_max"), c.get("nr_nsa"), c.get("nr_bands"), c.get("nr_ca_intra"), c.get("nr_ca_inter"),
-             json.dumps(c.get("endc_combos")) if c.get("endc_combos") else None)
+            (
+                slug,
+                c.get("lte_ca_max"),
+                c.get("nr_nsa"),
+                c.get("nr_bands"),
+                c.get("nr_ca_intra"),
+                c.get("nr_ca_inter"),
+                json.dumps(c.get("endc_combos")) if c.get("endc_combos") else None,
+            )
             for slug, c in self.catalogue.combos.items()
         ]
         if rows:
@@ -180,9 +206,16 @@ class DuckStore:
             return f"No column {name!r} in datasheets."
         return f"datasheets.{name}: {rows[0][1]}"
 
-    def _run(self, sql: str, params: list | None = None) -> list:
+    def _cursor(self) -> duckdb.DuckDBPyConnection:
         with self._lock:
-            return self._con.execute(sql, params or []).fetchall()
+            return self._con.cursor()
+
+    def _run(self, sql: str, params: list | None = None) -> list:
+        cur = self._cursor()
+        try:
+            return cur.execute(sql, params or []).fetchall()
+        finally:
+            cur.close()
 
     # ------------------------------------------------------------------ query
 
@@ -196,31 +229,54 @@ class DuckStore:
             return QueryResult([], [], None, False, "Send exactly one statement.")
         if stmts[0].type != duckdb.StatementType.SELECT:
             return QueryResult([], [], None, False, "Read-only: only SELECT (or WITH ... SELECT) is allowed.")
-        with self._lock:
-            cur = self._con.cursor()
-            timer = threading.Timer(TIMEOUT_S, cur.interrupt)
-            timer.start()
+        if not self._slots.acquire(timeout=TIMEOUT_S):  # pylint: disable=consider-using-with  # the worker releases it
+            return QueryResult([], [], None, False, "The database is busy with other queries. Try again.")
+        try:
+            cur = self._cursor()
+        except BaseException:
+            self._slots.release()
+            raise
+        done = threading.Event()
+        box: dict[str, QueryResult] = {}
+
+        def work() -> None:
             try:
-                cur.execute(sql)
-                cols = [d[0] for d in cur.description]
-                fetched = cur.fetchmany(max_rows + 1)
-                truncated = len(fetched) > max_rows
-                rows = [[_jsonable(v) for v in r] for r in fetched[:max_rows]]
-                total = len(rows)
-                if truncated:
-                    try:
-                        total = cur.execute(f"SELECT count(*) FROM ({sql})").fetchone()[0]
-                    except duckdb.Error:
-                        total = None
-                return QueryResult(cols, rows, total, truncated)
-            except duckdb.InterruptException:
-                return QueryResult([], [], None, False, f"The query took longer than {TIMEOUT_S:g} s and was stopped.")
-            except duckdb.Error as e:
-                return QueryResult([], [], None, False, _clean(e))
+                box["r"] = self._execute(cur, sql, max_rows)
             finally:
-                timer.cancel()
                 cur.close()
+                self._slots.release()
+                done.set()
+
+        threading.Thread(target=work, daemon=True, name="phonefinder-sql").start()
+        # The limit is on the caller, not on the engine: some operations (a huge allocation) take a
+        # while to notice an interrupt, and must not hold up the assistant meanwhile.
+        if not done.wait(TIMEOUT_S):
+            cur.interrupt()
+            done.wait(GRACE_S)
+        return box.get("r") or QueryResult(
+            [], [], None, False, f"The query took longer than {TIMEOUT_S:g} s and was stopped."
+        )
+
+    @staticmethod
+    def _execute(cur: duckdb.DuckDBPyConnection, sql: str, max_rows: int) -> QueryResult:
+        try:
+            cur.execute(sql)
+            cols = [d[0] for d in cur.description]
+            fetched = cur.fetchmany(max_rows + 1)
+            truncated = len(fetched) > max_rows
+            rows = [[_jsonable(v) for v in r] for r in fetched[:max_rows]]
+            total = len(rows)
+            if truncated:
+                try:
+                    total = cur.execute(f"SELECT count(*) FROM (\n{sql}\n)").fetchone()[0]
+                except duckdb.Error:
+                    total = None
+            return QueryResult(cols, rows, total, truncated)
+        except duckdb.InterruptException:
+            return QueryResult([], [], None, False, f"The query took longer than {TIMEOUT_S:g} s and was stopped.")
+        except duckdb.Error as e:
+            return QueryResult([], [], None, False, _clean(e))
 
 
 def _clean(e: Exception) -> str:
-    return str(e).split("\n\n")[0][:600]
+    return str(e).split("\n\n", maxsplit=1)[0][:600]

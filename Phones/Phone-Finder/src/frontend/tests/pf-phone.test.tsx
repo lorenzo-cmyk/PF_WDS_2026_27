@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  Datasheet,
+  EmptyState,
+  NetworkCombos,
+  Pagination,
+  PhoneCard,
+  PhoneTable,
+  Plate,
+  SpecMeter,
+} from "@/components/pf";
+import type { TableColumn, TableRow } from "@/components/pf/types";
+
+afterEach(cleanup);
+
+describe("Plate", () => {
+  it("shows the picture, or the brand when there is none", () => {
+    const { container, rerender } = render(<Plate image="/a.jpg" brand="Acme" alt="Acme One" />);
+    expect(container.querySelector("img")!.getAttribute("src")).toBe("/a.jpg");
+    rerender(<Plate brand="Acme" />);
+    expect(screen.getByText("Acme")).toBeTruthy();
+    rerender(<Plate image="/a.jpg" brand="Acme" />);
+    expect(container.querySelector("img")!.getAttribute("alt")).toBe("");
+  });
+});
+
+describe("PhoneCard variants", () => {
+  it("loading is a skeleton", () => {
+    render(<PhoneCard brand="" name="" loading />);
+    expect(screen.getByLabelText("Loading phone").getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("compact shows the note and the price", () => {
+    render(<PhoneCard brand="Acme" name="One" compact note="Big battery" price="€300" href="/p" />);
+    expect(screen.getByText("Big battery")).toBeTruthy();
+    expect(screen.getByText("€300")).toBeTruthy();
+    render(<PhoneCard brand="Acme" name="Two" compact />);
+    expect(screen.getByText("Price not listed")).toBeTruthy();
+  });
+
+  it("full shows status, announced date and spec details", () => {
+    render(
+      <PhoneCard
+        brand="Acme"
+        name="One"
+        announced="1 May 2025"
+        status="Coming soon"
+        specs={{ soc: { value: "Chip", detail: "4 nm" }, memory: { value: "8 GB" } }}
+      />,
+    );
+    expect(screen.getByText("Announced 1 May 2025")).toBeTruthy();
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    expect(screen.getByText("4 nm")).toBeTruthy();
+    expect(screen.getByText("8 GB")).toBeTruthy();
+  });
+});
+
+describe("PhoneTable", () => {
+  const columns: TableColumn[] = [
+    { key: "price", label: "Price", numeric: true, sortable: true },
+    { key: "soc", label: "Chipset" },
+  ];
+  const rows: TableRow[] = [
+    { href: "/a", brand: "A", name: "Cheap", cells: { price: "€100", soc: "x" }, num: { price: 100 } },
+    { href: "/b", brand: "B", name: "Dear", cells: { price: "€900", soc: "" }, num: { price: 900 } },
+    { href: "/c", brand: "C", name: "None", image: "/c.jpg", cells: { price: null }, num: { price: null } },
+    { href: "/d", brand: "D", name: "Also none", cells: {}, num: { price: null } },
+  ];
+  const names = () => screen.getAllByRole("rowheader").map((r) => r.textContent);
+
+  it("sorts on its own: high to low first, then low to high, missing last", async () => {
+    render(<PhoneTable columns={columns} rows={rows} />);
+    expect(names()[0]).toContain("Cheap");
+    await userEvent.click(screen.getByRole("button", { name: /Price/ }));
+    expect(names()[0]).toContain("Dear");
+    expect(names()[2]).toContain("None");
+    expect(screen.getByRole("columnheader", { name: /Price/ }).getAttribute("aria-sort")).toBe("descending");
+    await userEvent.click(screen.getByRole("button", { name: /Price/ }));
+    expect(names()[0]).toContain("Cheap");
+    expect(screen.getByRole("columnheader", { name: /Price/ }).getAttribute("aria-sort")).toBe("ascending");
+    expect(screen.getAllByText("Not listed").length).toBeGreaterThan(0);
+  });
+
+  it("starts from defaultSort", () => {
+    render(<PhoneTable columns={columns} rows={rows} defaultSort={{ key: "price", dir: "asc" }} />);
+    expect(names()[0]).toContain("Cheap");
+    expect(names()[1]).toContain("Dear");
+  });
+
+  it("leaves sorting to the caller when onSort is given", async () => {
+    const onSort = vi.fn();
+    const { rerender } = render(<PhoneTable columns={columns} rows={rows} onSort={onSort} sort={null} />);
+    await userEvent.click(screen.getByRole("button", { name: /Price/ }));
+    expect(onSort).toHaveBeenCalledWith({ key: "price", dir: "desc" });
+    expect(names()[0]).toContain("Cheap");
+    rerender(<PhoneTable columns={columns} rows={rows} onSort={onSort} sort={{ key: "price", dir: "desc" }} />);
+    await userEvent.click(screen.getByRole("button", { name: /Price/ }));
+    expect(onSort).toHaveBeenLastCalledWith({ key: "price", dir: "asc" });
+  });
+
+  it("sorts two rows with no value as equal, and opens a row", () => {
+    const onOpen = vi.fn();
+    render(
+      <PhoneTable
+        columns={columns}
+        rows={[rows[2], rows[3]]}
+        defaultSort={{ key: "price", dir: "desc" }}
+        onOpen={onOpen}
+      />,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "C None" }));
+    expect(onOpen).toHaveBeenCalledWith(rows[2], expect.anything());
+  });
+
+  it("sorts a row without a number after one with it, whichever comes first", () => {
+    render(<PhoneTable columns={columns} rows={[rows[2], rows[0]]} defaultSort={{ key: "price", dir: "asc" }} />);
+    expect(names()[0]).toContain("Cheap");
+  });
+
+  it("works with nothing", () => {
+    render(<PhoneTable columns={undefined as never} rows={undefined as never} />);
+    expect(screen.getByRole("columnheader", { name: "Phone" })).toBeTruthy();
+  });
+});
+
+describe("SpecMeter", () => {
+  it("places the phone along the histogram and clamps outside", () => {
+    const m = {
+      label: "Battery",
+      value: "5,000 mAh",
+      min: 0,
+      max: 100,
+      bins: [1, 4, 2, 0],
+      sentence: "More than most.",
+    };
+    const { container, rerender } = render(<SpecMeter {...m} at={60} />);
+    expect(container.querySelector("i.at")).toBeTruthy();
+    expect(screen.getByText("More than most.")).toBeTruthy();
+    rerender(<SpecMeter {...m} at={500} />);
+    expect(container.querySelectorAll("i")[3].className).toBe("at");
+    rerender(<SpecMeter {...m} at={-5} />);
+    expect(container.querySelectorAll("i")[0].className).toBe("at");
+  });
+});
+
+describe("Pagination", () => {
+  it("shows counts, steps, jumps, gaps, and disables the ends", () => {
+    const onChange = vi.fn();
+    render(<Pagination page={5} pageCount={20} perPage={10} total={195} onChange={onChange} />);
+    expect(screen.getByText("41–50 of 195 phones")).toBeTruthy();
+    expect(screen.getByText("Page 5 of 20")).toBeTruthy();
+    expect(screen.getAllByText("…").length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(onChange).toHaveBeenLastCalledWith(4);
+    fireEvent.click(screen.getByRole("button", { name: "20" }));
+    expect(onChange).toHaveBeenLastCalledWith(20);
+    fireEvent.click(screen.getByRole("button", { name: "5" }));
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "5" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("caps the last page's count at the total, and defaults to one page", () => {
+    const { rerender } = render(<Pagination page={20} pageCount={20} perPage={10} total={195} />);
+    expect(screen.getByText("191–195 of 195 phones")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled).toBe(true);
+    rerender(<Pagination page={undefined as never} pageCount={undefined as never} />);
+    expect(screen.getByText("Page 1 of 1")).toBeTruthy();
+    expect(screen.queryByText(/of .* phones/)).toBeNull();
+  });
+});
+
+describe("EmptyState", () => {
+  it("renders only what it is given", () => {
+    const { container } = render(<EmptyState title="None" />);
+    expect(container.querySelector(".pf-empty-body")).toBeNull();
+    expect(container.querySelector(".pf-empty-action")).toBeNull();
+  });
+});
+
+describe("NetworkCombos", () => {
+  it("says Not listed for what the capabilities lack", () => {
+    render(<NetworkCombos />);
+    expect(screen.getAllByText("Not listed").length).toBe(4);
+    expect(screen.getByText(/minimums/)).toBeTruthy();
+  });
+
+  it("lists capabilities and combos in order, with same-band and missing carriers", () => {
+    render(
+      <NetworkCombos
+        capabilities={{
+          lte_ca_max: 5,
+          nr_nsa: "partial",
+          nr_bands: [1, 78],
+          nr_ca_intra: true,
+          nr_ca_inter: true,
+          endc_combos: [
+            { nr: [78, 78], lte_cc: 2 },
+            { nr: [1] },
+            { nr: [1, 78], lte_cc: 1 },
+            { nr: [1, 3], lte_cc: 1 },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("Partly")).toBeTruthy();
+    expect(screen.getByText("n1, n78")).toBeTruthy();
+    expect(screen.getByText("In one band and across bands")).toBeTruthy();
+    expect(screen.getByText("n78 + n78 (same band)")).toBeTruthy();
+    expect(screen.getByText("Not given")).toBeTruthy();
+    const rowHeads = within(screen.getByRole("region", { name: "5G and LTE combinations" }))
+      .getAllByRole("rowheader")
+      .map((r) => r.textContent);
+    expect(rowHeads).toEqual(["n1", "n1 + n3", "n1 + n78", "n78 + n78 (same band)"]);
+  });
+
+  it("words the other aggregation and the states", () => {
+    const { rerender } = render(<NetworkCombos capabilities={{ nr_ca_intra: true, nr_nsa: "yes" }} />);
+    expect(screen.getByText("In one band")).toBeTruthy();
+    expect(screen.getByText("Yes")).toBeTruthy();
+    rerender(<NetworkCombos capabilities={{ nr_ca_inter: true }} />);
+    expect(screen.getByText("Across bands")).toBeTruthy();
+  });
+});
+
+describe("Datasheet", () => {
+  it("loading is a skeleton, with the back button when asked", () => {
+    const onBack = vi.fn();
+    render(<Datasheet brand="" name="" groups={[]} loading onBack={onBack} />);
+    expect(screen.getByLabelText("Loading datasheet").getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Catalogue" }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it("shows the head, the glance meters and every group", () => {
+    render(
+      <Datasheet
+        brand="Acme"
+        name="One"
+        released="1 May 2025"
+        price="€300"
+        priceNote="MSRP"
+        status="Discontinued"
+        new
+        catalogueSize="2,295"
+        glance={[{ label: "Price", value: "€300", at: 5, min: 0, max: 10, bins: [1, 2], sentence: "Mid." }]}
+        groups={[
+          {
+            title: "Display & Co.",
+            rows: [
+              { label: "Size", value: "6.1 in" },
+              { label: "Notch", value: null },
+              { label: "Empty", value: "" },
+            ],
+          },
+          { title: "Network combos", content: <p>custom body</p> },
+          { title: "Bare" },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "One" })).toBeTruthy();
+    expect(screen.getByText("New")).toBeTruthy();
+    expect(screen.getByText("Discontinued")).toBeTruthy();
+    expect(screen.getByText("MSRP")).toBeTruthy();
+    expect(screen.getByText(/against all 2,295 phones/)).toBeTruthy();
+    expect(screen.getByText("6.1 in")).toBeTruthy();
+    expect(screen.getAllByText("Not listed").length).toBe(2);
+    expect(screen.getByText("custom body")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Display & Co." }).getAttribute("href")).toBe("#pf-g-display-co-");
+    expect(screen.queryByRole("button", { name: "Catalogue" })).toBeNull();
+  });
+
+  it("copes with no price, no glance and no groups", () => {
+    render(<Datasheet brand="Acme" name="One" groups={undefined as never} />);
+    expect(screen.getByText("Not listed")).toBeTruthy();
+    expect(screen.getByText("Date not listed")).toBeTruthy();
+    expect(screen.queryByLabelText("At a glance")).toBeNull();
+  });
+
+  it("the glance heading copes with no catalogue size", () => {
+    render(
+      <Datasheet
+        brand="A"
+        name="B"
+        groups={[]}
+        glance={[{ label: "Price", value: "€1", at: 1, min: 0, max: 2, bins: [1], sentence: "s" }]}
+      />,
+    );
+    expect(screen.getByText(/against all phones/)).toBeTruthy();
+  });
+});

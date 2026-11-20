@@ -6,12 +6,24 @@ import { cx, icons, linkProps, useNarrow, useOverlay } from "./base";
 import { Button, Chip, RangeSlider } from "./controls";
 import { Plate } from "./phone";
 import type {
-  ChatComposerProps, ChatLauncherProps, ChatMessageProps, ChatPanelProps, ChatQuestionProps, ChatWelcomeProps, CompareRow, CompareTableProps,
+  ChatComposerProps,
+  ChatLauncherProps,
+  ChatMessageProps,
+  ChatPanelProps,
+  ChatQuestionProps,
+  ChatWelcomeProps,
+  CompareRow,
+  CompareTableProps,
 } from "./types";
 
 export function ChatLauncher({ floating, className, children, ...rest }: ChatLauncherProps) {
   return (
-    <button type="button" {...rest} className={cx("pf-launcher", floating !== false && "pf-launcher-floating", className)} aria-label="Open the phone assistant">
+    <button
+      type="button"
+      {...rest}
+      className={cx("pf-launcher", floating !== false && "pf-launcher-floating", className)}
+      aria-label="Open the phone assistant"
+    >
       {icons.phone()}
       <span>{children || "Ask"}</span>
     </button>
@@ -19,19 +31,37 @@ export function ChatLauncher({ floating, className, children, ...rest }: ChatLau
 }
 
 export function ChatPanel(p: ChatPanelProps) {
-  const ref = useRef<HTMLElement>(null), floating = p.floating !== false, narrow = useNarrow();
+  const ref = useRef<HTMLElement>(null),
+    floating = p.floating !== false,
+    narrow = useNarrow();
   // Phones: a modal dialog. Laptops: a side panel, not modal; Esc still closes it.
   useOverlay(ref, { active: floating, modal: floating && narrow, onClose: p.onClose });
   const modal = floating && narrow;
   return (
-    <section ref={ref} className={cx("pf-chat", floating && "pf-chat-floating", p.className)} role={modal ? "dialog" : "complementary"} aria-modal={modal ? true : undefined} aria-label="Phone assistant" tabIndex={-1}>
+    <section
+      ref={ref}
+      className={cx("pf-chat", floating && "pf-chat-floating", p.className)}
+      role={modal ? "dialog" : "complementary"}
+      aria-modal={modal ? true : undefined}
+      aria-label="Phone assistant"
+      tabIndex={-1}
+    >
       <header className="pf-chat-head">
         <span className="pf-avatar">{icons.phone()}</span>
-        <div className="pf-chat-title"><div>{p.title || "Phone assistant"}</div>{p.subtitle ? <div className="pf-chat-sub">{p.subtitle}</div> : null}</div>
+        <div className="pf-chat-title">
+          <div>{p.title || "Phone assistant"}</div>
+          {p.subtitle ? <div className="pf-chat-sub">{p.subtitle}</div> : null}
+        </div>
         {p.actions}
-        {p.onClose ? <button type="button" className="pf-chat-close" aria-label="Close the assistant" onClick={p.onClose}>{icons.x()}</button> : null}
+        {p.onClose ? (
+          <button type="button" className="pf-chat-close" aria-label="Close the assistant" onClick={p.onClose}>
+            {icons.x()}
+          </button>
+        ) : null}
       </header>
-      <div className="pf-chat-thread" role="log" aria-live="polite" aria-relevant="additions">{p.children}</div>
+      <div className="pf-chat-thread" role="log" aria-live="polite" aria-relevant="additions">
+        {p.children}
+      </div>
       {p.composer ? <div className="pf-chat-foot">{p.composer}</div> : null}
     </section>
   );
@@ -62,7 +92,17 @@ export function ChatMessage(p: ChatMessageProps) {
   return (
     <div className={cx("pf-msg", user ? "pf-msg-user" : "pf-msg-assistant", p.error && "pf-msg-error", p.className)}>
       <div className="pf-msg-body">
-        <div className="pf-bubble">{p.typing ? <span className="pf-typing" aria-label="Assistant is typing"><i /><i /><i /></span> : p.children}</div>
+        <div className="pf-bubble">
+          {p.typing ? (
+            <span className="pf-typing" aria-label="Assistant is typing">
+              <i />
+              <i />
+              <i />
+            </span>
+          ) : (
+            p.children
+          )}
+        </div>
         {p.picks ? <div className="pf-msg-picks">{p.picks}</div> : null}
       </div>
     </div>
@@ -70,15 +110,27 @@ export function ChatMessage(p: ChatMessageProps) {
 }
 
 export function ChatQuestion(p: ChatQuestionProps) {
-  const [v, setV] = useState<unknown>(p.kind === "range" ? (p.range!.defaultValue || [p.range!.min ?? p.range!.stops![0], p.range!.max ?? p.range!.stops![p.range!.stops!.length - 1]]) : (p.multiple ? [] : null));
+  const [v, setV] = useState<unknown>(
+    p.kind === "range"
+      ? p.range!.defaultValue || [
+          p.range!.min ?? p.range!.stops![0],
+          p.range!.max ?? p.range!.stops![p.range!.stops!.length - 1],
+        ]
+      : p.multiple
+        ? []
+        : null,
+  );
   const [sent, setSent] = useState(false);
   const done = sent || !!p.done;
   function answer() {
-    const text = p.kind === "range"
-      ? (p.range!.answer ? p.range!.answer(v as [number, number]) : (v as number[]).join("–"))
-      : p.multiple
-        ? (v as string[]).map((x) => p.options!.find((o) => o.value === x)?.label || x).join(", ")
-        : (p.options!.find((o) => o.value === v) || { label: "" }).label;
+    const text =
+      p.kind === "range"
+        ? p.range!.answer
+          ? p.range!.answer(v as [number, number])
+          : (v as number[]).join("–")
+        : p.multiple
+          ? (v as string[]).map((x) => p.options!.find((o) => o.value === x)?.label || x).join(", ")
+          : (p.options!.find((o) => o.value === v) || { label: "" }).label;
     setSent(true);
     p.onAnswer?.(v, text);
   }
@@ -87,24 +139,60 @@ export function ChatQuestion(p: ChatQuestionProps) {
     <div className={cx("pf-ask", done && "is-done", p.className)}>
       <p className="pf-ask-q">{p.question}</p>
       {p.kind === "range" ? (
-        <RangeSlider {...p.range} value={v as [number, number]} onChange={(nv) => { if (!done) setV(nv); }} />
+        <RangeSlider
+          {...p.range}
+          value={v as [number, number]}
+          onChange={(nv) => {
+            if (!done) setV(nv);
+          }}
+        />
       ) : (
         <div className="pf-ask-opts" role={p.multiple ? "group" : "radiogroup"} aria-label={p.question}>
           {p.options!.map((o) => {
             const on = p.multiple ? (v as string[]).includes(o.value) : v === o.value;
             return (
               <label key={o.value} className={cx("pf-ask-opt", on && "is-on")}>
-                <input type={p.multiple ? "checkbox" : "radio"} name={p.name || "q"} checked={on} disabled={done}
-                  onChange={() => setV(p.multiple ? (on ? (v as string[]).filter((x) => x !== o.value) : (v as string[]).concat([o.value])) : o.value)} />
-                <span><span className="pf-ask-label">{o.label}</span>{o.hint ? <span className="pf-ask-hint">{o.hint}</span> : null}</span>
+                <input
+                  type={p.multiple ? "checkbox" : "radio"}
+                  name={p.name || "q"}
+                  checked={on}
+                  disabled={done}
+                  onChange={() =>
+                    setV(
+                      p.multiple
+                        ? on
+                          ? (v as string[]).filter((x) => x !== o.value)
+                          : (v as string[]).concat([o.value])
+                        : o.value,
+                    )
+                  }
+                />
+                <span>
+                  <span className="pf-ask-label">{o.label}</span>
+                  {o.hint ? <span className="pf-ask-hint">{o.hint}</span> : null}
+                </span>
               </label>
             );
           })}
         </div>
       )}
       <div className="pf-ask-foot">
-        {p.onSkip ? <Button variant="ghost" size="sm" onClick={() => { setSent(true); p.onSkip!(); }} disabled={done}>Skip</Button> : null}
-        <Button variant="primary" size="sm" onClick={answer} disabled={!ready || done}>{done ? "Sent" : "Send"}</Button>
+        {p.onSkip ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSent(true);
+              p.onSkip!();
+            }}
+            disabled={done}
+          >
+            Skip
+          </Button>
+        ) : null}
+        <Button variant="primary" size="sm" onClick={answer} disabled={!ready || done}>
+          {done ? "Sent" : "Send"}
+        </Button>
       </div>
     </div>
   );
@@ -120,7 +208,8 @@ function best(r: CompareRow): number {
 }
 
 export function CompareTable(p: CompareTableProps) {
-  const phones = p.phones || [], rows = p.rows || [];
+  const phones = p.phones || [],
+    rows = p.rows || [];
   return (
     <div className={cx("pf-compare", p.className)} role="region" aria-label="Comparison" tabIndex={0}>
       <table>
@@ -129,9 +218,18 @@ export function CompareTable(p: CompareTableProps) {
             <td />
             {phones.map((ph, i) => (
               <th key={i} scope="col">
-                <a {...linkProps({ href: ph.href, onOpen: p.onOpen && ((e) => p.onOpen!(ph, e)) }, "pf-compare-phone", ph.brand + " " + ph.name)}>
+                <a
+                  {...linkProps(
+                    { href: ph.href, onOpen: p.onOpen && ((e) => p.onOpen!(ph, e)) },
+                    "pf-compare-phone",
+                    ph.brand + " " + ph.name,
+                  )}
+                >
                   <Plate image={ph.image} brand={ph.brand} className="pf-plate-xs" />
-                  <span><span className="pf-card-brand">{ph.brand}</span><span className="pf-table-name">{ph.name}</span></span>
+                  <span>
+                    <span className="pf-card-brand">{ph.brand}</span>
+                    <span className="pf-table-name">{ph.name}</span>
+                  </span>
                 </a>
               </th>
             ))}
@@ -168,19 +266,53 @@ export function ChatComposer(p: ChatComposerProps) {
     p.onChange?.(v);
     // A growing text field, up to the stylesheet's max-height.
     const el = ta.current;
-    if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    }
   }
-  function send() { const v = value.trim(); if (!v || p.disabled) return; p.onSend?.(v); set(""); }
+  function send() {
+    const v = value.trim();
+    if (!v || p.disabled) return;
+    p.onSend?.(v);
+    set("");
+  }
   return (
     <div className={cx("pf-composer", p.className)}>
       {p.suggestions && p.suggestions.length ? (
-        <div className="pf-suggest">{p.suggestions.map((s, i) => <Chip key={i} disabled={p.disabled} onClick={() => p.onSend?.(s)}>{s}</Chip>)}</div>
+        <div className="pf-suggest">
+          {p.suggestions.map((s, i) => (
+            <Chip key={i} disabled={p.disabled} onClick={() => p.onSend?.(s)}>
+              {s}
+            </Chip>
+          ))}
+        </div>
       ) : null}
       <div className="pf-composer-box">
-        <textarea ref={ta} rows={1} value={value} placeholder={p.placeholder || "What do you need in a phone?"} aria-label="Message the assistant" data-autofocus
+        <textarea
+          ref={ta}
+          rows={1}
+          value={value}
+          placeholder={p.placeholder || "What do you need in a phone?"}
+          aria-label="Message the assistant"
+          data-autofocus
           onChange={(e) => set(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        <button type="button" className="pf-icon-btn" aria-label="Send" disabled={p.disabled || !value.trim()} onClick={send}>{icons.send()}</button>
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="pf-icon-btn"
+          aria-label="Send"
+          disabled={p.disabled || !value.trim()}
+          onClick={send}
+        >
+          {icons.send()}
+        </button>
       </div>
     </div>
   );

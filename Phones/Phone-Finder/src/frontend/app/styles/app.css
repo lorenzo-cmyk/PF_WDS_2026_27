@@ -1,70 +1,268 @@
 /* Page layout for the three surfaces. Values come from the design tokens only. */
-:root { --font-sans: var(--font-instrument), var(--font-sans-fallback); }
-html { background: var(--surface); }
-body { min-height: 100vh; }
-a { color: var(--link); }
-:where(a, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.pf-app { min-height: 100vh; }
+:root {
+  --font-sans: var(--font-instrument), var(--font-sans-fallback);
+}
+html {
+  background: var(--surface);
+}
+body {
+  min-height: 100vh;
+}
+a {
+  color: var(--link);
+}
+:where(a, button):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.pf-app {
+  min-height: 100vh;
+}
 
 /* Top bar */
-.app-top { background: var(--surface-raised); border-bottom: 1px solid var(--line); }
-.app-top-in { max-width: 1200px; margin: 0 auto; padding: var(--space-3) var(--space-4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); }
-.app-brand { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; white-space: nowrap; }
-.app-q { flex: 1 1 100%; }
-.app-top .app-sort { display: none; }
+.app-top {
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--line);
+}
+.app-top-in {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+.app-brand {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.app-q {
+  flex: 1 1 100%;
+}
+.app-top .app-sort {
+  display: none;
+}
 
 /* Catalogue */
-.app-cols { max-width: 1200px; margin: 0 auto; padding: var(--space-4) var(--space-4) 88px; display: flex; gap: var(--space-8); align-items: flex-start; }
-.app-rail { display: none; }
-.app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
-.app-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.app-bar-tools { display: flex; align-items: center; gap: var(--space-2); }
-.app-bar-tools .app-sort { flex: 1; }
-.app-bar-tools .app-sort .pf-select-box, .app-bar-tools .app-sort select { width: 100%; }
-.app-count { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.app-view { width: 168px; flex: none; }
-.app-pages { margin-top: var(--space-2); }
-.app-wide-filters { display: none; }
+.app-cols {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) 88px;
+  display: flex;
+  gap: var(--space-8);
+  align-items: flex-start;
+}
+.app-rail {
+  display: none;
+}
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.app-bar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-bar-tools .app-sort {
+  flex: 1;
+}
+.app-bar-tools .app-sort .pf-select-box,
+.app-bar-tools .app-sort select {
+  width: 100%;
+}
+.app-count {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.app-view {
+  width: 168px;
+  flex: none;
+}
+.app-pages {
+  margin-top: var(--space-2);
+}
+.app-wide-filters {
+  display: none;
+}
 
 @media (min-width: 960px) {
-  .app-top-in { padding: var(--space-4) var(--space-6); flex-wrap: nowrap; }
-  .app-q { flex: 1 1 auto; max-width: 480px; }
-  .app-top .app-sort { display: inline-flex; margin-left: auto; }
-  .app-cols { padding: var(--space-6) var(--space-6) 88px; }
-  .app-rail { display: block; width: 280px; flex: none; position: sticky; top: var(--space-6); max-height: calc(100vh - var(--space-12)); overflow-y: auto; padding: 0 var(--space-1) var(--space-4) 0; }
-  .app-bar-tools { display: none; }
+  .app-top-in {
+    padding: var(--space-4) var(--space-6);
+    flex-wrap: nowrap;
+  }
+  .app-q {
+    flex: 1 1 auto;
+    max-width: 480px;
+  }
+  .app-top .app-sort {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .app-cols {
+    padding: var(--space-6) var(--space-6) 88px;
+  }
+  .app-rail {
+    display: block;
+    width: 280px;
+    flex: none;
+    position: sticky;
+    top: var(--space-6);
+    max-height: calc(100vh - var(--space-12));
+    overflow-y: auto;
+    padding: 0 var(--space-1) var(--space-4) 0;
+  }
+  .app-bar-tools {
+    display: none;
+  }
   /* While the chat is docked, the rail folds into a Filters button. */
-  .has-chat .app-rail { display: none; }
-  .has-chat .app-wide-filters { display: inline-flex; }
+  .has-chat .app-rail {
+    display: none;
+  }
+  .has-chat .app-wide-filters {
+    display: inline-flex;
+  }
 }
 
 /* Filters drawer on laptop (chat open): the FilterPanel, 320px from the left, modal. */
-.app-drawer { position: fixed; left: 0; top: 0; bottom: 0; width: min(320px, 100vw); z-index: 50; background: var(--surface); border-right: 1px solid var(--line); box-shadow: var(--shadow-sheet); display: flex; flex-direction: column; }
-.app-drawer:focus { outline: none; }
+.app-drawer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(320px, 100vw);
+  z-index: 50;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  box-shadow: var(--shadow-sheet);
+  display: flex;
+  flex-direction: column;
+}
+.app-drawer:focus {
+  outline: none;
+}
 /* Modal: the scrim dims the docked chat too, so what Tab can't reach looks unreachable. */
-.app-drawer-scrim { z-index: 51; }
-.app-drawer { z-index: 52; }
-.app-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface-raised); }
-.app-drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); }
-.pf-fsheet-body .pf-fpanel-head { display: none; }
+.app-drawer-scrim {
+  z-index: 51;
+}
+.app-drawer {
+  z-index: 52;
+}
+.app-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.app-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+.pf-fsheet-body .pf-fpanel-head {
+  display: none;
+}
 /* The drawer's header already says "Filters": keep only the panel's "Reset all". */
-.app-drawer-body .pf-fpanel-title { display: none; }
-.app-drawer-body .pf-fpanel-head { justify-content: flex-end; }
+.app-drawer-body .pf-fpanel-title {
+  display: none;
+}
+.app-drawer-body .pf-fpanel-head {
+  justify-content: flex-end;
+}
 
 /* Datasheet page */
-.app-sheet { max-width: 1200px; margin: 0 auto; padding: var(--space-4) var(--space-4) 88px; }
-@media (min-width: 960px) { .app-sheet { padding: var(--space-6) var(--space-6) 88px; } }
+.app-sheet {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) 88px;
+}
+@media (min-width: 960px) {
+  .app-sheet {
+    padding: var(--space-6) var(--space-6) 88px;
+  }
+}
 
 /* Motion: 240ms for the chat panel and the filter sheet; fade only with reduced motion. */
-@keyframes app-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes app-left { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes app-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes app-fade { from { opacity: 0; } to { opacity: 1; } }
-.pf-fsheet-floating { animation: app-up 240ms ease-out; }
-.app-drawer { animation: app-left 240ms ease-out; }
-.pf-chat-floating { animation: app-in 240ms ease-out; }
-.pf-scrim { animation: app-fade 240ms ease-out; }
-@media (prefers-reduced-motion: reduce) {
-  .pf-fsheet-floating, .app-drawer, .pf-chat-floating { animation: app-fade 240ms ease-out; }
+@keyframes app-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
 }
-.pf-chat-head .pf-btn-ghost { flex: none; }
+@keyframes app-left {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes app-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes app-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.pf-fsheet-floating {
+  animation: app-up 240ms ease-out;
+}
+.app-drawer {
+  animation: app-left 240ms ease-out;
+}
+.pf-chat-floating {
+  animation: app-in 240ms ease-out;
+}
+.pf-scrim {
+  animation: app-fade 240ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-fsheet-floating,
+  .app-drawer,
+  .pf-chat-floating {
+    animation: app-fade 240ms ease-out;
+  }
+}
+.pf-chat-head .pf-btn-ghost {
+  flex: none;
+}

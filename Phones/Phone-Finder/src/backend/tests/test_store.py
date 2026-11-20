@@ -20,19 +20,36 @@ def test_combos(store, catalogue):
     assert r["rows"][0][0] == len(catalogue.combos)
 
 
-@pytest.mark.parametrize("sql", [
-    "drop table phones", "delete from phones", "insert into phones select * from phones", "update phones set name='x'",
-    "create table t as select 1", "copy phones to '/tmp/x.csv'", "attach '/tmp/x.db'", "set enable_external_access=true",
-    "pragma version", "install httpfs", "select 1; select 2", "",
-])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "drop table phones",
+        "delete from phones",
+        "insert into phones select * from phones",
+        "update phones set name='x'",
+        "create table t as select 1",
+        "copy phones to '/tmp/x.csv'",
+        "attach '/tmp/x.db'",
+        "set enable_external_access=true",
+        "pragma version",
+        "install httpfs",
+        "select 1; select 2",
+        "",
+    ],
+)
 def test_not_read_only_is_refused(store, sql):
     assert store.query(sql).error
 
 
-@pytest.mark.parametrize("sql", [
-    "select * from read_text('/etc/passwd')", "select * from read_json('/etc/hostname')",
-    "select * from read_csv('/etc/hostname')", "select * from glob('/*')",
-])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select * from read_text('/etc/passwd')",
+        "select * from read_json('/etc/hostname')",
+        "select * from read_csv('/etc/hostname')",
+        "select * from glob('/*')",
+    ],
+)
 def test_no_file_access(store, sql):
     assert store.query(sql).error
 
@@ -44,6 +61,7 @@ def test_row_cap_and_total(store, catalogue):
 
 def test_timeout(store, monkeypatch):
     from phonefinder import store as S
+
     monkeypatch.setattr(S, "TIMEOUT_S", 0.3)
     r = store.query("select count(*) from range(3000000) a, range(3000000) b")
     assert r.error and "stopped" in r.error
@@ -52,3 +70,43 @@ def test_timeout(store, monkeypatch):
 def test_schema(store):
     assert "price_eur" in store.schema()
     assert "STRUCT" in store.schema("display")
+
+
+def test_a_trailing_comment_does_not_break_the_total(store, catalogue):
+    r = store.query("select * from phones -- everything")
+    assert r.truncated and r.total == len(catalogue.phones)
+
+
+def test_a_stuck_query_does_not_hold_up_the_caller_or_the_others(store, monkeypatch):
+    import threading
+    import time
+
+    from phonefinder import store as S
+
+    monkeypatch.setattr(S, "TIMEOUT_S", 0.3)
+    monkeypatch.setattr(S, "GRACE_S", 0.2)
+    slow = "select count(*) from range(3000000) a, range(3000000) b"
+    out = {}
+    t = threading.Thread(target=lambda: out.update(r=store.query(slow)))
+    t0 = time.monotonic()
+    t.start()
+    time.sleep(0.05)
+    quick = store.query("select count(*) from phones")  # runs on its own cursor, at the same time
+    assert not quick.error and time.monotonic() - t0 < 0.3
+    t.join(5)
+    assert out["r"].error and "stopped" in out["r"].error and time.monotonic() - t0 < 1.5
+
+
+def test_all_slots_busy_is_an_error_not_a_wait_forever(store, monkeypatch):
+    # pylint: disable=protected-access
+    from phonefinder import store as S
+
+    monkeypatch.setattr(S, "TIMEOUT_S", 0.2)
+    held = [store._slots.acquire() for _ in range(S.MAX_QUERIES)]
+    try:
+        r = store.query("select 1")
+        assert r.error and "busy" in r.error
+    finally:
+        for _ in held:
+            store._slots.release()
+    assert not store.query("select 1").error
