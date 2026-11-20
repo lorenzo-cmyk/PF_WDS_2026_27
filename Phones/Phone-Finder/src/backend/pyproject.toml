@@ -37,6 +37,7 @@ ignore-paths = ["^\\.venv/"]
 
 [tool.pylint.format]
 max-line-length = 120
+max-module-lines = 1000  # the project's limit per file
 
 [tool.pylint."messages control"]
 disable = [
@@ -51,7 +52,6 @@ disable = [
     "too-many-statements",
     "too-many-return-statements",
     "too-many-instance-attributes",
-    "too-many-lines",
     "invalid-name",
     "import-outside-toplevel",  # optional extras (yaml, OpenRouter) and the benchmark load lazily on purpose
     "redefined-outer-name",   # pytest fixtures

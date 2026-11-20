@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 from pydantic import BaseModel, Field
 
 from . import format as fmt
+from .datasheet import datasheet_groups
 from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, glance, search
 
 RangeField = Literal["price", "battery", "screen", "weight"]
@@ -195,7 +196,7 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
     ph = _phone(cat, slug)
     want = {g.lower() for g in groups or []}
     out = {}
-    for g in fmt.datasheet_groups(ph.rec):
+    for g in datasheet_groups(ph.rec):
         if want and g["title"].lower() not in want:
             continue
         out[g["title"]] = {r["label"]: r["value"] for r in g.get("rows", [])}
@@ -203,7 +204,7 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
         "slug": slug,
         "name": ph.rec["name"],
         "groups": out,
-        "available_groups": [g["title"] for g in fmt.datasheet_groups(ph.rec)],
+        "available_groups": [g["title"] for g in datasheet_groups(ph.rec)],
     }
 
 

@@ -32,6 +32,9 @@ Tests (no network, no key; the assistant runs on scripted stand-in models):
 cd src/backend && .venv/bin/python -m pytest
 ```
 
+No file is longer than 1,000 lines (lock files aside): pylint and ESLint say so as you edit, and
+`tests/test_repo.py` checks every text file.
+
 Format and lint (black, line length 120; pylint, configured in `pyproject.toml`):
 
 ```bash
@@ -54,21 +57,21 @@ cd src/frontend && npm run check
 ```
 
 `npm run format` rewrites the files; `npm run lint` and `npm run typecheck` run on their own. `design/` (the design
-system's sources) and the generated files are left alone. Where a rule is switched off for one line, the comment
+system's sources) and the generated files are left alone. Prettier also formats this README, the TODO, the system prompt, the benchmark scenarios and `src/shared`. Where a rule is switched off for one line, the comment
 says why.
 
 ### Settings
 
-| Where | Variable | Default |
-| --- | --- | --- |
-| backend | `PHONE_FINDER_DATA_DIR`: the scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`) | `../Datasheets/data` in this repository |
-| backend | `OPENROUTER_API_KEY`: turns the LLM assistant on (also read from an untracked `src/backend/.env`, see `.env.example`); without it the scripted demo answers | unset |
-| backend | `PHONE_FINDER_MODEL`: the OpenRouter model id (must support tool calling) | `anthropic/claude-sonnet-4.5` |
-| backend | `PHONE_FINDER_DATA_COLLECTION`: `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it | `deny` |
-| backend | `PHONE_FINDER_CORS_ORIGINS`: origins allowed to call the API directly (the chat) | `http://localhost:3077,http://127.0.0.1:3077,http://localhost:3000` |
-| frontend | `BACKEND_URL`: the backend for the Next.js rewrites and server-side fetches | `http://localhost:8077` |
-| frontend | `NEXT_PUBLIC_CHAT_URL`: the backend the browser streams the chat from | `http://localhost:8077` |
-| frontend | `NEXT_PUBLIC_CHAT_TRANSPORT`: `sse` (HTTP streaming) or `ws` (WebSocket) | `sse` |
+| Where    | Variable                                                                                                                                                    | Default                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| backend  | `PHONE_FINDER_DATA_DIR`: the scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`)                                         | `../Datasheets/data` in this repository                             |
+| backend  | `OPENROUTER_API_KEY`: turns the LLM assistant on (also read from an untracked `src/backend/.env`, see `.env.example`); without it the scripted demo answers | unset                                                               |
+| backend  | `PHONE_FINDER_MODEL`: the OpenRouter model id (must support tool calling)                                                                                   | `anthropic/claude-sonnet-4.5`                                       |
+| backend  | `PHONE_FINDER_DATA_COLLECTION`: `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it       | `deny`                                                              |
+| backend  | `PHONE_FINDER_CORS_ORIGINS`: origins allowed to call the API directly (the chat)                                                                            | `http://localhost:3077,http://127.0.0.1:3077,http://localhost:3000` |
+| frontend | `BACKEND_URL`: the backend for the Next.js rewrites and server-side fetches                                                                                 | `http://localhost:8077`                                             |
+| frontend | `NEXT_PUBLIC_CHAT_URL`: the backend the browser streams the chat from                                                                                       | `http://localhost:8077`                                             |
+| frontend | `NEXT_PUBLIC_CHAT_TRANSPORT`: `sse` (HTTP streaming) or `ws` (WebSocket)                                                                                    | `sse`                                                               |
 
 The dataset is read where it is; nothing is copied or modified. The defaults for the data folder and
 `PHONE_FINDER_SCALES` (the scales file) point into this repository's tree: an installed copy (a container)
@@ -76,15 +79,15 @@ sets both.
 
 ## Backend API
 
-| Endpoint | What |
-| --- | --- |
-| `GET /api/phones` | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `year`, `screen`, `weight` (at most), `battery`, `refresh`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every *other* filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so), `hiddenBySort` and `didYouMean`. |
-| `GET /api/phones/{slug}` | The datasheet: header fields, At a glance (four SpecMeters), every group with the design system's row labels, and "Network combos" from the `capabilities` block of `combos.jsonl` only. 404 when the slug isn't in the catalogue. |
-| `GET /api/cards?slugs=a,b` | Card props for the chat's picks. |
-| `GET /api/chat/info` | `{"mode": "stub"}` while the scripted demo answers (the welcome says so), else `{"mode": "llm", "model": ...}`. |
-| `POST /api/chat` | The chat turn as Server-Sent Events. 400 when the body isn't JSON, 413 when it is over 16 KB, 422 when it isn't a valid turn. |
-| `WS /api/chat/ws` | The same events over a WebSocket. An invalid request gets one `error` event and the socket stays open. |
-| `GET /images/{file}` | The dataset's pictures. |
+| Endpoint                   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/phones`          | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `year`, `screen`, `weight` (at most), `battery`, `refresh`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every _other_ filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so), `hiddenBySort` and `didYouMean`. |
+| `GET /api/phones/{slug}`   | The datasheet: header fields, At a glance (four SpecMeters), every group with the design system's row labels, and "Network combos" from the `capabilities` block of `combos.jsonl` only. 404 when the slug isn't in the catalogue.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `GET /api/cards?slugs=a,b` | Card props for the chat's picks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `GET /api/chat/info`       | `{"mode": "stub"}` while the scripted demo answers (the welcome says so), else `{"mode": "llm", "model": ...}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /api/chat`           | The chat turn as Server-Sent Events. 400 when the body isn't JSON, 413 when it is over 16 KB, 422 when it isn't a valid turn.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `WS /api/chat/ws`          | The same events over a WebSocket. An invalid request gets one `error` event and the socket stays open.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `GET /images/{file}`       | The dataset's pictures.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Search matches brand and model name, spaces and punctuation aside ("iphone17", "galaxy-s25"). When a
 search finds nothing, `didYouMean` offers the closest spelling from the catalogue's names, with its real
@@ -104,6 +107,9 @@ import the same `Assistant`. The loop, tool schemas, retries, streaming and usag
 [Pydantic AI](https://pydantic.dev/docs/ai/); the model is reached through OpenRouter.
 
 ```
+phonefinder/catalogue.py   the catalogue in memory: filters, facets, histograms, sort, search, datasheet
+phonefinder/format.py      the small formatters (numbers, dates, cards, table cells)
+phonefinder/datasheet.py   a record as the datasheet's groups of rows
 phonefinder/store.py       DuckDB, in memory: tables phones (flat facts, same definitions as the filters),
                            datasheets (full nested records), combos. Read-only enforced in code.
 phonefinder/components.py  the UI the assistant can produce: validated builders, one chat event each
@@ -127,15 +133,15 @@ whose arguments are slugs, fields and short notes; the values on screen (cards, 
 scales and histograms, meters, combos) are filled in from the catalogue, so a number in a component is
 never typed by the model. Unknown slugs and out-of-range counts go back to the model as a tool error.
 
-| Tool | Event | Design system component |
-| --- | --- | --- |
-| `show_picks` (1–3 phones, one-line note, optional "Show all N" filters) | `picks` | `PhoneCard compact` |
-| `compare` (2–3 phones) | `compare` | `CompareTable` |
-| `show_table` (≤10 phones) | `table` | `PhoneTable` |
-| `show_meter` (price, battery, screen, weight) | `meter` | `SpecMeter` |
-| `show_combos` | `combos` | `NetworkCombos` |
-| `ask_range`, `ask_choice` (ends the turn) | `question` | `ChatQuestion` |
-| `suggest_followups` | `done.suggestions` | `ChatComposer` chips |
+| Tool                                                                    | Event              | Design system component |
+| ----------------------------------------------------------------------- | ------------------ | ----------------------- |
+| `show_picks` (1–3 phones, one-line note, optional "Show all N" filters) | `picks`            | `PhoneCard compact`     |
+| `compare` (2–3 phones)                                                  | `compare`          | `CompareTable`          |
+| `show_table` (≤10 phones)                                               | `table`            | `PhoneTable`            |
+| `show_meter` (price, battery, screen, weight)                           | `meter`            | `SpecMeter`             |
+| `show_combos`                                                           | `combos`           | `NetworkCombos`         |
+| `ask_range`, `ask_choice` (ends the turn)                               | `question`         | `ChatQuestion`          |
+| `suggest_followups`                                                     | `done.suggestions` | `ChatComposer` chips    |
 
 Events streamed to the UI (SSE or WebSocket), one JSON object each:
 

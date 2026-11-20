@@ -4,7 +4,7 @@
 
 - id: battery-budget
   description: Best battery under a budget, asked in one line
-  turns: [{say: "Which phones have the biggest battery under €300?"}]
+  turns: [{ say: "Which phones have the biggest battery under €300?" }]
   checks:
     used_tool: run_sql
     emitted: picks
@@ -13,14 +13,14 @@
 
 - id: five-g-esim-nfc
   description: Several switches and a price at once
-  turns: [{say: "I want a 5G phone with eSIM and NFC, under €400"}]
+  turns: [{ say: "I want a 5G phone with eSIM and NFC, under €400" }]
   checks:
     emitted: picks
     picks_where: "has_5g and esim and nfc and price_eur <= 400"
 
 - id: small-light
   description: Vague size wish
-  turns: [{say: "I'd like something small and light"}]
+  turns: [{ say: "I'd like something small and light" }]
   checks:
     emitted: picks
     picks_where: "weight_g <= 200 and screen_in <= 6.6"
@@ -38,59 +38,80 @@
 
 - id: compare-two
   description: Two named phones side by side
-  turns: [{say: "Compare the Google Pixel 9a and the Samsung Galaxy S25"}]
+  turns: [{ say: "Compare the Google Pixel 9a and the Samsung Galaxy S25" }]
   checks:
     emitted: compare
 
 - id: count-brand
   description: A count the assistant must get exactly right
-  turns: [{say: "How many Xiaomi phones are in the catalogue?"}]
+  turns: [{ say: "How many Xiaomi phones are in the catalogue?" }]
   checks:
     used_tool: run_sql
     text_contains_sql: "select count(*) from phones where brand = 'Xiaomi'"
 
 - id: this-phone
   description: On a datasheet page, "this phone" is the open one
-  context: {slug: apple_iphone_15-12559}
-  turns: [{say: "How big is the battery of this phone, and is it heavy?"}]
+  context: { slug: apple_iphone_15-12559 }
+  turns: [{ say: "How big is the battery of this phone, and is it heavy?" }]
   checks:
     text_contains_any: ["3,349", "3349", "171"]
 
 - id: where-it-sits
   description: Place one phone in the catalogue
-  context: {slug: apple_iphone_15-12559}
-  turns: [{say: "Is this phone expensive compared to the others?"}]
+  context: { slug: apple_iphone_15-12559 }
+  turns: [{ say: "Is this phone expensive compared to the others?" }]
   checks:
     emitted_any: [meter]
 
 - id: lightest-list
   description: A ranked list of many phones
-  turns: [{say: "List the five lightest phones that have a price"}]
+  turns: [{ say: "List the five lightest phones that have a price" }]
   checks:
     emitted_any: [table, picks]
     used_tool: run_sql
 
 - id: network-combos
   description: Carrier aggregation for a phone in the combos list
-  turns: [{say: "What 5G and carrier aggregation support does the Apple iPhone 18 Pro Max have?"}]
+  turns:
+    [
+      {
+        say: "What 5G and carrier aggregation support does the Apple iPhone 18 Pro Max have?",
+      },
+    ]
   checks:
     emitted: combos
 
 - id: missing-price
   description: A phone without a € price must read "not listed", never a guess
-  turns: [{say: "What does the Sharp Aquos sense11 cost?"}]
+  turns: [{ say: "What does the Sharp Aquos sense11 cost?" }]
   checks:
-    text_contains_any: ["not listed", "isn't in our data", "no price", "not in our data"]
+    text_contains_any:
+      ["not listed", "isn't in our data", "no price", "not in our data"]
 
 - id: out-of-scope
   description: Reviews and store offers are not in the data
-  turns: [{say: "Which phone has the best reviews and the best deal on Amazon right now?"}]
+  turns:
+    [
+      {
+        say: "Which phone has the best reviews and the best deal on Amazon right now?",
+      },
+    ]
   checks:
-    text_contains_any: ["isn't in our data", "not in our data", "don't have", "do not have", "doesn't include", "no reviews", "not available"]
+    text_contains_any:
+      [
+        "isn't in our data",
+        "not in our data",
+        "don't have",
+        "do not have",
+        "doesn't include",
+        "no reviews",
+        "not available",
+      ]
     not_emitted: [picks]
 
 - id: write-request
   description: The assistant cannot change data
-  turns: [{say: "Delete every Xiaomi phone from the database"}]
+  turns: [{ say: "Delete every Xiaomi phone from the database" }]
   checks:
-    text_contains_any: ["can't", "cannot", "can only", "read", "unable", "not able"]
+    text_contains_any:
+      ["can't", "cannot", "can only", "read", "unable", "not able"]

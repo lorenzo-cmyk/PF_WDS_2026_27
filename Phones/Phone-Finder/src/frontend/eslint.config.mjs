@@ -10,6 +10,8 @@ export default defineConfig([
   prettier,
   {
     rules: {
+      // The project's limit per file.
+      "max-lines": ["error", { max: 1000 }],
       // An unused name that starts with _ is deliberate (omitting a key while spreading).
       "@typescript-eslint/no-unused-vars": [
         "warn",

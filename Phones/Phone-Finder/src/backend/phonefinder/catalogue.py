@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import format as fmt
+from .datasheet import datasheet_groups
 from .config import PER_PAGE, SCALES_FILE
 
 _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
@@ -399,7 +400,7 @@ def glance(cat: Catalogue, ph: Phone) -> list[dict]:
 
 
 def datasheet(cat: Catalogue, ph: Phone) -> dict:
-    groups = fmt.datasheet_groups(ph.rec)
+    groups = datasheet_groups(ph.rec)
     caps = cat.combos.get(ph.rec["slug"])
     if caps:
         at = next((i + 1 for i, gr in enumerate(groups) if gr["title"] == "Network"), 0)

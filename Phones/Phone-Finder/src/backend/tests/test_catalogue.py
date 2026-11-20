@@ -6,6 +6,7 @@ import pytest
 
 from phonefinder import catalogue as C
 from phonefinder import format as fmt
+from phonefinder.datasheet import datasheet_groups
 from phonefinder.components import query_href
 
 
@@ -140,7 +141,7 @@ ODD = {
 def test_every_datasheet_renders_without_odd_strings(catalogue):
     bad: dict[str, tuple] = {}
     for ph in catalogue.phones:
-        for g in fmt.datasheet_groups(ph.rec):
+        for g in datasheet_groups(ph.rec):
             for r in g.get("rows", []):
                 for name, pat in ODD.items():
                     if pat.search(r["value"]) or pat.search(r["label"]):
