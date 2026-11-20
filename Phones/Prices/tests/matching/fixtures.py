@@ -61,7 +61,14 @@ def product(
     occurrence = {"slice": "acme-1", "file": "acme-1/page-0001.html", "page": 1, "position": 1}
     if year:
         occurrence["year"] = year
-    return {"id": pid, "name": name, "brand": brand, "specs": base, "occurrences": [occurrence]}
+    return {
+        "id": pid,
+        "name": name,
+        "brand": brand,
+        "specs": base,
+        "price": {"amount": 99.9},
+        "occurrences": [occurrence],
+    }
 
 
 def listing(

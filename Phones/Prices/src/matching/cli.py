@@ -9,6 +9,7 @@ Datasheets (../Datasheets/data/parsed/: devices.jsonl, datasheets.jsonl), applie
 in overrides.tsv, and writes in data/parsed/<snapshot>/:
 
     matches.jsonl   one document per product (models.py; schema/match.schema.json)
+    matches.csv     the same as a table: the idealo product (name, url, price) next to its phone
     review.tsv      the products a person should look at: ambiguous, or with a close phone
                     but too low a score; add the answer to overrides.tsv
 
@@ -20,6 +21,8 @@ written). Products that are ambiguous or unmatched do not change it: that is the
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import sys
 from collections import Counter
@@ -130,12 +133,11 @@ def override_doc(
 
 def build(
     snapshot: str, products: list[dict], matcher: Matcher, pool: dict[int, Device], overrides: dict
-) -> tuple[list[dict], list[str], list[Decision]]:
-    """-> (documents, problems, the algorithm's decision for each product)."""
-    docs, problems, decisions = [], [], []
+) -> tuple[list[dict], list[str]]:
+    """-> (documents, problems)."""
+    docs, problems = [], []
     for product in products:
         decision = matcher.decide(product)
-        decisions.append(decision)
         override = overrides.get(product["id"])
         if override is None:
             docs.append(match_doc(snapshot, product, decision))
@@ -153,7 +155,7 @@ def build(
                 f"override {product['id']}: GSMArena has no phone {override.gsmarena_id}"
             )
             docs.append(match_doc(snapshot, product, decision))
-    return [prune(d, set()) for d in docs], problems, decisions
+    return [prune(d, set()) for d in docs], problems
 
 
 def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
@@ -188,12 +190,54 @@ def review_rows(docs: list[dict]) -> list[str]:
     return rows
 
 
-def write(docs: list[dict], review: list[str], directory: Path) -> None:
-    """Write both files atomically."""
+CSV_COLUMNS = [
+    "idealo_id", "idealo_name", "idealo_brand", "idealo_url", "price_eur", "status", "method",
+    "confidence", "score", "gsmarena_id", "gsmarena_name", "gsmarena_url", "reason", "note",
+]  # fmt: skip
+
+
+def _cell(text: str) -> str:
+    """A text cell a spreadsheet will not take for a formula ('=', '+', '-', '@' open one)."""
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def table(docs: list[dict], products: list[dict]) -> str:
+    """matches.csv: one row per product, the idealo side next to the phone it was matched to."""
+    by_id = {p["id"]: p for p in products}
+    out = io.StringIO()
+    writer = csv.DictWriter(out, CSV_COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    for doc in docs:
+        product = by_id[doc["idealo_id"]]
+        slug = doc.get("slug")
+        writer.writerow(
+            {
+                "idealo_id": doc["idealo_id"],
+                "idealo_name": _cell(doc["name"]),
+                "idealo_brand": _cell(doc["brand"]),
+                "idealo_url": product.get("url", ""),
+                "price_eur": product["price"]["amount"],
+                "status": doc["status"],
+                "method": doc["method"],
+                "confidence": doc.get("confidence", ""),
+                "score": doc.get("score", ""),
+                "gsmarena_id": doc.get("gsmarena_id", ""),
+                "gsmarena_name": _cell(doc.get("gsmarena_name", "")),
+                "gsmarena_url": f"https://www.gsmarena.com/{slug}.php" if slug else "",
+                "reason": doc.get("reason", ""),
+                "note": _cell(doc.get("note", "")),
+            }
+        )
+    return out.getvalue()
+
+
+def write(docs: list[dict], review: list[str], directory: Path, csv_text: str = "") -> None:
+    """Write the files atomically."""
     directory.mkdir(parents=True, exist_ok=True)
     texts = {
         "matches.jsonl": "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in docs),
         "review.tsv": "\n".join(review) + "\n",
+        "matches.csv": csv_text,
     }
     parts = {name: directory / f"{name}.part" for name in texts}
     try:
@@ -240,6 +284,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--overrides", type=Path, default=OVERRIDES_FILE)
     args = parser.parse_args(argv)
     directory = PARSED_DIR / args.snapshot if args.snapshot else latest_snapshot()
+    if not (directory / "products.jsonl").is_file():
+        raise SystemExit(f"{directory}: no products.jsonl, run src.parsers.products first")
+    if not (args.datasheets / "devices.jsonl").is_file():
+        raise SystemExit(f"{args.datasheets}: no devices.jsonl, run the Datasheets parsers first")
     products = [
         json.loads(line)
         for line in (directory / "products.jsonl").read_text(encoding="utf-8").splitlines()
@@ -252,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
     for unknown in sorted(set(overrides) - {p["id"] for p in products}):
         print(f"note: override {unknown} is for a product not in {directory.name}")
     matcher = Matcher(pool, products)
-    docs, problems, _ = build(
+    docs, problems = build(
         directory.name, products, matcher, {d.gsmarena_id: d for d in pool}, overrides
     )
     for problem in problems:
@@ -260,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     docs, errors = validate(docs)
     if report_validation(errors, "Pydantic model"):
         return 1
-    write(docs, review_rows(docs), directory)
+    write(docs, review_rows(docs), directory, table(docs, products))
     print(f"written to {directory.relative_to(ROOT)}/")
     report(docs)
     return 1 if problems else 0

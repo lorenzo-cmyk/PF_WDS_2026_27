@@ -148,8 +148,9 @@ uv run python -m src.matching --snapshot 2026-11-20
 
 Offline: reads `data/parsed/<date>/products.jsonl` and the phones of `../Datasheets/data/parsed/`
 (`devices.jsonl`, `datasheets.jsonl`; the two subprojects meet at those files, not at imports),
-and writes `matches.jsonl` (one document per product, `schema/match.schema.json`) and `review.tsv`
-next to them.
+and writes `matches.jsonl` (one document per product, `schema/match.schema.json`), `matches.csv`
+(the same as a table, with the idealo name, link and price next to the GSMArena phone and its link)
+and `review.tsv` next to them.
 
 **Many products, few phones.** Most idealo products are one phone in a colour and a memory size
 (`Apple iPhone 17 256GB Black`), so many products map to one `gsmarena_id`. Memory and colour are

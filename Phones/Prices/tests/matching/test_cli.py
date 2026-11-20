@@ -2,6 +2,8 @@
 
 # pylint: disable=missing-function-docstring  # the test names say what they check
 
+import csv
+import io
 import json
 
 import pytest
@@ -173,3 +175,45 @@ def test_a_document_the_model_would_change_is_an_error():
     }
     _, errors = cli.validate([doc])
     assert len(errors) == 1 and "changed by the model" in errors[0]
+
+
+def test_the_table_has_the_product_next_to_its_phone(env):
+    (env / "o.tsv").write_text("103\tnone\tnot on GSMArena\n", encoding="utf-8")
+    assert run(env) == 0
+    rows = list(
+        csv.DictReader((env / "parsed" / "2026-11-20" / "matches.csv").open(encoding="utf-8"))
+    )
+    assert [r["idealo_id"] for r in rows] == ["100", "101", "102", "103", "104", "105"]
+    first = rows[0]
+    assert first["idealo_name"] == "Acme Phone 1 256GB" and first["status"] == "matched"
+    assert first["gsmarena_id"] == "1" and first["gsmarena_name"] == "Acme Phone 1"
+    assert first["gsmarena_url"] == "https://www.gsmarena.com/acme_phone_1-1.php"
+    assert first["price_eur"] and first["idealo_url"] == ""  # the fixture product has no link
+    other = rows[3]
+    assert (
+        other["status"] == "unmatched"
+        and other["gsmarena_id"] == ""
+        and other["gsmarena_url"] == ""
+    )
+    assert other["method"] == "override" and other["note"] == "not on GSMArena"
+
+
+def test_a_spreadsheet_does_not_take_a_name_for_a_formula():
+    doc = {
+        "idealo_id": 1,
+        "name": "=SUM(A1)",
+        "brand": "+Acme",
+        "status": "unmatched",
+        "method": "algorithm",
+        "reason": "no_candidate",
+    }
+    row = next(csv.DictReader(io.StringIO(cli.table([doc], [product("x", pid=1)]))))
+    assert row["idealo_name"] == "'=SUM(A1)" and row["idealo_brand"] == "'+Acme"
+    assert cli.table([], []).startswith("idealo_id,idealo_name")
+
+
+def test_missing_inputs_are_said_not_a_traceback(env):
+    with pytest.raises(SystemExit, match="no products.jsonl"):
+        run(env, "--snapshot", "2000-01-01")
+    with pytest.raises(SystemExit, match="no devices.jsonl"):
+        cli.main(["--datasheets", str(env / "nowhere"), "--overrides", str(env / "o.tsv")])
