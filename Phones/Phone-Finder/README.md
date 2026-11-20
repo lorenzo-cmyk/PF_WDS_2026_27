@@ -16,19 +16,48 @@ src/shared     scales.json: slider stops, steps and "at least" thresholds, read 
 
 ## Run it
 
-Backend (Python 3.12+, port 8077), managed with [uv](https://docs.astral.sh/uv/). Dependencies are in
-`src/backend/pyproject.toml` (groups `api`, `bench`, `dev`) and pinned in `src/backend/uv.lock`. `.python-version` pins Python 3.14 (any 3.12+ works).
-`uv sync` creates `.venv` and installs everything; `uv run` uses it, so there is nothing to activate:
+A demo for a few hours, started by hand. Everything the browser asks for (the catalogue, datasheets, pictures
+and the chat stream) goes through the Next.js server, so it is the only thing that listens on a public address:
+the backend stays on `127.0.0.1:8077`. The dataset is read once, when the backend starts.
+
+**1. Settings.** Copy `.env.example` to `.env` here (`Phone-Finder/.env`, untracked): the backend and the
+frontend both read it.
+
+| Variable                       | What                                                                                                                              | Default                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `OPENROUTER_API_KEY`           | Turns the LLM assistant on. Without it the scripted demo answers.                                                                 | unset                          |
+| `OPENROUTER_BASE_URL`          | The server the assistant talks to: OpenRouter, or any server with the same API.                                                   | `https://openrouter.ai/api/v1` |
+| `PHONE_FINDER_MODEL`           | The model id (it must support tool calling).                                                                                      | `anthropic/claude-sonnet-4.5`  |
+| `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.            | `deny`                         |
+| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: `0.0.0.0` (every IPv4 address), `::` (IPv6 too) or the machine's own IPv4 or IPv6 address. | `0.0.0.0`                      |
+| `PHONE_FINDER_PORT`            | The frontend's port; open it in the firewall.                                                                                     | `3077`                         |
+| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                       | `../Datasheets/data` here      |
+| `BACKEND_URL`                  | Where the Next.js server reaches the backend (only if it is not on this machine's port 8077).                                     | `http://localhost:8077`        |
+
+An empty value counts as not set. `src/backend/.env` is still read as a fallback.
+
+**2. Backend** (Python 3.12+, managed with [uv](https://docs.astral.sh/uv/); dependencies are in `src/backend/pyproject.toml`
+and pinned in `uv.lock`, `.python-version` pins 3.14). `uv sync` creates `.venv` and installs everything, `uv run`
+uses it: nothing to activate.
 
 ```bash
-cd src/backend && uv sync
+cd src/backend && uv sync && uv run uvicorn app.main:app --host 127.0.0.1 --port 8077
 ```
+
+**3. Frontend** (Node 20.12+), in another terminal:
 
 ```bash
-cd src/backend && uv run uvicorn app.main:app --port 8077 --reload
+cd src/frontend && npm install && npm run build && npm start
 ```
 
-Tests (no network, no key; the assistant runs on scripted stand-in models):
+Then open `http://<PHONE_FINDER_HOST>:<PHONE_FINDER_PORT>` (`http://localhost:3077` by default; an IPv6 address
+goes in brackets: `http://[2001:db8::1]:3077`). To change a setting, edit `.env` and restart: the frontend needs
+a new `npm run build` only if `BACKEND_URL` changed.
+
+### Development
+
+`npm run dev` instead of build and start (it reads the same `.env`, port included), and `--reload` on the
+backend. Tests (no network, no key; the assistant runs on scripted stand-in models):
 
 ```bash
 cd src/backend && uv run pytest
@@ -37,47 +66,25 @@ cd src/backend && uv run pytest
 No file is longer than 1,000 lines (lock files aside): pylint and ESLint say so as you edit, and
 `tests/test_repo.py` checks every text file.
 
-Format and lint (black, line length 120; pylint, configured in `pyproject.toml`):
+Format and lint, backend (black, line length 120; pylint, configured in `pyproject.toml`):
 
 ```bash
 cd src/backend && uv run black phonefinder app tests && uv run pylint phonefinder app tests
 ```
 
-Frontend (Node 20+, port 3077):
-
-```bash
-cd src/frontend && npm install && npm run dev
-```
-
-Then open http://localhost:3077.
-
-Format and lint (Prettier, print width 120; ESLint with the Next.js, React hooks and typescript-eslint rules; then
-the typecheck), all three with one command:
+Format and lint, frontend (Prettier, print width 120; ESLint with the Next.js, React hooks and typescript-eslint
+rules; then the typecheck), all three with one command:
 
 ```bash
 cd src/frontend && npm run check
 ```
 
 `npm run format` rewrites the files; `npm run lint` and `npm run typecheck` run on their own. `design/` (the design
-system's sources) and the generated files are left alone. Prettier also formats this README, the TODO, the system prompt, the benchmark scenarios and `src/shared`. Where a rule is switched off for one line, the comment
-says why.
+system's sources) and the generated files are left alone. Prettier also formats this README, the TODO, the system
+prompt, the benchmark scenarios and `src/shared`. Where a rule is switched off for one line, the comment says why.
 
-### Settings
-
-| Where    | Variable                                                                                                                                                    | Default                                                             |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| backend  | `PHONE_FINDER_DATA_DIR`: the scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`)                                         | `../Datasheets/data` in this repository                             |
-| backend  | `OPENROUTER_API_KEY`: turns the LLM assistant on (also read from an untracked `src/backend/.env`, see `.env.example`); without it the scripted demo answers | unset                                                               |
-| backend  | `PHONE_FINDER_MODEL`: the OpenRouter model id (must support tool calling)                                                                                   | `anthropic/claude-sonnet-4.5`                                       |
-| backend  | `PHONE_FINDER_DATA_COLLECTION`: `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it       | `deny`                                                              |
-| backend  | `PHONE_FINDER_CORS_ORIGINS`: origins allowed to call the API directly (the chat)                                                                            | `http://localhost:3077,http://127.0.0.1:3077,http://localhost:3000` |
-| frontend | `BACKEND_URL`: the backend for the Next.js rewrites and server-side fetches                                                                                 | `http://localhost:8077`                                             |
-| frontend | `NEXT_PUBLIC_CHAT_URL`: the backend the browser streams the chat from                                                                                       | `http://localhost:8077`                                             |
-| frontend | `NEXT_PUBLIC_CHAT_TRANSPORT`: `sse` (HTTP streaming) or `ws` (WebSocket)                                                                                    | `sse`                                                               |
-
-The dataset is read where it is; nothing is copied or modified. The defaults for the data folder and
-`PHONE_FINDER_SCALES` (the scales file) point into this repository's tree: an installed copy (a container)
-sets both.
+The defaults for the data folder and `PHONE_FINDER_SCALES` (the scales file) point into this repository's tree: an
+installed copy (a container) sets both. Nothing in the dataset is copied or modified.
 
 ## Backend API
 
@@ -99,7 +106,6 @@ The chat's events (below) are not part of the OpenAPI schema; `src/frontend/lib/
 | `GET /api/cards?slugs=a,b` | Card props for the chat's picks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `GET /api/chat/info`       | `{"mode": "stub"}` while the scripted demo answers (the welcome says so), else `{"mode": "llm", "model": ...}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /api/chat`           | The chat turn as Server-Sent Events. 400 when the body isn't JSON, 413 when it is over 16 KB, 422 when it isn't a valid turn.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `WS /api/chat/ws`          | The same events over a WebSocket. An invalid request gets one `error` event and the socket stays open.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `GET /images/{file}`       | The dataset's pictures.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Search matches brand and model name, spaces and punctuation aside ("iphone17", "galaxy-s25"). When a
@@ -126,7 +132,7 @@ phonefinder/datasheet.py   a record as the datasheet's groups of rows
 phonefinder/store.py       DuckDB, in memory: tables phones (flat facts, same definitions as the filters),
                            datasheets (full nested records), combos. Read-only enforced in code.
 phonefinder/components.py  the UI the assistant can produce: validated builders, one chat event each
-phonefinder/turn.py        the chat request (Turn), validated: the one way in for SSE, WebSocket and scripts
+phonefinder/turn.py        the chat request (Turn), validated: the one way in for the API and scripts
 phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md is the system prompt
 phonefinder/stub.py        the scripted demo (no key): same events
 phonefinder/bench/         scenarios, checks, runner, CLI
@@ -156,7 +162,7 @@ never typed by the model. Unknown slugs and out-of-range counts go back to the m
 | `ask_range`, `ask_choice` (ends the turn)                               | `question`         | `ChatQuestion`          |
 | `suggest_followups`                                                     | `done.suggestions` | `ChatComposer` chips    |
 
-Events streamed to the UI (SSE or WebSocket), one JSON object each:
+Events streamed to the UI (Server-Sent Events), one JSON object each:
 
 ```
 {"type": "typing"}

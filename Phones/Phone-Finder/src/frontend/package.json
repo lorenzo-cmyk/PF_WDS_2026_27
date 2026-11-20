@@ -5,10 +5,10 @@
   "scripts": {
     "tokens": "node scripts/gen-tokens.mjs",
     "predev": "npm run tokens",
-    "dev": "next dev --port 3077",
+    "dev": "node scripts/run.mjs dev",
     "prebuild": "npm run tokens",
-    "build": "next build",
-    "start": "next start --port 3077",
+    "build": "node scripts/run.mjs build",
+    "start": "node scripts/run.mjs start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write . ../shared ../backend/phonefinder ../../README.md ../../TODO.md",

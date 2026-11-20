@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCards, type CardData, type Facets } from "@/lib/api";
 import {
-  makeTransport,
+  sendChat,
   UNREACHABLE,
   type ChatEvent,
   type ChatRequest,
@@ -95,7 +95,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [facets, setFacets] = useState<Facets | null>(null);
   const [page, setPage] = useState<{ slug: string; name: string } | null>(null);
   const [mode, setMode] = useState<string | null>(null);
-  const transport = useRef(makeTransport());
   const abort = useRef<AbortController | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const itemsRef = useRef<ThreadItem[]>([]);
@@ -242,8 +241,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    transport.current
-      .send(req, onEvent, ac.signal)
+    sendChat(req, onEvent, ac.signal)
       .catch((err) => {
         if (err?.name !== "AbortError") onEvent({ type: "error", message: UNREACHABLE });
       })

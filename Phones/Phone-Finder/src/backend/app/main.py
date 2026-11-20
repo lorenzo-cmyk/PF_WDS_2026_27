@@ -5,14 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import os
 import re
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request
 from fastapi import Query as Q
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -20,7 +18,7 @@ from pydantic import ValidationError
 from phonefinder import catalogue as C
 from phonefinder import config
 from phonefinder.agent import Assistant
-from phonefinder.config import CORS_ORIGINS, DATA_DIR
+from phonefinder.config import DATA_DIR
 from phonefinder.store import DuckStore
 from phonefinder.stub import Script
 from phonefinder.turn import Turn
@@ -43,15 +41,13 @@ async def lifespan(app: FastAPI):
     state["sessions"] = Sessions()
     state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)
     # With an OpenRouter key the assistant is the LLM; without one, the scripted demo answers.
-    if os.environ.get("OPENROUTER_API_KEY"):
-        state["assistant"] = Assistant(
-            DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=config.OPENROUTER_API_KEY
-        )
+    key = config.openrouter_api_key()
+    if key:
+        state["assistant"] = Assistant(DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=key)
     yield
 
 
 app = FastAPI(title="Phone Finder API", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 
 class Pictures(StaticFiles):
@@ -215,25 +211,3 @@ async def chat_sse(request: Request) -> StreamingResponse:
     return StreamingResponse(
         gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     )
-
-
-@app.websocket("/api/chat/ws")
-async def chat_ws(ws: WebSocket) -> None:
-    """The same stream over a WebSocket: send one request per turn, receive events until 'done'."""
-    await ws.accept()
-    try:
-        while True:
-            raw = await ws.receive_text()
-            try:
-                if len(raw) > MAX_BODY:
-                    raise ValueError
-                turn = _turn(json.loads(raw))
-            except (ValueError, ValidationError):  # pydantic's ValidationError is a ValueError too
-                await ws.send_text(
-                    json.dumps({"type": "error", "message": "The request must be JSON in the chat format"})
-                )
-                continue
-            async for ev in turn_events(turn):
-                await ws.send_text(json.dumps(ev, ensure_ascii=False))
-    except WebSocketDisconnect:
-        pass

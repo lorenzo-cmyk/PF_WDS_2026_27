@@ -1,8 +1,16 @@
 import type { NextConfig } from "next";
 
-// The FastAPI backend. Catalogue and datasheet requests and phone pictures go through these
-// rewrites (same origin); the chat transports connect to the backend directly (see lib/chat).
-const BACKEND = process.env.BACKEND_URL ?? "http://localhost:8077";
+// The settings live in Phone-Finder/.env (also read by the backend); `npm run build` and `npm start` load it
+// through scripts/run.mjs, this covers anything else that loads the config. Variables already set win.
+try {
+  process.loadEnvFile(new URL("../../.env", import.meta.url));
+} catch {
+  /* no .env: the defaults apply */
+}
+
+// The FastAPI backend. Everything the browser asks for (the catalogue, datasheets, pictures and the chat
+// stream) goes through these rewrites, on the page's own origin: the backend is not exposed.
+const BACKEND = process.env.BACKEND_URL || "http://localhost:8077";
 
 const config: NextConfig = {
   // Don't write an AGENTS.md into the project on `next dev`.

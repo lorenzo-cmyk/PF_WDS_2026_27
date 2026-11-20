@@ -4,8 +4,7 @@ State on 2026-11-20: catalogue, datasheet and chat work end to end on the real d
 phones), on phones and laptops, light and dark. The chat answers with the LLM assistant (OpenRouter) when
 `OPENROUTER_API_KEY` is set, else with a scripted demo.
 
-For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no Origin
-check on the WebSocket, no frontend tests, no CI.
+For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no frontend tests, no CI.
 
 Prices are euros only, and they are MSRP: the list prices of the datasheets, which can differ from store prices
 (discounts, promotions). The app calls them MSRP, never "approximate"; a phone without a € price simply has none
@@ -15,6 +14,10 @@ A price filter or sort leaves out phones without a € price and says how many (
 that say such phones "go last" are the ones to correct).
 
 Cards and datasheets show a "New" badge for phones released in the last three months (`catalogue.NEW_DAYS`).
+
+Deployment is a demo of a few hours, started by hand (README, "Run it"): one `.env`, the backend on `uv run`, the
+frontend on `npm start`, everything through the Next.js proxy (the only public address). The dataset is read once at
+start; a new parse means restarting. No Docker, no process manager, no CDN, no logs beyond the console.
 
 The assistant is left as free as possible: its limits are the per-turn ones (requests, tokens, time) and the
 read-only store; the system prompt guides how many questions it asks, nothing enforces it in code.
@@ -52,18 +55,6 @@ The assistant has been tried against OpenRouter by hand (see README, "The assist
 - [ ] Record which version of the design system artifact `src/frontend/design/` was copied from
       (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA), and how to bring a newer version in: copy the
       files, then port component changes into `components/pf/`.
-
-## Deploy
-
-- [ ] Choose hosting for the backend and the frontend.
-- [ ] Production settings: `BACKEND_URL`; `NEXT_PUBLIC_*` are fixed at build time; build with
-      `NEXT_PUBLIC_CHAT_URL=""` so the chat goes through the same origin (as the 2026-11-15 tunnel build
-      did); `PHONE_FINDER_CORS_ORIGINS`.
-- [ ] Run as services (Dockerfile or process manager), with restarts and logs.
-- [ ] Serve pictures directly or from a CDN rather than through the Next.js proxy.
-- [ ] A new parse needs a backend restart: add a reload, or plan restarts with data updates.
-- [ ] When a database replaces the JSON Lines files: move the in-memory facet counts and histograms
-      (`catalogue.search`) to aggregate queries.
 
 ## Elsewhere
 

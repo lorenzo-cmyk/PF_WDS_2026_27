@@ -27,12 +27,6 @@ def test_chat_input_validation(client):
     assert client.post("/api/chat", content="{").status_code == 400
     assert client.post("/api/chat", content="x" * 20_000).status_code == 413
     assert events(client.post("/api/chat", content="[]"))[-1]["type"] == "done"
-    with client.websocket_connect("/api/chat/ws") as ws:
-        ws.send_text("{")
-        assert ws.receive_json()["type"] == "error"
-        ws.send_text(json.dumps({"text": "5G"}))
-        while ws.receive_json()["type"] != "done":
-            pass
 
 
 def test_sessions_are_separate(client):
@@ -108,12 +102,6 @@ def test_non_finite_filters_do_not_crash(client, q):
 )
 def test_malformed_turns_are_refused(client, body):
     assert client.post("/api/chat", json=body).status_code == 422
-    with client.websocket_connect("/api/chat/ws") as ws:
-        ws.send_text(json.dumps(body))
-        assert ws.receive_json()["type"] == "error"
-        ws.send_text(json.dumps({"text": "5G"}))  # the socket stays usable
-        while ws.receive_json()["type"] != "done":
-            pass
 
 
 def test_odd_but_valid_answers_do_not_crash_the_stub(client):

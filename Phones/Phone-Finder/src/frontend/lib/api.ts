@@ -21,7 +21,7 @@ export type DatasheetGroupData = Schema<"Group">;
 export type DatasheetData = Schema<"Datasheet">;
 
 /** Server-side calls go straight to the backend; the browser goes through the Next.js rewrites. */
-export const BACKEND = process.env.BACKEND_URL ?? "http://localhost:8077";
+export const BACKEND = process.env.BACKEND_URL || "http://localhost:8077";
 
 export async function getCatalogue(qs: string, signal?: AbortSignal): Promise<CatalogueResponse> {
   const r = await fetch("/api/phones" + (qs ? "?" + qs : ""), { signal });

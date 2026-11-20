@@ -48,7 +48,7 @@ from pydantic_ai.usage import UsageLimits
 
 from . import components as ui
 from . import config
-from .config import MODEL, OPENROUTER_API_KEY
+from .config import MODEL
 from .store import Store
 from .turn import Turn
 
@@ -282,7 +282,7 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
     from pydantic_ai.models.openrouter import OpenRouterModel
     from pydantic_ai.providers.openrouter import OpenRouterProvider
 
-    key = api_key or OPENROUTER_API_KEY
+    key = api_key or config.openrouter_api_key()
     if not key:
         raise RuntimeError("OPENROUTER_API_KEY is not set")
     s = {
@@ -291,7 +291,9 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
         **(settings or {}),
     }
     return OpenRouterModel(
-        model_name or MODEL, provider=OpenRouterProvider(api_key=key, app_title="Phone Finder"), settings=s
+        model_name or MODEL,
+        provider=OpenRouterProvider(api_key=key, base_url=config.OPENROUTER_BASE_URL, app_title="Phone Finder"),
+        settings=s,
     )
 
 
