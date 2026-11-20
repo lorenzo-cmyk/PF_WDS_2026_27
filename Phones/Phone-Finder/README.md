@@ -16,20 +16,22 @@ src/shared     scales.json: slider stops, steps and "at least" thresholds, read 
 
 ## Run it
 
-Backend (Python 3.12+, port 8077). Dependencies are in `src/backend/pyproject.toml` (extras `api`, `bench`, `dev`):
+Backend (Python 3.12+, port 8077), managed with [uv](https://docs.astral.sh/uv/). Dependencies are in
+`src/backend/pyproject.toml` (groups `api`, `bench`, `dev`) and pinned in `src/backend/uv.lock`. `.python-version` pins Python 3.14 (any 3.12+ works).
+`uv sync` creates `.venv` and installs everything; `uv run` uses it, so there is nothing to activate:
 
 ```bash
-cd src/backend && uv venv .venv && uv pip install --python .venv/bin/python -e ".[api,bench,dev]"
+cd src/backend && uv sync
 ```
 
 ```bash
-cd src/backend && .venv/bin/python -m uvicorn app.main:app --port 8077 --reload
+cd src/backend && uv run uvicorn app.main:app --port 8077 --reload
 ```
 
 Tests (no network, no key; the assistant runs on scripted stand-in models):
 
 ```bash
-cd src/backend && .venv/bin/python -m pytest
+cd src/backend && uv run pytest
 ```
 
 No file is longer than 1,000 lines (lock files aside): pylint and ESLint say so as you edit, and
@@ -38,7 +40,7 @@ No file is longer than 1,000 lines (lock files aside): pylint and ESLint say so 
 Format and lint (black, line length 120; pylint, configured in `pyproject.toml`):
 
 ```bash
-cd src/backend && .venv/bin/black phonefinder app tests && .venv/bin/pylint phonefinder app tests
+cd src/backend && uv run black phonefinder app tests && uv run pylint phonefinder app tests
 ```
 
 Frontend (Node 20+, port 3077):
@@ -184,7 +186,7 @@ our data" when asked for reviews or deals, no emoji. A run writes one JSON trace
 tool call) and prints pass rate, time, tokens and tool calls per scenario and model.
 
 ```bash
-cd src/backend && .venv/bin/python -m phonefinder.bench run -m anthropic/claude-sonnet-4.5,openai/gpt-5 -n 3
+cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-sonnet-4.5,openai/gpt-5 -n 3
 ```
 
 `-m test` runs the plumbing offline with a stand-in model (its scenarios fail, as they should).
