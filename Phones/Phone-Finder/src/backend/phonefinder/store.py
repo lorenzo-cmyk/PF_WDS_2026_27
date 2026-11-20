@@ -63,7 +63,8 @@ Only supported features are listed: a missing value means "not listed", not "uns
 DATASHEETS_DOC = """\
 datasheets: the full record per phone, nested. Use it for anything phones lacks, e.g.
   datasheets.battery.type[1].mah, datasheets.display.protection, datasheets.main_camera.modules,
-  datasheets.platform.chipset[1].process_nm, datasheets.misc.price.amounts, datasheets.comms.*
+  datasheets.platform.chipset[1].process_nm, datasheets.comms.*
+Prices: only phones.price_eur (euros) counts; amounts in other currencies in the record are not used.
 DuckDB lists are 1-indexed; use unnest(), list_filter(), len(), struct.field notation.
 describe_schema("<column>") shows the full type of one column, e.g. "display" or "main_camera".
 """

@@ -154,3 +154,24 @@ def test_every_datasheet_renders_without_odd_strings(catalogue):
 )
 def test_scoped(text, scope, want):
     assert fmt.scoped(text, scope) == want
+
+
+def test_the_datasheet_shows_euro_prices_only(catalogue):
+    """Misc -> Price lists the EUR amounts; $, GBP, INR and CAD are left out (and a phone with none reads "not listed")."""
+    shown = no_price = 0
+    for ph in catalogue.phones:
+        rows = {r["label"]: r["value"] for g in datasheet_groups(ph.rec) for r in g.get("rows", [])}
+        value = rows.get("Price")
+        eur_amounts = [
+            a for a in (ph.rec.get("misc") or {}).get("price", {}).get("amounts", []) if a["currency"] == "EUR"
+        ]
+        if eur_amounts:
+            shown += 1
+            assert value and "€" in value and not any(sym in value for sym in "$£₹") and "CAD" not in value, (
+                ph.rec["slug"],
+                value,
+            )
+        else:
+            no_price += 1
+            assert value is None, (ph.rec["slug"], value)
+    assert shown > 1000 and no_price > 100

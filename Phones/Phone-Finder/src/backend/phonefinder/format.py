@@ -35,7 +35,6 @@ CORES = {
     9: "Nona-core",
     10: "Deca-core",
 }
-CURRENCY = {"EUR": "€", "USD": "$", "GBP": "£", "INR": "₹"}
 VENDOR = {"Mediatek": "MediaTek"}
 
 

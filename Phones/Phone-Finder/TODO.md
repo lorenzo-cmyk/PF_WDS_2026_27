@@ -7,18 +7,15 @@ phones), on phones and laptops, light and dark. The chat answers with the LLM as
 For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no Origin
 check on the WebSocket, no frontend tests, no CI.
 
+Prices are euros only: other currencies are never shown, on cards, datasheets or in the assistant's answers.
+A price filter or sort leaves out phones without a € price and says how many (the design system's READMEs
+that say such phones "go last" are the ones to correct).
+
 The assistant is left as free as possible: its limits are the per-turn ones (requests, tokens, time) and the
 read-only store; the system prompt guides how many questions it asks, nothing enforces it in code.
 
 ## Decisions to take (design system)
 
-- [ ] **Price sort.** The brand book says a price sort leaves out phones without a € price; the
-      Select and PhoneTable READMEs say phones without the value go last. The app leaves them out and says
-      how many. Pick one rule and fix the design system to match.
-- [ ] **Other currencies on the datasheet.** The brand book says "never another currency"; the
-      Datasheet README says Misc → Price lists every amount the dataset holds ($, £, €). The app shows
-      them all, including ₹ and CAD (CAD has no symbol in `format.CURRENCY`, so it reads `12 CAD`; 8
-      phones). Pick one.
 - [ ] **"New" badge.** Badge defines a `new` tone (released in the last three months); the reference
       PhoneCard never shows it. Decide whether cards show it.
 
