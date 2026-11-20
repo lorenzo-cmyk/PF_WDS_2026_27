@@ -1,7 +1,7 @@
 # gsmarena
 
 Monorepo of the project. Each part lives in its own folder, with its own README,
-requirements and `.gitignore`.
+dependencies (`pyproject.toml`) and `.gitignore`.
 
 | Folder | Contents |
 |---|---|

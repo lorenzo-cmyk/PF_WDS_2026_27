@@ -2,8 +2,8 @@
 Writes every JSON Schema in schema/ from the Pydantic models (listing_models.py,
 datasheet_models.py, combo_models.py).
 
-    .venv/bin/python -m src.parsers.schemas            # write schema/*.schema.json
-    .venv/bin/python -m src.parsers.schemas --check    # fail if schema/ is out of date
+    uv run python -m src.parsers.schemas            # write schema/*.schema.json
+    uv run python -m src.parsers.schemas --check    # fail if schema/ is out of date
 """
 
 from __future__ import annotations

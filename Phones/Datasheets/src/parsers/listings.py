@@ -22,7 +22,7 @@ missing provenance file, phones.tsv disagreeing with this parse. The brand count
 differ from the index are printed as a warning and do not change it (see "Known limits" in
 README.md).
 
-    .venv/bin/python -m src.parsers.listings     # parse, validate, write, print a coverage report
+    uv run python -m src.parsers.listings     # parse, validate, write, print a coverage report
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 LISTINGS_DIR = DATA / "listings"
 OUT_DIR = DATA / "parsed"
-PHONES_TSV = DATA / "phones.tsv"  # written by `python3 -m src.scraper discover`
+PHONES_TSV = DATA / "phones.tsv"  # written by `uv run python -m src.scraper discover`
 BASE = "https://www.gsmarena.com/"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 PLACEHOLDER_IMAGE = "/bigpic/smartphone.jpg"

@@ -7,8 +7,8 @@ truth; pages are kept byte-for-byte, so parsing can be redone without new reques
 ```
 Datasheets/
   src/
-    scraper/               downloads the snapshot (Python 3.10+, standard library only)
-      __main__.py          the entry point: python3 -m src.scraper COMMAND
+    scraper/               downloads the snapshot (standard library only)
+      __main__.py          the entry point: uv run python -m src.scraper COMMAND
       cli.py               arguments, wiring, exit statuses
       discover.py          `discover`: brand listings -> data/phones.tsv
       fetch.py             `fetch`: spec pages and pictures
@@ -25,7 +25,7 @@ Datasheets/
       util.py              log, time and hash helpers
     proxycheck/            standalone helper (not part of the scraper): keep only the proxies
                            of a list that work end to end, TLS certificate check included
-                           (python3 -m src.proxycheck FILE)
+                           (uv run python -m src.proxycheck FILE)
     parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
       listings.py          brand pages, validated with listing_models.py
       datasheets.py        spec pages, one parser per row (datasheet_fields.py, field_camera.py,
@@ -35,21 +35,24 @@ Datasheets/
       schemas.py           writes schema/ from the models
       base_models.py       shared base model and field types
       text.py              shared text helpers
+  tests/                   pytest suite (offline, synthetic fixtures)
   schema/                  JSON Schemas of every output document (generated)
   data/                    the snapshot (not in git, see Output)
 ```
 
-Everything is started as a module, from `Datasheets/` (`python3 -m src.scraper ...`,
-`python3 -m src.parsers.listings`, ...): there are no scripts to run by path. The scraper needs nothing installed; the
-parsers need a venv (see Parsers).
+The project is managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+).
+Everything is started as a module, from `Datasheets/` (`uv run python -m src.scraper ...`,
+`uv run python -m src.parsers.listings`, ...): there are no scripts to run by path. `uv run` creates
+`.venv` and installs what is locked on first use; the scraper itself uses only the standard library,
+the parsers need Pydantic.
 
 ## Scraper
 
 ```sh
-python3 -m src.scraper discover        # find the phones   -> data/phones.tsv
-python3 -m src.scraper fetch           # download them     -> data/phones/, data/images/
-python3 -m src.scraper status          # progress: saved / missing, by source and brand
-python3 -m src.scraper combos          # CA / EN-DC combos list -> data/combos/
+uv run python -m src.scraper discover        # find the phones   -> data/phones.tsv
+uv run python -m src.scraper fetch           # download them     -> data/phones/, data/images/
+uv run python -m src.scraper status          # progress: saved / missing, by source and brand
+uv run python -m src.scraper combos          # CA / EN-DC combos list -> data/combos/
 ```
 
 A saved file is never downloaded again
@@ -57,7 +60,7 @@ unless you pass `--refresh`. Every command resumes where it stopped, so after an
 interruption or a rate limit just run it again. The full run takes hours; in the background:
 
 ```sh
-nohup sh -c 'python3 -m src.scraper discover && python3 -m src.scraper fetch' >> data/run.log 2>&1 &
+nohup sh -c 'uv run python -m src.scraper discover && uv run python -m src.scraper fetch' >> data/run.log 2>&1 &
 ```
 
 Progress goes to stderr.
@@ -71,7 +74,7 @@ They go before or after the command (`--offline discover` or `discover --offline
 | `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages. |
 | `--wayback-only` | `fetch` only: never contact gsmarena; pages and pictures come from the Wayback Machine only. Phones with no acceptable capture are left for later. Not allowed with `discover` (listings come from gsmarena only) or `--no-wayback`. |
 | `--no-wayback` | Never contact the Wayback Machine: pages and pictures come straight from gsmarena, with no capture-date rule. Not allowed with `--wayback-only`. |
-| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `python3 -m src.proxycheck FILE` prunes a proxy list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.gsmarena.com:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (see its `--help`: `-o/--output`, `-t/--timeout`, `--tls-timeout`, `-b/--batch`, `--target`, `--tcp-only`). |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `uv run python -m src.proxycheck FILE` prunes a proxy list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.gsmarena.com:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (see its `--help`: `-o/--output`, `-t/--timeout`, `--tls-timeout`, `-b/--batch`, `--target`, `--tcp-only`). |
 
 ### `discover`
 
@@ -129,17 +132,17 @@ commands again. Two ways, depending on how much you want to re-verify. Add
 status 2 can simply be run again.
 
 First, in both cases: keep a copy of `data/` outside the repository (`data/` is not in git,
-and the refreshes below replace files), and check the venv works for the parsers.
+and the refreshes below replace files), and check that `uv run` works for the parsers.
 
 ### Quick update (new phones only)
 
 Downloads only what changed; a few dozen minutes.
 
 ```sh
-python3 -m src.scraper discover --new     # new devices -> phones.tsv (about one request per brand)
-python3 -m src.scraper discover           # reads in full only the brands --new flagged
-python3 -m src.scraper fetch              # pages and pictures of the new phones
-python3 -m src.scraper combos --refresh   # the combos list again (one request)
+uv run python -m src.scraper discover --new     # new devices -> phones.tsv (about one request per brand)
+uv run python -m src.scraper discover           # reads in full only the brands --new flagged
+uv run python -m src.scraper fetch              # pages and pictures of the new phones
+uv run python -m src.scraper combos --refresh   # the combos list again (one request)
 ```
 
 1. `discover --new` adds the new devices and removes the `.done` marker of every brand whose
@@ -162,9 +165,9 @@ For a final snapshot. About 380 gsmarena requests for the listings, roughly 40 m
 in one go, so that all the listing pages come from the same moment.
 
 ```sh
-python3 -m src.scraper discover --refresh   # every listing page again, brands rebuilt
-python3 -m src.scraper fetch                # pages and pictures of what is missing
-python3 -m src.scraper combos --refresh
+uv run python -m src.scraper discover --refresh   # every listing page again, brands rebuilt
+uv run python -m src.scraper fetch                # pages and pictures of what is missing
+uv run python -m src.scraper combos --refresh
 ```
 
 Check that `data/listings/*.json` all have the same `downloaded_at` day and that
@@ -305,16 +308,15 @@ the figures lower bounds.
 
 ## Parsers
 
-Offline (they never contact any endpoint); they need a venv:
+Offline (they never contact any endpoint); they need Pydantic, which `uv run` installs:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m src.parsers.listings          # brand pages -> data/parsed/{brands,pages,devices}.jsonl
-.venv/bin/python -m src.parsers.datasheets        # spec pages -> data/parsed/datasheets.jsonl (after the above)
-.venv/bin/python -m src.parsers.datasheets SLUG   # print one phone's document, write nothing
-.venv/bin/python -m src.parsers.combos            # combos list -> data/parsed/combos.jsonl (after listings)
-.venv/bin/python -m src.parsers.schemas           # regenerate schema/ from the models
-.venv/bin/python -m src.parsers.schemas --check   # fail if schema/ is out of date
+uv run python -m src.parsers.listings          # brand pages -> data/parsed/{brands,pages,devices}.jsonl
+uv run python -m src.parsers.datasheets        # spec pages -> data/parsed/datasheets.jsonl (after the above)
+uv run python -m src.parsers.datasheets SLUG   # print one phone's document, write nothing
+uv run python -m src.parsers.combos            # combos list -> data/parsed/combos.jsonl (after listings)
+uv run python -m src.parsers.schemas           # regenerate schema/ from the models
+uv run python -m src.parsers.schemas --check   # fail if schema/ is out of date
 ```
 
 Run them in that order after any download. Every parser aims to be lossless and validates
@@ -332,8 +334,18 @@ of a cell missing from the result; rows it does not know are kept in `unrecogniz
 A link to something that is not a gsmarena page, or a value that a later row replaces, is
 reported in the document's `warnings`, never dropped silently.
 
-Development: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/black .`
-and `.venv/bin/pylint src` (settings in `pyproject.toml`).
+## Development
+
+`uv sync` installs the runtime and dev dependencies (`uv.lock` pins them). Settings for every tool are in
+`pyproject.toml`; no file other than generated ones (`schema/`, `uv.lock`) may exceed 1000 lines.
+
+```sh
+uv run black .                  # format
+uv run pylint src tests         # lint: must report nothing
+uv run pytest --cov             # tests; fails below 90 % coverage of src/
+```
+
+The tests never touch the network or `data/`: they build small synthetic pages in a temporary folder.
 
 ## Known limits
 
@@ -342,15 +354,15 @@ and `.venv/bin/pylint src` (settings in `pyproject.toml`).
   devices). They are not duplicates and the saved pages are complete (checked on every parse);
   the likely cause is products that gsmarena withdrew or renamed. `parsers.listings` prints it
   as a `warning:` and does not change its exit status. Not looked into any further.
-- **The combos list** (aizhen-93's) changes now and then: `python3 -m src.scraper combos
+- **The combos list** (aizhen-93's) changes now and then: `uv run python -m src.scraper combos
   --refresh`, then `parsers.combos`. A row that is not matched to a GSMArena phone shows up
   under "not matched" and needs an entry in `ALIASES` or `DUPLICATE_ROWS` in
   `parsers/combos.py`.
 - **Pages from two different days.** Rebuilding the snapshot with `discover --new` leaves each
   brand's later listing pages from an earlier run (same devices listed); a full
   `discover --refresh` gives pages that all come from one day.
-- **Not tested** on Python 3.10 (written for 3.10+, run on 3.15) nor against the real sites
-  beyond the runs that built the snapshot; no test suite is kept in the repository.
+- **Not tested against the real sites** beyond the runs that built the snapshot: the test suite
+  (`tests/`) uses synthetic pages and fake transports only.
 
 ## Output (`data/`, not in git)
 

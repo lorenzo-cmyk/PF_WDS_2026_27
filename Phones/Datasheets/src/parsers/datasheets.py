@@ -15,8 +15,8 @@ lost. Every document is validated with the Pydantic model; one that fails (or ca
 parsed at all) is left out of the output and reported, and the exit status is 1, so that
 one odd page does not hold back the others. Never contacts any endpoint.
 
-    .venv/bin/python -m src.parsers.datasheets          # parse, validate, write, report
-    .venv/bin/python -m src.parsers.datasheets SLUG...  # print the documents, write nothing
+    uv run python -m src.parsers.datasheets          # parse, validate, write, report
+    uv run python -m src.parsers.datasheets SLUG...  # print the documents, write nothing
 """
 
 from __future__ import annotations

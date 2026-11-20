@@ -1,4 +1,4 @@
-"""The command line: `python3 -m src.proxycheck FILE [options]` (see the package docstring)."""
+"""The command line: `uv run python -m src.proxycheck FILE [options]` (see the package docs)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def parse_target(value: str) -> tuple[str, int]:
 def build_parser() -> argparse.ArgumentParser:
     """Return the argument parser."""
     ap = argparse.ArgumentParser(
-        prog="python3 -m src.proxycheck",
+        prog="uv run python -m src.proxycheck",
         description="Keep only the proxies of a list that work end to end: TCP connection, "
         "SOCKS5 tunnel to the target, TLS handshake with a verified certificate.",
     )
