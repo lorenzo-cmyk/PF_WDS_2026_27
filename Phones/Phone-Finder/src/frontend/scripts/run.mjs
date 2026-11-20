@@ -1,6 +1,6 @@
 // Runs `next` with the settings of Phone-Finder/.env (the same file the backend reads):
 //   node scripts/run.mjs dev | build | start
-// PHONE_FINDER_HOST is the address the frontend listens on for `start`; PHONE_FINDER_PORT the port (3077, above
+// PHONE_FINDER_HOST is the address the frontend listens on for `start`; PHONE_FINDER_PORT the port (8080, above
 // 1024: no root needed). Left empty, the host is every address of the machine: `::` (IPv4 and IPv6 both) or,
 // on a machine without IPv6, 0.0.0.0.
 import { spawn } from "node:child_process";
@@ -22,7 +22,7 @@ const hasIPv6 = () =>
   });
 
 const [command, ...rest] = process.argv.slice(2);
-const port = process.env.PHONE_FINDER_PORT || "3077";
+const port = process.env.PHONE_FINDER_PORT || "8080";
 const args = [command, ...rest];
 if (command === "dev") args.push("-p", port);
 if (command === "start")

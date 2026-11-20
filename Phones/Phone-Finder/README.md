@@ -18,7 +18,7 @@ src/shared     scales.json: slider stops, steps and "at least" thresholds, read 
 
 A demo for a few hours, started by hand. Everything the browser asks for (the catalogue, datasheets, pictures
 and the chat stream) goes through the Next.js server, so it is the only thing that listens on a public address:
-the backend stays on `127.0.0.1:8077`. The dataset is read once, when the backend starts.
+the backend stays on `[::1]:8085` (`127.0.0.1` on a machine without IPv6). The dataset is read once, when the backend starts.
 
 **1. Settings.** Copy `.env.example` to `.env` here (`Phone-Finder/.env`, untracked): the backend and the
 frontend both read it.
@@ -30,11 +30,11 @@ frontend both read it.
 | `PHONE_FINDER_MODEL`           | The model id (it must support tool calling).                                                                           | `anthropic/claude-sonnet-4.5`                                            |
 | `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it. | `deny`                                                                   |
 | `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.            | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
-| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                             | `3077`                                                                   |
-| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                               | `127.0.0.1`                                                              |
-| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                    | `8077`                                                                   |
+| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                             | `8080`                                                                   |
+| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                               | `::1` (`127.0.0.1` without IPv6)                                         |
+| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                    | `8085`                                                                   |
 | `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                            | `../Datasheets/data` here                                                |
-| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                            | `http://127.0.0.1:` plus the API port                                    |
+| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                            | `http://localhost:` plus the API port                                    |
 
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
@@ -52,8 +52,8 @@ cd src/backend && uv sync && uv run phonefinder-api
 cd src/frontend && npm install && npm run build && npm start
 ```
 
-Then open `http://<PHONE_FINDER_HOST>:<PHONE_FINDER_PORT>` (`http://localhost:3077` by default; an IPv6 address
-goes in brackets: `http://[2001:db8::1]:3077`). No flags: the defaults are the ones above. To change a setting, edit `.env` and restart; the frontend needs a new
+Then open `http://<PHONE_FINDER_HOST>:<PHONE_FINDER_PORT>` (`http://localhost:8080` by default; an IPv6 address
+goes in brackets: `http://[2001:db8::1]:8080`). No flags: the defaults are the ones above. To change a setting, edit `.env` and restart; the frontend needs a new
 `npm run build` only if `BACKEND_URL` or the API port changed (the proxy's target is fixed at build).
 
 ### Development
