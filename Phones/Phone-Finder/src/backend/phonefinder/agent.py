@@ -56,7 +56,7 @@ log = logging.getLogger("phonefinder.agent")
 
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(encoding="utf-8")
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
-LIMITS = {"request_limit": 10, "total_tokens_limit": 120_000}
+LIMITS = {"request_limit": 25, "total_tokens_limit": 120_000}
 TURN_TIMEOUT_S = 90
 # The history sent with every request: the last turns only, and never more than this much text, so a
 # long conversation keeps fitting in a turn's token budget.

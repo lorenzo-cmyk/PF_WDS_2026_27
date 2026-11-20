@@ -27,7 +27,11 @@ read-only store; nothing limits how many questions it asks, in the prompt or in 
 
 ## The assistant
 
-The assistant has been tried against OpenRouter by hand (see README, "The assistant").
+The assistant has been tried against OpenRouter by hand (see README, "The assistant"), last on 2026-11-20 with the
+free `nvidia/nemotron-3.5-super-vl:free` (the model in the dev `.env`): picks, a numeric answer and a follow-up work.
+The per-turn limit of 10 requests was too tight for it (a camera question used all of them and ended in the error), so
+it is 25 now. Seen and left as they are, because they are the model's choices, not the code's: after `show_picks`
+it sometimes repeats its sentence, and "compare the top two" got a question instead of a comparison.
 
 - [ ] Choose the model(s): compare on the benchmark (pass rate, time, tokens). Check that the model id
       default in `config.py` exists on OpenRouter.

@@ -191,7 +191,7 @@ A turn is `{"session", "text"}` or `{"session", "text", "answer": {"questionId",
 the answer in words), plus `context` (`slug` of the datasheet open, `lastPicks`). The server keeps the
 conversation per `session` in memory (the last 8 turns, and at most 150,000 characters, are sent to the model); "New chat" starts a new session. A request is validated (`turn.py`): wrong types are refused, a longer message is cut, and the page
 context is only used for slugs that are in the catalogue. Limits: 16 KB per request, 2,000
-characters per message, 4 turns at once, at most 10 model requests and 120k tokens per turn, 90 s per turn.
+characters per message, 4 turns at once, at most 25 model requests and 120k tokens per turn, 90 s per turn.
 
 **From a script.**
 
