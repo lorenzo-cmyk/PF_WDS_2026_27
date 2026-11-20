@@ -146,15 +146,15 @@ whose arguments are slugs, fields and short notes; the values on screen (cards, 
 scales and histograms, meters, combos) are filled in from the catalogue, so a number in a component is
 never typed by the model. Unknown slugs and out-of-range counts go back to the model as a tool error.
 
-| Tool                                                                                  | Event              | Design system component |
-| ------------------------------------------------------------------------------------- | ------------------ | ----------------------- |
-| `show_picks` (1–3 phones, one-line note, optional "Show all N" filters)               | `picks`            | `PhoneCard compact`     |
-| `compare` (2–3 phones)                                                                | `compare`          | `CompareTable`          |
-| `show_table` (≤10 phones)                                                             | `table`            | `PhoneTable`            |
-| `show_meter` (price, battery, screen, weight)                                         | `meter`            | `SpecMeter`             |
-| `show_combos`                                                                         | `combos`           | `NetworkCombos`         |
-| `ask_range`, `ask_choice` (ends the turn; a fourth question before phones is refused) | `question`         | `ChatQuestion`          |
-| `suggest_followups`                                                                   | `done.suggestions` | `ChatComposer` chips    |
+| Tool                                                                    | Event              | Design system component |
+| ----------------------------------------------------------------------- | ------------------ | ----------------------- |
+| `show_picks` (1–3 phones, one-line note, optional "Show all N" filters) | `picks`            | `PhoneCard compact`     |
+| `compare` (2–3 phones)                                                  | `compare`          | `CompareTable`          |
+| `show_table` (≤10 phones)                                               | `table`            | `PhoneTable`            |
+| `show_meter` (price, battery, screen, weight)                           | `meter`            | `SpecMeter`             |
+| `show_combos`                                                           | `combos`           | `NetworkCombos`         |
+| `ask_range`, `ask_choice` (ends the turn)                               | `question`         | `ChatQuestion`          |
+| `suggest_followups`                                                     | `done.suggestions` | `ChatComposer` chips    |
 
 Events streamed to the UI (SSE or WebSocket), one JSON object each:
 

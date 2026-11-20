@@ -7,6 +7,9 @@ phones), on phones and laptops, light and dark. The chat answers with the LLM as
 For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no Origin
 check on the WebSocket, no frontend tests, no CI.
 
+The assistant is left as free as possible: its limits are the per-turn ones (requests, tokens, time) and the
+read-only store; the system prompt guides how many questions it asks, nothing enforces it in code.
+
 ## Decisions to take (design system)
 
 - [ ] **Price sort.** The brand book says a price sort leaves out phones without a € price; the
