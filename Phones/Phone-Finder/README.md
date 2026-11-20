@@ -23,16 +23,18 @@ the backend stays on `127.0.0.1:8077`. The dataset is read once, when the backen
 **1. Settings.** Copy `.env.example` to `.env` here (`Phone-Finder/.env`, untracked): the backend and the
 frontend both read it.
 
-| Variable                       | What                                                                                                                              | Default                        |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `OPENROUTER_API_KEY`           | Turns the LLM assistant on. Without it the scripted demo answers.                                                                 | unset                          |
-| `OPENROUTER_BASE_URL`          | The server the assistant talks to: OpenRouter, or any server with the same API.                                                   | `https://openrouter.ai/api/v1` |
-| `PHONE_FINDER_MODEL`           | The model id (it must support tool calling).                                                                                      | `anthropic/claude-sonnet-4.5`  |
-| `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.            | `deny`                         |
-| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: `0.0.0.0` (every IPv4 address), `::` (IPv6 too) or the machine's own IPv4 or IPv6 address. | `0.0.0.0`                      |
-| `PHONE_FINDER_PORT`            | The frontend's port; open it in the firewall.                                                                                     | `3077`                         |
-| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                       | `../Datasheets/data` here      |
-| `BACKEND_URL`                  | Where the Next.js server reaches the backend (only if it is not on this machine's port 8077).                                     | `http://localhost:8077`        |
+| Variable                       | What                                                                                                                   | Default                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `OPENROUTER_API_KEY`           | Turns the LLM assistant on. Without it the scripted demo answers.                                                      | unset                                                                    |
+| `OPENROUTER_BASE_URL`          | The server the assistant talks to: OpenRouter, or any server with the same API.                                        | `https://openrouter.ai/api/v1`                                           |
+| `PHONE_FINDER_MODEL`           | The model id (it must support tool calling).                                                                           | `anthropic/claude-sonnet-4.5`                                            |
+| `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it. | `deny`                                                                   |
+| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.            | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
+| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                             | `3077`                                                                   |
+| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                               | `127.0.0.1`                                                              |
+| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                    | `8077`                                                                   |
+| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                            | `../Datasheets/data` here                                                |
+| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                            | `http://127.0.0.1:` plus the API port                                    |
 
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
@@ -41,7 +43,7 @@ and pinned in `uv.lock`, `.python-version` pins 3.14). `uv sync` creates `.venv`
 uses it: nothing to activate.
 
 ```bash
-cd src/backend && uv sync && uv run uvicorn app.main:app --host 127.0.0.1 --port 8077
+cd src/backend && uv sync && uv run phonefinder-api
 ```
 
 **3. Frontend** (Node 20.12+), in another terminal:
@@ -51,13 +53,13 @@ cd src/frontend && npm install && npm run build && npm start
 ```
 
 Then open `http://<PHONE_FINDER_HOST>:<PHONE_FINDER_PORT>` (`http://localhost:3077` by default; an IPv6 address
-goes in brackets: `http://[2001:db8::1]:3077`). To change a setting, edit `.env` and restart: the frontend needs
-a new `npm run build` only if `BACKEND_URL` changed.
+goes in brackets: `http://[2001:db8::1]:3077`). No flags: the defaults are the ones above. To change a setting, edit `.env` and restart; the frontend needs a new
+`npm run build` only if `BACKEND_URL` or the API port changed (the proxy's target is fixed at build).
 
 ### Development
 
-`npm run dev` instead of build and start (it reads the same `.env`, port included), and `--reload` on the
-backend. Tests (no network, no key; the assistant runs on scripted stand-in models):
+`npm run dev` instead of build and start (it reads the same `.env`, port included), and
+`uv run uvicorn app.main:app --reload` instead of `phonefinder-api`. Tests (no network, no key; the assistant runs on scripted stand-in models):
 
 ```bash
 cd src/backend && uv run pytest

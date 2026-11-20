@@ -10,7 +10,8 @@ try {
 
 // The FastAPI backend. Everything the browser asks for (the catalogue, datasheets, pictures and the chat
 // stream) goes through these rewrites, on the page's own origin: the backend is not exposed.
-const BACKEND = process.env.BACKEND_URL || "http://localhost:8077";
+// 127.0.0.1, not localhost: the backend listens on IPv4 only, and localhost may resolve to ::1 first.
+const BACKEND = process.env.BACKEND_URL || `http://127.0.0.1:${process.env.PHONE_FINDER_API_PORT || 8077}`;
 
 const config: NextConfig = {
   // Don't write an AGENTS.md into the project on `next dev`.
