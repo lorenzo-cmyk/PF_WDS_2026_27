@@ -78,13 +78,24 @@ def item(s: str) -> dict:
     return {"name": s}
 
 
+def _aperture_range(left: str, right: str) -> bool:
+    """'... f/1.6' | '2.4, ...': the ' - ' of an aperture range, not of a scope."""
+    return bool(re.search(r"f/?\d[\d.]*$", left) and re.match(r"(?:f/)?\d[\d.]*\s*(?:,|$)", right))
+
+
 def scoped(s: str) -> tuple[str, str | None]:
     """'... - International' -> ('...', 'International'): the last ' - ' outside
-    parentheses ('PDAF (10cm - ∞)' is not scoped)."""
+    parentheses ('PDAF (10cm - ∞)' is not scoped, nor is a numeric range, 'f/1.6 - 2.4')."""
     depth, cut = 0, None
     for i, ch in enumerate(s):
         depth += {"(": 1, ")": -1}.get(ch, 0)
-        if depth == 0 and s.startswith(" - ", i) and i > 0 and i + 3 < len(s):
+        if (
+            depth == 0
+            and s.startswith(" - ", i)
+            and i > 0
+            and i + 3 < len(s)
+            and not _aperture_range(s[:i], s[i + 3 :])
+        ):
             cut = i
     return (s[:cut].strip(), s[cut + 3 :].strip()) if cut is not None else (s, None)
 

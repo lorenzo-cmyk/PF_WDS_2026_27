@@ -33,6 +33,10 @@ class TestLoudspeaker:
         """Presence, stereo / dual flags and the remarks."""
         assert run(F.p_loudspeaker, text) == expected
 
+    def test_loudspeaker_with_no_text_is_not_parsed(self):
+        """A cell with a link and no text gives None (a 'not parsed' warning), not a crash."""
+        assert run(F.p_loudspeaker, "") is None
+
 
 class TestJack:
     """Sound > 3.5mm jack."""

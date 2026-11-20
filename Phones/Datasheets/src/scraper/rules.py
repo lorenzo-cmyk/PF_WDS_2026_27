@@ -35,8 +35,8 @@ def add_months(dt: datetime, months: int) -> datetime:
     year, month = divmod(dt.month - 1 + months, 12)
     year += dt.year
     if dt.day > calendar.monthrange(year, month + 1)[1]:
-        year, month = (year + 1, 0) if month == 11 else (year, month + 1)
-        return dt.replace(year=year, month=month + 1, day=1)
+        # only a month under 31 days can lack the day, so the next month is in the same year
+        return dt.replace(year=year, month=month + 2, day=1)
     return dt.replace(year=year, month=month + 1)
 
 

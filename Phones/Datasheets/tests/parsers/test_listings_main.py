@@ -151,6 +151,29 @@ class TestWarningsDoNotFail:
         assert two["specs"]["other"] == ["xyz"]
         assert two["warnings"] == ["features: unrecognized ['xyz']"]
 
+    def test_a_blurb_without_features_is_still_valid(self, data, capsys):
+        write_page(
+            data / "listings",
+            "beta-p1.html",
+            listing_page([item("beta_two-201", "Beta Two smartphone. Announced Oct 2023.", "Two")]),
+        )
+        status, out = run(capsys)
+        assert status == 0, out
+        two = next(d for d in parsed(data, "devices") if d["slug"] == "beta_two-201")
+        assert two["specs"] == {}
+        assert "warnings" not in two
+
+    def test_an_empty_blurb_is_a_missing_blurb(self, data, capsys):
+        write_page(
+            data / "listings",
+            "beta-p1.html",
+            listing_page([item("beta_two-201", "", "Two")]),
+        )
+        status, out = run(capsys)
+        assert status == 1
+        assert "full_name" in out and "Field required" in out
+        assert "nothing written" in out
+
 
 class TestProblems:
     """Problems are printed and the files are still written, but the status is 1."""
@@ -206,8 +229,8 @@ class TestProblems:
 
 class TestProvenance:
     """A page without its provenance file cannot be a valid document (url, sha256 and
-    downloaded_at are required), so the problem line comes with a validation failure.
-    NOTE: README says such problems are "written, exit 1"; in fact nothing is written."""
+    downloaded_at are required), so the problem line comes with a validation failure and
+    nothing is written (as the README says)."""
 
     def test_missing_provenance_file_of_a_listing_page(self, data, capsys):
         (data / "listings" / "acme-p2.json").unlink()

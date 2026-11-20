@@ -107,6 +107,11 @@ class TestCameraModule:
         out = C.camera_module("12 MP, f/1.8 - Intl")
         assert (out["mp"], out["aperture"], out["scope"]) == (12, 1.8, "Intl")
 
+    def test_aperture_range_with_spaces(self):
+        """'f/1.6 - 2.4' is an aperture range, not an item with the scope '2.4'."""
+        out = C.camera_module("50 MP, f/1.6 - 2.4, 24mm (wide)")
+        assert (out["aperture"], out["aperture_max"], out["scope"]) == (1.6, 2.4, None)
+
     @pytest.mark.parametrize(
         "line, key",
         [

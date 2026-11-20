@@ -46,6 +46,9 @@ class TestBatteryType:
                 "Li-Po 4500 mAh or Li-Ion 4400 mAh",
                 [battery(4500, "Li-Po"), battery(4400, "Li-Ion")],
             ),
+            # two chemistries in one item: the one that is not kept stays in the notes
+            ("Li-Ion, Li-Po 3000 mAh", [battery(3000, "Li-Po", notes=["Li-Ion"])]),
+            ("Li-Ion, 3000 mAh", [battery(3000, "Li-Ion")]),
         ],
     )
     def test_battery_type(self, lines, expected):
@@ -175,6 +178,8 @@ class TestMiscRows:
             ("0.98 W/kg (head)", {"head_w_kg": 0.98}),
             ("N/A", {"notes": ["N/A"]}),
             ("1.19 W/kg (head) extra", {"head_w_kg": 1.19, "notes": ["extra"]}),
+            # separators left between the values are not notes
+            ("1.19 W/kg (body), 0.5 W/kg (head)", {"body_w_kg": 1.19, "head_w_kg": 0.5}),
         ],
     )
     def test_sar(self, text, expected):

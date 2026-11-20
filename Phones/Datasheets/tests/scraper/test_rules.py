@@ -26,6 +26,7 @@ def utc(*ymd, hms=(0, 0, 0)):
         (utc(2024, 1, 29), 1, utc(2024, 2, 29)),  # a leap year has a 29th
         (utc(2024, 1, 30), 1, utc(2024, 3, 1)),  # ... but not a 30th
         (utc(2025, 3, 31), 1, utc(2025, 5, 1)),  # April has 30 days
+        (utc(2025, 10, 31), 1, utc(2025, 12, 1)),  # November has 30 days
     ],
 )
 def test_add_months(start, months, expected):

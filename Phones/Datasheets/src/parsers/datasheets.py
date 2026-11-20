@@ -471,7 +471,8 @@ def parse_row(doc: dict, row: Row, stats) -> None:
     except Exception as e:  # pylint: disable=broad-exception-caught
         doc["warnings"].append(f"{where}: parser error {e!r}")
         stats["errors"][(row.section, row.label)] += 1
-        value = None
+        stats["unparsed"][(row.section, row.label)].append(row.text())
+        return
     if value is None:
         doc["warnings"].append(f"{where}: not parsed: {row.text()}")
         stats["unparsed"][(row.section, row.label)].append(row.text())

@@ -139,10 +139,11 @@ class TestParseBlurb:
         _, warnings = parse_blurb("Foo smartphone.  Announced 2024.  Features 5000 mAh battery")
         assert not warnings
 
-    def test_empty_blurb(self):
-        out, warnings = parse_blurb("")
-        assert warnings == ["blurb: unrecognized structure"]
-        assert out["specs"]["other"] == [""]
+    @pytest.mark.parametrize("blurb", ["", "  \n "])
+    def test_empty_blurb_is_a_missing_blurb(self, blurb):
+        out, warnings = parse_blurb(blurb)
+        assert warnings == ["blurb: missing"]
+        assert not out["specs"]["other"]
 
 
 class TestFirstSentence:

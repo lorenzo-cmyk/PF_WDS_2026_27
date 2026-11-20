@@ -352,7 +352,7 @@ def parse_blurb(blurb: str | None) -> tuple[dict, list[str]]:
     warnings: list[str] = []
     out = {"full_name": None, "os": None, "blurb_type": None}
     out.update(announcement=parse_announcement(None), specs=parse_specs(None, []))
-    if blurb is None:
+    if blurb is None or not blurb.strip():
         return out, ["blurb: missing"]
     m = next((m for rx in BLURB_RES if (m := rx.match(blurb))), None)
     if not m:
@@ -792,6 +792,8 @@ def main() -> int:
     problems += more
     out = {"brands": brands, "pages": pages, "devices": devices}
     out = {k: [prune(d, FLAGS) for d in docs] for k, docs in out.items()}
+    for device in out["devices"]:
+        device.setdefault("specs", {})  # required by the model, but prune drops an empty one
     problems += check_pages(out["pages"], out["brands"]) + check_against_tsv(out["devices"])
     print(f"brands {len(out['brands'])}, pages {len(out['pages'])}, devices {len(out['devices'])}")
     for p in problems:

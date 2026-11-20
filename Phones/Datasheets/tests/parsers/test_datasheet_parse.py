@@ -92,12 +92,10 @@ class TestParseRow:
         monkeypatch.setitem(D.FIELDS, ("Odd", "Boom"), ("odd.boom", boom))
         doc, stats = new_doc(), new_stats()
         D.parse_row(doc, make_row("x", section="Odd", label="Boom"), stats)
-        # the error is followed by the generic "not parsed" warning: the value is None too
-        assert doc["warnings"] == [
-            "Odd / Boom: parser error ValueError('bad cell')",
-            "Odd / Boom: not parsed: x",
-        ]
+        # one warning, not a second "not parsed" one; the text is still listed as unparsed
+        assert doc["warnings"] == ["Odd / Boom: parser error ValueError('bad cell')"]
         assert stats["errors"] == {("Odd", "Boom"): 1}
+        assert stats["unparsed"] == {("Odd", "Boom"): ["x"]}
         assert "odd" not in doc
 
     def test_parser_returning_none_is_not_parsed(self):

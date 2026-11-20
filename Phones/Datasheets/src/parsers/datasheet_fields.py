@@ -527,7 +527,9 @@ def p_storage_type(row):
 def p_loudspeaker(row):
     """'Yes, with stereo speakers (with Dolby Atmos)'."""
     parts = items_of(row.text())
-    out = {"present": presence(re.sub(r"\s*\(.*", "", parts[0])) if parts else None}
+    if not parts:  # a link with no text: nothing to read
+        return None
+    out = {"present": presence(re.sub(r"\s*\(.*", "", parts[0]))}
     notes = []
     if parts and "(" in parts[0] and out["present"] is not None:
         notes.append(item(parts[0]).get("detail"))
@@ -538,7 +540,7 @@ def p_loudspeaker(row):
                 notes.append(m.group(2))
         else:
             notes.append(p)
-    if out["present"] is None and parts and parts[0].strip().lower() == "unspecified":
+    if out["present"] is None and parts[0].strip().lower() == "unspecified":
         del out["present"]
         out["unspecified"] = True
     elif out["present"] is None:  # 'Stereo speakers': there are speakers, the text is kept

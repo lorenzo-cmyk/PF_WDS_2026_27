@@ -85,7 +85,9 @@ class Proxy:
         to 1080. Raises ValueError if the line is not a proxy."""
         auth, _, addr = line.rpartition("@")
         if addr.startswith("["):  # [IPv6] or [IPv6]:port
-            host, _, port = addr[1:].partition("]")
+            host, closed, port = addr[1:].partition("]")
+            if not closed or not _is_ipv6(host):
+                raise ValueError(f"not a [user:pass@]host[:port] proxy: {line!r}")
             port = port.removeprefix(":") or str(DEFAULT_PORT)
         elif addr.count(":") > 1:  # a bare IPv6 address: no port
             host, port = addr, str(DEFAULT_PORT)
@@ -99,6 +101,15 @@ class Proxy:
         if max(len(host.encode()), len(user.encode()), len(password.encode())) > MAX_FIELD_BYTES:
             raise ValueError(f"host, user name or password over 255 bytes: {host[:40]}")
         return cls(host, int(port), auth)
+
+
+def _is_ipv6(host: str) -> bool:
+    """Tell whether `host` is an IPv6 address (what the brackets are for)."""
+    try:
+        ipaddress.IPv6Address(host)
+    except ValueError:
+        return False
+    return True
 
 
 def _is_host(host: str) -> bool:

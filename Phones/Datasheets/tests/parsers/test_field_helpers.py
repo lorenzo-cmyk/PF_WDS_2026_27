@@ -102,6 +102,12 @@ class TestScoped:
             ("a - b - c", ("a - b", "c")),  # the last one
             ("a (b - c) - d", ("a (b - c)", "d")),
             ("no scope", ("no scope", None)),
+            ("f/1.6 - 2.4", ("f/1.6 - 2.4", None)),  # a numeric range is not a scope
+            ("f/1.6 - f/2.4", ("f/1.6 - f/2.4", None)),
+            ("50 MP, f/1.6 - 2.4, 24mm", ("50 MP, f/1.6 - 2.4, 24mm", None)),
+            ("50 MP, f/1.6 - 5G version", ("50 MP, f/1.6", "5G version")),
+            ("12 MP, f/1.8 - 2.4 - Global", ("12 MP, f/1.8 - 2.4", "Global")),
+            ("2.4 - 3", ("2.4", "3")),  # no f-number before it: still a scope
         ],
     )
     def test_scoped(self, text, expected):

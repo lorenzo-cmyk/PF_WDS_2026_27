@@ -43,6 +43,9 @@ def test_parse_proxy(line, host, port, auth):
         "-lead.test:1080",
         "no/slash:1080",
         "[::1]:x",
+        "[::1",  # unbalanced bracket
+        "[proxy.test]:9",  # brackets are for IPv6 addresses
+        "[1.2.3.4]:9",
         ("x" * 64) + ".test",  # a 64-character label
         "a." * 130 + "b",  # a name over 253 characters
         "u" * 256 + ":p@proxy.test",

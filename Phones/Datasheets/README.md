@@ -324,7 +324,7 @@ every document with Pydantic. Exit status and what is written:
 
 | Parser | Validation fails (or a row cannot be read) | Other problems |
 |---|---|---|
-| `listings` | nothing is written, exit 1 | `problem:` lines (unexpected or incomplete set of saved pages, a missing provenance file, `phones.tsv` disagreeing with the parse): written, exit 1. Brands whose devices differ from the index count are a `warning:`, exit 0 |
+| `listings` | nothing is written, exit 1; a missing or unreadable provenance file is reported as a `problem:` and fails validation (sha256 and `downloaded_at` are required) | `problem:` lines (unexpected or incomplete set of saved pages, `phones.tsv` disagreeing with the parse): written, exit 1. Brands whose devices differ from the index count are a `warning:`, exit 0 |
 | `datasheets` | the valid documents are written, the failing ones (also a page that cannot be read) are left out and named: exit 1, so that one phone does not hold back the rest | warnings are kept in the document (`warnings`) and counted in the report |
 | `combos` | nothing is written, exit 1 (also for a row that cannot be read, or a hand-made table entry, `ALIASES` or `DUPLICATE_ROWS`, that no longer fits) | a value not known is lost: exit 1. Phones not matched to GSMArena are listed; `--show-toggled` lists those matched by adding or removing "5G" in the name |
 
