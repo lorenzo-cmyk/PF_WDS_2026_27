@@ -25,6 +25,12 @@ def tokens(text: str) -> list[str]:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", ascii_text.replace("+", " plus ")).split()).split()
 
 
+def model_name(name: str) -> str:
+    """A product's name without what is sold with it: 'Vivo Y21 5G Black + Charger' -> the part
+    before ' + ' ('Pro+' has no spaces round the plus)."""
+    return name.split(" + ")[0]
+
+
 def strip_leading(words: list[str], brand_words: frozenset[str]) -> list[str]:
     """`words` without the brand words it opens with."""
     start = 0

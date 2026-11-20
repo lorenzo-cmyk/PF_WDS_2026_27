@@ -106,17 +106,23 @@ def test_memory_with_idealos_thousand_gigabytes():
     assert verdicts(storage_only, phone)["memory"]
 
 
-def test_the_network_generation_comes_from_the_name_or_the_category():
+def test_the_network_generation_comes_from_the_products_name_not_its_category():
     five, four = device(has_5g=True), device(has_5g=False)
-    assert verdicts(product(network="5G"), five)["generation"]
-    assert not verdicts(product(network="5G"), four)["generation"]
+    assert verdicts(product("Acme Phone 1 5G", network=None), five)["generation"]
+    assert not verdicts(product("Acme Phone 1 5G", network=None), four)["generation"]
     assert verdicts(product("Acme Phone 1 4G", network=None), four)["generation"]
     assert verdicts(product("Acme Phone 1 LTE", network=None), four)["generation"]
-    assert "generation" not in verdicts(product(network=None), five)
+    # idealo's category calls an iPhone 16e a '4G smartphone': it says nothing
+    assert "generation" not in verdicts(product("Acme Phone 1", network="4G"), five)
+    assert "generation" not in verdicts(product("Acme Phone 1", network="5G"), four)
     # the phone's own name wins over its datasheet
-    assert verdicts(product(network="4G"), device(has_5g=None), words=["phone", "4g"])["generation"]
-    assert verdicts(product(network="5G"), device(has_5g=None), words=["phone", "5g"])["generation"]
-    assert "generation" not in verdicts(product(network="4G"), device(has_5g=None))
+    assert verdicts(product("Acme Phone 1 4G"), device(has_5g=None), words=["phone", "4g"])[
+        "generation"
+    ]
+    assert verdicts(product("Acme Phone 1 5G"), device(has_5g=None), words=["phone", "5g"])[
+        "generation"
+    ]
+    assert "generation" not in verdicts(product("Acme Phone 1 4G"), device(has_5g=None))
 
 
 def test_years():
@@ -167,3 +173,13 @@ def test_what_is_not_the_model_nor_a_variant_is_unexplained():
 
 def test_the_same_words_in_another_order_are_the_same_name():
     assert names("1 phone", "phone 1")[0] == NAME_POINTS
+
+
+def test_colour_only_is_what_is_left_when_it_is_plain_words_and_no_model_word():
+    def left_over(*words):
+        return Candidate(device(), 3.0, list(words), [], [], VOCABULARY)
+
+    assert left_over().colour_only and left_over("frozen", "white").colour_only
+    assert not left_over("pro").colour_only  # a model word
+    assert not left_over("frozen", "2").colour_only  # a model number
+    assert not left_over("80w").colour_only

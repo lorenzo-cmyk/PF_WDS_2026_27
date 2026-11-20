@@ -4,3 +4,59 @@
 #
 # "none": the product has no phone on GSMArena (it leaves the review list).
 # The list to look at is data/parsed/<snapshot>/review.tsv.
+
+215067311	14840	Wave 2C in a colour; its siblings match the same phone
+203684314	12640	KingKong 8: the name is this phone's, the chipset and memory differ in the data
+203683637	12640	KingKong 8: the name is this phone's, the chipset and memory differ in the data
+208668597	14204	S200 Ultra: the name is this phone's (the chipset differs in the data)
+208668521	14204	S200 Ultra: the name is this phone's (the chipset differs in the data)
+209056272	14231	Magic8 Pro: the name is this phone's (battery differs by market)
+209561175	14432	Edge 70 Fusion in Pantone colours
+209561148	14432	Edge 70 Fusion in Pantone colours
+210262685	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
+210263144	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
+210263126	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
+209532774	14588	A6k 4G: GSMArena names it A6k
+209533345	14588	A6k 4G: GSMArena names it A6k
+209532020	14588	A6k 4G: GSMArena names it A6k
+212294193	14751	Reno16 F, not FS: the name says F
+211591799	14747	Reno16 (not F/FS)
+211719901	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
+211720115	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
+211720136	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
+205102280	12905	V40 SE: the name says SE, not Lite
+205102282	12905	V40 SE: the name says SE, not Lite
+205102281	12905	V40 SE: the name says SE, not Lite
+212205232	14710	V70 Lite 5G
+212211155	14561	Y21 5G sold with a charger and headphones
+214205558	14305	V80 Pro is the Blade V80 Pro
+212938595	14305	V80 Pro is the Blade V80 Pro
+214205568	14305	V80 Pro is the Blade V80 Pro
+206507146	13708	Focus 2 Ultra, not the Focus Pro
+206507100	13708	Focus 2 Ultra, not the Focus Pro
+206507238	13708	Focus 2 Ultra, not the Focus Pro
+208320209	13711	Neo 3 in a colour
+205489961	13496	Red Magic 10 Pro, not the Pro+
+205489967	13496	Red Magic 10 Pro, not the Pro+
+205547163	13507	the name 'Moto G158GB/256GB' is G15 + 8GB/256GB
+207652281	13691	Armor 34 Pro in a colour
+204320795	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+204320816	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+206921905	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+206921906	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+203816077	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
+203816080	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
+206772229	none	GSMArena has no such phone (the closest one is another model): Blade 20, only the Pro and Max are listed
+206772228	none	GSMArena has no such phone (the closest one is another model): Blade 20, only the Pro and Max are listed
+206184322	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
+206184356	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
+205901414	none	GSMArena has no such phone (the closest one is another model): Blade A35e
+206250973	none	GSMArena has no such phone (the closest one is another model): Blade A35e
+205901330	none	GSMArena has no such phone (the closest one is another model): Blade A35e
+202269948	none	GSMArena has no such phone (the closest one is another model): Gusto 3
+202269949	none	GSMArena has no such phone (the closest one is another model): Gusto 3
+202269950	none	GSMArena has no such phone (the closest one is another model): Gusto 3
+215066960	none	Emporia Flip LTE is not the 2014 Flip Basic
+206275771	none	nubia Flip 2 is not the Flip: another chipset, GSMArena has no Flip 2
+206275794	none	nubia Flip 2 is not the Flip: another chipset, GSMArena has no Flip 2
+206275004	none	nubia Flip 2 is not the Flip: another chipset, GSMArena has no Flip 2

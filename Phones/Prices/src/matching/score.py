@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .names import GENERATION_TOKEN, STORAGE_TOKEN, compact, tokens
+from .names import GENERATION_TOKEN, STORAGE_TOKEN, compact, model_name, tokens
 from .pool import Device, chipset_tokens, size_mb
 from .variants import is_variant_word
 
@@ -34,6 +34,13 @@ WEIGHTS = {
     "year": 1.0,
     "region": 0.5,
 }
+
+
+# words that make another model of a name, whatever GSMArena's names say (SE, FE, Pro ...)
+MODEL_SUFFIXES = frozenset(
+    "fe se xl xe mini max go edge note flip fold air neo lite pro plus ultra power play prime "
+    "active turbo pad".split()
+)
 
 
 @dataclass(frozen=True)
@@ -71,6 +78,13 @@ class Candidate:
         """Words of the product's name that are neither the model nor a memory size, a network
         generation or a known colour."""
         return [w for w in self.left_over if not is_variant_word(w, self.vocabulary.variants)]
+
+    @property
+    def colour_only(self) -> bool:
+        """What the name has over the phone's is plain words that are not a model's: a colour or
+        an edition ('Frozen White'), not 'Pro', not a number."""
+        stray = self.unexplained
+        return all(w.isalpha() and w not in self.vocabulary.model_words for w in stray)
 
     @property
     def score(self) -> float:
@@ -154,12 +168,13 @@ def _close(first: float | None, second: float | None, tolerance: float) -> bool:
     return abs(first - second) <= tolerance
 
 
-def _generation(product: dict, specs: dict) -> str | None:
-    """'4G' or '5G' as the product's name or category says it."""
-    words = tokens(product["name"])
-    if "5g" in words or specs.get("network") == "5G":
+def _generation(product: dict) -> str | None:
+    """'4G' or '5G' when the product's name says it. Idealo's category ('Smartphone 4G') does
+    not count: it calls an iPhone 16e a 4G smartphone."""
+    words = tokens(model_name(product["name"]))
+    if "5g" in words:
         return "5G"
-    if "4g" in words or "lte" in words or specs.get("network") == "4G":
+    if "4g" in words or "lte" in words:
         return "4G"
     return None
 
@@ -241,7 +256,7 @@ def compare(product: dict, device: Device, device_words: list[str] = ()) -> list
     """The facts both the product and the device give."""
     specs = product["specs"]
     year = product["occurrences"][0].get("year")  # the year of a slice split by year
-    mine, theirs = _generation(product, specs), _device_generation(device, device_words)
+    mine, theirs = _generation(product), _device_generation(device, device_words)
     generation = Fact("generation", mine, theirs, mine == theirs) if mine and theirs else None
     facts = [
         _inches(specs, device),

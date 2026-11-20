@@ -3,6 +3,7 @@
 # pylint: disable=missing-function-docstring  # the test names say what they check
 
 from src.matching.match import Matcher
+from src.matching.score import Candidate, Fact
 from tests.matching.fixtures import device, product
 
 HARDWARE = {"chipset": frozenset({"beta", "2"})}
@@ -90,3 +91,52 @@ def test_score_one_scores_a_given_phone():
     chosen = device(5, "Acme Phone 1")
     scored = matcher(chosen).score_one(product("Acme Phone 1 Black"), chosen)
     assert scored.device.gsmarena_id == 5 and scored.score > 8
+
+
+def test_the_phone_with_the_products_name_wins_over_a_look_alike_with_better_facts():
+    reno_f = device(1, "Acme Reno F", camera_mp=108, year=2015)  # a few small facts are off
+    reno_fs = device(2, "Acme Reno FS")  # ... and this one's are all right
+    target = product("Acme Reno F")
+    found = matcher(reno_f, reno_fs, products=[target]).decide(target)
+    assert found.status == "matched" and found.best.device.gsmarena_id == 1
+    assert found.margin < 0 and found.confidence == "medium"
+
+
+def test_a_name_that_is_the_phones_with_a_colour_after_it_still_wins():
+    phones = [device(1, "Acme Phone 1"), device(2, "Acme Phone 1 Pro", inches=6.5)]
+    found = matcher(*phones).decide(product("Acme Phone 1 Frozen White"))
+    assert found.status == "matched" and found.best.device.gsmarena_id == 1
+    assert found.best.left_over == ["frozen", "white"] and found.confidence == "medium"
+
+
+def test_the_name_wins_only_when_the_hardware_does_not_contradict_it():
+    wrong = device(1, "Acme Phone 1", inches=9.0, battery_mah=9000, chipset=frozenset({"zz"}))
+    other = device(2, "Acme Phone 2", inches=9.0, battery_mah=9000, chipset=frozenset({"zz"}))
+    found = matcher(wrong, other).decide(product("Acme Phone 1"))
+    assert found.status != "matched"
+
+
+def test_two_phones_with_the_products_name_are_a_close_call_not_a_pick():
+    # a 4G and a 5G phone with the same name and the same facts: the name cannot choose
+    found = matcher(device(1, "Acme Phone 1"), device(2, "Acme Phone 1 5G")).decide(
+        product("Acme Phone 1 256GB")
+    )
+    assert found.status == "ambiguous" and found.margin == 0
+
+
+def test_what_is_sold_with_a_phone_is_not_part_of_its_name():
+    found = matcher(device(1, "Acme Phone 1")).decide(
+        product("Acme Phone 1 Black + Charger + Headphones")
+    )
+    assert found.status == "matched" and found.best.device.gsmarena_id == 1
+    assert "charger" not in found.best.left_over
+
+
+def test_a_phone_far_ahead_of_all_others_wins_even_with_little_to_compare():
+    clean = Candidate(device(), 3.0, [], [], [Fact("year", None, 2025, True)])
+    assert clean.score == 4.0
+    assert Matcher._accepted(clean, 5.0)  # pylint: disable=protected-access
+    assert not Matcher._accepted(clean, 2.0)  # pylint: disable=protected-access
+    assert not Matcher._accepted(clean, None)  # pylint: disable=protected-access
+    stray = Candidate(device(), 3.0, ["zorp"], [], [Fact("year", None, 2025, True)])
+    assert not Matcher._accepted(stray, 5.0)  # pylint: disable=protected-access

@@ -12,14 +12,19 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from .names import strip_leading, tokens
+from .names import model_name, strip_leading, tokens
 from .pool import Device
-from .score import Candidate, Vocabulary, score_candidate
+from .score import MODEL_SUFFIXES, Candidate, Vocabulary, score_candidate
 from .variants import learn_lexicon
 
 ACCEPT = 5.0  # the best candidate must score at least this to be a match
 REVIEW = 3.0  # below this, nothing is close enough to be worth a look
 MARGIN = 1.0  # ... and beat the next different phone by this much
+SPARSE_ACCEPT, SPARSE_MARGIN = 3.0, 4.0  # a phone far ahead of all the others is a match even when
+# little is known about it (a new phone: few facts to agree on), if the name is right
+EXACT_ACCEPT = 1.0  # a phone with exactly the product's name needs only this much
+# a phone with the product's name is not it if one of these contradicts it
+CONTRADICTIONS = frozenset({"inches", "battery_mah", "chipset", "generation"})
 HIGH_SCORE, HIGH_MARGIN = 8.0, 2.0
 MODEL_WORD_NAMES = 60  # a word in this many GSMArena names is a model word (Pro, Ultra, ...)
 KEPT = 3  # candidates kept for a close call
@@ -42,8 +47,8 @@ class Matcher:
     def __init__(self, pool: list[Device], products: list[dict]):
         self.brand_words = self._brand_words(pool, products)
         counts = Counter(w for d in pool for w in set(tokens(d.full_name)))
-        model_words = frozenset(w for w, n in counts.items() if n >= MODEL_WORD_NAMES)
-        self.vocabulary = Vocabulary(learn_lexicon(products, model_words), model_words)
+        model_words = MODEL_SUFFIXES | {w for w, n in counts.items() if n >= MODEL_WORD_NAMES}
+        self.vocabulary = Vocabulary(learn_lexicon(products, model_words), frozenset(model_words))
         self.index: dict[str, list[Device]] = defaultdict(list)
         self.words: dict[int, list[str]] = {}
         for device in pool:
@@ -71,7 +76,7 @@ class Matcher:
 
     def candidates(self, product: dict) -> list[Candidate]:
         """Every phone of the product's brand that shares a model word with it, best first."""
-        words = tokens(product["name"])
+        words = tokens(model_name(product["name"]))
         found: dict[int, Device] = {}
         for word in set(self._lead(words)) | set(tokens(product["brand"])):
             for device in self.index.get(word, ()):
@@ -92,7 +97,7 @@ class Matcher:
 
     def score_one(self, product: dict, device: Device) -> Candidate:
         """The score of one given phone for the product (for a person's override)."""
-        words = strip_leading(tokens(product["name"]), self.brand_words)
+        words = strip_leading(tokens(model_name(product["name"])), self.brand_words)
         return score_candidate(
             product,
             words,
@@ -104,11 +109,12 @@ class Matcher:
     def decide(self, product: dict) -> Decision:
         """Match, ambiguous or unmatched, with the candidates that mattered."""
         ranked = _one_per_model(self.candidates(product), product)
-        if not ranked or ranked[0].score < REVIEW:
+        ranked, by_name = _exact_name_first(ranked)
+        if not ranked or (ranked[0].score < REVIEW and not by_name):
             return Decision("unmatched", None, ranked[:KEPT], None, None)
         best, others = ranked[0], ranked[1:]
         margin = best.score - others[0].score if others else None
-        if best.score >= ACCEPT and (margin is None or margin >= MARGIN):
+        if by_name or self._accepted(best, margin):
             high = (
                 best.score >= HIGH_SCORE
                 and (margin is None or margin >= HIGH_MARGIN)
@@ -119,6 +125,39 @@ class Matcher:
                 "matched", best, others[: KEPT - 1], margin, "high" if high else "medium"
             )
         return Decision("ambiguous", best, others[: KEPT - 1], margin, None)
+
+    @staticmethod
+    def _accepted(best: Candidate, margin: float | None) -> bool:
+        """Does the best candidate win clearly enough?"""
+        lead = margin is None or margin >= MARGIN
+        clean = not best.missing and not best.unexplained  # the name is the phone's, and no more
+        if best.score >= ACCEPT and lead:
+            return True
+        return (
+            clean and margin is not None and best.score >= SPARSE_ACCEPT and margin >= SPARSE_MARGIN
+        )
+
+
+def _is_exact(candidate: Candidate) -> bool:
+    """The phone's name is the product's name (memory and colour aside), and the display, battery,
+    chipset and network generation do not contradict it."""
+    return (
+        not candidate.missing
+        and candidate.colour_only
+        and candidate.name_points >= 0
+        and candidate.score >= EXACT_ACCEPT
+        and all(f.agrees for f in candidate.facts if f.name in CONTRADICTIONS)
+    )
+
+
+def _exact_name_first(ranked: list[Candidate]) -> tuple[list[Candidate], bool]:
+    """When exactly one phone has the product's name, it is the one, whatever the facts of the
+    phones with other names say ('Reno15 F' is not 'Reno15 FS' for having the same battery).
+    -> (the candidates with that phone first, whether there was one)."""
+    exact = [c for c in ranked if _is_exact(c)]
+    if len(exact) != 1:
+        return ranked, False
+    return [exact[0]] + [c for c in ranked if c is not exact[0]], True
 
 
 def _one_per_model(ranked: list[Candidate], product: dict) -> list[Candidate]:

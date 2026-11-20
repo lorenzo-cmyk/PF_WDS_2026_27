@@ -8,13 +8,17 @@ The two subprojects meet at those JSON Lines files, not at imports.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .names import split_region, tokens
 
 UNITS_MB = {"KB": 1 / 1024, "MB": 1, "GB": 1024, "TB": 1024 * 1024}
-VENDORS = frozenset({"qualcomm", "mediatek", "apple", "samsung", "google", "unisoc", "hisilicon"})
+# words that are not part of what a chipset is called: the maker, and 'for Galaxy'
+VENDORS = frozenset(
+    "qualcomm mediatek apple samsung google unisoc hisilicon for galaxy mobile platform".split()
+)
 
 
 @dataclass(frozen=True)
@@ -45,7 +49,9 @@ def size_mb(size: dict | None) -> int | None:
 
 def chipset_tokens(name: str | None) -> frozenset[str] | None:
     """The tokens that identify a chipset ('SM8750-AC Snapdragon 8 Elite' keeps them all)."""
-    words = [w for w in tokens(name or "") if w not in VENDORS]
+    # 'Snapdragon 6s Gen 1' and 'Snapdragon 6s Gen1' are the same chipset
+    text = re.sub(r"\bgen\s*(\d)", r"gen\1", (name or "").lower())
+    words = [w for w in tokens(text) if w not in VENDORS]
     return frozenset(words) or None
 
 

@@ -164,9 +164,18 @@ the document as `facts`):
   (more for a word like Pro or Ultra, more still for a model number: 'A14' is not 'M13'). A phone
   with another model number than the product never matches by facts alone.
 - *facts both sides give*: display (±0.15"), battery (±7%), chipset, memory combinations, camera,
-  4G/5G, announcement year, regional version. A fact only one side gives is not counted; a
-  conflict weighs more than an agreement.
+  announcement year, regional version, and 4G/5G **only when the product's name says it**
+  (idealo's category 'Smartphone 4G' is wrong for a fifth of the phones: it calls an iPhone 16e
+  a 4G smartphone). A fact only one side gives is not counted; a conflict weighs more than an
+  agreement.
 - Phones that differ only by region (`(China)`) are one model unless the product says its market.
+- What is sold with a phone (`... Black + Charger + Headphones`) is not part of its name.
+
+**When facts are not enough.** If exactly one phone has the product's name (a colour or an
+edition after it is fine, 'Pro' or a number is not) and display, battery, chipset and generation
+do not contradict it, that phone is the match even when a look-alike with another name has better
+facts: 'Reno15 F' is not 'Reno15 FS' for sharing a battery. A phone far ahead of all the others
+(by 4 points) is a match even when little is known about it, as for a phone not yet out.
 
 **`status`**: `matched` (best phone scores high enough and clearly beats the next different
 one; `confidence` is `high` when the phone's whole name is in the product's and what is left is
@@ -176,7 +185,9 @@ brands GSMArena does not have; or `low_score`).
 
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`, `gsmarena_id` or
 `none`, a note. It always wins, and keeps the answer across snapshots. Work through `review.tsv`
-(ambiguous products and near misses), add lines to `overrides.tsv`, run again.
+(ambiguous products and near misses), add lines to `overrides.tsv`, run again. The 2026-11-20
+review left 17 products open (Samsung Galaxy A14, TCL 50 Pro NxtPaper, Nokia 235 4G (2026), Vivo
+Y28, Telekom T-Phone Pro): the data does not say which phone they are.
 
 Exit status: 0 if all is well, 1 if validation failed (nothing written) or an override names a
 phone GSMArena does not have (files written). Products that are ambiguous or unmatched are the

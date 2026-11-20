@@ -48,6 +48,9 @@ def test_sizes_and_chipsets():
         {"sm8750", "snapdragon", "8", "elite"}
     )
     assert chipset_tokens(None) is None
+    # the same chipset written two ways, and 'for Galaxy' is not part of its name
+    assert chipset_tokens("Snapdragon 6s Gen 1") == chipset_tokens("Snapdragon 6s Gen1")
+    assert chipset_tokens("Snapdragon 8 Gen 2 for Galaxy") == frozenset({"snapdragon", "8", "gen2"})
 
 
 def test_a_device_from_a_listing_alone():
