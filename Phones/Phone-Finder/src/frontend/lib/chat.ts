@@ -44,7 +44,9 @@ export interface ChatTransport {
   send(req: ChatRequest, onEvent: (e: ChatEvent) => void, signal: AbortSignal): Promise<void>;
 }
 
+// "" means the same origin as the page (production, behind one proxy); unset means the local backend.
 const CHAT_URL = (process.env.NEXT_PUBLIC_CHAT_URL ?? "http://localhost:8077").replace(/\/$/, "");
+const chatBase = () => CHAT_URL || window.location.origin;
 export const UNREACHABLE = "Couldn't reach the assistant. Search and filters still work.";
 
 /** HTTP streaming: POST the turn, read Server-Sent Events from the response body. */
@@ -56,7 +58,7 @@ export const sseTransport: ChatTransport = {
     });
     if (!r.ok || !r.body) throw new Error("HTTP " + r.status);
     const reader = r.body.getReader(), dec = new TextDecoder();
-    let buf = "";
+    let buf = "", finished = false;
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -66,9 +68,15 @@ export const sseTransport: ChatTransport = {
         const chunk = buf.slice(0, i);
         buf = buf.slice(i + 2);
         const data = chunk.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
-        if (data) onEvent(JSON.parse(data));
+        if (data) {
+          const e = JSON.parse(data) as ChatEvent;
+          if (e.type === "done" || e.type === "error") finished = true;
+          onEvent(e);
+        }
       }
     }
+    // A stream that ends without "done" or "error" was cut off (the backend restarted or crashed).
+    if (!finished && !signal.aborted) throw new Error("The stream ended early");
   },
 };
 
@@ -78,7 +86,7 @@ export function wsTransport(): ChatTransport {
   function open(): Promise<WebSocket> {
     if (ws && ws.readyState === WebSocket.OPEN) return Promise.resolve(ws);
     return new Promise((resolve, reject) => {
-      const s = new WebSocket(CHAT_URL.replace(/^http/, "ws") + "/api/chat/ws");
+      const s = new WebSocket(chatBase().replace(/^http/, "ws") + "/api/chat/ws");
       s.onopen = () => { ws = s; resolve(s); };
       s.onerror = () => reject(new Error("WebSocket failed"));
       s.onclose = () => { if (ws === s) ws = null; };

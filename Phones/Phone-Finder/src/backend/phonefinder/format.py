@@ -4,21 +4,43 @@ Every string here comes from the record; when a value is absent the field is lef
 (None), and the UI says "Not listed". Rules follow the design system's PhoneCard,
 PhoneTable and Datasheet guidelines.
 """
+
 from __future__ import annotations
 
 import re
 from typing import Any, Iterable
 
-MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
-          "September", "October", "November", "December"]
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
 STATUS = {"coming_soon": "Coming soon", "discontinued": "Discontinued", "cancelled": "Cancelled", "rumored": "Rumored"}
-CORES = {1: "Single-core", 2: "Dual-core", 3: "Tri-core", 4: "Quad-core", 6: "Hexa-core", 8: "Octa-core",
-         9: "Nona-core", 10: "Deca-core"}
+CORES = {
+    1: "Single-core",
+    2: "Dual-core",
+    3: "Tri-core",
+    4: "Quad-core",
+    6: "Hexa-core",
+    8: "Octa-core",
+    9: "Nona-core",
+    10: "Deca-core",
+}
 CURRENCY = {"EUR": "€", "USD": "$", "GBP": "£", "INR": "₹"}
 VENDOR = {"Mediatek": "MediaTek"}
 
 
 # ---------------------------------------------------------------- numbers
+
 
 def num(x: float | int | None, decimals: int | None = None) -> str:
     """5200 -> '5,200'; 6.30 -> '6.3'; keeps the dataset's precision."""
@@ -60,6 +82,7 @@ def size_range(sizes: list[dict]) -> str:
 
 # ---------------------------------------------------------------- dates
 
+
 def date_long(d: dict | None) -> str | None:
     """'9 April 2025', 'April 2025', 'Q1 2025', '2025'."""
     if not d or "year" not in d:
@@ -93,6 +116,7 @@ def date_key(d: dict | None) -> tuple | None:
 
 # ---------------------------------------------------------------- helpers
 
+
 def g(d: Any, *path: Any) -> Any:
     for k in path:
         if isinstance(d, dict):
@@ -107,7 +131,8 @@ def g(d: Any, *path: Any) -> Any:
 
 
 def scoped(text: str, scope: str | None) -> str:
-    return f"{text} ({scope})" if scope else text
+    """'Quad-core' + 'USA' -> 'Quad-core (USA)'; no text -> '(USA)', not ' (USA)'."""
+    return f"{text} ({scope})".strip() if scope else text
 
 
 def item(i: dict) -> str:
@@ -141,7 +166,7 @@ def cap(s: str) -> str:
 
 def model_name(rec: dict) -> str:
     name, brand = rec["name"], rec["brand"]
-    return name[len(brand) + 1:] if name.startswith(brand + " ") else name
+    return name[len(brand) + 1 :] if name.startswith(brand + " ") else name
 
 
 def image_url(rec: dict) -> str | None:
@@ -172,10 +197,10 @@ def chipset_short(c: dict | None) -> str | None:
 def chipset_long(c: dict) -> str:
     s = " ".join(x for x in (c.get("vendor"), c.get("name")) if x)
     if c.get("process_nm"):
-        s += f" ({num(c['process_nm'])} nm)"
+        s = f"{s} ({num(c['process_nm'])} nm)".strip()  # a chipset with only its process reads "(12 nm)"
     s = scoped(s, c.get("scope"))
     if c.get("notes"):
-        s += "\n" + "\n".join(c["notes"])
+        s = lines(s, c["notes"]) or s
     return s
 
 
@@ -195,6 +220,7 @@ def mp_list(cam: dict | None) -> str | None:
 
 
 # ---------------------------------------------------------------- card and table
+
 
 def date_fields(rec: dict) -> dict:
     rel = date_long(g(rec, "launch", "status", "released"))
@@ -283,8 +309,11 @@ def table_cells(rec: dict, facts: dict) -> dict:
         "released": rel,
         "price": eur(facts["price"]) if facts["price"] is not None else None,
         "soc": chipset_short(g(rec, "platform", "chipset", 0)),
-        "ram": f"{num(facts['ram'])} GB" if facts["ram"] is not None and facts["ram"] >= 1 else (
-            f"{num(round(facts['ram'] * 1024))} MB" if facts["ram"] else None),
+        "ram": (
+            f"{num(facts['ram'])} GB"
+            if facts["ram"] is not None and facts["ram"] >= 1
+            else (f"{num(round(facts['ram'] * 1024))} MB" if facts["ram"] else None)
+        ),
         "storage": _storage_text(facts["storage"]),
         "battery": f"{num(facts['battery'])} mAh" if facts["battery"] else None,
         "charging": f"{num(facts['charging'])} W" if facts["charging"] else None,
@@ -306,6 +335,7 @@ def _storage_text(gb: float | None) -> str | None:
 
 
 # ---------------------------------------------------------------- datasheet groups
+
 
 def _bandset(b: dict, sep: str) -> str:
     parts = []
@@ -558,11 +588,12 @@ def _dimensions(d: dict) -> str:
         dims.append(num(d["width_mm"]))
     if d.get("thickness_mm"):
         dims.append(" or ".join(num(x) for x in d["thickness_mm"]))
-    s = " x ".join(dims) + " mm"
+    s = " x ".join(dims) + " mm" if dims else ""  # a record may hold only a note, e.g. "126.1 x 50.5 x X.X mm"
     if d.get("state"):
-        s = f"{cap(d['state'])}: {s}"
+        s = f"{cap(d['state'])}: {s}" if s else cap(d["state"])
     if d.get("notes"):
-        s += " (" + "; ".join(d["notes"]) + ")"
+        notes = "; ".join(d["notes"])
+        s = f"{s} ({notes})" if s else notes
     return s
 
 
@@ -601,7 +632,14 @@ def _battery_test(t: dict | None, old: bool = False) -> str | None:
     s = f"{label} {t['score']}"
     detail = [f"{k} {t[k]}h" for k in ("calls", "web", "video", "game") if t.get(k)]
     if detail:
-        s += " (" + ", ".join(d.replace("calls", "Calls").replace("web", "Web").replace("video", "Video").replace("game", "Gaming") for d in detail) + ")"
+        s += (
+            " ("
+            + ", ".join(
+                d.replace("calls", "Calls").replace("web", "Web").replace("video", "Video").replace("game", "Gaming")
+                for d in detail
+            )
+            + ")"
+        )
     return s
 
 
@@ -615,38 +653,67 @@ def datasheet_groups(rec: dict) -> list[dict]:
     def add(title: str, rows: list[tuple[str, str | None]]):
         rows = [r for r in rows if r[1] not in (None, "")]
         if rows:
-            groups.append({"title": title, "rows": [{"label": l, "value": v} for l, v in rows]})
+            groups.append({"title": title, "rows": [{"label": label, "value": v} for label, v in rows]})
 
     n = rec.get("network") or {}
-    add("Network", [
-        ("Technology", " / ".join(n.get("technologies") or []) or None),
-        ("2G bands", _bands(n.get("bands_2g"), " / ")),
-        ("3G bands", _bands(n.get("bands_3g"), " / ")),
-        ("4G bands", _bands(n.get("bands_4g"), ", ")),
-        ("5G bands", _bands(n.get("bands_5g"), ", ")),
-        ("Speed", items(n.get("speed"))),
-        ("GPRS", n.get("gprs")),
-        ("EDGE", n.get("edge")),
-    ])
+    add(
+        "Network",
+        [
+            ("Technology", " / ".join(n.get("technologies") or []) or None),
+            ("2G bands", _bands(n.get("bands_2g"), " / ")),
+            ("3G bands", _bands(n.get("bands_3g"), " / ")),
+            ("4G bands", _bands(n.get("bands_4g"), ", ")),
+            ("5G bands", _bands(n.get("bands_5g"), ", ")),
+            ("Speed", items(n.get("speed"))),
+            ("GPRS", n.get("gprs")),
+            ("EDGE", n.get("edge")),
+        ],
+    )
 
     la = rec.get("launch") or {}
     ann = la.get("announced") or {}
-    add("Launch", [
-        ("Announced", lines(date_long(ann.get("date")), ann.get("notes")) or ("Not announced yet" if ann else None)),
-        ("Status", _status(la["status"]) if la.get("status") else None),
-    ])
+    add(
+        "Launch",
+        [
+            (
+                "Announced",
+                lines(date_long(ann.get("date")), ann.get("notes")) or ("Not announced yet" if ann else None),
+            ),
+            ("Status", _status(la["status"]) if la.get("status") else None),
+        ],
+    )
 
     b = rec.get("body") or {}
-    add("Body", [
-        ("Dimensions", lines([_dimensions(d) for d in b.get("dimensions") or []])),
-        ("Weight", lines([scoped(f"{num(w['grams'])} g", w.get("scope")) + (" (" + "; ".join(w["notes"]) + ")" if w.get("notes") else "") for w in b.get("weight") or []])),
-        ("Build", _build(b["build"]) if b.get("build") else None),
-        ("SIM", lines([_sim(s) for s in b.get("sim") or []])),
-        ("Water and dust", lines([scoped(" ".join(x for x in ("/".join(i["ratings"]), i.get("description")) if x), i.get("scope")) for i in b.get("ingress") or []])),
-        ("Drop resistance", f"Up to {num(b['drop_resistance_m'])} m" if b.get("drop_resistance_m") else None),
-        ("Military standard", ", ".join(b["military_standard"]) if b.get("military_standard") else None),
-        ("Other", lines([item(i) for i in b.get("other") or []])),
-    ])
+    add(
+        "Body",
+        [
+            ("Dimensions", lines([_dimensions(d) for d in b.get("dimensions") or []])),
+            (
+                "Weight",
+                lines(
+                    [
+                        scoped(f"{num(w['grams'])} g", w.get("scope"))
+                        + (" (" + "; ".join(w["notes"]) + ")" if w.get("notes") else "")
+                        for w in b.get("weight") or []
+                    ]
+                ),
+            ),
+            ("Build", _build(b["build"]) if b.get("build") else None),
+            ("SIM", lines([_sim(s) for s in b.get("sim") or []])),
+            (
+                "Water and dust",
+                lines(
+                    [
+                        scoped(" ".join(x for x in ("/".join(i["ratings"]), i.get("description")) if x), i.get("scope"))
+                        for i in b.get("ingress") or []
+                    ]
+                ),
+            ),
+            ("Drop resistance", f"Up to {num(b['drop_resistance_m'])} m" if b.get("drop_resistance_m") else None),
+            ("Military standard", ", ".join(b["military_standard"]) if b.get("military_standard") else None),
+            ("Other", lines([item(i) for i in b.get("other") or []])),
+        ],
+    )
 
     d = rec.get("display") or {}
     sz = d.get("size") or {}
@@ -665,32 +732,53 @@ def datasheet_groups(rec: dict) -> list[dict]:
             resolution += f", {res['aspect_ratio']} ratio"
         if res.get("ppi"):
             resolution += f" (~{num(res['ppi'])} ppi density)"
-    add("Display", [
-        ("Type", _display_type(d["type"]) if d.get("type") else None),
-        ("Size", size),
-        ("Resolution", resolution),
-        ("Protection", items(d.get("protection"))),
-        ("Second display", lines([_secondary(s) for s in d.get("secondary") or []])),
-        ("Other", lines(d.get("other"))),
-    ])
+    add(
+        "Display",
+        [
+            ("Type", _display_type(d["type"]) if d.get("type") else None),
+            ("Size", size),
+            ("Resolution", resolution),
+            ("Protection", items(d.get("protection"))),
+            ("Second display", lines([_secondary(s) for s in d.get("secondary") or []])),
+            ("Other", lines(d.get("other"))),
+        ],
+    )
 
     p = rec.get("platform") or {}
-    add("Platform", [
-        ("OS", _os(p.get("os"))),
-        ("Chipset", lines([chipset_long(c) for c in p.get("chipset") or []])),
-        ("CPU", lines([_cpu(c) for c in p.get("cpu") or []])),
-        ("GPU", lines([scoped(g_["name"] + (f" ({g_['detail']})" if g_.get("detail") else ""), g_.get("scope")) for g_ in p.get("gpu") or []])),
-    ])
+    add(
+        "Platform",
+        [
+            ("OS", _os(p.get("os"))),
+            ("Chipset", lines([chipset_long(c) for c in p.get("chipset") or []])),
+            ("CPU", lines([_cpu(c) for c in p.get("cpu") or []])),
+            (
+                "GPU",
+                lines(
+                    [
+                        scoped(g_["name"] + (f" ({g_['detail']})" if g_.get("detail") else ""), g_.get("scope"))
+                        for g_ in p.get("gpu") or []
+                    ]
+                ),
+            ),
+        ],
+    )
 
     m = rec.get("memory") or {}
-    add("Memory", [
-        ("Card slot", lines([_card_slot(c) for c in m.get("card_slot") or []])),
-        ("Internal", lines([_memory_option(o) for o in m.get("internal") or []]) or ("Unspecified" if m.get("internal_unspecified") else None)),
-        ("Storage type", ", ".join(scoped(s["name"], s.get("scope")) for s in m.get("storage_type") or []) or None),
-        ("Phonebook", m.get("phonebook")),
-        ("Call records", m.get("call_records")),
-        ("Notes", lines(m.get("notes"))),
-    ])
+    add(
+        "Memory",
+        [
+            ("Card slot", lines([_card_slot(c) for c in m.get("card_slot") or []])),
+            (
+                "Internal",
+                lines([_memory_option(o) for o in m.get("internal") or []])
+                or ("Unspecified" if m.get("internal_unspecified") else None),
+            ),
+            ("Storage type", ", ".join(scoped(s["name"], s.get("scope")) for s in m.get("storage_type") or []) or None),
+            ("Phonebook", m.get("phonebook")),
+            ("Call records", m.get("call_records")),
+            ("Notes", lines(m.get("notes"))),
+        ],
+    )
 
     add("Main camera", _camera_rows(rec.get("main_camera")))
     add("Selfie camera", _camera_rows(rec.get("selfie_camera")))
@@ -704,7 +792,11 @@ def datasheet_groups(rec: dict) -> list[dict]:
         elif not ls["present"]:
             loud = "No"
         else:
-            loud = "Yes, with stereo speakers" if ls.get("stereo") else ("Yes, with dual speakers" if ls.get("dual") else "Yes")
+            loud = (
+                "Yes, with stereo speakers"
+                if ls.get("stereo")
+                else ("Yes, with dual speakers" if ls.get("dual") else "Yes")
+            )
             if ls.get("notes"):
                 loud += " (" + "; ".join(ls["notes"]) + ")"
     jack = {"yes": "Yes", "no": "No", "unspecified": "Unspecified"}.get(s.get("jack_3_5mm") or "")
@@ -735,23 +827,56 @@ def datasheet_groups(rec: dict) -> list[dict]:
     pos = c.get("positioning")
     positioning = None
     if pos:
-        positioning = "Unspecified" if pos.get("unspecified") else ("No" if pos.get("present") is False else (", ".join(_gnss(x) for x in pos.get("systems") or []) or "Yes"))
+        positioning = (
+            "Unspecified"
+            if pos.get("unspecified")
+            else (
+                "No"
+                if pos.get("present") is False
+                else (", ".join(_gnss(x) for x in pos.get("systems") or []) or "Yes")
+            )
+        )
     usb = c.get("usb")
     usb_t = None
     if usb:
-        usb_t = ", ".join(x for x in [" ".join(y for y in (usb.get("connector"), usb.get("version")) if y), items(usb.get("features"))] if x) or None
-    add("Comms", [
-        ("Wi-Fi", wlan), ("Bluetooth", bluetooth), ("Positioning", positioning),
-        ("NFC", _presence(c.get("nfc"))), ("Infrared", _presence(c.get("infrared"))),
-        ("Radio", _presence(c.get("radio"))), ("USB", usb_t),
-    ])
+        usb_t = (
+            ", ".join(
+                x
+                for x in [
+                    " ".join(y for y in (usb.get("connector"), usb.get("version")) if y),
+                    items(usb.get("features")),
+                ]
+                if x
+            )
+            or None
+        )
+    add(
+        "Comms",
+        [
+            ("Wi-Fi", wlan),
+            ("Bluetooth", bluetooth),
+            ("Positioning", positioning),
+            ("NFC", _presence(c.get("nfc"))),
+            ("Infrared", _presence(c.get("infrared"))),
+            ("Radio", _presence(c.get("radio"))),
+            ("USB", usb_t),
+        ],
+    )
 
     f = rec.get("features") or {}
-    sensors = items(f.get("sensors")) or ("Unspecified sensors" if f.get("sensors_unspecified") else ("No" if f.get("no_sensors") else None))
-    add("Features", [
-        ("Sensors", sensors), ("Messaging", ", ".join(f["messaging"]) if f.get("messaging") else None),
-        ("Games", f.get("games")), ("Java", f.get("java")), ("Other", lines(f.get("other"))),
-    ])
+    sensors = items(f.get("sensors")) or (
+        "Unspecified sensors" if f.get("sensors_unspecified") else ("No" if f.get("no_sensors") else None)
+    )
+    add(
+        "Features",
+        [
+            ("Sensors", sensors),
+            ("Messaging", ", ".join(f["messaging"]) if f.get("messaging") else None),
+            ("Games", f.get("games")),
+            ("Java", f.get("java")),
+            ("Other", lines(f.get("other"))),
+        ],
+    )
 
     bat = rec.get("battery") or {}
     btype = []
@@ -766,45 +891,71 @@ def datasheet_groups(rec: dict) -> list[dict]:
     notes = list(bat.get("notes") or [])
     if bat.get("bypass_charging") and not any("ypass" in x for x in notes):
         notes.insert(0, "Bypass charging")
-    add("Battery", [
-        ("Battery", lines(btype)),
-        ("Charging", lines([_charging(x) for x in bat.get("charging") or []])),
-        ("Notes", lines(notes)),
-    ])
+    add(
+        "Battery",
+        [
+            ("Battery", lines(btype)),
+            ("Charging", lines([_charging(x) for x in bat.get("charging") or []])),
+            ("Notes", lines(notes)),
+        ],
+    )
 
     mi = rec.get("misc") or {}
-    add("Misc", [
-        ("Colors", ", ".join(mi["colors"]) if mi.get("colors") else None),
-        ("Models", ", ".join(mi["models"]) if mi.get("models") else None),
-        ("SAR (US)", _sar(mi.get("sar_us"))),
-        ("SAR (EU)", _sar(mi.get("sar_eu"))),
-        ("Price", " / ".join(_money(a) for a in g(mi, "price", "amounts") or []) or None),
-    ])
+    add(
+        "Misc",
+        [
+            ("Colors", ", ".join(mi["colors"]) if mi.get("colors") else None),
+            ("Models", ", ".join(mi["models"]) if mi.get("models") else None),
+            ("SAR (US)", _sar(mi.get("sar_us"))),
+            ("SAR (EU)", _sar(mi.get("sar_eu"))),
+            ("Price", " / ".join(_money(a) for a in g(mi, "price", "amounts") or []) or None),
+        ],
+    )
 
     t = rec.get("tests") or {}
-    perf = [f"{x['name']}: {num(x['score'])}{(' ' + x['unit']) if x.get('unit') else ''}" + (f" ({x['version']})" if x.get("version") else "") for x in t.get("performance") or []]
+    perf = [
+        f"{x['name']}: {num(x['score'])}{(' ' + x['unit']) if x.get('unit') else ''}"
+        + (f" ({x['version']})" if x.get("version") else "")
+        for x in t.get("performance") or []
+    ]
     loud_t = None
     if t.get("loudspeaker_lufs") is not None:
-        loud_t = f"{num(t['loudspeaker_lufs'])} LUFS" + (f" ({t['loudspeaker_rating']})" if t.get("loudspeaker_rating") else "")
-    add("Tests", [
-        ("Performance", lines(perf)),
-        ("Display", f"{num(t['display_nits'])} nits max brightness (measured)" if t.get("display_nits") else None),
-        ("Loudspeaker", loud_t),
-        ("Battery", lines(_battery_test(t.get("battery")), _battery_test(t.get("battery_old"), old=True))),
-    ])
+        loud_t = f"{num(t['loudspeaker_lufs'])} LUFS" + (
+            f" ({t['loudspeaker_rating']})" if t.get("loudspeaker_rating") else ""
+        )
+    add(
+        "Tests",
+        [
+            ("Performance", lines(perf)),
+            ("Display", f"{num(t['display_nits'])} nits max brightness (measured)" if t.get("display_nits") else None),
+            ("Loudspeaker", loud_t),
+            ("Battery", lines(_battery_test(t.get("battery")), _battery_test(t.get("battery_old"), old=True))),
+        ],
+    )
 
     eu = rec.get("eu_label") or {}
     eb = None
     if eu.get("battery_endurance") or eu.get("battery_cycles"):
-        eb = ", ".join(x for x in [f"{eu['battery_endurance']}h endurance" if eu.get("battery_endurance") else None,
-                                   f"{num(eu['battery_cycles'])} cycles" if eu.get("battery_cycles") else None] if x)
+        eb = ", ".join(
+            x
+            for x in [
+                f"{eu['battery_endurance']}h endurance" if eu.get("battery_endurance") else None,
+                f"{num(eu['battery_cycles'])} cycles" if eu.get("battery_cycles") else None,
+            ]
+            if x
+        )
     ff = None
     if eu.get("free_fall_class"):
-        ff = f"Class {eu['free_fall_class']}" + (f" ({num(eu['free_fall_falls'])} falls)" if eu.get("free_fall_falls") else "")
-    add("EU label", [
-        ("Energy", f"Class {eu['energy_class']}" if eu.get("energy_class") else None),
-        ("Battery", eb),
-        ("Free fall", ff),
-        ("Repairability", f"Class {eu['repairability_class']}" if eu.get("repairability_class") else None),
-    ])
+        ff = f"Class {eu['free_fall_class']}" + (
+            f" ({num(eu['free_fall_falls'])} falls)" if eu.get("free_fall_falls") else ""
+        )
+    add(
+        "EU label",
+        [
+            ("Energy", f"Class {eu['energy_class']}" if eu.get("energy_class") else None),
+            ("Battery", eb),
+            ("Free fall", ff),
+            ("Repairability", f"Class {eu['repairability_class']}" if eu.get("repairability_class") else None),
+        ],
+    )
     return groups

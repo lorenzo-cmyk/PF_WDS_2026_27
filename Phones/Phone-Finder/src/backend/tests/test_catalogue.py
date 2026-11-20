@@ -1,0 +1,155 @@
+"""The catalogue's search, facets and sort, and the datasheet text, on the real dataset."""
+
+import re
+
+import pytest
+
+from phonefinder import catalogue as C
+from phonefinder import format as fmt
+from phonefinder.components import query_href
+
+
+def names(cat, res):
+    return [i["slug"] for i in res.get("items", [])]
+
+
+def test_default_search_returns_everything_newest_first(catalogue):
+    r = C.search(catalogue, C.Query())
+    assert r["total"] == r["catalogueSize"] == len(catalogue.phones)
+    assert r["pageCount"] == -(-r["total"] // r["perPage"]) and len(r["items"]) == r["perPage"]
+    dates = [catalogue.by_slug[s].facts["date"] for s in names(catalogue, r)]
+    assert dates == sorted(dates, reverse=True)
+
+
+def test_filters_narrow_the_results(catalogue):
+    q = C.Query(price=(100, 300), features=["5g"], battery=(5000, None))
+    r = C.search(catalogue, q, with_items=False)
+    want = [
+        p
+        for p in catalogue.phones
+        if 100 <= (p.facts["price"] or -1) <= 300 and p.facts["5g"] and (p.facts["battery"] or 0) >= 5000
+    ]
+    assert r["total"] == len(want) > 0
+
+
+def test_facets_ignore_their_own_filter(catalogue):
+    brand = catalogue.brands[0]
+    r = C.search(catalogue, C.Query(brand=[brand]), with_items=False)
+    counts = {b["value"]: b["count"] for b in r["facets"]["brand"]}
+    assert counts[brand] == r["total"]
+    assert sum(1 for c in counts.values() if c) > 1  # other brands still show what choosing them would give
+    assert sum(counts.values()) == len(catalogue.phones)
+
+
+def test_relax_says_what_removing_a_filter_brings_back(catalogue):
+    q = C.Query(price=(100, 300), brand=["Samsung"], features=["5g"])
+    r = C.search(catalogue, q, with_items=False)
+    for n in r["relax"].values():
+        assert n >= r["total"]
+    without_brand = C.search(catalogue, C.Query(price=(100, 300), features=["5g"]), with_items=False)
+    assert r["relax"]["brand"] == without_brand["total"]
+
+
+def test_price_sort_leaves_out_unpriced_phones_and_counts_them(catalogue):
+    r = C.search(catalogue, C.Query(sort="price", dir="asc"))
+    unpriced = sum(1 for p in catalogue.phones if p.facts["price"] is None)
+    assert r["hiddenBySort"] == unpriced > 0 and r["total"] == len(catalogue.phones) - unpriced
+    prices = [catalogue.by_slug[s].facts["price"] for s in names(catalogue, r)]
+    assert prices == sorted(prices)
+
+
+def test_sort_puts_phones_without_the_value_last(catalogue):
+    r = C.search(
+        catalogue,
+        C.Query(sort="battery", dir="desc", page=C.search(catalogue, C.Query(), with_items=False)["pageCount"]),
+    )
+    vals = [catalogue.by_slug[s].facts["battery"] for s in names(catalogue, r)]
+    seen_none = False
+    for v in vals:
+        seen_none = seen_none or v is None
+        assert not (seen_none and v is not None)
+
+
+def test_page_is_clamped(catalogue):
+    assert C.search(catalogue, C.Query(page=-5), with_items=False)["page"] == 1
+    r = C.search(catalogue, C.Query(page=10**9), with_items=False)
+    assert r["page"] == r["pageCount"]
+
+
+def test_search_is_tolerant_about_spaces_and_punctuation(catalogue):
+    ph = next(
+        p for p in catalogue.phones if p.rec["name"] == "Samsung Galaxy S25" or p.rec["name"].endswith("Galaxy S25")
+    )
+    for q in ("galaxy s25", "galaxy-s25", "galaxys25", "SAMSUNG GALAXY S25"):
+        assert (
+            ph.rec["slug"] in names(catalogue, C.search(catalogue, C.Query(q=q)))
+            or C.search(catalogue, C.Query(q=q), with_items=False)["total"] > 24
+        )
+
+
+def test_did_you_mean_offers_the_real_count(catalogue):
+    r = C.search(catalogue, C.Query(q="samsng"), with_items=False)
+    assert r["total"] == 0 and r["didYouMean"]["q"] == "samsung"
+    assert r["didYouMean"]["count"] == C.search(catalogue, C.Query(q="samsung"), with_items=False)["total"]
+
+
+def test_parse_range():
+    assert (
+        C.parse_range("200-400") == (200, 400)
+        and C.parse_range("200-") == (200, None)
+        and C.parse_range("-400") == (None, 400)
+    )
+    assert (
+        C.parse_range("abc") == (None, None)
+        and C.parse_range("a-b") == (None, None)
+        and C.parse_range(None) == (None, None)
+    )
+
+
+def test_query_href_uses_the_frontend_parameters():
+    assert query_href(C.Query()) == "/"
+    assert (
+        query_href(C.Query(price=(100, 300), features=["5g"], sort="battery"))
+        == "/?price=100-300&f=5g&sort=battery&dir=desc"
+    )
+    assert query_href(C.Query(price=(None, 300.5), weight=185)) == "/?price=-300.5&weight=185"
+
+
+def test_datasheet_has_glance_and_groups(catalogue):
+    ph = next(
+        p
+        for p in catalogue.phones
+        if p.facts["price"] and p.facts["battery"] and p.facts["screen"] and p.facts["weight"]
+    )
+    d = C.datasheet(catalogue, ph)
+    assert [g["label"] for g in d["glance"]] == ["Price", "Battery", "Screen", "Weight"]
+    assert d["groups"] and d["fullName"] == ph.rec["name"] and d["priceNote"] == "Approximate"
+
+
+# Odd strings the formatter must never produce (see TODO: "render every datasheet and look for odd strings").
+ODD = {
+    "empty brackets": re.compile(r"\(\s*\)|\[\s*\]"),
+    "trailing comma": re.compile(r",\s*$"),
+    "double comma": re.compile(r",\s*,"),
+    "placeholder": re.compile(r"\b(None|nan|NaN|null)\b"),
+    "edge space": re.compile(r"^\s|\s$"),
+    "empty": re.compile(r"^$"),
+}
+
+
+def test_every_datasheet_renders_without_odd_strings(catalogue):
+    bad: dict[str, tuple] = {}
+    for ph in catalogue.phones:
+        for g in fmt.datasheet_groups(ph.rec):
+            for r in g.get("rows", []):
+                for name, pat in ODD.items():
+                    if pat.search(r["value"]) or pat.search(r["label"]):
+                        bad.setdefault(name, (ph.rec["slug"], r["label"], r["value"][:80]))
+    assert not bad, bad
+
+
+@pytest.mark.parametrize(
+    "text,scope,want", [("Quad-core", "USA", "Quad-core (USA)"), ("", "INT", "(INT)"), ("Quad-core", None, "Quad-core")]
+)
+def test_scoped(text, scope, want):
+    assert fmt.scoped(text, scope) == want

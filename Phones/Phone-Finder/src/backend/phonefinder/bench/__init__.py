@@ -8,6 +8,7 @@ From Python:
     from phonefinder.bench import load_scenarios, run_matrix
     report = asyncio.run(run_matrix(store, ["anthropic/claude-sonnet-4.5"], load_scenarios(), n=3))
 """
+
 from .checks import CHECKS, run_checks
 from .runner import ScenarioRun, load_scenarios, run_matrix, run_scenario, summarize
 

@@ -1,4 +1,5 @@
 """python -m phonefinder.bench run|list ..."""
+
 from __future__ import annotations
 
 import argparse
@@ -26,7 +27,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m phonefinder.bench", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="run scenarios on one or more models")
-    run.add_argument("-m", "--models", required=True, help="comma-separated OpenRouter model ids; 'test' = offline stand-in")
+    run.add_argument(
+        "-m", "--models", required=True, help="comma-separated OpenRouter model ids; 'test' = offline stand-in"
+    )
     run.add_argument("-s", "--scenarios", help="a scenario .yaml file or folder (default: the built-in ones)")
     run.add_argument("--only", help="comma-separated scenario ids")
     run.add_argument("-n", type=int, default=1, help="repetitions per scenario and model")
@@ -50,8 +53,14 @@ def main() -> None:
     make = None
     if "test" in models:
         from pydantic_ai.models.test import TestModel
+
         from ..agent import Assistant
-        make = lambda m: Assistant(store, TestModel(), model_name=m) if m == "test" else Assistant(store, model_name=m)  # noqa: E731
+
+        def offline(m: str) -> Assistant:
+            return Assistant(store, TestModel(), model_name=m) if m == "test" else Assistant(store, model_name=m)
+
+        make = offline
+
     elif not os.environ.get("OPENROUTER_API_KEY"):
         sys.exit("OPENROUTER_API_KEY is not set (put it in src/backend/.env or the environment)")
     out = Path(a.out) if a.out else Path("runs") / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -60,8 +69,11 @@ def main() -> None:
 
     def progress(r):
         done.append(r)
-        print(f"[{len(done)}/{len(scenarios) * len(models) * a.n}] {r.model} {r.scenario}#{r.repeat} "
-              f"{'ok' if r.passed else 'FAIL'} {r.seconds:.1f}s", file=sys.stderr)
+        print(
+            f"[{len(done)}/{len(scenarios) * len(models) * a.n}] {r.model} {r.scenario}#{r.repeat} "
+            f"{'ok' if r.passed else 'FAIL'} {r.seconds:.1f}s",
+            file=sys.stderr,
+        )
 
     runs = asyncio.run(run_matrix(store, models, scenarios, a.n, a.concurrency, out, make, progress))
     print(summarize(runs))

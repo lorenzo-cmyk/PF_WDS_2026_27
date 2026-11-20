@@ -1,7 +1,5 @@
-"""Chat endpoint stub: a scripted assistant that streams structured events.
-
-The real chatbot is not chosen yet. This stub follows the same protocol it will use, so the
-UI can be built and tested end to end. Its replies are scripted, but every phone, number and
+"""The scripted demo assistant: answers the chat, with the same events as the LLM assistant,
+when no OPENROUTER_API_KEY is set. Its replies are scripted, but every phone, number and
 count in them is read from the catalogue.
 
 Request (one per user turn):
@@ -16,18 +14,23 @@ Events streamed back, one JSON object each (SSE `data:` lines or WebSocket text 
     {"type": "error", "message"}
     {"type": "done", "suggestions": [...]}
 """
+
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from typing import Any, AsyncIterator
-from urllib.parse import urlencode
 
 from . import format as fmt
 from .catalogue import SCALES, Catalogue, Phone, Query, search
+from .components import compare_event, query_href
 
-# What answers the chat: "stub" until the real assistant is plugged in. The UI says so.
-MODE = "stub"
+
+def _num(x) -> float | None:
+    """A number from the client, or None: strings, booleans and non-finite values are not numbers."""
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) else None
+
 
 PRIORITIES = [
     {"value": "battery", "label": "Long battery", "hint": "5,000 mAh or more"},
@@ -65,29 +68,6 @@ def note(ph: Phone, extra: str | None = None) -> str:
     if extra:
         parts.append(extra)
     return ", ".join(parts) or "Not listed"
-
-
-def query_href(q: Query) -> str:
-    """The catalogue URL that applies the same filters (same parameters as the frontend)."""
-    p: dict[str, str] = {}
-
-    def rng(r):
-        lo, hi = r
-        return f"{'' if lo is None else fmt.num(lo).replace(',', '')}-{'' if hi is None else fmt.num(hi).replace(',', '')}"
-
-    if q.price != (None, None):
-        p["price"] = rng(q.price)
-    if q.screen != (None, None):
-        p["screen"] = rng(q.screen)
-    if q.battery != (None, None):
-        p["battery"] = rng(q.battery)
-    if q.weight is not None:
-        p["weight"] = fmt.num(q.weight).replace(",", "")
-    if q.features:
-        p["f"] = ",".join(q.features)
-    if q.sort != "released" or q.dir != "desc":
-        p["sort"], p["dir"] = q.sort, q.dir
-    return "/" + ("?" + urlencode(p) if p else "")
 
 
 class Script:
@@ -141,12 +121,14 @@ class Script:
     async def say(self, text: str) -> AsyncIterator[dict]:
         words = re.findall(r"\S+\s*", text)
         for i in range(0, len(words), 3):
-            yield {"type": "text", "delta": "".join(words[i:i + 3])}
+            yield {"type": "text", "delta": "".join(words[i : i + 3])}
             await asyncio.sleep(0.04)
 
     def budget_question(self, flow: str) -> dict:
         return {
-            "type": "question", "id": "budget", "kind": "range",
+            "type": "question",
+            "id": "budget",
+            "kind": "range",
             "question": "What's your budget?",
             "range": {"field": "price", "value": [200, 500]},  # a starting position, moved by the user
             "context": {"flow": flow},
@@ -159,14 +141,19 @@ class Script:
     async def suggest(self, q: Query, intro: str, extra=None, empty: str | None = None) -> AsyncIterator[dict]:
         phones, total = self.pick(q)
         if not phones:
-            async for e in self.say(empty or "No phone in the catalogue matches all of that. Try a wider budget or fewer priorities."):
+            async for e in self.say(
+                empty or "No phone in the catalogue matches all of that. Try a wider budget or fewer priorities."
+            ):
                 yield e
             yield {"type": "done", "suggestions": ["Help me choose", "Best battery for my budget"]}
             return
         count = "One phone fits" if total == 1 else f"{total:,} phones fit"
         async for e in self.say(f"{count}: {intro}" + (" Here are the first three." if total > 3 else "")):
             yield e
-        ev: dict[str, Any] = {"type": "picks", "items": [{"slug": p.rec["slug"], "note": note(p, extra(p) if extra else None)} for p in phones]}
+        ev: dict[str, Any] = {
+            "type": "picks",
+            "items": [{"slug": p.rec["slug"], "note": note(p, extra(p) if extra else None)} for p in phones],
+        }
         if total > len(phones):
             ev["more"] = {"count": total, "href": query_href(q)}
         yield ev
@@ -178,7 +165,7 @@ class Script:
     async def on_answer(self, ans: dict) -> AsyncIterator[dict]:
         qid, value, ctx = ans.get("questionId"), ans.get("value"), ans.get("context") or {}
         if qid == "budget":
-            lo, hi = (list(value or []) + [None, None])[:2]
+            lo, hi = ([_num(x) for x in value[:2]] + [None, None])[:2] if isinstance(value, list) else (None, None)
             lo = None if lo is None or lo <= 0 else lo
             hi = None if hi is None or hi >= SCALES["price"][-1] else hi
             if ctx.get("flow") == "battery":
@@ -188,25 +175,36 @@ class Script:
                 return
             async for e in self.say("And what matters most? Pick any that apply."):
                 yield e
-            yield {"type": "question", "id": "priorities", "kind": "choice", "multiple": True,
-                   "question": "What matters most?", "options": PRIORITIES,
-                   "context": {"flow": "help", "price": [lo, hi]}}
+            yield {
+                "type": "question",
+                "id": "priorities",
+                "kind": "choice",
+                "multiple": True,
+                "question": "What matters most?",
+                "options": PRIORITIES,
+                "context": {"flow": "help", "price": [lo, hi]},
+            }
             yield {"type": "done", "suggestions": []}
             return
         if qid == "priorities":
-            lo, hi = (ctx.get("price") or [None, None])
+            price = ctx.get("price")
+            lo, hi = [_num(x) for x in price] if isinstance(price, list) and len(price) == 2 else (None, None)
             chosen = value if isinstance(value, list) else [value]
             q = Query(price=(lo, hi))
             said = [budget_words(lo, hi)]
             for c in chosen:
                 if c == "battery":
-                    q.battery = (5000, None); said.append("5,000 mAh or more")
+                    q.battery = (5000, None)
+                    said.append("5,000 mAh or more")
                 elif c == "small":
-                    q.screen = (None, 6.3); said.append('6.3" or smaller')
+                    q.screen = (None, 6.3)
+                    said.append('6.3" or smaller')
                 elif c == "light":
-                    q.weight = 185; said.append("185 g or less")
+                    q.weight = 185
+                    said.append("185 g or less")
                 elif c in ("5g", "ip68"):
-                    q.features.append(c); said.append("5G" if c == "5g" else "IP68 or better")
+                    q.features.append(c)
+                    said.append("5G" if c == "5g" else "IP68 or better")
             async for e in self.suggest(q, "all are " + ", ".join(said) + ". These are the newest."):
                 yield e
             return
@@ -243,12 +241,19 @@ class Script:
         if len(phones) < 2:
             phones = [self.cat.by_slug[s] for s in (self.ctx.get("lastPicks") or []) if s in self.cat.by_slug][:2]
         if len(phones) < 2:
-            async for e in self.say("Which phones? Name two or three, for example \"Compare the Pixel 9a and the iPhone 16e\"."):
+            async for e in self.say(
+                'Which phones? Name two or three, for example "Compare the Pixel 9a and the iPhone 16e".'
+            ):
                 yield e
-            yield {"type": "done", "suggestions": [s for s in ["Compare the Pixel 9a and the iPhone 16e"] if self.find_named(s.lower())]}
+            yield {
+                "type": "done",
+                "suggestions": [s for s in ["Compare the Pixel 9a and the iPhone 16e"] if self.find_named(s.lower())],
+            }
             return
         names = " and the ".join(f"{p.rec['name']}" for p in phones)
-        async for e in self.say(f"Here are the {names} side by side, from our datasheets. Where one value is clearly better, it's marked."):
+        async for e in self.say(
+            f"Here are the {names} side by side, from our datasheets. Where one value is clearly better, it's marked."
+        ):
             yield e
         yield compare_event(phones)
         yield {"type": "done", "suggestions": ["Show cheaper ones", "Help me choose"]}
@@ -263,9 +268,21 @@ class Script:
             bits.append(f"a {s['battery']['value']} battery")
         if f["weight"]:
             bits.append(f"weighs {fmt.num(f['weight'])} g")
-        when = f"Released {c['released']}" if c.get("released") else (f"Announced {c['announced']}" if c.get("announced") else "Its date is not listed")
+        when = (
+            f"Released {c['released']}"
+            if c.get("released")
+            else (f"Announced {c['announced']}" if c.get("announced") else "Its date is not listed")
+        )
         price = f" Its approximate price is {c['price']}." if c.get("price") else " Its € price is not listed."
-        body = f"The {ph.rec['name']} has " + (", ".join(bits[:-1]) + " and " + bits[-1] if len(bits) > 1 else (bits[0] if bits else "few values listed")) + f". {when}.{price}"
+        body = (
+            f"The {ph.rec['name']} has "
+            + (
+                ", ".join(bits[:-1]) + " and " + bits[-1]
+                if len(bits) > 1
+                else (bits[0] if bits else "few values listed")
+            )
+            + f". {when}.{price}"
+        )
         async for e in self.say(body):
             yield e
         yield {"type": "picks", "items": [{"slug": ph.rec["slug"], "note": note(ph)}]}
@@ -298,60 +315,15 @@ class Script:
             q.weight = 185
             said.append("185 g or less")
         if "5g" in low:
-            q.features.append("5g"); said.append("5G")
+            q.features.append("5g")
+            said.append("5G")
         if not said:
-            async for e in self.say("I'm a scripted demo for now and understand only a few requests. "
-                                    "Try a starter, or ask for phones under a price, with a big battery, small or light."):
+            async for e in self.say(
+                "I'm a scripted demo for now and understand only a few requests. "
+                "Try a starter, or ask for phones under a price, with a big battery, small or light."
+            ):
                 yield e
             yield {"type": "done", "suggestions": ["Help me choose", "Under €300", "Best battery for my budget"]}
             return
         async for e in self.suggest(q, ", ".join(said) + "."):
             yield e
-
-
-def compare_event(phones: list[Phone]) -> dict:
-    def val(p: Phone, key: str):
-        c, f, s = p.card, p.facts, p.card["specs"]
-        if key == "Price":
-            return c.get("price"), f["price"]
-        if key == "Screen":
-            return (s.get("screen") or {}).get("value"), None
-        if key == "Refresh":
-            return (f"{fmt.num(f['refresh'])} Hz" if f["refresh"] else None), None
-        if key == "Weight":
-            return (f"{fmt.num(f['weight'])} g" if f["weight"] else None), f["weight"]
-        if key == "Battery":
-            return (f"{fmt.num(f['battery'])} mAh" if f["battery"] else None), f["battery"]
-        if key == "Wired charging":
-            return (f"{fmt.num(f['charging'])} W" if f["charging"] else None), None
-        if key == "Chipset":
-            return (s.get("soc") or {}).get("value"), None
-        if key == "RAM":
-            return p.cells.get("ram"), f["ram"]
-        if key == "Storage":
-            return p.cells.get("storage"), f["storage"]
-        if key == "Rear camera":
-            return s.get("rearCamera"), None
-        if key == "Front camera":
-            return s.get("frontCamera"), None
-        if key == "Date":
-            return ("Released " + c["released"]) if c.get("released") else (("Announced " + c["announced"]) if c.get("announced") else None), None
-        return None, None
-
-    better = {"Price": "low", "Weight": "low", "Battery": "high", "RAM": "high", "Storage": "high"}
-    rows = []
-    for key in ["Price", "Screen", "Refresh", "Weight", "Battery", "Wired charging", "Chipset", "RAM", "Storage",
-                "Rear camera", "Front camera", "Date"]:
-        vals = [val(p, key) for p in phones]
-        row: dict[str, Any] = {"label": key, "values": [v[0] for v in vals]}
-        if key in better:
-            row["raw"] = [v[1] for v in vals]
-            row["better"] = better[key]
-        rows.append(row)
-    return {
-        "type": "compare",
-        "phones": [{"slug": p.rec["slug"], "brand": p.card["brand"], "name": p.card["name"], "image": p.card.get("image"),
-                    "href": p.card["href"]} for p in phones],
-        "rows": rows,
-        "note": "Prices are approximate. RAM and storage are the largest configuration.",
-    }

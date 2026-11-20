@@ -1,4 +1,5 @@
 """Runs scenarios against assistants, in parallel, and summarises."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,7 +8,6 @@ import statistics
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
 
 from ..agent import Assistant, Conversation, RunResult, answer_text
 from ..store import Store
@@ -73,7 +73,9 @@ def _user_text(turn: dict, conv: Conversation) -> str:
     raise ValueError(f"turn needs say, answer_range or answer_choice: {turn}")
 
 
-async def run_scenario(assistant: Assistant, store: Store, sc: Scenario, model: str = "", repeat: int = 0) -> ScenarioRun:
+async def run_scenario(
+    assistant: Assistant, store: Store, sc: Scenario, model: str = "", repeat: int = 0
+) -> ScenarioRun:
     run = ScenarioRun(sc.id, model or assistant.model_name, repeat, catalogue_size=len(store.catalogue.phones))
     conv = Conversation()
     t0 = time.monotonic()
@@ -81,8 +83,17 @@ async def run_scenario(assistant: Assistant, store: Store, sc: Scenario, model: 
         user = _user_text(turn, conv)
         res = RunResult([], "", {}, [])
         events = [e async for e in assistant.run(conv, {"text": user, "context": sc.context}, res)]
-        run.turns.append({"user": user, "events": events, "text": res.text, "usage": res.usage,
-                          "tool_calls": res.tool_calls, "error": res.error, "seconds": round(res.seconds, 2)})
+        run.turns.append(
+            {
+                "user": user,
+                "events": events,
+                "text": res.text,
+                "usage": res.usage,
+                "tool_calls": res.tool_calls,
+                "error": res.error,
+                "seconds": round(res.seconds, 2),
+            }
+        )
         if res.error:
             break
     run.seconds = time.monotonic() - t0
@@ -90,8 +101,16 @@ async def run_scenario(assistant: Assistant, store: Store, sc: Scenario, model: 
     return run
 
 
-async def run_matrix(store: Store, models: list[str], scenarios: list[Scenario], n: int = 1, concurrency: int = 4,
-                     out_dir: Path | None = None, make_assistant=None, on_done=None) -> list[ScenarioRun]:
+async def run_matrix(
+    store: Store,
+    models: list[str],
+    scenarios: list[Scenario],
+    n: int = 1,
+    concurrency: int = 4,
+    out_dir: Path | None = None,
+    make_assistant=None,
+    on_done=None,
+) -> list[ScenarioRun]:
     """Every scenario n times on every model. `make_assistant(model_name) -> Assistant` lets scripts
     plug their own (default: OpenRouter, key from OPENROUTER_API_KEY)."""
     make = make_assistant or (lambda m: Assistant(store, model_name=m))
@@ -106,7 +125,9 @@ async def run_matrix(store: Store, models: list[str], scenarios: list[Scenario],
         if out_dir:
             d = out_dir / m.replace("/", "_")
             d.mkdir(parents=True, exist_ok=True)
-            (d / f"{sc.id}-{i}.json").write_text(json.dumps(asdict(r), ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+            (d / f"{sc.id}-{i}.json").write_text(
+                json.dumps(asdict(r), ensure_ascii=False, indent=1, default=str), encoding="utf-8"
+            )
         if on_done:
             on_done(r)
 
@@ -131,7 +152,9 @@ def summarize(runs: list[ScenarioRun]) -> str:
                         failed[c["check"]] = failed.get(c["check"], 0) + 1
             lines.append(
                 f"{sid:28} {sum(r.passed for r in g):>3}/{len(g):<3} {statistics.mean(r.seconds for r in g):>7.1f} "
-                f"{int(statistics.mean(t['input_tokens'] for t in tot)):>7}/{int(statistics.mean(t['output_tokens'] for t in tot)):<7} "
+                f"{int(statistics.mean(t['input_tokens'] for t in tot)):>7}/"
+                f"{int(statistics.mean(t['output_tokens'] for t in tot)):<7} "
                 f"{statistics.mean(t['tool_calls'] for t in tot):>5.1f}  "
-                + ", ".join(f"{k}×{v}" for k, v in failed.items()))
+                + ", ".join(f"{k}×{v}" for k, v in failed.items())
+            )
     return "\n".join(lines)

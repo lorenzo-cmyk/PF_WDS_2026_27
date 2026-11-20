@@ -1,5 +1,6 @@
 """Conversations kept in memory, one per browser session, dropped after a while idle.
 Few users: a dict with a TTL is enough. Swap for a database table if that stops being true."""
+
 from __future__ import annotations
 
 import asyncio
@@ -21,7 +22,11 @@ class Sessions:
         for k in [k for k, (_, lock, t) in self._items.items() if now - t[0] > TTL_S and not lock.locked()]:
             del self._items[k]
         while len(self._items) > MAX_SESSIONS:
-            oldest = min((k for k, v in self._items.items() if not v[1].locked()), key=lambda k: self._items[k][2][0], default=None)
+            oldest = min(
+                (k for k, v in self._items.items() if not v[1].locked()),
+                key=lambda k: self._items[k][2][0],
+                default=None,
+            )
             if oldest is None:
                 break
             del self._items[oldest]

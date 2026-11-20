@@ -38,7 +38,8 @@ OpenRouter yet: no key was available, everything was tested with scripted models
 - [ ] What is logged and for how long (errors only now). OpenRouter is asked not to keep prompts
   (`data_collection: deny`); check that this still limits the providers you want.
 - [ ] A chart component for arbitrary query results would have to be added to the design system first.
-- [ ] Sessions live in memory (2 h): a backend restart ends every conversation.
+- [ ] Sessions live in memory (2 h): a backend restart ends every conversation, while the chat in the browser still
+  shows it (sessionStorage).
 - [ ] Remove the `/error` test command, or keep it out of production (stub mode only).
 - [ ] WebSocket has no Origin check (no auth to protect yet).
 
@@ -55,12 +56,16 @@ OpenRouter yet: no key was available, everything was tested with scripted models
 - [ ] The schema made `launch.status.state`, `display.type.technology`, `network.technologies` and
   `sound.loudspeaker.present` optional (and added `loudspeaker.unspecified`). `format.py` handles
   their absence, but no current record lacks them, so check again after a new parse.
-- [ ] Make the API contract explicit: Pydantic response models in FastAPI, and TypeScript types
-  generated from the OpenAPI schema instead of the hand-written `src/frontend/lib/api.ts`.
-- [ ] Set up a linter for each side (ESLint for the frontend, ruff for the backend).
-- [ ] `src/backend/app/format.py` rebuilds datasheet text from structured fields with many special
-  cases. After each new parse, render every datasheet and look for odd strings (empty brackets,
-  trailing commas). All 2,295 rendered without errors on 2026-11-17.
+- [ ] Make the API contract explicit: the chat request is a Pydantic model (`phonefinder/turn.py`); the responses
+  are not yet. Add response models in FastAPI, and generate TypeScript types from the OpenAPI schema instead of
+  the hand-written `src/frontend/lib/api.ts`.
+- [ ] Set up ESLint for the frontend (black and pylint are set up for the backend, see the README). No frontend
+  tests yet (the backend has 90): a runner for `lib/filters.ts` and the chat transports would be the start.
+- [ ] CI: nothing runs the tests, `ruff` and `tsc --noEmit` on a push.
+- [ ] `src/backend/phonefinder/format.py` rebuilds datasheet text from structured fields with many special
+  cases. `tests/test_catalogue.py` renders every datasheet and looks for odd strings (empty brackets, trailing
+  commas, stray spaces): run it after each new parse. It found three (a CPU with only a scope, a chipset with only
+  its process, a dimensions record with only a note), now fixed.
 - [ ] Record which version of the design system artifact `src/frontend/design/` was copied from
   (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA), and how to bring a newer version in: copy the
   files, then port component changes into `components/pf/`.

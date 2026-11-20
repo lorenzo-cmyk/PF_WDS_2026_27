@@ -1,5 +1,6 @@
 """Settings, read from the environment once at import. Importing never exits: the API calls
 `require_dataset()` at startup, scripts decide for themselves."""
+
 from __future__ import annotations
 
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 
 try:  # an untracked src/backend/.env (see .env.example) is read before anything below, for the API and for scripts
     from dotenv import load_dotenv
+
     load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 except ImportError:
     pass
@@ -21,14 +23,18 @@ DATA_DIR = Path(os.environ.get("PHONE_FINDER_DATA_DIR", DEFAULT_DATA_DIR)).expan
 # Origins allowed to call the API directly (the chat transports connect to the backend itself).
 CORS_ORIGINS = [
     o.strip()
-    for o in os.environ.get("PHONE_FINDER_CORS_ORIGINS", "http://localhost:3077,http://127.0.0.1:3077,http://localhost:3000").split(",")
+    for o in os.environ.get(
+        "PHONE_FINDER_CORS_ORIGINS", "http://localhost:3077,http://127.0.0.1:3077,http://localhost:3000"
+    ).split(",")
     if o.strip()
 ]
 
 PER_PAGE = 24
 
 # Filter scales shared with the frontend (src/shared/scales.json).
-SCALES_FILE = Path(os.environ.get("PHONE_FINDER_SCALES", Path(__file__).resolve().parents[2] / "shared" / "scales.json"))
+SCALES_FILE = Path(
+    os.environ.get("PHONE_FINDER_SCALES", Path(__file__).resolve().parents[2] / "shared" / "scales.json")
+)
 
 # The assistant. The key is read from the environment only (an untracked .env is loaded by the API).
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")

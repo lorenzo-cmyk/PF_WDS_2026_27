@@ -32,6 +32,12 @@ Tests (no network, no key; the assistant runs on scripted stand-in models):
 cd src/backend && .venv/bin/python -m pytest
 ```
 
+Format and lint (black, line length 120; pylint, configured in `pyproject.toml`):
+
+```bash
+cd src/backend && .venv/bin/black phonefinder app tests && .venv/bin/pylint phonefinder app tests
+```
+
 Frontend (Node 20+, port 3077):
 
 ```bash
@@ -53,7 +59,9 @@ Then open http://localhost:3077.
 | frontend | `NEXT_PUBLIC_CHAT_URL`: the backend the browser streams the chat from | `http://localhost:8077` |
 | frontend | `NEXT_PUBLIC_CHAT_TRANSPORT`: `sse` (HTTP streaming) or `ws` (WebSocket) | `sse` |
 
-The dataset is read where it is; nothing is copied or modified.
+The dataset is read where it is; nothing is copied or modified. The defaults for the data folder and
+`PHONE_FINDER_SCALES` (the scales file) point into this repository's tree: an installed copy (a container)
+sets both.
 
 ## Backend API
 
@@ -63,8 +71,8 @@ The dataset is read where it is; nothing is copied or modified.
 | `GET /api/phones/{slug}` | The datasheet: header fields, At a glance (four SpecMeters), every group with the design system's row labels, and "Network combos" from the `capabilities` block of `combos.jsonl` only. 404 when the slug isn't in the catalogue. |
 | `GET /api/cards?slugs=a,b` | Card props for the chat's picks. |
 | `GET /api/chat/info` | `{"mode": "stub"}` while the scripted demo answers (the welcome says so), else `{"mode": "llm", "model": ...}`. |
-| `POST /api/chat` | The chat turn as Server-Sent Events. |
-| `WS /api/chat/ws` | The same events over a WebSocket. |
+| `POST /api/chat` | The chat turn as Server-Sent Events. 400 when the body isn't JSON, 413 when it is over 16 KB, 422 when it isn't a valid turn. |
+| `WS /api/chat/ws` | The same events over a WebSocket. An invalid request gets one `error` event and the socket stays open. |
 | `GET /images/{file}` | The dataset's pictures. |
 
 Search matches brand and model name, spaces and punctuation aside ("iphone17", "galaxy-s25"). When a
@@ -88,6 +96,7 @@ import the same `Assistant`. The loop, tool schemas, retries, streaming and usag
 phonefinder/store.py       DuckDB, in memory: tables phones (flat facts, same definitions as the filters),
                            datasheets (full nested records), combos. Read-only enforced in code.
 phonefinder/components.py  the UI the assistant can produce: validated builders, one chat event each
+phonefinder/turn.py        the chat request (Turn), validated: the one way in for SSE, WebSocket and scripts
 phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md is the system prompt
 phonefinder/stub.py        the scripted demo (no key): same events
 phonefinder/bench/         scenarios, checks, runner, CLI
@@ -97,7 +106,9 @@ app/                       FastAPI routes, sessions (in memory, 2 h), request li
 **Reading data.** The assistant gets `describe_schema`, `get_datasheet` and `run_sql`: any single SELECT
 on the tables above. Read-only is a property of the store, not of the prompt: one statement of type
 SELECT, file and network access switched off and the configuration locked after loading, a 512 MB
-memory cap, a 5 s timeout, 100 rows per result (with the total count). Everything else (DDL, DML,
+memory cap, a 5 s limit on the caller (a query that ignores the interrupt is abandoned, with an error, after at most
+6 s), two queries at a time, each on its own cursor (a slow query never blocks a quick one), 100 rows per result
+(with the total count). Everything else (DDL, DML,
 COPY, ATTACH, PRAGMA, SET) is refused. A different database later means a different `Store`.
 
 **Showing things.** The assistant answers in text and, when it fits, with a component. Each is a tool
@@ -132,7 +143,8 @@ Events streamed to the UI (SSE or WebSocket), one JSON object each:
 
 A turn is `{"session", "text"}` or `{"session", "text", "answer": {"questionId", "value"}}` (the text is
 the answer in words), plus `context` (`slug` of the datasheet open, `lastPicks`). The server keeps the
-conversation per `session` in memory; "New chat" starts a new session. Limits: 16 KB per request, 2,000
+conversation per `session` in memory (the last 8 turns, and at most 150,000 characters, are sent to the model); "New chat" starts a new session. A request is validated (`turn.py`): wrong types are refused, a longer message is cut, and the page
+context is only used for slugs that are in the catalogue. Limits: 16 KB per request, 2,000
 characters per message, 4 turns at once, at most 10 model requests and 120k tokens per turn, 90 s per turn.
 
 **From a script.**

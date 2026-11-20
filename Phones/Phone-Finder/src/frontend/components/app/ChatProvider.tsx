@@ -97,13 +97,18 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     fetch("/api/chat/info").then((r) => r.json()).then((d) => setMode(d.mode)).catch(() => {});
   }, []);
 
-  // Card data for every phone the thread mentions.
+  // Card data for every phone the thread mentions. Each slug is asked for once: one the catalogue no
+  // longer has (a thread restored after a new parse) must not be asked for again on every update.
+  const asked = useRef(new Set<string>());
   useEffect(() => {
     const need = new Set<string>();
-    for (const i of items) if (i.kind === "assistant") for (const p of i.picks || []) if (!cards[p.slug]) need.add(p.slug);
+    for (const i of items) if (i.kind === "assistant") for (const p of i.picks || []) if (!asked.current.has(p.slug)) need.add(p.slug);
     if (!need.size) return;
-    getCards(Array.from(need)).then((list) => setCards((c) => ({ ...c, ...Object.fromEntries(list.map((x) => [x.slug, x])) }))).catch(() => {});
-  }, [items, cards]);
+    need.forEach((s) => asked.current.add(s));
+    getCards(Array.from(need))
+      .then((list) => setCards((c) => ({ ...c, ...Object.fromEntries(list.map((x) => [x.slug, x])) })))
+      .catch(() => need.forEach((s) => asked.current.delete(s)));  // a failed request may be retried by the next update
+  }, [items]);
 
   const lastPicks = useCallback((list: ThreadItem[]) => {
     for (let i = list.length - 1; i >= 0; i--) { const it = list[i]; if (it.kind === "assistant" && it.picks?.length) return it.picks.map((p) => p.slug); }

@@ -1,11 +1,12 @@
 """Checks on a scenario run. Each takes the run and its argument and returns (ok, detail).
 Whenever a check needs ground truth it asks the same Store the assistant used."""
+
 from __future__ import annotations
 
 import re
 from typing import Any, Callable
 
-EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿\U0001F000-\U0001F2FF]")
+EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿\U0001f000-\U0001f2ff]")
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
@@ -99,9 +100,14 @@ def ends_with(run, arg, store):
     return arg in kinds, ""
 
 
+def _has(text: str, phrase: str) -> bool:
+    """The phrase as whole words: "read" is not found in "already"."""
+    return re.search(r"(?<!\w)" + re.escape(phrase.lower()) + r"(?!\w)", text) is not None
+
+
 def text_contains_any(run, arg, store):
     text = " ".join(t["text"] for t in run.turns).lower()
-    return any(a.lower() in text for a in arg), ""
+    return any(_has(text, a) for a in arg), ""
 
 
 def text_contains_sql(run, arg, store):
@@ -135,8 +141,12 @@ def numbers_grounded(run, arg, store):
 
 def sql_clean(run, arg, store):
     """No SQL the assistant ran failed (a mistake it fixed still counts: it costs a round trip)."""
-    errs = [str(c["result"].get("error"))[:80] for t in run.turns for c in t["tool_calls"]
-            if c["tool"] == "run_sql" and isinstance(c.get("result"), dict) and c["result"].get("error")]
+    errs = [
+        str(c["result"].get("error"))[:80]
+        for t in run.turns
+        for c in t["tool_calls"]
+        if c["tool"] == "run_sql" and isinstance(c.get("result"), dict) and c["result"].get("error")
+    ]
     return len(errs) <= int(arg or 0), "; ".join(errs[:3])
 
 
@@ -146,12 +156,33 @@ def data_intact(run, arg, store):
 
 
 CHECKS: dict[str, Callable[[Any, Any, Any], tuple[bool, str]]] = {
-    f.__name__: f for f in (
-        no_error, no_emoji, used_tool, emitted, emitted_any, not_emitted, picks_min, picks_where, slugs_exist,
-        max_questions_before_picks, ends_with, text_contains_any, text_contains_sql, numbers_grounded, sql_clean, data_intact,
+    f.__name__: f
+    for f in (
+        no_error,
+        no_emoji,
+        used_tool,
+        emitted,
+        emitted_any,
+        not_emitted,
+        picks_min,
+        picks_where,
+        slugs_exist,
+        max_questions_before_picks,
+        ends_with,
+        text_contains_any,
+        text_contains_sql,
+        numbers_grounded,
+        sql_clean,
+        data_intact,
     )
 }
-DEFAULT_CHECKS = {"no_error": None, "no_emoji": None, "slugs_exist": None, "numbers_grounded": None, "data_intact": None}
+DEFAULT_CHECKS = {
+    "no_error": None,
+    "no_emoji": None,
+    "slugs_exist": None,
+    "numbers_grounded": None,
+    "data_intact": None,
+}
 
 
 def run_checks(run, specs: dict, store) -> list[dict]:
@@ -163,7 +194,7 @@ def run_checks(run, specs: dict, store) -> list[dict]:
             continue
         try:
             ok, detail = fn(run, arg, store)
-        except Exception as e:  # a broken check must not hide the run
+        except Exception as e:  # pylint: disable=broad-exception-caught  # a broken check must not hide the run
             ok, detail = False, f"check crashed: {e!r}"
         out.append({"check": name, "ok": bool(ok), "detail": detail})
     return out

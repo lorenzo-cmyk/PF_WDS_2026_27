@@ -12,24 +12,36 @@ The loop, tool schemas, retries, streaming and usage accounting come from Pydant
 model is anything Pydantic AI accepts: an OpenRouter model name (the default), or a model
 object such as TestModel / FunctionModel for tests.
 """
+
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
 import os
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Literal
 
-os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
+# pylint: disable=wrong-import-position
+os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")  # before pydantic_ai is imported
 
-from pydantic_ai import Agent, ModelRetry, RunContext, ToolOutput
+from pydantic import ValidationError
+from pydantic_ai import Agent, AgentRunResultEvent, ModelRetry, OutputToolCallEvent, RunContext, ToolOutput
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
 from pydantic_ai.messages import (
-    FunctionToolCallEvent, FunctionToolResultEvent, ModelMessage, ModelMessagesTypeAdapter, PartDeltaEvent,
-    PartStartEvent, TextPart, TextPartDelta,
+    FunctionToolCallEvent,
+    FunctionToolResultEvent,
+    ModelMessage,
+    ModelMessagesTypeAdapter,
+    ModelRequest,
+    PartDeltaEvent,
+    PartStartEvent,
+    TextPart,
+    TextPartDelta,
+    UserPromptPart,
 )
 from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
@@ -38,31 +50,65 @@ from . import components as ui
 from . import config
 from .config import MODEL, OPENROUTER_API_KEY
 from .store import Store
+from .turn import Turn
 
 log = logging.getLogger("phonefinder.agent")
 
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(encoding="utf-8")
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
-LIMITS = dict(request_limit=10, total_tokens_limit=120_000)
+LIMITS = {"request_limit": 10, "total_tokens_limit": 120_000}
 TURN_TIMEOUT_S = 90
+# The history sent with every request: the last turns only, and never more than this much text, so a
+# long conversation keeps fitting in a turn's token budget.
+MAX_KEPT_TURNS = 8
+MAX_HISTORY_CHARS = 150_000
+
+
+def _turn_starts(messages: list[ModelMessage]) -> list[int]:
+    return [
+        i
+        for i, m in enumerate(messages)
+        if isinstance(m, ModelRequest) and any(isinstance(p, UserPromptPart) for p in m.parts)
+    ]
+
+
+def trim_history(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """Drops the oldest turns while there are too many or the history is too big. A turn is cut as a
+    whole (from one user message to the next), so tool calls and their results stay paired."""
+    while True:
+        starts = _turn_starts(messages)
+        too_many = len(starts) > MAX_KEPT_TURNS
+        too_big = len(starts) > 1 and len(ModelMessagesTypeAdapter.dump_json(messages)) > MAX_HISTORY_CHARS
+        if not (too_many or too_big):
+            return messages
+        messages = messages[starts[1] :]
 
 
 @dataclass
 class Conversation:
     """Everything the assistant remembers between turns. Plain data: store it however you like."""
+
     messages: list[ModelMessage] = field(default_factory=list)
     last_picks: list[str] = field(default_factory=list)
     pending_question: dict | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def dump(self) -> dict:
-        return {"id": self.id, "last_picks": self.last_picks, "pending_question": self.pending_question,
-                "messages": json.loads(ModelMessagesTypeAdapter.dump_json(self.messages))}
+        return {
+            "id": self.id,
+            "last_picks": self.last_picks,
+            "pending_question": self.pending_question,
+            "messages": json.loads(ModelMessagesTypeAdapter.dump_json(self.messages)),
+        }
 
     @classmethod
     def load(cls, d: dict) -> "Conversation":
-        return cls(ModelMessagesTypeAdapter.validate_python(d["messages"]), d.get("last_picks", []),
-                   d.get("pending_question"), d.get("id") or uuid.uuid4().hex)
+        return cls(
+            ModelMessagesTypeAdapter.validate_python(d["messages"]),
+            d.get("last_picks", []),
+            d.get("pending_question"),
+            d.get("id") or uuid.uuid4().hex,
+        )
 
 
 @dataclass
@@ -92,17 +138,23 @@ class Deps:
 
 def _guard(fn):
     """A UiError from a builder becomes a ModelRetry: the model sees the message and corrects the call."""
+
     def wrapper(*a, **k):
         try:
             return fn(*a, **k)
         except ui.UiError as e:
             raise ModelRetry(str(e)) from None
+
     return wrapper
 
 
-def _ask_range(ctx: RunContext[Deps], question: str, field: ui.RangeField, low: float | None = None,
-               high: float | None = None) -> dict:
-    ev = ui.range_question(question, field, low, high, uuid.uuid4().hex[:8])
+def _ask_range(
+    ctx: RunContext[Deps], question: str, field: ui.RangeField, low: float | None = None, high: float | None = None
+) -> dict:
+    try:
+        ev = ui.range_question(question, field, low, high, uuid.uuid4().hex[:8])
+    except ui.UiError as e:
+        raise ModelRetry(str(e)) from None
     ctx.deps.emit(ev)
     return ev
 
@@ -120,26 +172,45 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     # The two questions are output tools: calling one ends the turn, so the assistant stops
     # and waits for the user's answer (the text it wrote before is already streamed).
     agent: Agent[Deps, str | dict] = Agent(
-        model, deps_type=Deps, instructions=SYSTEM_PROMPT, retries=3,
+        model,
+        deps_type=Deps,
+        instructions=SYSTEM_PROMPT,
+        retries=3,
         output_type=[
             str,
-            ToolOutput(_ask_range, name="ask_range", description=(
-                "Ask the user for a range with a slider (budget in €, battery in mAh, screen in inches, weight in "
-                "grams); `low` and `high` set the starting position. This ends your turn: the answer comes as the next message.")),
-            ToolOutput(_ask_choice, name="ask_choice", description=(
-                "Ask the user to pick from two to five options (each a real filter or priority). "
-                "This ends your turn: the answer comes as the next message.")),
+            ToolOutput(
+                _ask_range,
+                name="ask_range",
+                description=(
+                    "Ask the user for a range with a slider (budget in €, battery in mAh, screen in inches, weight in "
+                    "grams); `low` and `high` set the starting position. "
+                    "This ends your turn: the answer comes as the next message."
+                ),
+            ),
+            ToolOutput(
+                _ask_choice,
+                name="ask_choice",
+                description=(
+                    "Ask the user to pick from two to five options (each a real filter or priority). "
+                    "This ends your turn: the answer comes as the next message."
+                ),
+            ),
         ],
     )
 
     @agent.instructions
     def page_context(ctx: RunContext[Deps]) -> str:
+        # The page context comes from the browser: only slugs that are in the catalogue get through.
         c = ctx.deps.context or {}
+        known = ctx.deps.cat.by_slug
         bits = []
-        if c.get("slug"):
-            bits.append(f"The user is looking at the datasheet of the phone with slug {c['slug']!r}; \"this phone\" means it.")
-        if c.get("lastPicks"):
-            bits.append("Phones you suggested last (slugs): " + ", ".join(c["lastPicks"]) + ".")
+        if c.get("slug") in known:
+            bits.append(
+                f"The user is looking at the datasheet of the phone with slug {c['slug']!r}; \"this phone\" means it."
+            )
+        picks = [s for s in c.get("lastPicks") or [] if s in known]
+        if picks:
+            bits.append("Phones you suggested last (slugs): " + ", ".join(picks) + ".")
         n = len(ctx.deps.cat.phones)
         bits.append(f"The catalogue has {n:,} phones.")
         return " ".join(bits)
@@ -176,8 +247,12 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         return ctx.deps.ui(lambda: ui.compare(ctx.deps.cat, slugs))
 
     @agent.tool
-    def show_table(ctx: RunContext[Deps], slugs: list[str], sort: ui.SortKey | None = None,
-                   dir: Literal["asc", "desc"] = "desc") -> str:
+    def show_table(
+        ctx: RunContext[Deps],
+        slugs: list[str],
+        sort: ui.SortKey | None = None,
+        dir: Literal["asc", "desc"] = "desc",  # pylint: disable=redefined-builtin  # the tool's argument name
+    ) -> str:
         """Show up to ten phones as rows of a sortable table with the key specs."""
         return ctx.deps.ui(lambda: ui.table_event(ctx.deps.cat, slugs, sort, dir))
 
@@ -194,13 +269,14 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     @agent.tool
     def suggest_followups(ctx: RunContext[Deps], suggestions: list[str]) -> str:
         """Two or three short things the user may want next, shown as quick replies."""
-        ctx.deps.followups = [s.strip() for s in suggestions[:3] if s.strip()]
+        ctx.deps.followups = [s.strip()[:80] for s in suggestions if s.strip()][:3]
         return "Shown."
 
     return agent
 
 
 # ---------------------------------------------------------------------------------------------
+
 
 def make_model(model_name: str | None = None, api_key: str | None = None, settings: dict | None = None) -> Model:
     from pydantic_ai.models.openrouter import OpenRouterModel
@@ -209,8 +285,14 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
     key = api_key or OPENROUTER_API_KEY
     if not key:
         raise RuntimeError("OPENROUTER_API_KEY is not set")
-    s = {"openrouter_usage": {"include": True}, "openrouter_provider": {"data_collection": config.DATA_COLLECTION}, **(settings or {})}
-    return OpenRouterModel(model_name or MODEL, provider=OpenRouterProvider(api_key=key, app_title="Phone Finder"), settings=s)
+    s = {
+        "openrouter_usage": {"include": True},
+        "openrouter_provider": {"data_collection": config.DATA_COLLECTION},
+        **(settings or {}),
+    }
+    return OpenRouterModel(
+        model_name or MODEL, provider=OpenRouterProvider(api_key=key, app_title="Phone Finder"), settings=s
+    )
 
 
 @dataclass
@@ -223,6 +305,13 @@ class RunResult:
     seconds: float = 0.0
 
 
+def _g(x: Any) -> str:
+    try:
+        return f"{float(x):g}"
+    except (TypeError, ValueError, OverflowError):
+        return str(x)
+
+
 def answer_text(answer: dict, pending: dict | None) -> str:
     """The user's answer to a question, in words, when the client did not send its own text."""
     v = answer.get("value")
@@ -231,32 +320,52 @@ def answer_text(answer: dict, pending: dict | None) -> str:
         field = (q.get("range") or {}).get("field", "price")
         unit = {"price": "€", "battery": " mAh", "screen": '"', "weight": " g"}.get(field, "")
         lo, hi = v
-        f = lambda x: (f"€{x:g}" if unit == "€" else f"{x:g}{unit}")
+
+        def f(x: Any) -> str:
+            return f"€{_g(x)}" if unit == "€" else f"{_g(x)}{unit}"
+
         return f"Between {f(lo)} and {f(hi)}" if lo is not None and hi is not None else f"Range {v}"
     if q.get("kind") == "choice":
         labels = {o["value"]: o["label"] for o in q.get("options", [])}
         vals = v if isinstance(v, list) else [v]
-        return ", ".join(labels.get(x, str(x)) for x in vals) or "No preference"
+        return ", ".join(labels.get(x, str(x)) if isinstance(x, str) else str(x) for x in vals) or "No preference"
     return str(v)
 
 
 class Assistant:
-    def __init__(self, store: Store, model: Model | str | None = None, *, model_name: str | None = None,
-                 api_key: str | None = None, settings: dict | None = None, limits: dict | None = None):
+    def __init__(
+        self,
+        store: Store,
+        model: Model | str | None = None,
+        *,
+        model_name: str | None = None,
+        api_key: str | None = None,
+        settings: dict | None = None,
+        limits: dict | None = None,
+    ):
         self.store = store
         self.model = model if model is not None else make_model(model_name, api_key, settings)
         self.agent = build_pydantic_agent(self.model)
         self.limits = UsageLimits(**{**LIMITS, **(limits or {})})
-        self.model_name = model_name or (self.model if isinstance(self.model, str) else getattr(self.model, "model_name", "custom"))
+        self.model_name = model_name or (
+            self.model if isinstance(self.model, str) else getattr(self.model, "model_name", "custom")
+        )
 
-    async def run(self, conv: Conversation, turn: dict, sink: RunResult | None = None) -> AsyncIterator[dict]:
-        """One user turn as chat events: typing, text deltas, UI events, then done (or error)."""
-        import time
+    async def run(self, conv: Conversation, turn: Turn | dict, sink: RunResult | None = None) -> AsyncIterator[dict]:
+        """One user turn as chat events: typing, text deltas, UI events, then done (or error).
+        `turn` is a Turn, or a dict that must validate as one (a bad one is an error event)."""
         t0 = time.monotonic()
-        ctx = turn.get("context") or {}
-        text = (turn.get("text") or "").strip()
-        if not text and turn.get("answer"):
-            text = answer_text(turn["answer"], conv.pending_question)
+        try:
+            t = turn if isinstance(turn, Turn) else Turn.model_validate(turn)
+        except ValidationError:
+            if sink is not None:
+                sink.error = "invalid request"
+            yield {"type": "error", "message": "The request is not valid."}
+            return
+        ctx = t.context.model_dump()
+        text = (t.text or "").strip()
+        if not text and t.answer:
+            text = answer_text(t.answer.model_dump(), conv.pending_question)
         conv.pending_question = None
         out: list[dict] = []
         yield {"type": "typing"}
@@ -272,39 +381,56 @@ class Assistant:
         try:
             async with asyncio.timeout(TURN_TIMEOUT_S):
                 async with self.agent.run_stream_events(
-                    text, deps=deps, message_history=conv.messages, usage_limits=self.limits,
+                    text,
+                    deps=deps,
+                    message_history=conv.messages,
+                    usage_limits=self.limits,
                 ) as stream:
-                  async for ev in stream:
-                      name = type(ev).__name__
-                      if isinstance(ev, PartStartEvent) and isinstance(ev.part, TextPart) and ev.part.content:
-                          say.append(ev.part.content)
-                          yield {"type": "text", "delta": ev.part.content}
-                      elif isinstance(ev, PartDeltaEvent) and isinstance(ev.delta, TextPartDelta) and ev.delta.content_delta:
-                          say.append(ev.delta.content_delta)
-                          yield {"type": "text", "delta": ev.delta.content_delta}
-                      elif name == "OutputToolCallEvent":
-                          deps.tool_calls.append({"id": ev.part.tool_call_id, "tool": ev.part.tool_name, "args": ev.part.args_as_dict()})
-                      elif isinstance(ev, FunctionToolCallEvent):
-                          deps.tool_calls.append({"id": ev.part.tool_call_id, "tool": ev.part.tool_name, "args": ev.part.args_as_dict()})
-                      elif isinstance(ev, FunctionToolResultEvent):
-                          rec = next((c for c in reversed(deps.tool_calls) if c.get("id") == getattr(ev.part, "tool_call_id", None)), {})
-                          res = getattr(ev.part, "content", None)
-                          rec["result"] = res if isinstance(res, (str, dict, list)) else str(res)
-                      elif name == "AgentRunResultEvent":
-                          res = ev.result
-                          conv.messages = res.all_messages()
-                          u = res.usage
-                          usage = {"requests": u.requests, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
-                                   "tool_calls": u.tool_calls}
-                      while queue:
-                          e = queue.pop(0)
-                          out.append(e)
-                          yield e
+                    async for ev in stream:
+                        if isinstance(ev, PartStartEvent) and isinstance(ev.part, TextPart) and ev.part.content:
+                            say.append(ev.part.content)
+                            yield {"type": "text", "delta": ev.part.content}
+                        elif (
+                            isinstance(ev, PartDeltaEvent)
+                            and isinstance(ev.delta, TextPartDelta)
+                            and ev.delta.content_delta
+                        ):
+                            say.append(ev.delta.content_delta)
+                            yield {"type": "text", "delta": ev.delta.content_delta}
+                        elif isinstance(ev, (OutputToolCallEvent, FunctionToolCallEvent)):
+                            deps.tool_calls.append(
+                                {"id": ev.part.tool_call_id, "tool": ev.part.tool_name, "args": ev.part.args_as_dict()}
+                            )
+                        elif isinstance(ev, FunctionToolResultEvent):
+                            rec = next(
+                                (
+                                    c
+                                    for c in reversed(deps.tool_calls)
+                                    if c.get("id") == getattr(ev.part, "tool_call_id", None)
+                                ),
+                                {},
+                            )
+                            res = getattr(ev.part, "content", None)
+                            rec["result"] = res if isinstance(res, (str, dict, list)) else str(res)
+                        elif isinstance(ev, AgentRunResultEvent):
+                            res = ev.result
+                            conv.messages = trim_history(res.all_messages())
+                            u = res.usage
+                            usage = {
+                                "requests": u.requests,
+                                "input_tokens": u.input_tokens,
+                                "output_tokens": u.output_tokens,
+                                "tool_calls": u.tool_calls,
+                            }
+                        while queue:
+                            e = queue.pop(0)
+                            out.append(e)
+                            yield e
         except (ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded, TimeoutError, OSError) as e:
             log.warning("assistant turn failed: %r", e)
             error = repr(e)
             yield {"type": "error", "message": UNREACHABLE}
-        except Exception as e:  # never leave the stream hanging
+        except Exception as e:  # pylint: disable=broad-exception-caught  # never leave the stream hanging
             log.exception("assistant turn crashed")
             error = repr(e)
             yield {"type": "error", "message": UNREACHABLE}
@@ -325,9 +451,11 @@ class Assistant:
 
     def run_sync(self, conv: Conversation, text: str, context: dict | None = None) -> RunResult:
         """For scripts: one turn, all events collected."""
+
         async def go() -> RunResult:
             res = RunResult([], "", {}, [])
             events = [e async for e in self.run(conv, {"text": text, "context": context or {}}, res)]
             res.events = events
             return res
+
         return asyncio.run(go())
