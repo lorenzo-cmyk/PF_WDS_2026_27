@@ -3,6 +3,7 @@
 import asyncio
 import json
 import runpy
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -118,6 +119,7 @@ def test_cards_come_in_the_order_asked_and_skip_unknown_slugs(llm, catalogue):
 def test_the_openapi_module_writes_the_schema(monkeypatch, capsys):
     written = {}
     monkeypatch.setattr("pathlib.Path.write_text", lambda self, text, encoding=None: written.update({self.name: text}))
+    monkeypatch.delitem(sys.modules, "app.openapi", raising=False)  # run it fresh, as `python -m` would
     runpy.run_module("app.openapi", run_name="__main__")
     assert json.loads(written["openapi.json"])["info"]["title"] == "Phone Finder API"
     assert "wrote" in capsys.readouterr().out
