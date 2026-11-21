@@ -175,6 +175,9 @@ the document as `facts`):
 - 'Fort1' and 'Fort 1' are the same name: a phone is a candidate when the product's first words,
   written with other spaces, are its name.
 - What is sold with a phone (`... Black + Charger + Headphones`) is not part of its name.
+- An Oppo 'FS' is an 'F' sold under another name: when GSMArena has no FS of that generation
+  (Reno12, 13 and 14), the F with the same display, battery and chipset is the match (checked
+  by hand). Where it has both (Reno15), they are two phones.
 
 **When facts are not enough.** If exactly one phone has the product's name (a colour or an
 edition after it is fine, 'Pro' or a number is not) and display, battery, chipset and generation
