@@ -110,3 +110,21 @@ def test_all_slots_busy_is_an_error_not_a_wait_forever(store, monkeypatch):
         for _ in held:
             store._slots.release()
     assert not store.query("select 1").error
+
+
+def test_idealo_offers_come_with_the_price(store, catalogue):
+    priced = [p for p in catalogue.phones if p.price]
+    row = store.query(
+        "select count(price_eur), count(idealo_offers) from phones where (idealo_offers is null) = (price_eur is null)"
+    ).to_json()["rows"][0]
+    assert row == [len(priced), len(priced)]
+    ph = priced[0]
+    got = store.query(f"select price_eur, idealo_offers from phones where slug = '{ph.rec['slug']}'").to_json()["rows"][
+        0
+    ]
+    assert got == [ph.price.amount, ph.price.offers]
+
+
+def test_the_datasheets_table_holds_only_the_catalogues_phones(store, catalogue):
+    assert store.query("select count(*) from datasheets").to_json()["rows"][0] == [len(catalogue.phones)]
+    assert store.query("select count(*) from phones").to_json()["rows"][0] == [len(catalogue.phones)]

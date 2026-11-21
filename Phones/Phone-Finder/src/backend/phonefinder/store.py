@@ -39,7 +39,9 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   year INTEGER         year announced
   announced DATE, released DATE   release date may be NULL; month-only dates fall on the 1st
   status VARCHAR       NULL when available; else coming_soon, discontinued, cancelled, rumored
-  price_eur DOUBLE     MSRP in EUR (a list price: stores, discounts and promos may differ), NULL when the dataset has none
+  price_eur DOUBLE     the lowest price on idealo.it in EUR (the cheapest offer of any version of the phone, seen on one
+                       day), NULL when idealo has no offer for the phone; there is no list price (MSRP) here
+  idealo_offers INTEGER  how many sellers offer the cheapest version on idealo.it; NULL with price_eur
   screen_in DOUBLE     diagonal in inches
   weight_g DOUBLE
   battery_mah INTEGER  first battery listed
@@ -64,7 +66,8 @@ DATASHEETS_DOC = """\
 datasheets: the full record per phone, nested. Use it for anything phones lacks, e.g.
   datasheets.battery.type[1].mah, datasheets.display.protection, datasheets.main_camera.modules,
   datasheets.platform.chipset[1].process_nm, datasheets.comms.*
-Prices: only phones.price_eur (euros) counts; amounts in other currencies in the record are not used.
+Prices: only phones.price_eur (euros) counts; the datasheet's own price (misc.price) is a list price in whatever
+currency GSMArena shows and is not used.
 DuckDB lists are 1-indexed; use unnest(), list_filter(), len(), struct.field notation.
 describe_schema("<column>") shows the full type of one column, e.g. "display" or "main_camera".
 """
@@ -119,6 +122,8 @@ class DuckStore:
             "sample_size=-1, maximum_object_size=33554432)",
             [str(data_dir / "parsed" / "datasheets.jsonl")],
         )
+        # Only the phones of the catalogue (those with an idealo price): the rest of the file is left out.
+        con.execute("DELETE FROM datasheets WHERE slug NOT IN (SELECT unnest(?))", [list(catalogue.by_slug)])
         self._build_phones(con)
         self._build_combos(con)
         # From here on nothing can reach files or the network, and settings cannot be changed back.
@@ -133,7 +138,7 @@ class DuckStore:
     def _build_phones(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute("""CREATE TABLE phones (
             slug VARCHAR, brand VARCHAR, name VARCHAR, year INTEGER, announced DATE, released DATE,
-            status VARCHAR, price_eur DOUBLE, screen_in DOUBLE, weight_g DOUBLE, battery_mah INTEGER,
+            status VARCHAR, price_eur DOUBLE, idealo_offers INTEGER, screen_in DOUBLE, weight_g DOUBLE, battery_mah INTEGER,
             refresh_hz INTEGER, charging_w DOUBLE, ram_gb INTEGER, storage_gb INTEGER,
             has_5g BOOLEAN, nfc BOOLEAN, esim BOOLEAN, wireless_charging BOOLEAN,
             headphone_jack BOOLEAN, card_slot BOOLEAN, ip68 BOOLEAN, chipset VARCHAR, os VARCHAR)""")
@@ -153,6 +158,7 @@ class DuckStore:
                     fmt.as_date(fmt.g(r, "launch", "status", "released")),
                     None if st in (None, "available") else st,
                     f["price"],
+                    ph.price.offers if ph.price else None,
                     f["screen"],
                     f["weight"],
                     f["battery"],
@@ -171,7 +177,7 @@ class DuckStore:
                     " ".join(x for x in (os_.get("name"), os_.get("version")) if x) if os_ else None,
                 )
             )
-        con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 24) + ")", rows)
+        con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 25) + ")", rows)
 
     def _build_combos(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute("""CREATE TABLE combos (slug VARCHAR, lte_ca_max INTEGER, nr_nsa VARCHAR, nr_bands INTEGER[],

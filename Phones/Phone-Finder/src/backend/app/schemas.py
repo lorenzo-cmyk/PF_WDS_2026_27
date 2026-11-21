@@ -42,7 +42,9 @@ class Card(BaseModel):
     announced: str | None = Field(None, description="Only when there is no release date")
     status: str | None = Field(None, description='Only when not available: "Coming soon", "Discontinued", ...')
     image: str | None = None
-    price: str | None = Field(None, description='MSRP in EUR, e.g. "€279"; absent when the dataset has none')
+    price: str | None = Field(
+        None, description='Lowest price on idealo.it in EUR, e.g. "€279"; absent when idealo has no offer'
+    )
     new: bool | None = Field(None, description="True when released in the last 90 days; absent otherwise")
     specs: Specs
 

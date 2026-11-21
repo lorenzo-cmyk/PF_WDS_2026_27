@@ -301,5 +301,5 @@ def compare_event(phones: list[Phone]) -> dict:
             for p in phones
         ],
         "rows": rows,
-        "note": "Prices are MSRP. RAM and storage are the largest configuration.",
+        "note": "Prices are the lowest on idealo.it. RAM and storage are the largest configuration.",
     }

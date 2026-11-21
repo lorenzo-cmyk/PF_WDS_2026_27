@@ -1,5 +1,7 @@
 """Settings: one .env, an empty value counts as unset, OpenRouter's URL is configurable."""
 
+import pytest
+
 from phonefinder import agent, config
 
 
@@ -29,3 +31,15 @@ def test_the_openrouter_url_and_model_come_from_the_settings(monkeypatch):
 def test_the_default_url_is_openrouters():
     assert config.env("PF_UNSET_FOR_TEST", "https://openrouter.ai/api/v1") == "https://openrouter.ai/api/v1"
     assert config.OPENROUTER_BASE_URL  # never empty
+
+
+def test_without_prices_there_is_no_catalogue(tmp_path, monkeypatch):
+    assert config.missing_prices(tmp_path)
+    (tmp_path / "2026-11-20").mkdir()
+    assert config.missing_prices(tmp_path)  # a folder with no parsed files is not a snapshot
+    with pytest.raises(SystemExit) as exc:
+        config.require_dataset(config.DATA_DIR, tmp_path)
+    assert "no idealo prices" in str(exc.value) and "PHONE_FINDER_PRICES_DIR" in str(exc.value)
+    (tmp_path / "2026-11-20" / "products.jsonl").write_text("")
+    (tmp_path / "2026-11-20" / "matches.jsonl").write_text("")
+    assert not config.missing_prices(tmp_path)

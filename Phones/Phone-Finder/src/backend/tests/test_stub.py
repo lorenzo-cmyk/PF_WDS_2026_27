@@ -1,5 +1,6 @@
 """The scripted demo assistant, flow by flow, on the real catalogue (no waiting, no network)."""
 
+import copy
 from types import SimpleNamespace
 
 import pytest
@@ -29,14 +30,16 @@ def said(events):
 
 
 def named_pair(catalogue):
-    """Two phones whose names the stub can find in a sentence."""
+    """Two phones whose names the stub finds in a sentence, together (one name inside the other would hide it)."""
     s = Script(catalogue, {})
-    found = []
+    found: list = []
     for ph in catalogue.phones:
         if len(ph.rec["name"]) >= 6 and s.find_named(ph.rec["name"].lower())[:1] == [ph]:
+            for other in found:
+                both = s.find_named(f"{other.rec['name']} vs {ph.rec['name']}".lower())
+                if {p.rec["slug"] for p in both[:3]} >= {other.rec["slug"], ph.rec["slug"]}:
+                    return [other, ph]
             found.append(ph)
-        if len(found) == 2:
-            return found
     raise AssertionError("no two findable phones")
 
 
@@ -131,8 +134,7 @@ async def test_cheaper_uses_the_last_picks_or_sorts_by_price(catalogue):
     assert "under €" in said(ev) or "No phone" in said(ev)
     ev = await play(catalogue, text="show cheaper ones")
     assert "cheapest first" in said(ev)
-    unpriced = next(p for p in catalogue.phones if not p.facts["price"])
-    ev = await play(catalogue, text="cheaper", context={"lastPicks": [unpriced.rec["slug"]]})
+    ev = await play(catalogue, text="cheaper", context={"lastPicks": ["not-in-the-catalogue"]})
     assert "cheapest first" in said(ev)
 
 
@@ -154,9 +156,12 @@ async def test_tell_me_about_a_phone_by_name_and_from_the_page(catalogue):
 
 
 async def test_describe_handles_missing_values(catalogue):
-    bare = next(p for p in catalogue.phones if not p.card["specs"].get("battery") and not p.card.get("price"))
+    bare = next(p for p in catalogue.phones if not p.card["specs"].get("battery"))
     ev = [e async for e in Script(catalogue, {}).describe(bare)]
-    assert "€ price is not listed" in said(ev)
+    assert f"Its lowest price on idealo.it is {bare.card['price']}" in said(ev)
+    unpriced = copy.deepcopy(bare)  # every phone of the catalogue has a price; the script still copes without
+    unpriced.card.pop("price")
+    assert "€ price is not listed" in said([e async for e in Script(catalogue, {}).describe(unpriced)])
     one = next(p for p in catalogue.phones if p.card["specs"].get("screen") and not p.card["specs"].get("battery"))
     assert "a " in said([e async for e in Script(catalogue, {}).describe(one)])
 

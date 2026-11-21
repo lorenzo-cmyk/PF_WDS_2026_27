@@ -61,7 +61,7 @@ export function datasheet(over: Partial<DatasheetData> = {}): DatasheetData {
     fullName: "Acme One",
     released: "1 May 2025",
     price: "€299",
-    priceNote: "MSRP",
+    priceNote: "Lowest price on idealo.it, 20 Nov 2026",
     new: true,
     glance: [
       { label: "Price", value: "€299", at: 0.3, min: 0, max: 1500, bins: [1, 2, 3], sentence: "Cheaper than most." },

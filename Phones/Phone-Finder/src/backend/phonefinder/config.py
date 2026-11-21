@@ -7,6 +7,8 @@ import os
 import sys
 from pathlib import Path
 
+from .prices import latest_snapshot
+
 ROOT = Path(__file__).resolve().parents[3]  # Phone-Finder/
 
 try:  # the untracked .env (see .env.example) is read first, for the API and for scripts; src/backend/.env still works
@@ -28,6 +30,11 @@ DEFAULT_DATA_DIR = ROOT.parent / "Datasheets" / "data"
 
 # The scraper's data folder: parsed/datasheets.jsonl, parsed/combos.jsonl and images/. Read once at start.
 DATA_DIR = Path(env("PHONE_FINDER_DATA_DIR", str(DEFAULT_DATA_DIR))).expanduser()
+
+# The idealo scraper's parsed folder in this repository: Prices/data/parsed, one `<date>/` folder per snapshot
+# (the newest is read). Required: the catalogue is the phones that have a price there.
+DEFAULT_PRICES_DIR = ROOT.parent / "Prices" / "data" / "parsed"
+PRICES_DIR = Path(env("PHONE_FINDER_PRICES_DIR", str(DEFAULT_PRICES_DIR))).expanduser()
 
 PER_PAGE = 24
 
@@ -51,11 +58,21 @@ def missing_dataset(data_dir: Path = DATA_DIR) -> list[str]:
     return [p for p in ("parsed/datasheets.jsonl", "images") if not (data_dir / p).exists()]
 
 
-def require_dataset(data_dir: Path = DATA_DIR) -> None:
-    """Fail at startup with a plain message, not a traceback, when the dataset isn't there."""
+def missing_prices(prices_dir: Path = PRICES_DIR) -> bool:
+    """True when there is no snapshot of idealo prices (a `<date>/` folder with products and matches) to read."""
+    return latest_snapshot(prices_dir) is None
+
+
+def require_dataset(data_dir: Path = DATA_DIR, prices_dir: Path = PRICES_DIR) -> None:
+    """Fail at startup with a plain message, not a traceback, when the dataset or the prices aren't there."""
     missing = missing_dataset(data_dir)
     if missing:
         sys.exit(
             f"Phone Finder: no dataset in {data_dir} (missing {', '.join(missing)}).\n"
             "Run the parser in Datasheets/, or set PHONE_FINDER_DATA_DIR to its data/ folder."
+        )
+    if missing_prices(prices_dir):
+        sys.exit(
+            f"Phone Finder: no idealo prices in {prices_dir}: without them no phone is in the catalogue.\n"
+            "Run the scraper and the matching in Prices/, or set PHONE_FINDER_PRICES_DIR to its data/parsed/ folder."
         )

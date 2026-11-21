@@ -19,6 +19,7 @@ from typing import Any, Callable
 from . import format as fmt
 from .datasheet import datasheet_groups
 from .config import PER_PAGE, SCALES_FILE
+from .prices import Price, load as load_prices
 
 _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
 # Non-linear slider scales: values at equal distances along the track (RangeSlider README).
@@ -63,6 +64,7 @@ class Phone:
     search: str  # "apple iphone 17": brand and name, lowercase
     compact: str  # "appleiphone17": the same without spaces and punctuation
     released: dt.date | None = None  # launch.status.released, when the dataset has it
+    price: Price | None = None  # the lowest idealo price: every phone of the catalogue has one
 
 
 @dataclass
@@ -88,7 +90,7 @@ def matches(ph: "Phone", words: list[str]) -> bool:
     )
 
 
-def _facts(rec: dict) -> dict:
+def _facts(rec: dict, price: Price | None) -> dict:
     g = fmt.g
     internal = g(rec, "memory", "internal") or []
     rams = [fmt.size_gb(m.get("ram")) for m in internal if m.get("ram")]
@@ -97,7 +99,7 @@ def _facts(rec: dict) -> dict:
     ratings = [r for i in g(rec, "body", "ingress") or [] for r in i["ratings"]]
     return {
         "brand": rec["brand"],
-        "price": fmt.eur_amount(rec),
+        "price": price.amount if price else None,
         "year": g(rec, "launch", "announced", "date", "year"),
         "screen": g(rec, "display", "size", "inches"),
         "weight": g(rec, "body", "weight", 0, "grams"),
@@ -118,22 +120,30 @@ def _facts(rec: dict) -> dict:
     }
 
 
-def load(data_dir: Path) -> Catalogue:
+def load(data_dir: Path, prices_dir: Path) -> Catalogue:
+    """The catalogue: the phones that have a price on idealo, with GSMArena's datasheets and the lowest idealo price.
+    A phone with no valid idealo offer is left out altogether. The datasheets are the only source of technical
+    facts; idealo gives the price and the offers and nothing else."""
     cat = Catalogue()
+    prices = load_prices(prices_dir)
     with open(data_dir / "parsed" / "datasheets.jsonl", encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
             rec = json.loads(line)
-            facts = _facts(rec)
+            price = prices.get(rec["slug"])
+            if price is None:
+                continue
+            facts = _facts(rec, price)
             ph = Phone(
                 rec=rec,
                 facts=facts,
-                card=fmt.card(rec),
+                card=fmt.card(rec, facts["price"]),
                 cells=fmt.table_cells(rec, facts),
                 search=f"{rec['brand']} {rec['name']}".lower(),
                 compact=compact(f"{rec['brand']} {rec['name']}"),
                 released=fmt.as_date(fmt.g(rec, "launch", "status", "released")),
+                price=price,
             )
             cat.phones.append(ph)
             cat.by_slug[rec["slug"]] = ph
@@ -417,6 +427,17 @@ def glance(cat: Catalogue, ph: Phone) -> list[dict]:
     return out
 
 
+def price_note(ph: Phone) -> str | None:
+    """Under the price: where it comes from and the day it was seen (prices change daily), how many offers the
+    cheapest version has."""
+    pr = ph.price
+    if pr is None:
+        return None
+    return (
+        f"Lowest price on idealo.it, {pr.snapshot.day} {pr.snapshot:%b %Y} · {pr.offers} offer{'s' * (pr.offers != 1)}"
+    )
+
+
 def datasheet(cat: Catalogue, ph: Phone) -> dict:
     groups = datasheet_groups(ph.rec)
     caps = cat.combos.get(ph.rec["slug"])
@@ -428,7 +449,7 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
         **{k: c[k] for k in ("slug", "brand", "name", "released", "announced", "status", "image", "price") if k in c},
         **({"new": True} if is_new(ph) else {}),
         "fullName": ph.rec["name"],
-        "priceNote": "MSRP, may differ from store prices" if "price" in c else None,
+        "priceNote": price_note(ph),
         "glance": glance(cat, ph),
         "catalogueSize": f"{len(cat.phones):,}",
         "groups": groups,
