@@ -194,8 +194,9 @@ brands GSMArena does not have; or `low_score`).
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`, `gsmarena_id` or
 `none`, a note. It always wins, and keeps the answer across snapshots. Work through `review.tsv`
 (ambiguous products and near misses), add lines to `overrides.tsv`, run again. The 2026-11-20
-review left 13 products open (Samsung Galaxy A14, TCL 50 Pro NxtPaper, Vivo Y28, Telekom T-Phone
-Pro): the data does not say which phone they are.
+review decided every product that was left open (Samsung Galaxy A14 5G, TCL 50 Pro NxtPaper, Vivo
+Y28 4G, Telekom T-Phone Pro = T-Mobile REVVL 6 Pro) by hand, from GSMArena's pages: idealo's data
+for some of them is wrong (Vivo Y28 shows the specs of the 2014 phone).
 
 Exit status: 0 if all is well, 1 if validation failed (nothing written) or an override names a
 phone GSMArena does not have (files written). Products that are ambiguous or unmatched are the
