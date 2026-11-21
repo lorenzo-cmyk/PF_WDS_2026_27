@@ -221,13 +221,14 @@ def _battery(specs: dict, device: Device) -> Fact | None:
 
 
 def _chipset(specs: dict, device: Device) -> Fact | None:
+    """The product's chipset against the phone's: any of them, for a phone sold with several."""
     mine = chipset_tokens(specs.get("chipset"))
-    if mine and device.chipset:
-        theirs = " ".join(sorted(device.chipset))
-        return Fact(
-            "chipset", specs["chipset"], theirs, mine <= device.chipset or device.chipset <= mine
-        )
-    return None
+    if not (mine and device.chipset):
+        return None
+    options = [device.chipset, *device.other_chipsets]
+    fits = [theirs for theirs in options if mine <= theirs or theirs <= mine]
+    shown = " ".join(sorted((fits or options)[0]))
+    return Fact("chipset", specs["chipset"], shown, bool(fits))
 
 
 def _camera(specs: dict, device: Device) -> Fact | None:

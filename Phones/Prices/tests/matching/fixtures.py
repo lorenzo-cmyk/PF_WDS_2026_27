@@ -22,6 +22,7 @@ def device(
     memory: frozenset[tuple[int, int]] = frozenset({(8192, 262144)}),
     has_5g: bool | None = True,
     has_datasheet: bool = True,
+    other_chipsets: tuple[frozenset[str], ...] = (),
 ) -> Device:
     slug = full_name.lower().replace(" ", "_") + f"-{gsmarena_id}"
     return Device(
@@ -38,6 +39,7 @@ def device(
         camera_mp,
         memory,
         has_5g,
+        other_chipsets,
     )
 
 

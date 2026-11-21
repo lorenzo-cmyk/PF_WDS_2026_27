@@ -79,6 +79,17 @@ def test_chipsets_agree_when_one_holds_the_other():
     assert not verdicts(doc, device(chipset=frozenset({"dimensity", "9400"})))["chipset"]
 
 
+def test_a_phone_sold_with_two_chipsets_agrees_with_either():
+    both = device(
+        chipset=frozenset({"exynos", "1330"}), other_chipsets=(frozenset({"dimensity", "700"}),)
+    )
+    assert verdicts(product(chipset="Dimensity 700"), both)["chipset"]
+    assert verdicts(product(chipset="Exynos 1330"), both)["chipset"]
+    assert not verdicts(product(chipset="Helio G80"), both)["chipset"]
+    fact = [f for f in compare(product(chipset="Dimensity 700"), both) if f.name == "chipset"][0]
+    assert fact.gsmarena == "700 dimensity"  # the one that fits, not the first
+
+
 def test_facts_one_side_does_not_give_are_not_counted():
     bare = device(
         inches=None,

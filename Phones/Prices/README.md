@@ -170,6 +170,8 @@ the document as `facts`):
   a 4G smartphone). A fact only one side gives is not counted; a conflict weighs more than an
   agreement.
 - Phones that differ only by region (`(China)`) are one model unless the product says its market.
+- A phone sold with more than one chipset (Galaxy A14 5G: Exynos 1330 or Dimensity 700; the S24
+  and S26 too) agrees with a product that has any of them.
 - Idealo's year can be a year early (a phone announced in January 2024 listed as 2023), so a
   phone announced the year after the product's still agrees; two years before or later does not.
 - 'Fort1' and 'Fort 1' are the same name: a phone is a candidate when the product's first words,

@@ -15,7 +15,8 @@ GENERATION_TOKEN = re.compile(r"^(?:[2-5]g|lte)$")  # '4g', '5g', 'lte'
 # what GSMArena puts in parentheses to tell regional versions apart; other parentheses
 # ("(3a)", "(2024)", "(2nd gen)") are part of the name
 REGIONS = frozenset(
-    "china india global usa asia russia idn japan korea europe taiwan brazil latam emea cdma".split()
+    "china india global usa asia russia idn japan korea europe taiwan brazil latam emea "
+    "cdma".split()
 )
 
 

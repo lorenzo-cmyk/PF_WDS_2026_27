@@ -71,6 +71,23 @@ def test_a_device_from_a_listing_alone():
     assert found.has_5g is None and not found.has_datasheet
 
 
+def test_a_datasheet_with_several_chipsets_keeps_them_all():
+    sheet = {
+        "platform": {
+            "chipset": [
+                {"name": "Exynos 1330"},
+                {"name": "Dimensity 700"},
+                {"name": "Exynos  1330"},
+            ]
+        }
+    }
+    found = device_from(listing(9, "Acme Phone"), sheet)
+    assert found.chipset == frozenset({"exynos", "1330"})
+    assert found.other_chipsets == (frozenset({"dimensity", "700"}),)  # no repeats
+    one = device_from(listing(10, "Acme Two"), {"platform": {"chipset": [{"name": "Beta 2"}]}})
+    assert not one.other_chipsets
+
+
 def test_the_datasheet_says_more_than_the_listing():
     sheet = {
         "display": {"size": {"inches": 6.7}},

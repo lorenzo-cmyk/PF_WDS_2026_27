@@ -38,6 +38,9 @@ class Device:  # pylint: disable=too-many-instance-attributes
     camera_mp: float | None = None
     memory: frozenset[tuple[int, int]] = field(default_factory=frozenset)  # (RAM MB, storage MB)
     has_5g: bool | None = None  # None: the datasheet is not there to say
+    # the other chipsets of a phone sold with more than one (Galaxy A14 5G: Exynos 1330 or
+    # Dimensity 700); `chipset` is the first
+    other_chipsets: tuple[frozenset[str], ...] = ()
 
 
 def size_mb(size: dict | None) -> int | None:
@@ -103,6 +106,13 @@ def _from_datasheet(sheet: dict, listing_values: dict) -> dict:
     names = [c["name"] for c in sheet.get("platform", {}).get("chipset", []) if "name" in c]
     if names:
         found["chipset"] = chipset_tokens(names[0])
+        found["other_chipsets"] = tuple(
+            dict.fromkeys(
+                tokens_
+                for name in names[1:]
+                if (tokens_ := chipset_tokens(name)) != found["chipset"] and tokens_
+            )
+        )
     modules = sheet.get("main_camera", {}).get("modules", [])
     if modules and "mp" in modules[0]:
         found["camera_mp"] = modules[0]["mp"]
