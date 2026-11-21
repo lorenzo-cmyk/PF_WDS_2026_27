@@ -46,8 +46,6 @@
 206921906	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
 203816077	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
 203816080	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
-206772229	none	GSMArena has no such phone (the closest one is another model): Blade 20, only the Pro and Max are listed
-206772228	none	GSMArena has no such phone (the closest one is another model): Blade 20, only the Pro and Max are listed
 206184322	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
 206184356	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
 205901414	none	GSMArena has no such phone (the closest one is another model): Blade A35e
@@ -57,9 +55,6 @@
 202269949	none	GSMArena has no such phone (the closest one is another model): Gusto 3
 202269950	none	GSMArena has no such phone (the closest one is another model): Gusto 3
 215066960	none	Emporia Flip LTE is not the 2014 Flip Basic
-206275771	none	nubia Flip 2 is not the Flip: another chipset, GSMArena has no Flip 2
-206275794	none	nubia Flip 2 is not the Flip: another chipset, GSMArena has no Flip 2
-206275004	none	nubia Flip 2 is not the Flip: another chipset, GSMArena has no Flip 2
 209609874	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
 209609882	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
 209609877	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
@@ -91,3 +86,7 @@
 204681461	13300	TCL 50 Pro NxtPaper: the name and 8/512 GB are the 13300's (checked by hand); idealo's chipset is wrong
 204681436	13300	TCL 50 Pro NxtPaper: the name and 8/512 GB are the 13300's (checked by hand); idealo's chipset is wrong
 202308124	11938	Telekom T-Phone Pro is the T-Mobile REVVL 6 Pro (checked by hand): 6/128 GB, Dimensity 700, 5,000 mAh
+205905286	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256
+205942151	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256
+205904827	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256
+207882061	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256

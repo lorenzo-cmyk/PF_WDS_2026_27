@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from .names import model_name, strip_leading, tokens
+from .names import BRAND_ALIASES, model_name, strip_leading, tokens
 from .pool import Device
 from .score import MODEL_SUFFIXES, Candidate, Vocabulary, score_candidate, shares_name
 from .variants import learn_lexicon
@@ -80,7 +80,8 @@ class Matcher:
         """Every phone of the product's brand that shares a model word with it, best first."""
         words = tokens(model_name(product["name"]))
         found: dict[int, Device] = {}
-        for word in set(self._lead(words)) | set(tokens(product["brand"])):
+        brand = set(self._lead(words)) | set(tokens(product["brand"]))
+        for word in brand | {BRAND_ALIASES[w] for w in brand if w in BRAND_ALIASES}:
             for device in self.index.get(word, ()):
                 found[device.gsmarena_id] = device
         mine = strip_leading(words, self.brand_words)

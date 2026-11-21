@@ -185,6 +185,8 @@ the document as `facts`):
 - 'Fort1' and 'Fort 1' are the same name: a phone is a candidate when the product's first words,
   written with other spaces, are its name.
 - What is sold with a phone (`... Black + Charger + Headphones`) is not part of its name.
+- A brand the two sites name differently (idealo's Caterpillar is GSMArena's Cat) is an alias in
+  `names.py`; the other brand differences are found through the model's name.
 - An Oppo 'FS' is an 'F' sold under another name: when GSMArena has no FS of that generation
   (Reno12, 13 and 14), the F with the same display, battery and chipset is the match (checked
   by hand). Where it has both (Reno15), they are two phones.

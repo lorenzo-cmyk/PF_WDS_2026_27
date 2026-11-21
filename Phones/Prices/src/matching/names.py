@@ -20,6 +20,11 @@ REGIONS = frozenset(
 )
 
 
+# one brand that idealo and GSMArena name differently (the other spellings are found by the
+# words of the model's name: 'nubia Red Magic', 'Telekom' -> 'T-Mobile' are handled there)
+BRAND_ALIASES = {"caterpillar": "cat"}
+
+
 def tokens(text: str) -> list[str]:
     """'Xiaomi Redmi Note 14 Pro+ 5G' -> ['xiaomi', 'redmi', 'note', '14', 'pro', 'plus', '5g']."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()

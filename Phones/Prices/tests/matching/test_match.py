@@ -101,6 +101,14 @@ def test_the_version_sold_in_italy_wins_over_an_unmarked_one():
     assert matcher(*phones).decide(china).best.device.gsmarena_id == 3
 
 
+def test_a_brand_the_two_sites_name_differently_is_found_by_its_alias():
+    cat = device(1, "Cat S75", brand="Cat")
+    found = Matcher([cat], [product("Caterpillar S75", brand="Caterpillar")]).decide(
+        product("Caterpillar S75", brand="Caterpillar")
+    )
+    assert found.status == "matched" and found.best.device.gsmarena_id == 1
+
+
 def test_a_brand_with_no_phones_has_no_candidates():
     found = matcher(device(1, "Acme Phone 1")).decide(product("Other Thing 1", brand="Other"))
     assert found.status == "unmatched" and found.best is None and not found.others
