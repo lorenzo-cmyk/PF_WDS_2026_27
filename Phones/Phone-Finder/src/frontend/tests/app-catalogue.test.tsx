@@ -58,7 +58,7 @@ describe("loading", () => {
     start("/", { initial: initial() });
     expect(f).not.toHaveBeenCalled();
     expect(cards()).toHaveLength(2);
-    expect(screen.getByText("2 phones · prices are MSRP")).toBeTruthy();
+    expect(screen.getByText("2 phones · lowest prices on idealo.it")).toBeTruthy();
     expect(screen.getByRole("searchbox", { name: "Search 2,295 phones" })).toBeTruthy();
   });
 
@@ -67,7 +67,7 @@ describe("loading", () => {
     start("/");
     expect(screen.getByText("Loading phones…")).toBeTruthy();
     expect(document.querySelectorAll(".pf-card-loading")).toHaveLength(24);
-    await screen.findByText("2 phones · prices are MSRP");
+    await screen.findByText("2 phones · lowest prices on idealo.it");
     expect(cards()).toHaveLength(2);
     expect(fetch).toHaveBeenCalledWith("/api/phones", expect.anything());
   });
@@ -75,7 +75,9 @@ describe("loading", () => {
   it("counts one phone in the singular and says how many a price sort leaves out", async () => {
     start("/", { initial: initial(response({ total: 1, items: [item("a-1")], hiddenBySort: 1500 })) });
     expect(
-      screen.getByText("1 phone · prices are MSRP · 1,500 without a € price are hidden while sorting by price"),
+      screen.getByText(
+        "1 phone · lowest prices on idealo.it · 1,500 without a € price are hidden while sorting by price",
+      ),
     ).toBeTruthy();
   });
 
@@ -90,7 +92,7 @@ describe("loading", () => {
     await screen.findByText("Couldn't load the phones");
     up = true;
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText("2 phones · prices are MSRP");
+    await screen.findByText("2 phones · lowest prices on idealo.it");
   });
 
   it("does not take an aborted request for a failure", async () => {
@@ -104,7 +106,7 @@ describe("loading", () => {
     });
     start("/");
     act(() => window.history.pushState(null, "", "/?ram=8"));
-    await screen.findByText("2 phones · prices are MSRP");
+    await screen.findByText("2 phones · lowest prices on idealo.it");
     expect(screen.queryByText("Couldn't load the phones")).toBeNull();
   });
 
@@ -115,7 +117,7 @@ describe("loading", () => {
     const { rerender } = start("/", { initial: initial() });
     rerender(<Catalogue initial={initial(response({ total: 9, items: [item("z-9")] }), "ram=8")} />);
     act(() => window.history.pushState(null, "", "/?ram=8"));
-    await screen.findByText("9 phones · prices are MSRP");
+    await screen.findByText("9 phones · lowest prices on idealo.it");
     expect(f).not.toHaveBeenCalled();
   });
 

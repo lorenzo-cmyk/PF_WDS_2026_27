@@ -120,7 +120,7 @@ export interface Phone {
   status?: string;
   /** picture.file: 160×212 JPEG on white */
   image?: string;
-  /** MSRP in €, e.g. "€279"; omit when the dataset has no EUR amount */
+  /** Lowest price on idealo.it in €, e.g. "€279"; omit when idealo has no offer for the phone */
   price?: string;
   /** Released in the last 90 days: shows the `new` badge next to the date */
   new?: boolean;

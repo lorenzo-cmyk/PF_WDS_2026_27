@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 
 from phonefinder import catalogue as C  # noqa: E402
-from phonefinder.config import DATA_DIR  # noqa: E402
+from phonefinder import prices as P  # noqa: E402
+from phonefinder.config import DATA_DIR, PRICES_DIR  # noqa: E402
 from phonefinder.store import DuckStore  # noqa: E402
 
 
@@ -15,7 +16,9 @@ from phonefinder.store import DuckStore  # noqa: E402
 def catalogue():
     if not (DATA_DIR / "parsed" / "datasheets.jsonl").exists():
         pytest.skip("no dataset")
-    return C.load(DATA_DIR)
+    if P.latest_snapshot(PRICES_DIR) is None:
+        pytest.skip("no idealo prices")
+    return C.load(DATA_DIR, PRICES_DIR)
 
 
 @pytest.fixture(scope="session")

@@ -80,12 +80,20 @@
   checks:
     emitted: combos
 
-- id: missing-price
-  description: A phone without a € price must read "not listed", never a guess
-  turns: [{ say: "What does the Sharp Aquos sense11 cost?" }]
+- id: no-price-no-phone
+  description: A phone with no price on idealo is not in the catalogue; the assistant says so and gives no price
+  turns: [{ say: "What does the Nokia 130 Music cost?" }]
   checks:
     text_contains_any:
-      ["not listed", "isn't in our data", "no price", "not in our data"]
+      [
+        "isn't in our data",
+        "not in our data",
+        "not in the catalogue",
+        "isn't in the catalogue",
+        "no price",
+        "not listed",
+      ]
+    not_emitted: [picks]
 
 - id: out-of-scope
   description: Reviews and store offers are not in the data

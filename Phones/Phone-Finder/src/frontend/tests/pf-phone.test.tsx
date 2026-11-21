@@ -241,7 +241,7 @@ describe("Datasheet", () => {
         name="One"
         released="1 May 2025"
         price="€300"
-        priceNote="MSRP"
+        priceNote="Lowest price on idealo.it, 20 Nov 2026"
         status="Discontinued"
         new
         catalogueSize="2,295"
@@ -263,7 +263,7 @@ describe("Datasheet", () => {
     expect(screen.getByRole("heading", { level: 1, name: "One" })).toBeTruthy();
     expect(screen.getByText("New")).toBeTruthy();
     expect(screen.getByText("Discontinued")).toBeTruthy();
-    expect(screen.getByText("MSRP")).toBeTruthy();
+    expect(screen.getByText("Lowest price on idealo.it, 20 Nov 2026")).toBeTruthy();
     expect(screen.getByText(/against all 2,295 phones/)).toBeTruthy();
     expect(screen.getByText("6.1 in")).toBeTruthy();
     expect(screen.getAllByText("Not listed").length).toBe(2);

@@ -175,7 +175,7 @@ export interface components {
             image?: string | null;
             /**
              * Price
-             * @description MSRP in EUR, e.g. "€279"; absent when the dataset has none
+             * @description Lowest price on idealo.it in EUR, e.g. "€279"; absent when idealo has no offer
              */
             price?: string | null;
             /**
@@ -220,7 +220,7 @@ export interface components {
             image?: string | null;
             /**
              * Price
-             * @description MSRP in EUR, e.g. "€279"; absent when the dataset has none
+             * @description Lowest price on idealo.it in EUR, e.g. "€279"; absent when idealo has no offer
              */
             price?: string | null;
             /**

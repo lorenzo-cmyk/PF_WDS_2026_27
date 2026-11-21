@@ -1,11 +1,20 @@
 # Phone Finder
 
 Part of the `gsmarena-datasheets` repository, next to `Datasheets/` (the scraper and parser whose
-output it reads). A web app for choosing a phone from our own catalogue: the 2,295 phones announced 2023–2026 in the
-scraped GSMArena dataset. Three surfaces: the **catalogue**, the **datasheet** (`/phone/<slug>`) and
+output it reads). A web app for choosing a phone from our own catalogue: the phones announced 2023–2026 in the scraped GSMArena
+dataset **that have a price on idealo** (654 of the 2,295 on the 2026-11-20 snapshot). Three surfaces: the **catalogue**, the **datasheet** (`/phone/<slug>`) and
 the **chat**. The UI implements the Phone Finder design system
 (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA); only the dataset's values are shown, and a
 missing value reads "Not listed".
+
+**Two sources, each for what it is good at.** Every technical fact comes from the GSMArena datasheets. The
+price comes from idealo.it (`../Prices/`), which is a good source for commercial facts and a poor one for
+technical ones (its specs are often wrong): from idealo the app takes the **lowest price** and its number of offers, and nothing else. A
+datasheet matches many idealo products (one per colour and memory size); the cheapest of them is its price, and
+the others are not shown. Next to it goes that product's number of offers; both are in the datasheet's price
+note, and the assistant's `phones` table has them as `price_eur` and `idealo_offers`. (idealo's ratings are left out: only
+about 290 of 654 phones have enough reviews to mean anything.) A phone with no valid idealo offer is **not in the catalogue at all**: not in the list, the chat, the counts or the
+assistant's tables, and `/phone/<slug>` is a 404 (the backend refuses to start without a Prices snapshot).
 
 ```
 src/backend    phonefinder/: the library (catalogue, DuckDB store, assistant, benchmarks), no web code;
@@ -23,18 +32,19 @@ the backend stays on `[::1]:8085` (`127.0.0.1` on a machine without IPv6). The d
 **1. Settings.** Copy `.env.example` to `.env` here (`Phone-Finder/.env`, untracked): the backend and the
 frontend both read it.
 
-| Variable                       | What                                                                                                                   | Default                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `OPENROUTER_API_KEY`           | Turns the LLM assistant on. Without it the scripted demo answers.                                                      | unset                                                                    |
-| `OPENROUTER_BASE_URL`          | The server the assistant talks to: OpenRouter, or any server with the same API.                                        | `https://openrouter.ai/api/v1`                                           |
-| `PHONE_FINDER_MODEL`           | The model id (it must support tool calling).                                                                           | `anthropic/claude-sonnet-4.5`                                            |
-| `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it. | `deny`                                                                   |
-| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.            | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
-| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                             | `8080`                                                                   |
-| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                               | `::1` (`127.0.0.1` without IPv6)                                         |
-| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                    | `8085`                                                                   |
-| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                            | `../Datasheets/data` here                                                |
-| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                            | `http://localhost:` plus the API port                                    |
+| Variable                       | What                                                                                                                                                                 | Default                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `OPENROUTER_API_KEY`           | Turns the LLM assistant on. Without it the scripted demo answers.                                                                                                    | unset                                                                    |
+| `OPENROUTER_BASE_URL`          | The server the assistant talks to: OpenRouter, or any server with the same API.                                                                                      | `https://openrouter.ai/api/v1`                                           |
+| `PHONE_FINDER_MODEL`           | The model id (it must support tool calling).                                                                                                                         | `anthropic/claude-sonnet-4.5`                                            |
+| `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.                                               | `deny`                                                                   |
+| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.                                                          | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
+| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                                                                           | `8080`                                                                   |
+| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                                                                             | `::1` (`127.0.0.1` without IPv6)                                         |
+| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                                                                  | `8085`                                                                   |
+| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                                                          | `../Datasheets/data` here                                                |
+| `PHONE_FINDER_PRICES_DIR`      | Prices' `data/parsed/` folder: the newest `<date>/` in it (`products.jsonl`, `matches.jsonl`) gives the prices and says which phones are in the catalogue. Required. | `../Prices/data/parsed` here                                             |
+| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                                                                          | `http://localhost:` plus the API port                                    |
 
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
@@ -123,7 +133,9 @@ search finds nothing, `didYouMean` offers the closest spelling from the catalogu
 count. The backend refuses to start, with a plain message, when the dataset isn't in the data folder.
 Pictures are cached for a day (`Cache-Control`), revalidated by ETag after that.
 
-Rules from the design system that live in the backend: EUR prices only, rounded (`€279`); `new` (released in the last 90 days, worked out per request) for the "New" badge; "Released" from
+Rules from the design system that live in the backend: EUR prices only, rounded (`€279`), the lowest on idealo.it
+(`prices.py`: matched products with at least one offer, the cheapest per phone; the snapshot's day is in the datasheet's
+price note, as prices change daily); `new` (released in the last 90 days, worked out per request) for the "New" badge; "Released" from
 `launch.status.released`, else "Announced"; Qualcomm part numbers dropped on cards; wired charging first,
 else wireless; highest refresh rate; slider stops and 32-bin histograms on the non-linear scales; IP68 or
 better = dust 6 and water 8 or 9; a price filter or price sort leaves phones without a € price out and
@@ -245,8 +257,8 @@ catalogue's size changed (2,295 phones, not 2,149). `bundle.reference.js` (the a
 not compared.
 
 Departures on purpose: a `new` flag on `Phone` and its badge on cards and datasheets (`components/pf/types.ts`,
-`phone.tsx`); prices are called MSRP, not "approximate", on cards, datasheets and in the chat (the brand book still
-says "approximate").
+`phone.tsx`); prices are "the lowest price on idealo.it", not MSRP or "approximate", on cards, datasheets and in the chat (the
+brand book still says "approximate"). The datasheet's own "Price" row (Misc) stays GSMArena's list price.
 
 To bring a newer version in, read these files of the artifact and copy them over, then run `npm run tokens`:
 

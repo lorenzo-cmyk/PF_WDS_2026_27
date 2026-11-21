@@ -1,5 +1,6 @@
 """The catalogue's search, facets and sort, and the datasheet text, on the real dataset."""
 
+import copy
 import re
 
 import pytest
@@ -52,11 +53,16 @@ def test_relax_says_what_removing_a_filter_brings_back(catalogue):
 
 
 def test_price_sort_leaves_out_unpriced_phones_and_counts_them(catalogue):
+    """The catalogue holds only priced phones, so nothing is hidden; the rule still holds for one without a price."""
     r = C.search(catalogue, C.Query(sort="price", dir="asc"))
-    unpriced = sum(1 for p in catalogue.phones if p.facts["price"] is None)
-    assert r["hiddenBySort"] == unpriced > 0 and r["total"] == len(catalogue.phones) - unpriced
+    assert r["hiddenBySort"] == 0 and r["total"] == len(catalogue.phones)
     prices = [catalogue.by_slug[s].facts["price"] for s in names(catalogue, r)]
     assert prices == sorted(prices)
+    cat = copy.deepcopy(catalogue)
+    for ph in cat.phones[:7]:
+        ph.facts["price"] = None
+    r = C.search(cat, C.Query(sort="price", dir="asc"))
+    assert r["hiddenBySort"] == 7 and r["total"] == len(cat.phones) - 7
 
 
 def test_sort_puts_phones_without_the_value_last(catalogue):
@@ -124,7 +130,7 @@ def test_datasheet_has_glance_and_groups(catalogue):
     )
     d = C.datasheet(catalogue, ph)
     assert [g["label"] for g in d["glance"]] == ["Price", "Battery", "Screen", "Weight"]
-    assert d["groups"] and d["fullName"] == ph.rec["name"] and d["priceNote"].startswith("MSRP")
+    assert d["groups"] and d["fullName"] == ph.rec["name"] and d["priceNote"].startswith("Lowest price on idealo.it")
 
 
 # Odd strings the formatter must never produce (see TODO: "render every datasheet and look for odd strings").
@@ -174,7 +180,7 @@ def test_the_datasheet_shows_euro_prices_only(catalogue):
         else:
             no_price += 1
             assert value is None, (ph.rec["slug"], value)
-    assert shown > 1000 and no_price > 100
+    assert shown > 300 and no_price > 30
 
 
 def test_new_means_released_in_the_last_three_months(catalogue):
@@ -226,7 +232,17 @@ def test_records_without_the_optional_schema_fields_still_render(catalogue):
         rec = ph.rec
         for path in OPTIONAL_FIELDS:
             rec = _without(rec, path)
-        facts = C._facts(rec)  # pylint: disable=protected-access
+        facts = C._facts(rec, ph.price)  # pylint: disable=protected-access
         assert fmt.card(rec)["slug"] == rec["slug"]
         assert fmt.table_cells(rec, facts)
         assert datasheet_groups(rec)
+
+
+def test_the_catalogue_is_the_phones_with_a_price_and_the_price_is_idealos_lowest(catalogue):
+    """facts, card, cells and the datasheet's note agree, and every phone has a price: one idealo has no offer for
+    is not in the catalogue."""
+    assert 500 < len(catalogue.phones) < 1000  # of the 2,295 datasheets
+    for ph in catalogue.phones:
+        assert ph.facts["price"] == ph.price.amount and ph.card["price"] == fmt.eur(ph.price.amount)
+        assert ph.cells["price"] == ph.card["price"] and C.price_note(ph)
+        assert C.datasheet(catalogue, ph)["priceNote"] == C.price_note(ph)

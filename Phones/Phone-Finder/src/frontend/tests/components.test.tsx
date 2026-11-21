@@ -8,7 +8,7 @@ afterEach(cleanup);
 const phone = { brand: "Google", name: "Pixel 9", released: "13 August 2024", price: "€899" };
 
 describe("PhoneCard", () => {
-  it("shows the date, the MSRP and a link to the datasheet", () => {
+  it("shows the date, the price and a link to the datasheet", () => {
     render(<PhoneCard {...phone} href="/phone/google-pixel-9" />);
     expect(screen.getByText("Released 13 August 2024")).toBeTruthy();
     expect(screen.getByText("€899")).toBeTruthy();

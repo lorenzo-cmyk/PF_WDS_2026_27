@@ -12,7 +12,7 @@ def events(resp):
 
 
 def test_health_and_stub_mode(client):
-    assert client.get("/api/health").json()["phones"] > 2000
+    assert client.get("/api/health").json()["phones"] > 500
     assert client.get("/api/chat/info").json() == {"mode": "stub"}
     ev = events(client.post("/api/chat", json={"text": "tell me about the iphone 15"}))
     assert ev[-1]["type"] == "done"

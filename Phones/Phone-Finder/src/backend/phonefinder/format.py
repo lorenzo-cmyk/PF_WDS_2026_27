@@ -181,13 +181,6 @@ def image_url(rec: dict) -> str | None:
     return "/images/" + f.split("/", 1)[1] if f else None
 
 
-def eur_amount(rec: dict) -> float | None:
-    for a in g(rec, "misc", "price", "amounts") or []:
-        if a["currency"] == "EUR":
-            return a["amount"]
-    return None
-
-
 def chipset_short(c: dict | None) -> str | None:
     """Card chipset: vendor + name, Qualcomm part numbers dropped."""
     if not c:
@@ -241,8 +234,8 @@ def status_text(rec: dict) -> str | None:
     return STATUS.get(g(rec, "launch", "status", "state"))
 
 
-def card(rec: dict) -> dict:
-    """PhoneCard props, as the PhoneCard README maps them."""
+def card(rec: dict, price: float | None = None) -> dict:
+    """PhoneCard props, as the PhoneCard README maps them. `price` is the lowest one on idealo, in euros."""
     specs: dict[str, Any] = {}
     chip = chipset_short(g(rec, "platform", "chipset", 0))
     if chip:
@@ -300,7 +293,6 @@ def card(rec: dict) -> dict:
     img = image_url(rec)
     if img:
         out["image"] = img
-    price = eur_amount(rec)
     if price is not None:
         out["price"] = eur(price)
     return out

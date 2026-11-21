@@ -1,7 +1,7 @@
 # Phone Finder TODO
 
-State on 2026-11-20: catalogue, datasheet and chat work end to end on the real dataset (2,295
-phones), on phones and laptops, light and dark. The chat answers with the LLM assistant (OpenRouter) when
+State on 2026-11-20: catalogue, datasheet and chat work end to end on the real dataset (654
+phones: those with an idealo price, of the 2,295 datasheets), on phones and laptops, light and dark. The chat answers with the LLM assistant (OpenRouter) when
 `OPENROUTER_API_KEY` is set, else with a scripted demo.
 
 Chrome only: no other browser is supported or tried.
@@ -9,12 +9,15 @@ Chrome only: no other browser is supported or tried.
 For internal use, by decision: no spend cap or per-client rate limit beyond the per-turn limits, no CI, and the chat's streamed events stay
 described by hand in `lib/chat.ts` (the HTTP responses have generated types, the events do not).
 
-Prices are euros only, and they are MSRP: the list prices of the datasheets, which can differ from store prices
-(discounts, promotions). The app calls them MSRP, never "approximate"; a phone without a € price simply has none
-listed. Other currencies are never shown, on cards, datasheets or in the assistant's answers. The design
-system's brand book still says "approximate" and "every phone is due to get a price": to correct there.
-A price filter or sort leaves out phones without a € price and says how many (the design system's READMEs
-that say such phones "go last" are the ones to correct).
+Prices are euros only, and each is the lowest price on idealo.it for the phone (Prices' matches, newest snapshot; see
+README): the app says "lowest price on idealo.it", never "approximate" or MSRP. **A phone with no valid idealo offer is
+not in the catalogue** (1,641 of 2,295 on the 2026-11-20 snapshot), so every phone has a price. Because of that the
+price filter's and sort's "N hidden, no price" handling never fires; it is kept in case a phone without a price is ever
+let in. Prices are those of the snapshot's day: a new Prices snapshot, like a new parse, needs a backend restart.
+The design system's brand book still says "approximate" and "every phone is due to get a price", and that the catalogue
+is every phone announced 2023–2026: to correct there.
+Prices' matching has gaps that now decide what is in the catalogue (see `Prices/TODO.md`): a phone idealo sells under
+another name, or one the matching did not place, silently drops out. Look at the unmatched list after each snapshot.
 
 Cards and datasheets show a "New" badge for phones released in the last 90 days (`catalogue.NEW_DAYS`).
 
