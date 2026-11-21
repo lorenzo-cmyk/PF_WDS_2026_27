@@ -15,17 +15,22 @@ Prices/
     plan.py         which slices the catalogue is read in (brands, split by year when too big)
     browser.py      Chrome through Playwright (the only module that imports it)
     catalog.py      page addresses, filter selections, checks that need no HTML parser
-    store.py        a slice folder (page files + manifest.json) and the plan, atomic writes
-    config.py       paths, category, years, delays
+    store.py        a slice folder (page files + manifest.json) and the plan
+    config.py       category, years, delays, Chrome
     errors.py       the exceptions that end a run
   src/parsers/
     products.py     parses a snapshot -> data/parsed/<date>/{slices,pages,products}.jsonl
     tiles.py        one product tile of a page -> its fields
     specs.py        the description under the title ("Smartphone 5G, 6,3 pollici, ...") <-> fields
     models.py       Pydantic models of the three documents (the JSON Schemas come from them)
-    schemas.py      writes schema/ from the models (--check: fail if out of date)
+    text.py         Italian numbers, whitespace
+  src/common/       what the stages share (they depend on it, and on nothing of each other
+                    but the parsers on the scraper's snapshot format)
+    paths.py        where the files are
+    files.py        writing files all or nothing, the newest snapshot folder
+    documents.py    pruning, validating with the model, reporting
     base_models.py  shared base model and field types
-    text.py         Italian numbers, whitespace, pruning
+  src/schemas.py    writes schema/ from every model (--check: fail if out of date)
   src/matching/
     cli.py          `uv run python -m src.matching`: match, apply overrides, validate, write
     match.py        decides per product: matched, ambiguous or unmatched
@@ -102,7 +107,7 @@ more, it is asked again after 15, 45 and 120 s and only then believed (with a wa
 ```sh
 uv run python -m src.parsers.products                       # the latest snapshot
 uv run python -m src.parsers.products --snapshot 2026-11-20
-uv run python -m src.parsers.schemas --check                # schema/ is up to date?
+uv run python -m src.schemas --check                # schema/ is up to date?
 ```
 
 Offline, from `data/snapshots/<date>/`, into `data/parsed/<date>/`:
@@ -169,7 +174,9 @@ the document as `facts`):
   (idealo's category 'Smartphone 4G' is wrong for a fifth of the phones: it calls an iPhone 16e
   a 4G smartphone). A fact only one side gives is not counted; a conflict weighs more than an
   agreement.
-- Phones that differ only by region (`(China)`) are one model unless the product says its market.
+- Phones that differ only by region (`(China)`) are one model unless the product says its market;
+  for the one that is the pick, the version sold in Italy comes first (`(Global)`, `(Europe)`), then
+  the one with no region in its name, then any other, unless it scores clearly lower.
 - A phone sold with more than one chipset (Galaxy A14 5G: Exynos 1330 or Dimensity 700; the S24
   and S26 too) agrees with a product that has any of them.
 - Idealo's year can be a year early (a phone announced in January 2024 listed as 2023), so a

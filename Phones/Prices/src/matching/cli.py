@@ -28,17 +28,15 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from pydantic import ValidationError
-
-from ..parsers.text import prune, report_validation
+from ..common.documents import prune, report_validation, validate as validate_documents
+from ..common.files import newest_folder, write_all
+from ..common.paths import PARSED_DIR, ROOT
 from .match import Decision, Matcher
 from .models import DOCUMENTS
 from .overrides import Override, OverridesError, load_overrides
 from .pool import Device, load_pool
 from .score import Candidate
 
-ROOT = Path(__file__).resolve().parents[2]
-PARSED_DIR = ROOT / "data" / "parsed"
 DATASHEETS_DIR = ROOT.parent / "Datasheets" / "data" / "parsed"
 OVERRIDES_FILE = ROOT / "overrides.tsv"
 SCHEMA = "idealo.match/1"
@@ -160,18 +158,7 @@ def build(
 
 def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
     """Every document through its model, which must not change it. -> (dumped, errors)."""
-    model = DOCUMENTS["matches"][1]
-    valid, errors = [], []
-    for doc in docs:
-        try:
-            dumped = model.model_validate(doc).model_dump(by_alias=True, exclude_none=True)
-        except ValidationError as error:
-            errors.append(f"{doc['idealo_id']}: {error}")
-            continue
-        if json.dumps(dumped, sort_keys=True) != json.dumps(doc, sort_keys=True):
-            errors.append(f"{doc['idealo_id']}: changed by the model (types coerced?)")
-        valid.append(dumped)
-    return valid, errors
+    return validate_documents(docs, DOCUMENTS["matches"][1], "match")
 
 
 def review_rows(docs: list[dict]) -> list[str]:
@@ -232,22 +219,16 @@ def table(docs: list[dict], products: list[dict]) -> str:
 
 
 def write(docs: list[dict], review: list[str], directory: Path, csv_text: str = "") -> None:
-    """Write the files atomically."""
+    """Write the three files, all or none."""
     directory.mkdir(parents=True, exist_ok=True)
-    texts = {
-        "matches.jsonl": "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in docs),
-        "review.tsv": "\n".join(review) + "\n",
-        "matches.csv": csv_text,
-    }
-    parts = {name: directory / f"{name}.part" for name in texts}
-    try:
-        for name, text in texts.items():
-            parts[name].write_text(text, encoding="utf-8")
-        for name, tmp in parts.items():
-            tmp.replace(directory / name)
-    finally:
-        for tmp in parts.values():
-            tmp.unlink(missing_ok=True)
+    write_all(
+        {
+            directory
+            / "matches.jsonl": "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in docs),
+            directory / "review.tsv": "\n".join(review) + "\n",
+            directory / "matches.csv": csv_text,
+        }
+    )
 
 
 def report(docs: list[dict]) -> None:
@@ -268,10 +249,10 @@ def report(docs: list[dict]) -> None:
 
 def latest_snapshot() -> Path:
     """The newest folder of data/parsed/ that has products.jsonl."""
-    found = sorted(p for p in PARSED_DIR.glob("*") if (p / "products.jsonl").is_file())
+    found = newest_folder(PARSED_DIR, "products.jsonl")
     if not found:
         raise SystemExit(f"no parsed snapshot in {PARSED_DIR}: run src.parsers.products first")
-    return found[-1]
+    return found
 
 
 def main(argv: list[str] | None = None) -> int:

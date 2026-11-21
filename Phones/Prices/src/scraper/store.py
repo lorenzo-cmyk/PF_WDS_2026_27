@@ -2,19 +2,12 @@
 
 import hashlib
 import json
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..common.files import write_all
 from .catalog import Selection, count_items, page_filename, page_url, pages_for
 from .plan import Plan, Slice
-
-
-def _write_atomic(path: Path, data: bytes) -> None:
-    """Write through a temporary file so an interruption never leaves a half-written file."""
-    tmp = path.with_name(path.name + ".part")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
 
 
 class Snapshot:
@@ -46,7 +39,7 @@ class Snapshot:
         """Store one page, then record it; the page file always lands before its manifest entry."""
         self.directory.mkdir(parents=True, exist_ok=True)
         filename = page_filename(number)
-        _write_atomic(self.directory / filename, body)
+        write_all({self.directory / filename: body})
         entry = {
             "url": page_url(number, self.selection),
             "file": filename,
@@ -103,7 +96,7 @@ class Snapshot:
             "ended": self.ended,
             "pages": {str(number): self.pages[number] for number in sorted(self.pages)},
         }
-        _write_atomic(self.manifest_path, json.dumps(raw, indent=2).encode("utf-8") + b"\n")
+        write_all({self.manifest_path: json.dumps(raw, indent=2) + "\n"})
 
 
 def write_plan(directory: Path, plan: Plan) -> None:
@@ -117,7 +110,7 @@ def write_plan(directory: Path, plan: Plan) -> None:
             for s in plan.slices
         ],
     }
-    _write_atomic(directory / "plan.json", json.dumps(raw, indent=2).encode("utf-8") + b"\n")
+    write_all({directory / "plan.json": json.dumps(raw, indent=2) + "\n"})
 
 
 def read_plan(directory: Path) -> Plan | None:

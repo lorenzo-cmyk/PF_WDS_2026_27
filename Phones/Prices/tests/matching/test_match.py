@@ -84,6 +84,23 @@ def test_a_name_written_with_other_spaces_is_still_a_candidate():
     assert reverse.status == "matched" and reverse.best.device.gsmarena_id == 1
 
 
+def test_the_version_sold_in_italy_wins_over_an_unmarked_one():
+    phones = [
+        device(1, "Acme Phone 1"),
+        device(2, "Acme Phone 1", region="global"),
+        device(3, "Acme Phone 1", region="china"),
+    ]
+    found = matcher(*phones).decide(product("Acme Phone 1"))
+    assert found.status == "matched" and found.best.device.gsmarena_id == 2
+    assert not found.others
+    # not at a clearly worse score: a Global version whose display is another one's loses
+    worse = [device(1, "Acme Phone 1"), device(2, "Acme Phone 1", region="global", inches=9.0)]
+    assert matcher(*worse).decide(product("Acme Phone 1")).best.device.gsmarena_id == 1
+    # and not when the product says its market
+    china = product("Acme Phone 1", market="China-Version")
+    assert matcher(*phones).decide(china).best.device.gsmarena_id == 3
+
+
 def test_a_brand_with_no_phones_has_no_candidates():
     found = matcher(device(1, "Acme Phone 1")).decide(product("Other Thing 1", brand="Other"))
     assert found.status == "unmatched" and found.best is None and not found.others

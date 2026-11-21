@@ -2,7 +2,7 @@
 Pydantic models of the documents written by products.py (slices, pages, products in
 data/parsed/<snapshot>/). The JSON Schemas in schema/ are generated from them.
 
-Same rules as base_models.py: optional fields are omitted, never null. Flags (from_price,
+Same rules as common/base_models.py: optional fields are omitted, never null. Flags (from_price,
 expandable_memory) appear only when true.
 """
 
@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
-from .base_models import (
+from ..common.base_models import (
     Model,
     PosInt,
     PosNumber,

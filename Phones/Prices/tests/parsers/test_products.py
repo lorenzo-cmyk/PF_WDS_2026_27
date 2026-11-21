@@ -136,6 +136,28 @@ def test_a_slice_whose_tiles_are_fewer_than_announced_is_a_problem(snapshots, ca
     assert "the slices announce 40 products, the catalogue 3" in out
 
 
+def test_an_unknown_announced_count_is_the_plans(snapshots, capsys):
+    directory = build_snapshot(snapshots, {"apple-1860030": APPLE}, 3)
+    manifest = directory / "apple-1860030" / "manifest.json"
+    raw = json.loads(manifest.read_text())
+    raw["total"] = None  # the site had not said: the manifest has the key with null
+    manifest.write_text(json.dumps(raw))
+    plan = directory / "plan.json"
+    raw = json.loads(plan.read_text())
+    raw["slices"][0]["count"] = 40
+    plan.write_text(json.dumps(raw))
+    assert products.main([]) == 1
+    assert "3 tiles, the site announced 40" in capsys.readouterr().out
+
+
+def test_a_page_file_that_is_missing_is_a_problem(snapshots, capsys):
+    directory = build_snapshot(snapshots, {"apple-1860030": APPLE}, 3)
+    (directory / "apple-1860030" / "page-0001.html").unlink()
+    assert products.main([]) == 1  # reported, files written, not a traceback
+    assert "page-0001.html: the manifest lists it, the file is not there" in capsys.readouterr().out
+    assert (snapshots / "parsed" / "2026-11-20" / "products.jsonl").exists()
+
+
 def test_a_slice_never_fetched_is_a_problem(snapshots, capsys):
     directory = build_snapshot(snapshots, {"apple-1860030": APPLE, "other-1860031": APPLE})
     (directory / "other-1860031" / "manifest.json").unlink()

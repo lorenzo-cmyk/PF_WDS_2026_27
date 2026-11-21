@@ -1,10 +1,7 @@
 """Where things live and how the idealo.it catalogue is addressed."""
 
-from pathlib import Path
+from ..common.paths import DATA_DIR, SNAPSHOTS_DIR
 
-ROOT = Path(__file__).resolve().parents[2]  # Prices/
-DATA_DIR = ROOT / "data"
-SNAPSHOTS_DIR = DATA_DIR / "snapshots"
 PROFILE_DIR = DATA_DIR / "chrome-profile"  # Chrome's user data dir, kept between runs
 
 SITE = "https://www.idealo.it"

@@ -24,6 +24,8 @@ SPARSE_ACCEPT, SPARSE_MARGIN = 3.0, 4.0  # a phone far ahead of all the others i
 # little is known about it (a new phone: few facts to agree on), if the name is right
 EXACT_ACCEPT = 1.0  # a phone with exactly the product's name needs only this much
 # a phone with the product's name is not it if one of these contradicts it
+# the regions GSMArena marks a phone with that are the one sold in Italy
+IDEALO_REGIONS = frozenset({"global", "europe", "emea"})
 CONTRADICTIONS = frozenset({"inches", "battery_mah", "chipset", "generation"})
 HIGH_SCORE, HIGH_MARGIN = 8.0, 2.0
 MODEL_WORD_NAMES = 60  # a word in this many GSMArena names is a model word (Pro, Ultra, ...)
@@ -93,7 +95,7 @@ class Matcher:
             for device in found.values()
             if shares_name(mine, self.words[device.gsmarena_id])
         ]
-        return sorted(scored, key=lambda c: (-c.score, c.device.region is not None))
+        return sorted(scored, key=lambda c: (-c.score, region_rank(c)))
 
     def score_one(self, product: dict, device: Device) -> Candidate:
         """The score of one given phone for the product (for a person's override)."""
@@ -160,9 +162,19 @@ def _exact_name_first(ranked: list[Candidate]) -> tuple[list[Candidate], bool]:
     return [exact[0]] + [c for c in ranked if c is not exact[0]], True
 
 
+def region_rank(candidate: Candidate) -> int:
+    """Which regional version is the better pick for an Italian shop: a global or European one,
+    then one with no region in its name, then any other (China, India, ...)."""
+    region = candidate.device.region
+    if region is None:
+        return 1
+    return 0 if region in IDEALO_REGIONS else 2
+
+
 def _one_per_model(ranked: list[Candidate], product: dict) -> list[Candidate]:
     """Phones with the same name are regional versions of one model: keep the best of them,
-    preferring the plain one unless the product says it is a regional version."""
+    preferring the version sold in Italy (see `region_rank`) unless the product says it is a
+    regional version, or the better-ranked one scores clearly lower."""
     says_region = bool(product["specs"].get("market"))
     kept: dict[str, Candidate] = {}
     for candidate in ranked:
@@ -170,8 +182,7 @@ def _one_per_model(ranked: list[Candidate], product: dict) -> list[Candidate]:
         current = kept.get(key)
         if current is None or (
             not says_region
-            and current.device.region is not None
-            and candidate.device.region is None
+            and region_rank(candidate) < region_rank(current)
             and candidate.score >= current.score - 0.5
         ):
             kept[key] = candidate

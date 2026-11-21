@@ -32,16 +32,14 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from pydantic import ValidationError
-
+from ..common.documents import prune, report_validation, validate as validate_documents
+from ..common.files import newest_folder, write_all
+from ..common.paths import PARSED_DIR, ROOT, SNAPSHOTS_DIR
 from ..scraper.store import read_plan
 from .models import DOCUMENTS
-from .text import prune, report_validation
 from .tiles import page_product_ids, parse_tile, split_tiles
 
-ROOT = Path(__file__).resolve().parents[2]
-SNAPSHOTS_DIR = ROOT / "data" / "snapshots"
-OUT_DIR = ROOT / "data" / "parsed"
+OUT_DIR = PARSED_DIR
 SCHEMA_VERSION = {
     "slices": "idealo.slice/1",
     "pages": "idealo.page/1",
@@ -74,10 +72,16 @@ def _page_doc(snapshot: str, one, number: int, entry: dict, ids: list[int]) -> d
     }
 
 
-def parse_page(directory: Path, one, entry: dict) -> tuple[list[tuple[int, dict]], list[str]]:
-    """One saved page -> (its tiles with their position on the page, problems with it)."""
+def parse_page(
+    directory: Path, one, entry: dict
+) -> tuple[list[tuple[int, dict]] | None, list[str]]:
+    """One saved page -> (its tiles with their position on the page, problems with it); no tiles
+    (None) when the file is not there: there is no page to describe."""
     file = f"{one.key}/{entry['file']}"
-    raw = (directory / entry["file"]).read_bytes()
+    try:
+        raw = (directory / entry["file"]).read_bytes()
+    except FileNotFoundError:
+        return None, [f"{file}: the manifest lists it, the file is not there"]
     problems = []
     if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
         problems.append(f"{file}: does not match its sha256 in the manifest")
@@ -136,11 +140,16 @@ def parse_slice(
     """One slice folder -> (slice doc, page docs, product docs, problems)."""
     problems: list[str] = []
     manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    announced = manifest.get("total", one.count)
+    # the manifest has the key with null while the site has not said: the plan knows then
+    announced = manifest.get("total")
+    if announced is None:
+        announced = one.count
     pages, products = [], []
     for number, entry in sorted((int(n), e) for n, e in manifest["pages"].items()):
         tiles, more = parse_page(directory, one, entry)
         problems += more
+        if tiles is None:
+            continue
         doc = _page_doc(snapshot, one, number, entry, [t["id"] for _, t in tiles])
         pages.append({**doc, "announced": announced})
         products += [_product_doc(snapshot, one, doc, at, t) for at, t in tiles]
@@ -203,35 +212,21 @@ def validate(out: dict[str, list[dict]]) -> tuple[dict[str, list[dict]], list[st
     -> (documents as dumped by the models, in schema field order; error messages)."""
     valid, errors = {}, []
     for name, docs in out.items():
-        model = DOCUMENTS[name][1]
-        valid[name] = []
-        for doc in docs:
-            key = doc.get("id") or doc.get("file") or doc.get("key")
-            try:
-                dumped = model.model_validate(doc).model_dump(by_alias=True, exclude_none=True)
-            except ValidationError as error:
-                errors.append(f"{name} {key}: {error}")
-                continue
-            if json.dumps(dumped, sort_keys=True) != json.dumps(doc, sort_keys=True):
-                errors.append(f"{name} {key}: changed by the model (types coerced?)")
-            valid[name].append(dumped)
+        valid[name], found = validate_documents(docs, DOCUMENTS[name][1], name)
+        errors += found
     return valid, errors
 
 
 def write(out: dict[str, list[dict]], directory: Path) -> None:
-    """Write each collection atomically."""
+    """Write each collection, all or none."""
     directory.mkdir(parents=True, exist_ok=True)
-    parts = {name: directory / f"{name}.jsonl.part" for name in out}
-    try:
-        for name, docs in out.items():  # every file is complete before the first is replaced
-            with parts[name].open("w", encoding="utf-8") as handle:
-                for doc in docs:
-                    handle.write(json.dumps(doc, ensure_ascii=False) + "\n")
-        for name, tmp in parts.items():
-            tmp.replace(directory / f"{name}.jsonl")
-    finally:
-        for tmp in parts.values():  # what is left of a failed write
-            tmp.unlink(missing_ok=True)
+    write_all(
+        {
+            directory
+            / f"{name}.jsonl": "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in docs)
+            for name, docs in out.items()
+        }
+    )
 
 
 def report(out: dict[str, list[dict]]) -> None:
@@ -255,11 +250,11 @@ def report(out: dict[str, list[dict]]) -> None:
 
 
 def latest_snapshot() -> Path:
-    """The newest dated folder of data/snapshots/."""
-    found = sorted(p for p in SNAPSHOTS_DIR.glob("*") if (p / "plan.json").is_file())
+    """The newest dated folder of data/snapshots/ that has a plan."""
+    found = newest_folder(SNAPSHOTS_DIR, "plan.json")
     if not found:
         raise SystemExit(f"no snapshot with a plan.json in {SNAPSHOTS_DIR}")
-    return found[-1]
+    return found
 
 
 def main(argv: list[str] | None = None) -> int:

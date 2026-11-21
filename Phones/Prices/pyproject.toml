@@ -1,7 +1,7 @@
 [project]
 name = "gsmarena-prices"
 version = "0.1.0"
-description = "Raw HTML snapshot of the idealo.it smartphone catalogue (a real Chrome driven by Playwright) offline parsers to validated JSON Lines, and the matching of its products to GSMArena phones"
+description = "Raw HTML snapshot of the idealo.it smartphone catalogue (a real Chrome driven by Playwright), offline parsers to validated JSON Lines, and the matching of its products to GSMArena phones"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -31,6 +31,7 @@ target-version = ["py311"]
 
 [tool.pylint.main]
 ignore = [".venv"]
+py-version = "3.11"  # the floor of requires-python, not the interpreter that runs the checks
 
 [tool.pylint.format]
 max-line-length = 100

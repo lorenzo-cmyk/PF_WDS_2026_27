@@ -5,6 +5,8 @@
 import json
 from contextlib import contextmanager
 
+import pytest
+
 from src.scraper import cli
 from src.scraper.cli import EXIT_ERROR, EXIT_OK, EXIT_STOPPED
 from src.scraper.errors import BrowserError
@@ -43,6 +45,13 @@ def test_fetch_saves_into_a_snapshot_named_after_the_day(tmp_path, monkeypatch):
         "page-0001.html",
         "page-0002.html",
     ]
+
+
+@pytest.mark.parametrize("option", [["--max-pages", "0"], ["--max-pages", "-3"], ["--delay", "-1"]])
+def test_a_limit_that_would_fetch_nothing_is_refused(tmp_path, option, capsys):
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["fetch", *option], browser=factory(None), root=tmp_path)
+    assert stop.value.code == 2 and "error" in capsys.readouterr().err
 
 
 def test_fetch_exits_2_when_blocked(tmp_path, monkeypatch):

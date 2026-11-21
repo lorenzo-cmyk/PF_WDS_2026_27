@@ -8,11 +8,12 @@ from datetime import date
 from pathlib import Path
 from typing import Callable, Sequence
 
+from ..common.files import newest_folder
 from . import config
 from .browser import open_chrome
+from .catalog import fits
 from .errors import Blocked, ScraperError
 from .fetch import Fetcher, fetch_catalog
-from .catalog import fits
 from .store import Snapshot, read_plan
 
 log = logging.getLogger("prices")
@@ -20,6 +21,22 @@ log = logging.getLogger("prices")
 EXIT_OK, EXIT_ERROR, EXIT_STOPPED = 0, 1, 2
 
 BrowserFactory = Callable[..., AbstractContextManager[Fetcher]]
+
+
+def _positive_int(text: str) -> int:
+    """An --max-pages value: 1 or more (0 would fetch nothing and still end as a success)."""
+    number = int(text)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"{text} is not 1 or more")
+    return number
+
+
+def _not_negative(text: str) -> float:
+    """A --delay value: 0 or more seconds."""
+    seconds = float(text)
+    if seconds < 0:
+        raise argparse.ArgumentTypeError(f"{text} is negative")
+    return seconds
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -30,7 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = commands.add_parser("fetch", help="save the catalogue pages as raw HTML")
     fetch.add_argument("--snapshot", help="snapshot name (default: today, YYYY-MM-DD)")
     fetch.add_argument("--refresh", action="store_true", help="download saved pages again")
-    fetch.add_argument("--max-pages", type=int, metavar="N", help="stop each slice after page N")
+    fetch.add_argument(
+        "--max-pages", type=_positive_int, metavar="N", help="stop each slice after page N"
+    )
     fetch.add_argument(
         "--only",
         metavar="KEYS",
@@ -38,7 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fetch.add_argument(
         "--delay",
-        type=float,
+        type=_not_negative,
         default=config.DELAY_SECONDS,
         metavar="SECONDS",
         help="pause between pages, up to %(default)s x1.5 (default %(default)s)",
@@ -58,11 +77,6 @@ def build_parser() -> argparse.ArgumentParser:
     status = commands.add_parser("status", help="what a snapshot holds and what is missing")
     status.add_argument("--snapshot", help="snapshot name (default: the latest)")
     return parser
-
-
-def _latest_snapshot(root: Path) -> str | None:
-    names = sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
-    return names[-1] if names else None
 
 
 def cmd_fetch(args: argparse.Namespace, browser: BrowserFactory, root: Path) -> int:
@@ -102,7 +116,8 @@ def cmd_fetch(args: argparse.Namespace, browser: BrowserFactory, root: Path) -> 
 
 def cmd_status(args: argparse.Namespace, root: Path) -> int:
     """`status`: what a snapshot holds."""
-    name = args.snapshot or _latest_snapshot(root)
+    latest = newest_folder(root, "plan.json")
+    name = args.snapshot or (latest.name if latest else None)
     plan = read_plan(root / name) if name else None
     if plan is None:
         print("no snapshot with a plan yet: run `fetch` first")

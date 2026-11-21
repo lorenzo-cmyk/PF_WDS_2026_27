@@ -1,4 +1,4 @@
-"""The Pydantic models and the JSON Schemas generated from them (models.py, schemas.py)."""
+"""The Pydantic models and the JSON Schemas generated from them (models.py, src/schemas.py)."""
 
 # pylint: disable=missing-function-docstring  # the test names say what they check
 
@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.matching.models import DOCUMENTS as MATCH_DOCUMENTS
-from src.parsers import schemas
+from src import schemas
 from src.parsers.models import DOCUMENTS, Product
 
 PRODUCT = {
@@ -74,7 +74,7 @@ def test_every_document_has_a_schema_file_that_is_up_to_date():
         f"{name}.schema.json" for name, _ in (*DOCUMENTS.values(), *MATCH_DOCUMENTS.values())
     }
     for path, content in files.items():
-        assert path.read_text(encoding="utf-8") == content, f"{path.name}: run src.parsers.schemas"
+        assert path.read_text(encoding="utf-8") == content, f"{path.name}: run src.schemas"
 
 
 def test_schemas_main_check_and_write(monkeypatch, tmp_path, capsys):

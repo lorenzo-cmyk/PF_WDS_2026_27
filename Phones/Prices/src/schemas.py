@@ -2,8 +2,8 @@
 Writes every JSON Schema in schema/ from the Pydantic models (parsers/models.py and
 matching/models.py).
 
-    uv run python -m src.parsers.schemas            # write schema/*.schema.json
-    uv run python -m src.parsers.schemas --check    # fail if schema/ is out of date
+    uv run python -m src.schemas            # write schema/*.schema.json
+    uv run python -m src.schemas --check    # fail if schema/ is out of date
 """
 
 from __future__ import annotations
@@ -11,14 +11,13 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-
 from pydantic.json_schema import GenerateJsonSchema
 
-from .base_models import Model
-from ..matching.models import DOCUMENTS as MATCH_DOCUMENTS
-from .models import DOCUMENTS
+from .common.base_models import Model
+from .common.paths import ROOT
+from .matching.models import DOCUMENTS as MATCH_DOCUMENTS
+from .parsers.models import DOCUMENTS
 
-ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "schema"
 SCHEMA_ID = "urn:idealo-prices:{}"
 
@@ -69,7 +68,7 @@ def main() -> int:
         if "--check" in sys.argv:
             if current != content:
                 stale += 1
-                print(f"{path.relative_to(ROOT)} is out of date: run python -m src.parsers.schemas")
+                print(f"{path.relative_to(ROOT)} is out of date: run python -m src.schemas")
         elif current != content:
             path.parent.mkdir(exist_ok=True)
             path.write_text(content, encoding="utf-8")

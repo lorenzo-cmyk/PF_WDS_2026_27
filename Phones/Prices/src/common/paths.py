@@ -1,0 +1,8 @@
+"""Where the subproject keeps its files."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]  # Prices/
+DATA_DIR = ROOT / "data"
+SNAPSHOTS_DIR = DATA_DIR / "snapshots"  # raw pages (src.scraper)
+PARSED_DIR = DATA_DIR / "parsed"  # typed documents (src.parsers, src.matching)

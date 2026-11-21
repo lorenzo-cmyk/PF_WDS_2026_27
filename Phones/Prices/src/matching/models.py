@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
-from ..parsers.base_models import Model, PosInt, SnapshotDate, Text
+from ..common.base_models import Model, PosInt, SnapshotDate, Text
 
 FactName = Literal[
     "inches", "battery_mah", "chipset", "memory", "camera_mp", "generation", "year", "region"

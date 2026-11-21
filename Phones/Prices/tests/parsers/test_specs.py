@@ -5,7 +5,8 @@
 import pytest
 
 from src.parsers.specs import parse_specs, rebuild, split_items
-from src.parsers.text import it_format, it_number, prune, squash
+from src.common.documents import prune
+from src.parsers.text import it_format, it_number, squash
 
 DESCRIPTIONS = [
     "Smartphone 5G, 6,3 pollici, 120 Hz, 48 MP, RAM 8 GB, A19, iOS 26, 3.692 mAh",
