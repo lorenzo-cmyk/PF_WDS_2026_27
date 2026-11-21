@@ -41,7 +41,7 @@ Prices/
   data/             the snapshots and the Chrome profile (not in git)
 ```
 
-Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+), started as a
+Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.11+), started as a
 module from `Prices/`. It needs Google Chrome (or Chromium) installed: Playwright drives that
 browser, so there is nothing to `playwright install`.
 
