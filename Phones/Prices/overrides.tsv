@@ -16,9 +16,9 @@
 210262685	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
 210263144	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
 210263126	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
-209532774	14588	A6k 4G: GSMArena names it A6k
-209533345	14588	A6k 4G: GSMArena names it A6k
-209532020	14588	A6k 4G: GSMArena names it A6k
+209532774	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
+209533345	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
+209532020	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
 212294193	14751	Reno16 F, not FS: the name says F
 211591799	14747	Reno16 (not F/FS)
 211719901	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
