@@ -1,0 +1,100 @@
+# Matches decided by a person, kept in git. They win over the algorithm (src/matching).
+#
+#   idealo_id <TAB> gsmarena_id | none <TAB> note (optional)
+#
+# "none": the product has no phone on GSMArena (it leaves the review list).
+# The list to look at is data/parsed/<snapshot>/review.tsv.
+
+215067311	14840	Wave 2C in a colour; its siblings match the same phone
+203684314	12640	KingKong 8: the name is this phone's, the chipset and memory differ in the data
+203683637	12640	KingKong 8: the name is this phone's, the chipset and memory differ in the data
+208668597	14204	S200 Ultra: the name is this phone's (the chipset differs in the data)
+208668521	14204	S200 Ultra: the name is this phone's (the chipset differs in the data)
+209056272	14231	Magic8 Pro: the name is this phone's (battery differs by market)
+209561175	14432	Edge 70 Fusion in Pantone colours
+209561148	14432	Edge 70 Fusion in Pantone colours
+210262685	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
+210263144	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
+210263126	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
+209532774	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
+209533345	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
+209532020	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
+212294193	14751	Reno16 F, not FS: the name says F
+211591799	14747	Reno16 (not F/FS)
+211719901	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
+211720115	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
+211720136	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
+205102280	12905	V40 SE: the name says SE, not Lite
+205102282	12905	V40 SE: the name says SE, not Lite
+205102281	12905	V40 SE: the name says SE, not Lite
+212205232	14710	V70 Lite 5G
+212211155	14561	Y21 5G sold with a charger and headphones
+214205558	14305	V80 Pro is the Blade V80 Pro
+212938595	14305	V80 Pro is the Blade V80 Pro
+214205568	14305	V80 Pro is the Blade V80 Pro
+206507146	13708	Focus 2 Ultra, not the Focus Pro
+206507100	13708	Focus 2 Ultra, not the Focus Pro
+206507238	13708	Focus 2 Ultra, not the Focus Pro
+208320209	13711	Neo 3 in a colour
+205489961	13496	Red Magic 10 Pro, not the Pro+
+205489967	13496	Red Magic 10 Pro, not the Pro+
+205547163	13507	the name 'Moto G158GB/256GB' is G15 + 8GB/256GB
+207652281	13691	Armor 34 Pro in a colour
+204320795	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+204320816	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+206921905	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+206921906	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
+203816077	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
+203816080	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
+206184322	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
+206184356	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
+205901414	none	GSMArena has no such phone (the closest one is another model): Blade A35e
+206250973	none	GSMArena has no such phone (the closest one is another model): Blade A35e
+205901330	none	GSMArena has no such phone (the closest one is another model): Blade A35e
+202269948	none	GSMArena has no such phone (the closest one is another model): Gusto 3
+202269949	none	GSMArena has no such phone (the closest one is another model): Gusto 3
+202269950	none	GSMArena has no such phone (the closest one is another model): Gusto 3
+215066960	none	Emporia Flip LTE is not the 2014 Flip Basic
+209609874	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209609882	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209609877	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209609878	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209609875	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209609876	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209609879	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209609881	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
+209560623	14432	Edge 70 Fusion, not Edge 70 Plus: the name is exactly the Fusion's, 7,000 mAh like it
+209560882	14432	Edge 70 Fusion, not Edge 70 Plus: the name is exactly the Fusion's, 7,000 mAh like it
+210220462	14432	Edge 70 Fusion, not Edge 70 Plus: the name is exactly the Fusion's, 7,000 mAh like it
+209560878	14432	Edge 70 Fusion, not Edge 70 Plus: the name is exactly the Fusion's, 7,000 mAh like it
+209560879	14432	Edge 70 Fusion, not Edge 70 Plus: the name is exactly the Fusion's, 7,000 mAh like it
+214320647	14773	Nokia 235 4G (2026) is GSMArena's Nokia 235 4G 2nd Edition (2026)
+214319312	14773	Nokia 235 4G (2026) is GSMArena's Nokia 235 4G 2nd Edition (2026)
+214318890	14773	Nokia 235 4G (2026) is GSMArena's Nokia 235 4G 2nd Edition (2026)
+204510753	12927	Nokia 5310 (2024): name and 2.8 inch display are the 2024 phone's; idealo's chipset and battery are the 2020 phone's
+204510737	12927	Nokia 5310 (2024): name and 2.8 inch display are the 2024 phone's; idealo's chipset and battery are the 2020 phone's
+206092200	none	Oppo A60 5G: GSMArena only has the 4G A60 (Snapdragon 680), idealo's is a Dimensity 6300
+206092201	none	Oppo A60 5G: GSMArena only has the 4G A60 (Snapdragon 680), idealo's is a Dimensity 6300
+206092767	none	Oppo A60 5G: GSMArena only has the 4G A60 (Snapdragon 680), idealo's is a Dimensity 6300
+214000629	none	TCL K70 5G: Snapdragon 4 Gen 2 and 5G, GSMArena only has the K70 with Helio G100
+214000454	none	TCL K70 5G: Snapdragon 4 Gen 2 and 5G, GSMArena only has the K70 with Helio G100
+214000670	none	TCL K70 5G: Snapdragon 4 Gen 2 and 5G, GSMArena only has the K70 with Helio G100
+4919425	13201	Vivo Y28 is the Y28 4G (checked by hand); the specs idealo shows are the 2014 Y28's
+204635386	13201	Vivo Y28 is the Y28 4G (checked by hand); the specs idealo shows are the 2014 Y28's
+204635382	13201	Vivo Y28 is the Y28 4G (checked by hand); the specs idealo shows are the 2014 Y28's
+204681435	13300	TCL 50 Pro NxtPaper: the name and 8/512 GB are the 13300's (checked by hand); idealo's chipset is wrong
+204681461	13300	TCL 50 Pro NxtPaper: the name and 8/512 GB are the 13300's (checked by hand); idealo's chipset is wrong
+204681436	13300	TCL 50 Pro NxtPaper: the name and 8/512 GB are the 13300's (checked by hand); idealo's chipset is wrong
+202308124	11938	Telekom T-Phone Pro is the T-Mobile REVVL 6 Pro (checked by hand): 6/128 GB, Dimensity 700, 5,000 mAh
+205905286	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256
+205942151	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256
+205904827	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256
+207882061	13513	Blade V70 Vita is the Blade V70 Design (checked by hand): T606, 4/256 and 8/256 GB are the Design's; the V70 has no chipset listed and only 8/256
+205551636	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
+206318069	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
+205551638	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
+205551637	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
+206251923	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
+205551639	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
+205583281	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
+207821364	none	Oukitel WP53 Pro (checked by hand): GSMArena has the WP53 only; the Pro has 8/256 GB where the WP53 has 8/128
