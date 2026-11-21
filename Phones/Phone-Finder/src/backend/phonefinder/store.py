@@ -41,7 +41,7 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   status VARCHAR       NULL when available; else coming_soon, discontinued, cancelled, rumored
   price_eur DOUBLE     the lowest price on idealo.it in EUR (the cheapest offer of any version of the phone, seen on one
                        day), NULL when idealo has no offer for the phone; there is no list price (MSRP) here
-  idealo_offers INTEGER  how many sellers offer the cheapest version on idealo.it; NULL with price_eur
+  idealo_offers INTEGER  offers idealo lists for the cheapest version (not necessarily as many shops); NULL with price_eur
   screen_in DOUBLE     diagonal in inches
   weight_g DOUBLE
   battery_mah INTEGER  first battery listed

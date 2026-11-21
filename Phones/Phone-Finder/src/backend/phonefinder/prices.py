@@ -24,7 +24,7 @@ class Price:
     """The lowest price found for one phone."""
 
     amount: float  # EUR
-    offers: int  # how many sellers the cheapest product has
+    offers: int  # how many offers idealo lists for the cheapest product
     idealo_id: int
     snapshot: dt.date  # the day the pages were saved: prices change daily
 
