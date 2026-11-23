@@ -350,7 +350,7 @@ The tests never touch the network or `data/`: they build small synthetic pages i
 ## Known limits
 
 - **7 brands read fewer devices than the brand index declares** (Apple 153/154, Google 45/46,
-  Honor 355/359, Huawei 556/557, Motorola 710/712, Samsung 1470/1472, vivo 630/631: 12
+  Honor 355/359, Huawei 557/558, Motorola 710/712, Samsung 1470/1472, vivo 632/633: 12
   devices). They are not duplicates and the saved pages are complete (checked on every parse);
   the likely cause is products that gsmarena withdrew or renamed. `parsers.listings` prints it
   as a `warning:` and does not change its exit status. Not looked into any further.
@@ -363,6 +363,27 @@ The tests never touch the network or `data/`: they build small synthetic pages i
   `discover --refresh` gives pages that all come from one day.
 - **Not tested against the real sites** beyond the runs that built the snapshot: the test suite
   (`tests/`) uses synthetic pages and fake transports only.
+
+## Final snapshot: 2026-11-23
+
+The snapshot of 2026-11-23 is final. It was made with a full update (`discover --refresh`,
+`fetch`, `combos --refresh`), and then the parsers were run on it.
+
+- **Listings:** 127 brands, the brand index and 379 listing pages, all downloaded on
+  2026-11-23; every brand has its `.done` marker.
+- **Devices:** 14,999 on the brand pages; 2,870 announced 2023–2026 (2,300 phones, 570 tablets
+  and watches, which are listed but not fetched).
+- **Spec pages:** 2,300 of 2,300 phones, 1,947 from the Wayback Machine and 353 from gsmarena,
+  each with its picture (2,153 picture files, some shared by more than one phone). No phone
+  failed, and every page matches the sha256 in its provenance file. The 11 phones whose listing
+  showed specs newer than their saved page were downloaded again from gsmarena
+  (`fetch --refresh --no-wayback`).
+- **Combos:** the list updated on 2026/11/11 (downloaded on 2026-11-23): 563 phones, 554 matched
+  to a GSMArena slug; the other 9 are variants of a phone of the list.
+- **Parsers:** all exit with status 0, with no validation errors. `datasheets.jsonl` has 2,300
+  documents, with no parser errors and no unrecognized rows. The warnings that remain are the
+  12-device count gap (see Known limits), 4 device warnings, 9 datasheet warnings (prices in
+  another country, the review rows) and 1 combos item.
 
 ## Output (`data/`, not in git)
 

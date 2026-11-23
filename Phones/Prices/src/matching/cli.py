@@ -2,7 +2,7 @@
 Match the products of a parsed snapshot to GSMArena phones, offline:
 
     uv run python -m src.matching                          # the latest parsed snapshot
-    uv run python -m src.matching --snapshot 2026-11-20
+    uv run python -m src.matching --snapshot 2026-11-23
 
 Reads data/parsed/<snapshot>/products.jsonl (written by src.parsers.products) and the phones of
 Datasheets (../Datasheets/data/parsed/: devices.jsonl, datasheets.jsonl), applies the decisions

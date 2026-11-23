@@ -20,9 +20,6 @@ dev = [
 [tool.uv]
 # An application run as modules (`uv run python -m src.scraper ...`), not an installable package.
 package = false
-# Linux and macOS (where Chrome is driven in a visible window): the lock holds the wheels of those
-# only, which keeps it under 1000 lines
-environments = ["sys_platform == 'linux' or sys_platform == 'darwin'"]
 default-groups = ["dev"]
 
 [tool.pytest.ini_options]

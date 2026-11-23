@@ -46,9 +46,8 @@ Prices/
   data/             the snapshots and the Chrome profile (not in git)
 ```
 
-Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+; Linux and
-macOS), started as a
-module from `Prices/`. It needs Google Chrome (or Chromium) installed: Playwright drives that
+Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+), started as
+a module from `Prices/`. It needs Google Chrome (or Chromium) installed: Playwright drives that
 browser, so there is nothing to `playwright install`.
 
 ## Fetch
@@ -77,7 +76,7 @@ point) and rerunning on the same day resumes. A page already saved is not fetche
 it). Layout of a snapshot:
 
 ```
-data/snapshots/2026-11-20/
+data/snapshots/2026-11-23/
   plan.json                 the slices and the options suffix
   samsung-1860041-2025/     one folder per slice: page-0001.html ... and its manifest.json
 ```
@@ -107,7 +106,7 @@ more, it is asked again after 15, 45 and 120 s and only then believed (with a wa
 
 ```sh
 uv run python -m src.parsers.products                       # the latest snapshot
-uv run python -m src.parsers.products --snapshot 2026-11-20
+uv run python -m src.parsers.products --snapshot 2026-11-23
 uv run python -m src.schemas --check                # schema/ is up to date?
 ```
 
@@ -149,7 +148,7 @@ to the count the site announced.
 
 ```sh
 uv run python -m src.matching                          # the latest parsed snapshot
-uv run python -m src.matching --snapshot 2026-11-20
+uv run python -m src.matching --snapshot 2026-11-23
 ```
 
 Offline: reads `data/parsed/<date>/products.jsonl` and the phones of `../Datasheets/data/parsed/`
@@ -217,6 +216,23 @@ review list, not a failure.
 There is no ground truth to measure against: the score is checked by reading samples, and by the
 parser's own consistency (variants of a model get the same phone).
 
+## Uploading the data
+
+`data/` (git ignores it) is kept in the same S3 bucket as Datasheets' data, with rclone, under
+`gsmarena-datasheets/Prices/data`: every snapshot (the raw pages) and its parsed files, the
+matches included. The Chrome profile stays local. `sync` makes the bucket equal to the folder, so
+look at what it would delete first with `--dry-run` (old snapshots are kept on disk and in the
+bucket, nothing is deleted while both have them):
+
+```sh
+rclone sync data REMOTE:BUCKET/gsmarena-datasheets/Prices/data --dry-run -v \
+  --exclude "chrome-profile/**"
+```
+
+Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
+`--one-way`) to confirm that no file differs. Upload after the parsers and the matching have run,
+so that `parsed/<snapshot>/` is complete.
+
 ## Slices: the 14-page limit
 
 One listing is **14 pages × 36 tiles = 504 products at most**. The category says "3.376 prodotti"
@@ -225,13 +241,15 @@ with and without filters); the scraper reads that as the end of the listing, not
 So the catalogue is read in slices that each fit:
 
 - **Years.** Only the phones introduced in 2023–2026 (the "Introduzione sul mercato" filter), the
-  years of the datasheets snapshot, are wanted: 3,440 products.
+  years of the datasheets snapshot, are wanted: about 3,400 products.
 - **Brands.** One slice per brand ("Produttore") with the four years selected. A brand announcing
   more than 504 products (Samsung, Xiaomi) is split further, one slice per year.
 - **Checks.** A slice whose announced count still exceeds 504 is logged and listed by `status` as
-  *cut off*: its end is missing. The plan also records the product count of the whole 2023–2026
-  catalogue (3,434 at the time of writing, all of them in a brand slice), and both the plan step
-  and `status` say how many products fall in no slice.
+  *cut off*: its end is missing. A plan made by the current code also records the product count of
+  the whole 2023–2026 catalogue, and both the plan step and `status` say how many products fall in
+  no slice. The final snapshot, 2026-11-23, records 3,428 and its slices hold exactly 3,428
+  products, each counted by the parser against what its slice announced: no slice is cut off and
+  none is missing. (The 2026-11-20 plan predates that field; its slices held 3,434.)
 
 ## Why a real browser
 

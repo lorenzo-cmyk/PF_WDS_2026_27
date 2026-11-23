@@ -19,7 +19,7 @@ reported (the files are written): a page that does not match its manifest, a sli
 do not add up to the count the site announced.
 
     uv run python -m src.parsers.products                       # the latest snapshot
-    uv run python -m src.parsers.products --snapshot 2026-11-20
+    uv run python -m src.parsers.products --snapshot 2026-11-23
 """
 
 from __future__ import annotations
