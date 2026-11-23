@@ -213,8 +213,6 @@ OPTIONAL_FIELDS = [
 
 def _without(rec, path):
     """A copy of the record without the field at `path` (nothing happens where the record lacks it)."""
-    import copy
-
     out = copy.deepcopy(rec)
     node = out
     for key in path[:-1]:
