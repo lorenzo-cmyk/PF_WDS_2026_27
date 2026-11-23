@@ -8,19 +8,23 @@ run       the arms with no LLM (filters at several N, random) on a profile file:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import datetime as dt
 import json
 import random
 import sys
+import traceback
 from dataclasses import asdict
 from pathlib import Path
 
-from . import arms, profiles, report
+from . import arms, probe, profiles, report, simuser, verbal
 from .attributes import Scorer, slug
 from .oracle import Oracle
 
 ROOT = Path(__file__).resolve().parents[2]  # Evaluation/
 RUNS = ROOT / "runs"
+SIMULATOR = "anthropic/claude-opus-5.5"  # the simulated user's model by default (OpenRouter id)
+EXTRACTOR = "anthropic/claude-sonnet-5.5"  # the probe's extractor: one fixed model for every simulator
 
 
 def load_catalogue():
@@ -87,6 +91,63 @@ def cmd_run(a) -> None:
     print(report.table(report.COLUMNS, report.summary_rows(all_rows)))
 
 
+def cmd_persona(a) -> None:
+    for p in profiles.load(a.profiles)[: a.first]:
+        print(f"== {p.id} ({p.family}, vagueness {p.vagueness})")
+        print(simuser.instructions(p))
+        print(f"Opening: {verbal.opening(p)}")
+        print()
+
+
+def make_model(name: str):
+    """A model by its OpenRouter id, with Phone Finder's settings (key from its .env, provider policy)."""
+    from phonefinder.agent import make_model as pf_make_model
+
+    return pf_make_model(name)
+
+
+def cmd_probe(a) -> None:
+    ps = profiles.load(a.profiles)[: a.first]
+    records = asyncio.run(_probe_all(a, ps))
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    errors = [r for r in records if r.get("error")]
+    print(f"{len(records)} interviews ({len(errors)} failed) -> {a.out}\n")
+    for r in errors[:5]:
+        print(f"  {r['simulator']} {r['profile']}: {r['error'][:300]}")
+    print(report.table(report.PROBE_COLUMNS, report.probe_rows(records)))
+    for m in a.models:
+        done = [r for r in records if r["simulator"] == m and not r.get("error")]
+        cost = [r[k]["cost"] for r in done for k in ("simulator_usage", "extractor_usage") if r[k]["cost"] is not None]
+        sim_cost = sum(r["simulator_usage"]["cost"] or 0 for r in done)
+        print(
+            f"{m}: simulator ${sim_cost:.4f}, with extraction ${sum(cost):.4f}" if cost else f"{m}: cost not reported"
+        )
+
+
+async def _probe_all(a, ps) -> list[dict]:
+    """Every (simulator, profile) interview on one event loop, at most `a.jobs` at a time."""
+    gate = asyncio.Semaphore(a.jobs)
+
+    async def one(m, p):
+        async with gate:
+            try:
+                res = await probe.run_probe(p, make_model(m), make_model(a.extractor))
+                return {"simulator": m, "extractor": a.extractor, **res}
+            except Exception as e:  # pylint: disable=broad-exception-caught  # a failed interview is a result, logged
+                return {
+                    "simulator": m,
+                    "profile": p.id,
+                    "vagueness": p.vagueness,
+                    "error": f"{type(e).__name__}: {e}",
+                    "trace": traceback.format_exc(),
+                }
+
+    return list(await asyncio.gather(*(one(m, p) for m in a.models for p in ps)))
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m src.decision", description=__doc__.split("\n", 2)[2])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -107,6 +168,18 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "no-llm.jsonl")
     s.set_defaults(fn=cmd_run)
+    s = sub.add_parser("persona", help="the simulated user's instructions and opening")
+    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("--first", type=int, default=3)
+    s.set_defaults(fn=cmd_persona)
+    s = sub.add_parser("probe", help="interview simulated users and judge their fidelity")
+    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("-m", "--models", type=lambda v: v.split(","), default=[SIMULATOR])
+    s.add_argument("--extractor", default=EXTRACTOR)
+    s.add_argument("--first", type=int, default=12)
+    s.add_argument("-j", "--jobs", type=int, default=3)
+    s.add_argument("-o", "--out", type=Path, default=RUNS / "probe.jsonl")
+    s.set_defaults(fn=cmd_probe)
     return ap
 
 

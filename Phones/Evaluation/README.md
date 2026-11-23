@@ -26,6 +26,19 @@ The design, in one line per piece:
   attribute, the first N results, through Phone Finder's own `search`; it skips the phones its implicit
   constraints rule out, and breaks them only when it saw nothing else), and `random`, one phone among those that satisfy the
   profile.
+- **Verbal profiles** (`verbal.py`): the profile in words. The persona sheet is what the simulated user knows
+  about itself (budget, must-haves, limits, priorities in order with how much each matters, how it decides), the
+  same at both vagueness levels. The opening message comes from templates in code, seeded by the profile id:
+  low vagueness states everything, high vagueness one or two wishes in everyday words and no numbers. Implicit
+  constraints are in neither.
+- **Simulated user** (`simuser.py`): an LLM playing the person from its persona sheet. Its first message is the
+  fixed opening; then it answers briefly, as a non-expert, says only what it is asked at high vagueness, invents
+  no wishes, and replies `DONE` when it has been shown phones and has nothing to add. It never chooses.
+- **Fidelity probe** (`probe.py`): a fixed interviewer asks every simulated user the same five questions (what
+  matters most, budget, must-haves, size and weight, the camera as a distractor). A fixed extractor model writes
+  down the profile it hears, from the opening alone and from the whole interview, and that is compared with the
+  true profile: budget, must-haves, limits, top priority, recall and order (Kendall τ) of the priorities, and
+  wishes the user invented.
 - **Report** (`report.py`): one row per arm and family, with 95% intervals (Wilson for shares, a seeded bootstrap
   for means), plus the oracle's statistics and the brands of the best phones against the catalogue's (the
   reference for measuring brand bias).
@@ -43,9 +56,18 @@ uv sync
 uv run python -m src.decision profiles -n 300 --seed 1   # runs/profiles.jsonl and its .meta.json
 uv run python -m src.decision show --first 3 --top 5     # the oracle's top phones for the first profiles
 uv run python -m src.decision run -N 1,3,5,10,24         # random and filters@N, judged: runs/no-llm.jsonl
+uv run python -m src.decision persona --first 3          # the simulated user's instructions and opening
+uv run python -m src.decision probe --first 24 -m anthropic/claude-opus-5.5,google/gemini-4-neon
 ```
 
-Everything is seeded: the same profiles and seed give the same file, byte for byte. `runs/` is not tracked.
+The commands with no LLM are seeded: the same profiles and seed give the same file, byte for byte. `runs/` is not
+tracked.
+
+`probe` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env` or
+`Phone-Finder/src/backend/.env`; prompts kept off providers that train on them). Models are OpenRouter ids; the
+extractor is `anthropic/claude-sonnet-5.5` unless `--extractor` says otherwise. It runs `-j` interviews at a time
+(3 by default) on one event loop, caps each reply's tokens and retries on 402 and 429: OpenRouter reserves a
+request's worst-case cost against the key's credit while it runs, so many requests at once can be refused.
 
 ## Tests and lint
 
@@ -79,8 +101,32 @@ test reads the real dataset when the checkout has it.
 - The best phones lean to Xiaomi, Motorola and Realme; Apple is 2.0% of them (2.6% of the catalogue), Samsung
   below the top 12. This is the reference distribution for brand bias.
 
+## Simulated user: fidelity pilot (2026-11-23)
+
+The first 24 profiles (15 high vagueness, 9 low), two simulators from different families, Claude Sonnet 5.5 as
+the extractor:
+
+| simulator       | stage                | budget | must-haves | top priority | priority recall | order τ | invents |
+| --------------- | -------------------- | ------ | ---------- | ------------ | --------------- | ------- | ------- |
+| both (template) | opening, high        | 0%     | 13%        | 100%         | 0.42            | 1.00    | 0%      |
+| both (template) | opening, low         | 100%   | 100%       | 100%         | 1.00            | 0.93    | 0%      |
+| Claude Opus 5.5 | whole interview, all | 100%   | 100%       | 100%         | 1.00            | 1.00    | 0%      |
+| Gemini 4 Neon   | whole interview, all | 100%   | 100%       | 100%         | 1.00            | 1.00    | 0%      |
+
+- **The vagueness manipulation works**: a high-vagueness opening carries the top priority and 42% of the
+  priorities, no budget, and the must-haves only when there are none; a low one carries everything. (The
+  openings are templates, so the two simulators share these rows.)
+- **Both simulators are faithful when asked directly**: every field right after the interview, no invented wish
+  (the camera question gets "not really"). There is no simulator effect to see here, which also means the probe is
+  too easy to separate them: the open question is how they behave with a real assistant's questions.
+- **Cost**: $0.009 per interview with Claude Opus 5.5, $0.032 with Gemini 4 Neon (about 1,100 output tokens per
+  interview against 210: thinking). Replies are short with both (median 12 and 14 words).
+- Two artefacts found and fixed before this run: "lots of memory" read as storage (RAM and storage now have
+  distinct everyday names), and a satisficing user's "then the cheapest" counted as an invented priority on price
+  (price is one of its criteria, as for the oracle).
+
 ## Next
 
-The verbal profiles (text from the numbers, by vagueness), the simulated user (a fixed SoTA model, plus a check
-with a model of another family), and the LLM arms: bare LLM, LLM with the catalogue in the prompt, Phone Finder's
-assistant (with and without its questions), each on several assistant models.
+The LLM arms, each talking to the simulated user: Phone Finder's assistant (with and without its questions), a
+bare LLM (no tools, no data) and an LLM with the catalogue in the prompt, each on several assistant models. The
+assistant's structured questions (`ask_range`, `ask_choice`) are answered in code from the profile.

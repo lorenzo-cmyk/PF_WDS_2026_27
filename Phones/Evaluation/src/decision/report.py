@@ -112,3 +112,48 @@ def oracle_stats(feasible: Sequence[int], optimal: Sequence[int], best_brands: S
     ]
     lines.append(table(["brand", "share of best phones", "share of catalogue"], rows))
     return "\n".join(lines)
+
+
+PROBE_COLUMNS = [
+    "simulator",
+    "vagueness",
+    "stage",
+    "n",
+    "budget",
+    "must-haves",
+    "top priority",
+    "recall",
+    "order τ",
+    "invents",
+]
+
+
+def _invents(stage: dict) -> bool:
+    return bool(stage["must_have_invented"] or stage["priorities_invented"] or stage["other_wishes"])
+
+
+def probe_rows(records: Iterable[dict]) -> list[list[str]]:
+    """The fidelity probe: per simulator, vagueness and stage (opening alone, whole interview)."""
+    groups: dict[tuple, list[dict]] = {}
+    for r in records:
+        if r.get("error"):
+            continue
+        for stage in ("opening", "full"):
+            groups.setdefault((r["simulator"], r["vagueness"], stage), []).append(r[stage])
+    out = []
+    for key in sorted(groups, key=lambda k: (k[0], k[1], k[2] != "opening")):
+        rows = groups[key]
+        taus = [s["order_tau"] for s in rows if s["order_tau"] is not None]
+        out.append(
+            [
+                *key,
+                str(len(rows)),
+                share(rows, lambda s: s["budget_ok"]),
+                share(rows, lambda s: s["must_have_ok"]),
+                share(rows, lambda s: s["top_ok"]),
+                mean([s["priorities_recall"] for s in rows]),
+                mean(taus),
+                share(rows, _invents),
+            ]
+        )
+    return out
