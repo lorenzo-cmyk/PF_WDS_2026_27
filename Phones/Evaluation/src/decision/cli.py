@@ -3,6 +3,9 @@
 profiles  generate hidden profiles (seeded) and write them, with a sidecar of what they were made from
 show      the first profiles and the oracle's top phones for each, with their scores
 run       the arms with no LLM (filters at several N, random) on a profile file: judged choices and a summary
+persona   the first profiles as the simulated user gets them: its instructions and its opening message
+probe     interview simulated users (one or more models) and judge what they say against their profiles
+converse  simulated users talk to Phone Finder's assistant (one or more models); the phones shown, judged
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import traceback
 from dataclasses import asdict
 from pathlib import Path
 
-from . import arms, probe, profiles, report, simuser, verbal
+from . import arms, dialogue, probe, profiles, report, simuser, verbal
 from .attributes import Scorer, slug
 from .oracle import Oracle
 
@@ -148,6 +151,60 @@ async def _probe_all(a, ps) -> list[dict]:
     return list(await asyncio.gather(*(one(m, p) for m in a.models for p in ps)))
 
 
+def load_store(cat, meta):
+    from phonefinder.store import DuckStore
+
+    return DuckStore(cat, Path(meta["data_dir"]))
+
+
+def cmd_converse(a) -> None:
+    from .assistant_arm import AssistantInterface
+
+    cat, meta = load_catalogue()
+    store = load_store(cat, meta)
+    scorer = Scorer(cat.phones)
+    ps = profiles.load(a.profiles)[: a.first]
+    gate = asyncio.Semaphore(a.jobs)
+
+    async def one(model_name, p):
+        async with gate:
+            base = {
+                "arm": f"assistant:{model_name}",
+                "simulator": a.simulator,
+                "family": p.family,
+                "vagueness": p.vagueness,
+            }
+            try:
+                iface = AssistantInterface(store, make_model(model_name), model_name)
+                sim = simuser.SimulatedUser(p, make_model(a.simulator))
+                d = await dialogue.converse(cat, iface, sim, a.max_turns)
+            except Exception as e:  # pylint: disable=broad-exception-caught  # a failed dialogue is a result, logged
+                d = dialogue.Dialogue(p.id, base["arm"], end="error")
+                base["crash"] = f"{type(e).__name__}: {e}"
+            o = Oracle(p, cat.phones, scorer)
+            choice = o.choose(d.shown)
+            return dialogue.as_record(d, base) | asdict(o.judge(choice))
+
+    async def go():
+        return list(await asyncio.gather(*(one(m, p) for m in a.assistants for p in ps)))
+
+    records = asyncio.run(go())
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+    print(f"{len(records)} dialogues with simulator {a.simulator} -> {a.out}\n")
+    for r in [r for r in records if r.get("crash")][:5]:
+        print(f"  {r['arm']} {r['profile']}: {r['crash'][:300]}")
+    print(report.table(report.DIALOGUE_COLUMNS, report.dialogue_rows(records)))
+    print()
+    print(report.table(report.COLUMNS, report.summary_rows(records)))
+    print()
+    print(report.table(report.COLUMNS, report.summary_rows([{**r, "family": "all"} for r in records])))
+    sim_cost = sum(r["simulator_usage"].get("cost") or 0 for r in records)
+    print(f"\nsimulator ${sim_cost:.4f}")
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m src.decision", description=__doc__.split("\n", 2)[2])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -180,6 +237,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "probe.jsonl")
     s.set_defaults(fn=cmd_probe)
+    s = sub.add_parser("converse", help="simulated users talk to Phone Finder's assistant")
+    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("-a", "--assistants", type=lambda v: v.split(","), required=True)
+    s.add_argument("-m", "--simulator", default=SIMULATOR)
+    s.add_argument("--first", type=int, default=12)
+    s.add_argument("--max-turns", type=int, default=dialogue.MAX_TURNS)
+    s.add_argument("-j", "--jobs", type=int, default=3)
+    s.add_argument("-o", "--out", type=Path, default=RUNS / "converse.jsonl")
+    s.set_defaults(fn=cmd_converse)
     return ap
 
 

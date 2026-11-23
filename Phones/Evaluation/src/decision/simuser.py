@@ -120,6 +120,13 @@ class SimulatedUser:
         self.history = res.all_messages()
         return res.output.strip()
 
+    def note(self, interface_text: str, own_reply: str) -> None:
+        """Add an exchange the user did not write with the model (an answer set in code), so it stays consistent."""
+        self.history += [
+            ModelRequest(parts=[UserPromptPart(interface_text)]),
+            ModelResponse(parts=[TextPart(own_reply)]),
+        ]
+
     @staticmethod
     def done(text: str) -> bool:
         return text.strip().rstrip(".").upper() == DONE

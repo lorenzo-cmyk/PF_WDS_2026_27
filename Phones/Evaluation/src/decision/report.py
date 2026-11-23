@@ -157,3 +157,41 @@ def probe_rows(records: Iterable[dict]) -> list[list[str]]:
             ]
         )
     return out
+
+
+DIALOGUE_COLUMNS = [
+    "arm",
+    "n",
+    "ended DONE",
+    "errors",
+    "user turns",
+    "questions",
+    "phones shown",
+    "$/dialogue",
+    "s/dialogue",
+]
+
+
+def dialogue_rows(records: Iterable[dict]) -> list[list[str]]:
+    """How the conversations went, per arm: how they ended, how long, what they cost."""
+    groups: dict[str, list[dict]] = {}
+    for r in records:
+        groups.setdefault(r["arm"], []).append(r)
+    out = []
+    for arm in sorted(groups, key=lambda a: _arm_order((a,))):
+        rows = groups[arm]
+        costs = [r["interface_usage"]["cost"] for r in rows if r["interface_usage"].get("cost") is not None]
+        out.append(
+            [
+                arm,
+                str(len(rows)),
+                share(rows, lambda r: r["end"] == "done"),
+                share(rows, lambda r: r["end"] == "error"),
+                f"{statistics.median(sum(1 for t in r['turns'] if t['role'] == 'user') for r in rows):g}",
+                f"{statistics.fmean(r['questions'] for r in rows):.1f}",
+                f"{statistics.median(len(r['shown']) for r in rows):g}",
+                f"{statistics.fmean(costs):.4f}" if costs else "-",
+                f"{statistics.fmean(r['seconds'] for r in rows):.0f}",
+            ]
+        )
+    return out

@@ -134,5 +134,6 @@ def opening(p: Profile) -> str:
         rest = f"; after that {_join(names[1:])}" if len(names) > 1 else ""
         parts.append(f"{names[0].capitalize()} comes before everything{rest}.")
     else:
-        parts.append(f"{names[0].capitalize()} matters most, then {_join(names[1:])}.")
+        rest = f", then {_join(names[1:])}" if len(names) > 1 else ""
+        parts.append(f"{names[0].capitalize()} matters most{rest}.")
     return " ".join([head, *parts])

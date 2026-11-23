@@ -49,6 +49,7 @@ disable = [
     "too-many-instance-attributes",
     "redefined-outer-name",  # pytest fixtures
     "import-outside-toplevel",  # the catalogue loads only for the commands that need it
+    "unused-argument",  # stand-in models and interfaces in the tests take the real signatures
 ]
 
 [tool.coverage.run]

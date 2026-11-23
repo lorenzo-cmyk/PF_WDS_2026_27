@@ -65,7 +65,9 @@ def test_satisficing_without_prices():
 def test_choose_prefers_the_best_valid_phone(small):
     o = oracle(small, weights={"battery": 0.5, "price": 0.5}, switches=["5g"])
     assert o.choose(["d", "a", "c"]) == "a" if o.rank("a") < o.rank("d") else "d"
-    assert o.choose(["c", "e"]) == "c"  # nothing valid: the first known phone
+    assert o.choose(["c", "e"]) == "c"  # nothing valid: as few broken constraints, then the higher score
+    two = oracle(small, weights={"battery": 1.0}, switches=["5g", "nfc"])
+    assert two.choose(["e", "a", "c"]) == "c"  # a breaks nfc, c breaks 5g, e both: c has more battery than a
     assert o.choose(["nope"]) is None
     assert o.choose([]) is None
 

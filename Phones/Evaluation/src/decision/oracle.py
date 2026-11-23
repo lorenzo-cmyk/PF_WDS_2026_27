@@ -110,13 +110,22 @@ class Oracle:
         return self._rank.get(s)
 
     def choose(self, shown: Sequence[str]) -> str | None:
-        """What the profile picks among the phones an interface showed: the best by its own rule. A shown phone that
-        breaks a hard constraint is picked only when nothing shown satisfies the profile."""
+        """What the profile picks among the phones an interface showed: the best by its own rule. When nothing shown
+        satisfies the profile, the phone that breaks the fewest hard constraints, then the one with the highest
+        weighted score."""
         valid = [s for s in shown if s in self._rank]
         if valid:
             return min(valid, key=lambda s: (self._rank[s], s))
         known = [s for s in shown if s in self.by_slug]
-        return known[0] if known else None
+        if not known:
+            return None
+
+        def badness(s: str) -> tuple:
+            facts = self.by_slug[s].facts
+            sc = self.scores(facts)
+            return (len(violations(self.profile, facts)), -sum(w * sc[a] for a, w in self.profile.weights.items()), s)
+
+        return min(known, key=badness)
 
     def dominated(self, s: str) -> bool:
         mine = self._scores[s]

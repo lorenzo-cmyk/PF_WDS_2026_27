@@ -21,7 +21,9 @@ The design, in one line per piece:
   rank, top-1, in the optimal set (within 0.02 of the best score; the same bands; or as many thresholds met and at
   most 5% dearer), Pareto-dominated on the profile's attributes, hard constraints broken.
 - **Arms** (`arms.py`): what an interface shows. The choice is always the best shown phone by the profile's own
-  rule (the profile decides), so an arm is judged on what it puts in front of the user. With no LLM so far:
+  rule (the profile decides), so an arm is judged on what it puts in front of the user. When nothing shown
+  satisfies the profile, the phone that breaks the fewest constraints, then the one with the highest weighted
+  score. With no LLM so far:
   `filters@N`, a rule-based user of the catalogue (its stated hard constraints as filters, sorted by the top
   attribute, the first N results, through Phone Finder's own `search`; it skips the phones its implicit
   constraints rule out, and breaks them only when it saw nothing else), and `random`, one phone among those that satisfy the
@@ -39,6 +41,13 @@ The design, in one line per piece:
   down the profile it hears, from the opening alone and from the whole interview, and that is compared with the
   true profile: budget, must-haves, limits, top priority, recall and order (Kendall τ) of the priorities, and
   wishes the user invented.
+- **Dialogue** (`dialogue.py`, `assistant_arm.py`): a simulated user talks to an interface until it says `DONE`,
+  the interface fails, or 8 user turns have gone by. The interface answers with Phone Finder's own events; the
+  simulated user reads them rendered as text (cards, tables, comparisons as phone names, prices and notes). Every
+  phone a card, table, comparison or meter shows counts as shown. A range question on a field the profile has a
+  hard number for (budget, maximum weight or screen) is answered in code, as the UI would send it; any other
+  question is answered by the simulated user in words (choice options are the model's own words). The first
+  interface is Phone Finder's `Assistant`, exactly as the web app runs it, on the same read-only store.
 - **Report** (`report.py`): one row per arm and family, with 95% intervals (Wilson for shares, a seeded bootstrap
   for means), plus the oracle's statistics and the brands of the best phones against the catalogue's (the
   reference for measuring brand bias).
@@ -58,12 +67,13 @@ uv run python -m src.decision show --first 3 --top 5     # the oracle's top phon
 uv run python -m src.decision run -N 1,3,5,10,24         # random and filters@N, judged: runs/no-llm.jsonl
 uv run python -m src.decision persona --first 3          # the simulated user's instructions and opening
 uv run python -m src.decision probe --first 24 -m anthropic/claude-opus-5.5,google/gemini-4-neon
+uv run python -m src.decision converse --first 24 -a anthropic/claude-haiku-5.5,deepseek/deepseek-v4.1-flash
 ```
 
 The commands with no LLM are seeded: the same profiles and seed give the same file, byte for byte. `runs/` is not
 tracked.
 
-`probe` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env` or
+`probe` and `converse` call OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env` or
 `Phone-Finder/src/backend/.env`; prompts kept off providers that train on them). Models are OpenRouter ids; the
 extractor is `anthropic/claude-sonnet-5.5` unless `--extractor` says otherwise. It runs `-j` interviews at a time
 (3 by default) on one event loop, caps each reply's tokens and retries on 402 and 429: OpenRouter reserves a
@@ -125,8 +135,35 @@ the extractor:
   distinct everyday names), and a satisficing user's "then the cheapest" counted as an invented priority on price
   (price is one of its criteria, as for the oracle).
 
+## Assistant arm: pilot (2026-11-23)
+
+The first 24 profiles (15 high vagueness, 9 low), Claude Opus 5.5 as the simulated user, two cheap assistants of
+different families. The filters and random rows are the same 24 profiles from the no-LLM batch:
+
+| arm                         | top-1 | optimal | rank regret | dominated | breaks a constraint | $/dialogue |
+| --------------------------- | ----- | ------- | ----------- | --------- | ------------------- | ---------- |
+| random                      | 0%    | 0%      | 0.46        | 83%       | 0%                  | -          |
+| filters@5                   | 50%   | 50%     | 0.19        | 19%       | 12%                 | -          |
+| filters@24                  | 67%   | 67%     | 0.05        | 0%        | 0%                  | -          |
+| assistant, Claude Haiku 5.5 | 58%   | 62%     | 0.11        | 5%        | 8%                  | $0.004     |
+| assistant, DeepSeek V4.1 F. | 75%   | 79%     | 0.02        | 0%        | 0%                  | $0.008     |
+
+- **The pipeline works end to end**: 47 of 48 dialogues ended with the user's `DONE` (median 3.5 and 5 user
+  turns), one on the assistant's 120k-token limit. The simulated user added $0.018 per dialogue.
+- **A cheap assistant is already in the filters' range**: DeepSeek V4.1 Flash picks the oracle's best for 75% of
+  the profiles, against 67% for a user who scans a whole page of filtered results. With 24 profiles the intervals
+  overlap widely: this is a plumbing check, not a result.
+- **The failures are the interesting part.** Both of Haiku's broken constraints come from vague users: one never
+  said it needed 5G and a card slot, and the assistant did not ask; the other never said its 170 g limit, and
+  after one budget question the assistant showed phones and the user was done. Eliciting what the user did not
+  say is where the arms will differ.
+- Subsets this small are noisy: filters@24 does not depend on vagueness, yet it gets 80% on the 15 high-vagueness
+  profiles and 44% on the 9 low ones. The full runs need many more profiles, and comparisons paired by profile
+  (every arm on the same profiles).
+
 ## Next
 
-The LLM arms, each talking to the simulated user: Phone Finder's assistant (with and without its questions), a
-bare LLM (no tools, no data) and an LLM with the catalogue in the prompt, each on several assistant models. The
-assistant's structured questions (`ask_range`, `ask_choice`) are answered in code from the profile.
+- The other LLM arms: a bare LLM (no tools, no data; its phones mapped to the catalogue by name) and an LLM with
+  the catalogue in the prompt; the assistant without its questions (the ablation).
+- Paired statistics by profile (the same profiles in every arm) and more profiles; several assistant models.
+- The OpenRouter key's $5 limit: the pilots used $3.48 of it.
