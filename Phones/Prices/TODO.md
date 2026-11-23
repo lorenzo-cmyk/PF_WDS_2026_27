@@ -1,25 +1,27 @@
 # TODO — Prices
 
-What is known to be missing or unchecked, as of the 2026-11-20 snapshot (2,958 products matched,
-476 not, 0 ambiguous). Nothing here blocks using `matches.csv`.
+What is known to be missing or unchecked, as of the 2026-11-20 snapshot (2,963 products matched,
+471 not, 0 ambiguous). Nothing here blocks using `matches.csv`.
 
 ## Matching: gaps in the data
 
-- **Datasheets is behind GSMArena.** Its newest phone is id 15087; vivo Y21e (2026), id 15090,
-  is not in it. The 5 idealo products (212302147, 212302175, 212302229, 212302205, 212302076)
-  are unmatched for that reason only: refresh `../Datasheets/data/parsed/`, then
-  `uv run python -m src.matching`; they should match by themselves. Do not add a `none`
-  override for them (it would keep them from matching after the refresh).
 - **After every Datasheets refresh, look at the `none` overrides again.** An override always
   wins, so a phone GSMArena adds later stays unmatched while its products are `none` in
   `overrides.tsv`. Two such overrides were wrong already (Doogee Blade 20 and nubia Flip 2:
   GSMArena has them as "Blade20" and "Flip2"); check that the algorithm, run without them,
   still finds nothing. The `none` overrides left are the ones the algorithm needs: OPPO A60 5G,
   TCL K70 5G and Oukitel WP53 Pro (it would match the A60, K70 and WP53, which are other phones)
-  and Emporia FLIP LTE (without it the product is ambiguous and goes to `review.tsv`). On
-  2026-11-23 the 17 `none` overrides the algorithm agreed with (BV4800 and BV4800 SE, BV5300
-  Plus, Doogee Blade10 Power, ZTE Blade A35e, Samsung Gusto 3, OPPO A6k 4G) were dropped, so
-  a phone GSMArena adds later can match by itself.
+  and Emporia FLIP LTE (without it the product is ambiguous and goes to `review.tsv`). Rechecked
+  on 2026-11-23 after the refresh to GSMArena id 15093: all four are still needed. The same day
+  the 17 `none` overrides the algorithm agreed with (BV4800 and BV4800 SE, BV5300 Plus, Doogee
+  Blade10 Power, ZTE Blade A35e, Samsung Gusto 3, OPPO A6k 4G) were dropped, so a phone GSMArena
+  adds later can match by itself.
+- **Datasheets refresh of 2026-11-23** (newest phone id 15093, 5 new phones). Only vivo Y21e
+  (2026), id 15090, has idealo products (5); the other four have none. The algorithm does not
+  accept the Y21e by itself (idealo says 6,500 mAh, GSMArena 5,200, and the name has no 2026), so
+  the 5 products are fixed by override, and so is Realme P4 lite 4G (211720159): the refresh made
+  the P4 Lite 5G a close second because idealo gives it the 5G's Dimensity 6300. Those six
+  overrides stay right whatever GSMArena adds.
 
 ## Matching: decided by hand
 
@@ -33,7 +35,8 @@ What is known to be missing or unchecked, as of the 2026-11-20 snapshot (2,958 p
   Duo Fold. Look at them again if a refresh brings a phone with the idealo name.
 - **Idealo specs known to be wrong** (the name decided those matches, not the facts): Vivo Y28
   (the specs of the 2014 phone), Nothing Phone (4a) (Snapdragon 7 Gen 4, GSMArena says 7s Gen 4),
-  Redmi Note 14 Pro 5G (the 4G's 5,500 mAh, the Global has 5,110).
+  Redmi Note 14 Pro 5G (the 4G's 5,500 mAh, the Global has 5,110), Vivo Y21e (6,500 mAh, GSMArena
+  5,200), Realme P4 lite 4G (the 5G's Dimensity 6300, the 4G has a Unisoc T7250).
 
 ## Checks not made
 
