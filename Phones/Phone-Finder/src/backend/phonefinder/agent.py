@@ -316,6 +316,13 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
         raise RuntimeError("OPENROUTER_API_KEY is not set")
     s = {
         "openrouter_usage": {"include": True},
+        # Prompt caching where the model takes the marks (Claude needs them; others cache on their own and get none):
+        # the tool definitions, the fixed system prompt (up to the per-turn page context), and the conversation up to
+        # its last message, which every further request of a turn's tool loop starts with.
+        # Five-minute entries: a turn's requests, and a user's next message, usually come well within that.
+        "openrouter_cache_tool_definitions": True,
+        "openrouter_cache_instructions": True,
+        "openrouter_cache_messages": True,
         "openrouter_provider": {"data_collection": config.DATA_COLLECTION, **({"zdr": True} if config.ZDR else {})},
         **(settings or {}),
     }
@@ -364,15 +371,18 @@ def answer_text(answer: dict, pending: dict | None) -> str:
 
 
 def log_turn(conv: Conversation, model: str, usage: dict, seconds: float, error: str | None) -> None:
-    """One line per turn, to the console: what it cost and whether it failed. Never what was said: no user
-    text, no answer, no tool arguments, and no browser session id (the conversation's own random id, cut)."""
+    """One line per turn, to the console: what it cost (tokens in/out; of the input, read from/written to the cache)
+    and whether it failed ("ClientGone" when the browser or a proxy closed the stream first). Never what was said: no
+    user text, no answer, no tool arguments, and no browser session id (the conversation's own random id, cut)."""
     log.info(
-        "turn conv=%s model=%s requests=%s tokens=%s/%s tools=%s cost=%s seconds=%.1f%s",
+        "turn conv=%s model=%s requests=%s tokens=%s/%s cache=%s/%s tools=%s cost=%s seconds=%.1f%s",
         conv.id[:8],
         model,
         usage.get("requests", 0),
         usage.get("input_tokens", 0),
         usage.get("output_tokens", 0),
+        usage.get("cache_read_tokens", 0),
+        usage.get("cache_write_tokens", 0),
         usage.get("tool_calls", 0),
         "-" if usage.get("cost") is None else f"${usage['cost']:.4f}",
         seconds,
@@ -469,6 +479,8 @@ class Assistant:
                                 "input_tokens": u.input_tokens,
                                 "output_tokens": u.output_tokens,
                                 "tool_calls": u.tool_calls,
+                                "cache_read_tokens": u.cache_read_tokens,
+                                "cache_write_tokens": u.cache_write_tokens,
                                 "cost": turn_cost(res.new_messages()),
                             }
                         while queue:
@@ -479,6 +491,9 @@ class Assistant:
             log.warning("assistant turn failed: %r", e)
             error = repr(e)
             yield {"type": "error", "message": UNREACHABLE}
+        except (asyncio.CancelledError, GeneratorExit):
+            error = "ClientGone()"  # the browser left (or the proxy cut it off): the turn stops here
+            raise
         except Exception as e:  # pylint: disable=broad-exception-caught  # never leave the stream hanging
             log.exception("assistant turn crashed")
             error = repr(e)

@@ -131,7 +131,8 @@ def test_summary_reports_cost_per_run():
     from phonefinder.bench.runner import ScenarioRun
 
     def run(model, cost):
-        r = ScenarioRun("s1", model, 0, turns=[{"usage": {"input_tokens": 10, "output_tokens": 2, "cost": cost}}])
+        usage = {"input_tokens": 10, "output_tokens": 2, "cache_read_tokens": 8 if cost else 0, "cost": cost}
+        r = ScenarioRun("s1", model, 0, turns=[{"usage": usage}])
         r.results = [{"check": "no_error", "ok": True, "detail": ""}]
         return r
 
@@ -139,5 +140,6 @@ def test_summary_reports_cost_per_run():
     assert paid[0].totals()["cost"] == 0.002
     out = summarize(paid + [run("free", None)])
     assert "$/run" in out and "0.0030" in out and "$0.0060 in all" in out
+    assert "cached" in out and " 80% " in out.split("== paid")[1]  # 16 of 20 input tokens came from the cache
     free = out.split("== free")[1].split("== paid")[0]
     assert "in all" not in free and " -  " in free

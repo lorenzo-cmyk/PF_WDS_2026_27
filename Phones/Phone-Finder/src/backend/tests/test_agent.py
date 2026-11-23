@@ -3,6 +3,8 @@
 import asyncio
 import json
 
+import pytest
+
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
@@ -250,15 +252,13 @@ def test_history_is_trimmed_by_size_and_keeps_tool_pairs(store):
 
 
 def test_range_question_is_checked():
-    import pytest as _pytest
-
     from phonefinder import components as ui
 
-    with _pytest.raises(ui.UiError):
+    with pytest.raises(ui.UiError):
         ui.range_question("Budget?", "price", 500, 200, "q")
-    with _pytest.raises(ui.UiError):
+    with pytest.raises(ui.UiError):
         ui.range_question("Budget?", "price", 0, 99999, "q")
-    with _pytest.raises(ui.UiError):
+    with pytest.raises(ui.UiError):
         ui.range_question("x" * 500, "price", None, None, "q")
     assert ui.range_question("Budget?", "price", 200, 500, "q")["range"]["value"] == [200, 500]
 
@@ -281,6 +281,7 @@ def test_a_turn_is_logged_without_what_was_said(store, caplog):
     Assistant(store, model_from(lambda m: [TextPart("The secret answer")])).run_sync(conv, "my private question")
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("turn ")]
     assert len(lines) == 1 and f"conv={conv.id[:8]} " in lines[0] and "cost=-" in lines[0]
+    assert " cache=0/0 " in lines[0]
     assert "private" not in lines[0] and "secret" not in lines[0]
 
 
@@ -295,7 +296,7 @@ def test_a_failed_turn_is_logged_with_its_error_class(store, caplog):
     assert line.endswith("error=RuntimeError")
 
 
-BY_YEAR = "select year(released) as y, count(*) from phones where released is not null " "group by y order by y limit 4"
+BY_YEAR = "select year(released) as y, count(*) from phones where released is not null group by y order by y limit 4"
 
 
 def test_a_chart_takes_its_bars_from_the_query_and_reports_them(store):
@@ -324,3 +325,28 @@ def test_a_bad_chart_goes_back_to_the_model(store):
     r = Assistant(store, m).run_sync(Conversation(), "x")
     assert not any(e["type"] == "chart" for e in r.events)
     assert "two columns" in str(r.tool_calls[0]["result"])
+
+
+def test_a_turn_the_client_left_is_logged_as_such(store, caplog):
+    """The browser (or a proxy) closes the stream while the model is still working: the turn stops, and the log says
+    why instead of looking like a quiet turn that did nothing."""
+    caplog.set_level("INFO", logger="phonefinder.agent")
+
+    async def slow(messages, info):
+        await asyncio.sleep(5)
+        yield "never"
+
+    a = Assistant(store, FunctionModel(stream_function=slow))
+
+    async def leave_early():
+        stream = a.run(Conversation(), {"text": "x"}).__aiter__()
+        assert (await anext(stream))["type"] == "typing"
+        task = asyncio.ensure_future(anext(stream))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(leave_early())
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("turn "))
+    assert line.endswith("error=ClientGone")

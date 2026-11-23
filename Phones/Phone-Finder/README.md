@@ -204,6 +204,11 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 {"type": "done", "suggestions": [...]}
 ```
 
+While a turn waits for the model (it may think for a while before its first token), the stream carries a
+`: keep-alive` comment line every 10 s, which the browser ignores: a proxy that drops idle connections keeps this one
+open. Next.js's proxy does so after 30 s by default; `next.config.ts` raises it to 120 s, above the 90 s a turn may take.
+A stream the browser or a proxy closes mid-turn stops the turn and its model request; the log says `error=ClientGone`.
+
 A turn is `{"session", "text"}` or `{"session", "text", "answer": {"questionId", "value"}}` (the text is
 the answer in words), plus `context` (`slug` of the datasheet open, `lastPicks`) and `resume` (an earlier turn in the browser's thread got an answer). The server keeps the
 conversation per `session` in memory (the last 8 turns, and at most 150,000 characters, are sent to the model); "New chat" starts a new session.
@@ -226,7 +231,8 @@ result = assistant.run_sync(Conversation(), "Best battery under €300")   # .ev
 ```
 
 **Logs and privacy.** The backend logs to the console only, nothing to disk: one line per turn with the
-conversation's own random id (cut to 8 characters, never the browser's session id), the model, requests, tokens, tool
+conversation's own random id (cut to 8 characters, never the browser's session id), the model, requests, tokens (and how
+many of the input tokens were read from and written to the prompt cache), tool
 calls, cost and seconds, plus the error's class when the turn failed; never the user's text, the answer or the tool
 arguments. A failed turn also logs the exception, as before. Conversations live in memory only, for 2 h after their last turn. OpenRouter is
 asked for each request's cost (`usage.include`) and, by default, to keep prompts off providers that may train on them
@@ -234,13 +240,20 @@ asked for each request's cost (`usage.include`) and, by default, to keep prompts
 retention, which narrows the providers (some models have none). The providers' own retention is theirs: check it on
 OpenRouter for the model you choose.
 
+**Prompt caching.** Every request asks for it (`make_model`): the tool definitions, the fixed system prompt (up to the
+per-turn page context) and the conversation up to its last message are marked for caching, with five-minute entries.
+Pydantic AI marks them only where the model takes them (Claude through OpenRouter); models that cache on their own,
+such as OpenAI's, get no marks. The largest saving is inside a turn: each of its up to 25 requests starts with the
+whole of the one before. Past 8 turns, dropping the oldest one changes the prefix and the cache is written again once.
+
 **Benchmarks.** `phonefinder/bench/scenarios/*.yaml` hold scripted conversations (user lines, answers to the
 assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
 appears in what the assistant read or is worked out from it (a rounding within 2%, or a difference, sum, ratio or
 percentage of two read numbers that the same answer states), no SQL errors, "that isn't in
 our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
-tool call) and prints pass rate, time, tokens, tool calls and cost per run (USD, as OpenRouter reports it; "-" for
+tool call) and prints pass rate, time, tokens, the share of input tokens read from the prompt cache, tool calls
+and cost per run (USD, as OpenRouter reports it; "-" for
 an offline model) per scenario and model, and what each model cost in all.
 
 ```bash

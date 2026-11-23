@@ -54,6 +54,12 @@ Done on 2026-11-23, not yet tried against a real model:
 - [x] `BarChart` in the design system (version `1795431581-d744`) and the `show_chart` tool: the assistant gives a
       SELECT, the bars come from its rows.
 - [x] A conversation the server lost (restart, 2 h idle) while the browser still shows it: a notice says so.
+- [x] Prompt caching on (tools, system prompt, conversation), with the cache's share of input tokens in the log and the
+      benchmark. Checked offline that the marks reach a Claude request; check on the first paid run that the "cached"
+      column is not 0%.
+- [x] A turn whose model took over 30 s to start was cut off by Next.js's proxy (seen with
+      `google/gemini-4-hydrogen`): the chat stream now sends a keep-alive every 10 s, the proxy allows 120 s, and a turn
+      cut off by the client is logged as `ClientGone`.
 
 ## Elsewhere
 

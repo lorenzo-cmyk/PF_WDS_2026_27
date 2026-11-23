@@ -18,9 +18,11 @@ class FakeAssistant:
     def __init__(self, events=None):
         self.events = events or [{"type": "text", "delta": "hi"}, {"type": "done", "suggestions": []}]
         self.convs = []
+        self.delay = 0.0  # seconds before the first event: a model slow to start
 
     async def run(self, conv, turn):
         self.convs.append(conv)
+        await asyncio.sleep(self.delay)
         for e in self.events:
             yield e
 
@@ -139,3 +141,14 @@ def test_a_new_or_known_conversation_has_no_notice(llm):
     fake.convs[0].messages.append("a turn")  # what the real assistant keeps after a turn
     again = sse(c.post("/api/chat", json={"text": "more", "session": "k" * 24, "resume": True}))
     assert first == again == [{"type": "done"}]
+
+
+def test_a_slow_turn_keeps_the_connection_alive(llm, monkeypatch):
+    """While the model has sent nothing yet, comment lines keep idle-dropping proxies from closing the stream; they
+    are not events."""
+    c, fake = llm
+    fake.delay = 0.12
+    monkeypatch.setattr(main, "KEEPALIVE_S", 0.02)
+    resp = c.post("/api/chat", json={"text": "hi", "session": "w" * 24})
+    assert resp.text.startswith(": keep-alive\n\n") and resp.text.count(": keep-alive") >= 2
+    assert [e["type"] for e in sse(resp)] == ["text", "done"]
