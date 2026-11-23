@@ -1,7 +1,7 @@
 # Review of the evaluation, 2026-11-23
 
-**Status: the findings of both reviews are fixed (see "Fixed" and the end of the file). One decision is left to the
-user: phase 0's baseline (second review, point 3).** The pilots were re-judged with the fixes
+**Status: the findings of both reviews are fixed (see "Fixed" and the end of the file). The pilots are kept as a
+historical reference only: every run is redone from scratch on the current code.** The pilots were re-judged with the fixes
 (`results/2026-11-23-pilots/rejudged/`): their numbers did not move.
 
 A review of `Evaluation/` before the paid runs of `PLAN.md`: what it measures, what is built and run, what is wrong,
@@ -165,8 +165,8 @@ Smaller:
 2. `compare` splits an arm run with several simulators into `arm@simulator`, refuses the same arm and profile twice,
    and names the arms when `--baseline` matches none. The phase 0 and phase 2 checkpoints are the new `agree` command
    (top-1 per simulator, gap, same phone, McNemar, pass at 10 points and 70%).
-3. Decided by the user, not by code: PLAN.md ("Calibration against Opus") and the paper describe the two ways
-   (replay 6 profiles with Opus on the current code for about $0.45, or calibrate on the old dialogues and say so).
+3. Decided by the user: the pilots are a historical reference, no result or calibration uses them, and every run is
+   redone on the current code; phase 0 runs Opus and Haiku as users of the same arms (PLAN.md, about $1 over $5).
 4. The assistant arm runs a turn refused for credit or load again after a wait (`assistant_arm.busy`), restoring the
    question the turn answers; README says so.
 5. What a refused or failed assistant turn spent cannot be read back from Phone Finder's assistant: README says the

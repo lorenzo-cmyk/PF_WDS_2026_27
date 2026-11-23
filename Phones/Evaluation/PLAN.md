@@ -41,14 +41,10 @@ the plan starts from it.
   31B, the other free candidate, was blocked by its provider's rate limit and is dropped. The free extractor
   (Nemotron 3.5 Super) misread some openings, so the extractors stay paid models: Sonnet 5.5 for the probe (as in the
   Opus probe, so the two compare) and Haiku 5.5 for the phones a reply names in `converse`.
-- **Calibration against Opus**: the 24 pilot profiles already have dialogues with Opus as the user (harness and bare,
-  DeepSeek). Replaying them with Haiku shows whether the cheaper simulator changes the results. **A caveat to decide
-  on**: the Opus dialogues ran before the review's fixes (the persona, how replies are rendered, DONE, `lastPicks`,
-  and phones the assistant named only in its text, which were not read then and are now). A gap between Haiku and
-  Opus would mix the simulator with those changes, and the harness's top-1 may come out higher now for that reason
-  alone. Either replay 6 of the pilot profiles (one per family x vagueness cell) with Opus on the current code, harness
-  and bare, 12 dialogues, about $0.45, and calibrate on those; or calibrate against the old dialogues and say so in
-  the paper. The first is cleaner but takes a tenth of the budget.
+- **Calibration against Opus, from scratch**: the pilots ran before the review's fixes (the persona, how replies are
+  rendered, DONE, `lastPicks`, phones the assistant named only in its text), so they are kept as a historical
+  reference only (`results/2026-11-23-pilots/`) and no result or calibration uses them (decided 2026-11-23). Phase 0
+  runs both simulators on the current code: Opus and Haiku as the user of the same arms on the same profiles.
 
 ## The models tested
 
@@ -64,19 +60,20 @@ says so.
 
 ## Phases
 
-| phase                  | what                                                                                                             | dialogues | estimate     |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- | --------- | ------------ |
-| **0. Calibration**     | probe Haiku 5.5 as the user (24 interviews); replay DeepSeek harness and bare on the 24 Opus profiles with Haiku | 48 + 24   | $0.45        |
-| checkpoint             | `agree`: adopt Haiku if top-1 per arm stays within 10 points of Opus and the chosen phone matches for 70%+       |           |              |
-| **1. Main study**      | 48 profiles (16 per family) x 4 arms (assistant, noq, bare, context) x DeepSeek, then GPT-6 Luna                 | 384       | $3.3-4.0     |
-| checkpoint             | after DeepSeek, read the real spend on the key and resize Luna's run if needed                                   |           |              |
-| **2. Simulator check** | 18 profiles (3 per cell), DeepSeek harness and bare, with Nemotron 3 Ultra (free) as the user                    | 36        | $0.25        |
-| filters, random        | the same 48 profiles                                                                                             | -         | $0           |
-| **Total**              |                                                                                                                  |           | **$4.0-4.7** |
+| phase                  | what                                                                                                          | dialogues | estimate     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------- | --------- | ------------ |
+| **0. Calibration**     | probe Haiku 5.5 (24 interviews); DeepSeek harness and bare on 12 profiles, once with Opus and once with Haiku | 24 + 48   | $1.3         |
+| checkpoint             | `agree`: adopt Haiku if top-1 per arm stays within 10 points of Opus and the chosen phone matches for 70%+    |           |              |
+| **1. Main study**      | 48 profiles (16 per family) x 4 arms (assistant, noq, bare, context) x DeepSeek, then GPT-6 Luna              | 384       | $3.3-4.0     |
+| checkpoint             | after DeepSeek, read the real spend on the key and resize Luna's run if needed                                |           |              |
+| **2. Simulator check** | 18 profiles (3 per cell), DeepSeek harness and bare, with Nemotron 3 Ultra (free) as the user                 | 36        | $0.25        |
+| filters, random        | the same 48 profiles                                                                                          | -         | $0           |
+| **Total**              |                                                                                                               |           | **$4.9-5.6** |
 
 Phase 1's estimate includes the extractor reading the assistant's text (about $0.0015 per assistant or noq dialogue,
-$0.3 in all), which the pilot's $0.0076 per assistant dialogue left out. Margin $0.3-1.0 against the $5, mostly for
-reasoning tokens; with the replay of the caveat above it is thinner still, and Luna's run is the one to shrink. Hard stop: the key is read after every phase and the runs stop at
+$0.3 in all), which the pilot's $0.0076 per assistant dialogue left out. With Opus run again for phase 0
+(24 dialogues, about $0.9) the total no longer fits $5: before starting, either the budget goes up by about $1 or
+Luna's run shrinks (to about half its profiles). Hard stop: the key is read after every phase and the runs stop at
 $4.50 spent. Time: about 2-3 hours for phases 0-1 at 4 dialogues at a time; phase 2 is slower (free model, about 20
 requests a minute and 1,000 a day across free models).
 
@@ -102,10 +99,11 @@ The profiles are `profiles/v1.jsonl` (the default); `--stratified 48` gives 8 pe
 ```bash
 # phase 0
 uv run python -m src.decision probe --first 24 -m anthropic/claude-haiku-5.5 -o runs/p0-probe.jsonl
-uv run python -m src.decision converse --first 24 -m anthropic/claude-haiku-5.5 \
-  -a deepseek/deepseek-v4.1-flash,bare:deepseek/deepseek-v4.1-flash -o runs/p0-replay.jsonl
-uv run python -m src.decision agree results/2026-11-23-pilots/rejudged/converse-pilot.jsonl \
-  results/2026-11-23-pilots/rejudged/bare-pilot.jsonl runs/p0-replay.jsonl     # the checkpoint
+for sim in anthropic/claude-opus-5.5 anthropic/claude-haiku-5.5; do
+  uv run python -m src.decision converse --stratified 12 -m $sim \
+    -a deepseek/deepseek-v4.1-flash,bare:deepseek/deepseek-v4.1-flash -o runs/p0-${sim##*/}.jsonl
+done
+uv run python -m src.decision agree runs/p0-claude-opus-5.5.jsonl runs/p0-claude-haiku-5.5.jsonl   # the checkpoint
 # phase 1 (one model at a time, the key read in between)
 uv run python -m src.decision converse --stratified 48 -m anthropic/claude-haiku-5.5 -j 4 \
   -a deepseek/deepseek-v4.1-flash,noq:deepseek/deepseek-v4.1-flash,bare:deepseek/deepseek-v4.1-flash,context:deepseek/deepseek-v4.1-flash \
@@ -119,7 +117,8 @@ uv run python -m src.decision run --stratified 48 -o runs/p1-no-llm.jsonl
 uv run python -m src.decision compare runs/p1-*.jsonl --common --baseline assistant:deepseek/deepseek-v4.1-flash --by vagueness,family
 ```
 
-Phase 0's probe and replay use `--first 24`, the pilot's profiles, so they compare with Opus profile by profile. A
+Phase 0's probe uses `--first 24`, the profiles of the earlier probes (Opus, Gemini, Nemotron: the probe was not
+touched by the review's fixes, so those stay comparable); its dialogues use `--stratified 12` (2 per cell). A
 run cut short (the key's limit, a stop at $4.50) goes on with the same command plus `--resume`: what is done is kept,
 what failed runs again. `compare` leaves out dialogues that ended in an error and keeps simulators apart.
 
@@ -143,7 +142,7 @@ What the project's evaluation will have shown when this plan is done, and what c
 
 ## Before starting
 
-The second review's findings are fixed (`REVIEW.md`); one decision is left: phase 0's baseline (the caveat under
-"Calibration against Opus").
+The second review's findings are fixed (`REVIEW.md`). Everything runs from scratch on the current code; the pilots
+are a historical reference. The phase 0 Opus baseline makes the plan about $1 over $5 (see Phases).
 
 The OpenRouter key's limit has to go up by $5 (it had $0.23 left). Then phase 0.

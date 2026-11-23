@@ -89,7 +89,7 @@ uv run python -m src.decision converse --first 24 -a anthropic/claude-haiku-5.5,
 uv run python -m src.decision converse --first 24 -a bare:deepseek/deepseek-v4.1-flash,context:deepseek/deepseek-v4.1-flash
 uv run python -m src.decision converse --stratified 48 -a noq:deepseek/deepseek-v4.1-flash
 uv run python -m src.decision compare runs/no-llm.jsonl runs/converse.jsonl --common --baseline filters@24 --by vagueness
-uv run python -m src.decision agree results/2026-11-23-pilots/rejudged/converse-pilot.jsonl runs/p0-replay.jsonl
+uv run python -m src.decision agree runs/p0-claude-opus-5.5.jsonl runs/p0-claude-haiku-5.5.jsonl
 uv run python -m src.decision rejudge results/2026-11-23-pilots/bare-pilot.jsonl -o runs/bare-rejudged.jsonl
 ```
 
@@ -178,6 +178,10 @@ test reads the real dataset when the checkout has it.
 - Only 5 of the 300 best phones weigh over 250 g (profiles that opted out), none has a screen under 5".
 - The best phones lean to Xiaomi, Motorola and Realme; Apple is 2.0% of them (2.6% of the catalogue), Samsung
   below the top 12. This is the reference distribution for brand bias.
+
+**The pilots below are a historical reference only.** The dialogue pilots ran before the review's fixes
+(`REVIEW.md`); no result or calibration of the paper uses them, and every run is redone on the current code
+(`PLAN.md`).
 
 ## Simulated user: fidelity pilot (2026-11-23)
 

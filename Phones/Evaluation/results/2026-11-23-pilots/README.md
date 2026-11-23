@@ -1,6 +1,8 @@
 # Pilot runs, 2026-11-23
 
-The raw output of the pilots described in `../../README.md`, kept because they cost money. One JSON record per line;
+The raw output of the pilots described in `../../README.md`, kept because they cost money. **A historical reference
+only**: they ran before the review's fixes, and no result or calibration of the paper uses them; every run is
+redone on the current code. One JSON record per line;
 `runs/` (where the commands write) is not tracked, so these are copies.
 
 What they hold: every visible reply, every tool call of Phone Finder's assistant with its arguments (the SQL) and
