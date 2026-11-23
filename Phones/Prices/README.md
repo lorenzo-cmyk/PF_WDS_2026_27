@@ -76,7 +76,7 @@ point) and rerunning on the same day resumes. A page already saved is not fetche
 it). Layout of a snapshot:
 
 ```
-data/snapshots/2026-11-20/
+data/snapshots/2026-11-23/
   plan.json                 the slices and the options suffix
   samsung-1860041-2025/     one folder per slice: page-0001.html ... and its manifest.json
 ```
@@ -106,7 +106,7 @@ more, it is asked again after 15, 45 and 120 s and only then believed (with a wa
 
 ```sh
 uv run python -m src.parsers.products                       # the latest snapshot
-uv run python -m src.parsers.products --snapshot 2026-11-20
+uv run python -m src.parsers.products --snapshot 2026-11-23
 uv run python -m src.schemas --check                # schema/ is up to date?
 ```
 
@@ -148,7 +148,7 @@ to the count the site announced.
 
 ```sh
 uv run python -m src.matching                          # the latest parsed snapshot
-uv run python -m src.matching --snapshot 2026-11-20
+uv run python -m src.matching --snapshot 2026-11-23
 ```
 
 Offline: reads `data/parsed/<date>/products.jsonl` and the phones of `../Datasheets/data/parsed/`
@@ -230,8 +230,9 @@ So the catalogue is read in slices that each fit:
 - **Checks.** A slice whose announced count still exceeds 504 is logged and listed by `status` as
   *cut off*: its end is missing. A plan made by the current code also records the product count of
   the whole 2023–2026 catalogue, and both the plan step and `status` say how many products fall in
-  no slice. The 2026-11-20 plan predates that field: its slices hold 3,434 products, each counted
-  by the parser against what its slice announced.
+  no slice. The final snapshot, 2026-11-23, records 3,428 and its slices hold exactly 3,428
+  products, each counted by the parser against what its slice announced: no slice is cut off and
+  none is missing. (The 2026-11-20 plan predates that field; its slices held 3,434.)
 
 ## Why a real browser
 

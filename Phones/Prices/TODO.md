@@ -1,7 +1,7 @@
 # TODO — Prices
 
-What is known to be missing or unchecked, as of the 2026-11-20 snapshot (2,963 products matched,
-471 not, 0 ambiguous). Nothing here blocks using `matches.csv`.
+What is known to be missing or unchecked, as of the 2026-11-23 snapshot, the final one (3,428
+products: 2,959 matched, 469 not, 0 ambiguous). Nothing here blocks using `matches.csv`.
 
 ## Matching: gaps in the data
 
@@ -22,6 +22,9 @@ What is known to be missing or unchecked, as of the 2026-11-20 snapshot (2,963 p
   the 5 products are fixed by override, and so is Realme P4 lite 4G (211720159): the refresh made
   the P4 Lite 5G a close second because idealo gives it the 5G's Dimensity 6300. Those six
   overrides stay right whatever GSMArena adds.
+- **One override names a product that left idealo.** 209609879 (a Nothing Phone (4a) variant) is
+  not in the final snapshot; the matching prints a note and goes on. It is kept: the product may
+  come back, and the other (4a) variants are unaffected.
 
 ## Matching: decided by hand
 
@@ -43,15 +46,16 @@ What is known to be missing or unchecked, as of the 2026-11-20 snapshot (2,963 p
 - **Python 3.10** is the floor (`requires-python`, black, pylint all say so, and every file parses
   as 3.10) but the suite has only run on 3.15. Decided on 2026-11-23 that this is not a problem:
   it stays unrun, nothing to do.
-- **The 367 products of the 47 idealo brand names GSMArena does not have** (2026-11-20 snapshot:
+- **The 366 products of the 47 idealo brand names GSMArena does not have** (2026-11-23 snapshot:
   Doro, Bea-Fon, Gigaset, AGM, SPC, Hammer, myPhone, ...) are not matched, by decision
   (2026-11-23): those brands make dumbphones, phones for the elderly, or niche and rugged phones
   for business, which are not what Phone-Finder is for. The brand check was made twice, against
   `Datasheets/data/parsed/brands.jsonl` and the live GSMArena brand list. nubia, Redmagic, CMF,
   Telekom and Caterpillar are not in this count: idealo spells them differently, and they match
   under ZTE, Nothing, T-Mobile and Cat.
-- **Brands GSMArena has, with no match at all** (Emporia 27 products, Panasonic 14, Thuraya 1)
-  were checked one by one on 2026-11-23: all correctly unmatched, nothing to do. They are the
+- **Brands GSMArena has, with no match at all** (Emporia 28 products, Panasonic 14, Thuraya 1)
+  were checked one by one on 2026-11-23 (Emporia Smart 6, new in the final snapshot, is the same
+  kind of phone and has no GSMArena page either): all correctly unmatched, nothing to do. They are the
   same kind of phone as the 47 brands above (senior phones, DECT-style handsets, a satellite
   phone), and GSMArena has none of these models. Its Emporia are the 2013-era ones, its Panasonic
   are Eluga and older plus only the KX-TU301 and KX-TU311, its Thuraya the One and the SG-2520.
