@@ -216,6 +216,23 @@ review list, not a failure.
 There is no ground truth to measure against: the score is checked by reading samples, and by the
 parser's own consistency (variants of a model get the same phone).
 
+## Uploading the data
+
+`data/` (git ignores it) is kept in the same S3 bucket as Datasheets' data, with rclone, under
+`gsmarena-datasheets/Prices/data`: every snapshot (the raw pages) and its parsed files, the
+matches included. The Chrome profile stays local. `sync` makes the bucket equal to the folder, so
+look at what it would delete first with `--dry-run` (old snapshots are kept on disk and in the
+bucket, nothing is deleted while both have them):
+
+```sh
+rclone sync data REMOTE:BUCKET/gsmarena-datasheets/Prices/data --dry-run -v \
+  --exclude "chrome-profile/**"
+```
+
+Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
+`--one-way`) to confirm that no file differs. Upload after the parsers and the matching have run,
+so that `parsed/<snapshot>/` is complete.
+
 ## Slices: the 14-page limit
 
 One listing is **14 pages × 36 tiles = 504 products at most**. The category says "3.376 prodotti"
