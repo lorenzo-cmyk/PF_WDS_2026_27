@@ -71,6 +71,9 @@ The catalogue comes from Phone Finder's library (`../Phone-Finder/src/backend`, 
 are the same definitions as the filters and the assistant's `phones` table. It reads the same data folders
 (`PHONE_FINDER_DATA_DIR`, `PHONE_FINDER_PRICES_DIR`, defaults in this repository).
 
+The study is written up as a proposal with the pilot's evidence in `paper/main.tex` (compiled: `paper/main.pdf`;
+`cd paper && latexmk -pdf main.tex`).
+
 ## Run it
 
 Python 3.12+, with [uv](https://docs.astral.sh/uv/):
