@@ -253,3 +253,14 @@ def test_converse_command_llm_arms(tmp_path, capsys, monkeypatch, big):
     assert all(r["shown"] == ["p29"] and r["top1"] and r["extractor_usage"]["requests"] == 1 for r in recs)
     text = capsys.readouterr().out
     assert "phones named" in text and "| bare:m" in text
+    # --resume: the finished dialogues are kept and skipped, a failed one runs again
+    lines = out.read_text().splitlines()
+    bad = {**json.loads(lines[1]), "end": "error"}
+    out.write_text(lines[0] + "\n" + json.dumps(bad) + "\n")
+    cli.main(
+        ["converse", "-p", str(path), "-a", "bare:m,context:m", "-m", "sim", "--extractor", "ext", "-o", str(out)]
+        + ["--resume"]
+    )
+    again = [json.loads(x) for x in out.read_text().splitlines()]
+    assert len(again) == 2 and all(r["end"] != "error" for r in again)
+    assert "(1 run now)" in capsys.readouterr().out

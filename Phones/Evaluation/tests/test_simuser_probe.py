@@ -203,6 +203,9 @@ def test_probe_command(profile_file, tmp_path, capsys, monkeypatch):
     cli.main(["probe", "-p", str(profile_file), "-m", "bad", "--extractor", "ext", "-o", str(out_file)])
     out = capsys.readouterr().out
     assert "2 interviews (2 failed)" in out and "RuntimeError: no key" in out
+    cli.main(["probe", "-p", str(profile_file), "-m", "sim", "--extractor", "ext", "-o", str(out_file), "--resume"])
+    recs = [json.loads(x) for x in out_file.read_text().splitlines()]
+    assert len(recs) == 2 and not any(r.get("error") for r in recs)  # the two failed interviews ran again
 
 
 def test_probe_command_reports_cost(profile_file, tmp_path, capsys, monkeypatch):

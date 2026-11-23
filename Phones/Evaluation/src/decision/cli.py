@@ -8,6 +8,7 @@ probe     interview simulated users (one or more models) and judge what they say
 converse  simulated users talk to interfaces (Phone Finder's assistant, a bare LLM, an LLM with the catalogue in
           its prompt) on one or more models; the phones shown, judged
 compare   summaries and paired tests (McNemar, Wilcoxon) over result files
+agree     the same arms with two simulated users: how far apart their results are (phase 0's checkpoint)
 rejudge   saved dialogues judged again by the current rules (shown phones, name matcher, oracle)
 """
 
@@ -140,19 +141,39 @@ def make_model(name: str):
 
 
 class Recorder:
-    """Writes each record the moment it is done, so a run cut short keeps what it finished, and says so on stderr."""
+    """Writes each record the moment it is done, so a run cut short keeps what it finished, and says so on stderr.
 
-    def __init__(self, path: Path, total: int, args=None):
+    With `resume`, an existing file is kept: `done` holds the keys (`key(record)`) of the records that succeeded, for
+    the command to skip, and the records that failed (`failed(record)`) move to `<name>.retried.jsonl` (what they cost
+    stays on record) so they run again. The sidecar `.meta.json` lists every start."""
+
+    def __init__(self, path: Path, total: int, args=None, *, resume: bool = False, key=None, failed=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path, self.total, self.done = path, total, 0
-        path.write_text("", encoding="utf-8")
-        meta = {
+        self.skip: set = set()
+        start = {
             "started": dt.datetime.now().isoformat(timespec="seconds"),
             "code": git_version(),
             "command": sys.argv[1:],
-            "args": {k: str(v) for k, v in vars(args).items() if k != "fn"} if args is not None else {},
+            "args": {k: str(v) for k, v in vars(args).items() if k not in ("fn",)} if args is not None else {},
         }
-        path.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        meta_path = path.with_suffix(".meta.json")
+        if resume and path.exists():
+            kept, retried = [], []
+            for r in read_records([path]):
+                (retried if failed is not None and failed(r) else kept).append(r)
+            if retried:
+                with open(path.with_suffix(".retried.jsonl"), "a", encoding="utf-8") as f:
+                    f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in retried)
+            _write_records(path, kept)
+            self.skip = {key(r) for r in kept} if key is not None else set()
+            meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+            meta.setdefault("resumed", []).append({**start, "kept": len(kept), "retried": len(retried)})
+            print(f"resuming {path}: {len(kept)} kept, {len(retried)} failed ones to run again", file=sys.stderr)
+        else:
+            path.write_text("", encoding="utf-8")
+            meta = start
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     def add(self, record: dict, label: str) -> dict:
         with open(self.path, "a", encoding="utf-8") as f:
@@ -182,7 +203,16 @@ def cmd_probe(a) -> None:
 async def _probe_all(a, ps) -> list[dict]:
     """Every (simulator, profile) interview on one event loop, at most `a.jobs` at a time."""
     gate = asyncio.Semaphore(a.jobs)
-    rec = Recorder(a.out, len(a.models) * len(ps), a)
+    rec = Recorder(
+        a.out,
+        len(a.models) * len(ps),
+        a,
+        resume=a.resume,
+        key=lambda r: (r["simulator"], r["profile"]),
+        failed=lambda r: bool(r.get("error")),
+    )
+    todo = [(m, p) for m in a.models for p in ps if (m, p.id) not in rec.skip]
+    rec.total = len(todo)
 
     async def one(m, p):
         async with gate:
@@ -199,7 +229,8 @@ async def _probe_all(a, ps) -> list[dict]:
                 }
             return rec.add(r, f"{m} {p.id}" + (" failed" if r.get("error") else ""))
 
-    return list(await asyncio.gather(*(one(m, p) for m in a.models for p in ps)))
+    await asyncio.gather(*(one(m, p) for m, p in todo))
+    return read_records([a.out])
 
 
 def load_store(cat, meta):
@@ -215,6 +246,17 @@ def arm_spec(spec: str) -> tuple[str, str]:
     """'bare:openai/gpt-x' -> ('bare', 'openai/gpt-x'); a spec with no known kind is Phone Finder's assistant."""
     kind, _, rest = spec.partition(":")
     return (kind, rest) if kind in KINDS and rest else ("assistant", spec)
+
+
+def arm_name(spec: str) -> str:
+    kind, model_name = arm_spec(spec)
+    return f"{kind}:{model_name}"
+
+
+def failed(r: dict) -> bool:
+    """A dialogue that ended in an error (the interface failed, or the run crashed): not a result to judge, but one
+    to run again (`--resume`) and to leave out of `compare`."""
+    return r.get("end") == "error"
 
 
 def load_matcher(cat, meta):
@@ -238,7 +280,16 @@ def cmd_converse(a) -> None:
     scorer = Scorer(cat.phones)
     ps = select(a)
     gate = asyncio.Semaphore(a.jobs)
-    rec = Recorder(a.out, len(a.assistants) * len(ps), a)
+    rec = Recorder(
+        a.out,
+        len(a.assistants) * len(ps),
+        a,
+        resume=a.resume,
+        key=lambda r: (r["arm"], r["simulator"], r["profile"]),
+        failed=failed,
+    )
+    todo = [(s, p) for s in a.assistants for p in ps if (arm_name(s), a.simulator, p.id) not in rec.skip]
+    rec.total = len(todo)
 
     def interface(kind, model_name):
         reader = MentionReader(matcher, make_model(a.extractor))
@@ -250,7 +301,7 @@ def cmd_converse(a) -> None:
         async with gate:
             kind, model_name = arm_spec(spec)
             base = {
-                "arm": f"{kind}:{model_name}",
+                "arm": arm_name(spec),
                 "simulator": a.simulator,
                 "family": p.family,
                 "vagueness": p.vagueness,
@@ -269,10 +320,11 @@ def cmd_converse(a) -> None:
             return rec.add(r, f"{base['arm']} {p.id}: {d.end}, rank {r['rank']} of {r['feasible']}")
 
     async def go():
-        return list(await asyncio.gather(*(one(m, p) for m in a.assistants for p in ps)))
+        await asyncio.gather(*(one(s, p) for s, p in todo))
 
-    records = asyncio.run(go())
-    print(f"{len(records)} dialogues with simulator {a.simulator} -> {a.out}\n")
+    asyncio.run(go())
+    records = read_records([a.out])  # with --resume, the earlier ones too
+    print(f"{len(records)} dialogues with simulator {a.simulator} ({len(todo)} run now) -> {a.out}\n")
     for r in [r for r in records if r.get("crash")][:5]:
         print(f"  {r['arm']} {r['profile']}: {r['crash'][:300]}")
     print(report.table(report.DIALOGUE_COLUMNS, report.dialogue_rows(records)))
@@ -296,17 +348,62 @@ def read_records(paths: list[Path]) -> list[dict]:
     return out
 
 
+def _write_records(path: Path, records: list[dict]) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in records)
+
+
+def short_model(name: str) -> str:
+    """'anthropic/claude-haiku-5.5' -> 'claude-haiku-5.5'."""
+    return name.rsplit("/", 1)[-1]
+
+
+def judged_records(a, by_id: dict) -> list[dict]:
+    """The judged records of `a.inputs` on known profiles, checked for what would bias a comparison:
+
+    - dialogues that ended in an error are left out (`--keep-errors` keeps them), and counted on stderr;
+    - an arm run with more than one simulated user becomes one arm per simulator (`arm@simulator`);
+    - the same arm and profile twice (a file and its re-judged copy, or a run passed twice) is refused."""
+    records = [r for r in read_records(a.inputs) if r.get("profile") in by_id and "top1" in r]
+    if a.arms:
+        records = [r for r in records if r["arm"] in a.arms]
+    errored = [r for r in records if failed(r)]
+    if errored and not a.keep_errors:
+        records = [r for r in records if not failed(r)]
+        counts = {}
+        for r in errored:
+            counts[r["arm"]] = counts.get(r["arm"], 0) + 1
+        left = ", ".join(f"{arm} {n}" for arm, n in sorted(counts.items()))
+        print(
+            f"left out {len(errored)} dialogues that ended in an error ({left}); --keep-errors keeps them",
+            file=sys.stderr,
+        )
+    sims: dict[str, set] = {}
+    for r in records:
+        sims.setdefault(r["arm"], set()).add(r.get("simulator"))
+    for r in records:
+        if len(sims[r["arm"]]) > 1:
+            r["arm"] = f"{r['arm']}@{short_model(r.get('simulator') or 'none')}"
+    seen: set = set()
+    for r in records:
+        k = (r["arm"], r["profile"])
+        if k in seen:
+            raise SystemExit(
+                f"{r['arm']} on {r['profile']} appears twice: pass each run once (not a file and its copy)"
+            )
+        seen.add(k)
+    for r in records:
+        r.setdefault("vagueness", by_id[r["profile"]].vagueness)
+        r.setdefault("family", by_id[r["profile"]].family)
+    return records
+
+
 def cmd_compare(a) -> None:
     """Summaries and paired tests over result files (any mix of no-LLM and dialogue runs)."""
     from . import stats
 
     by_id = {p.id: p for p in profiles.load(a.profiles)}
-    records = [r for r in read_records(a.inputs) if r.get("profile") in by_id and "top1" in r]
-    if a.arms:
-        records = [r for r in records if r["arm"] in a.arms]
-    for r in records:
-        r.setdefault("vagueness", by_id[r["profile"]].vagueness)
-        r.setdefault("family", by_id[r["profile"]].family)
+    records = judged_records(a, by_id)
     if a.common:  # only the profiles every arm ran
         arms = {r["arm"] for r in records}
         keep = set.intersection(*({r["profile"] for r in records if r["arm"] == arm} for arm in arms))
@@ -316,8 +413,80 @@ def cmd_compare(a) -> None:
         print()
         print(report.table([*report.COLUMNS[:1], by, *report.COLUMNS[2:]], report.summary_rows(records, ("arm", by))))
     if a.baseline:
+        arms = sorted({r["arm"] for r in records})
+        if a.baseline not in arms:
+            raise SystemExit(f"no arm {a.baseline!r}; the arms are: {', '.join(arms)}")
         print()
         print(report.table(stats.PAIRED_COLUMNS, stats.paired_rows(records, a.baseline)))
+
+
+def cmd_agree(a) -> None:
+    """Each arm run with two simulated users, on the profiles both ran: top-1 for each, the gap, how often the user
+    ends with the same phone, and the checkpoint of PLAN.md (gap within `--max-gap` points, same phone for at least
+    `--min-same`). An arm with more than two simulators is compared pair by pair."""
+    from . import stats
+
+    by_id = {p.id: p for p in profiles.load(a.profiles)}
+    a.keep_errors = False
+    raw = [r for r in read_records(a.inputs) if r.get("profile") in by_id and "top1" in r and r.get("simulator")]
+    if a.arms:
+        raw = [r for r in raw if r["arm"] in a.arms]
+    errored = sum(1 for r in raw if failed(r))
+    raw = [r for r in raw if not failed(r)]
+    if errored:
+        print(f"left out {errored} dialogues that ended in an error", file=sys.stderr)
+    by: dict[str, dict[str, dict[str, dict]]] = {}
+    for r in raw:
+        cell = by.setdefault(r["arm"], {}).setdefault(r["simulator"], {})
+        if r["profile"] in cell:
+            raise SystemExit(f"{r['arm']} with {r['simulator']} on {r['profile']} appears twice: pass each run once")
+        cell[r["profile"]] = r
+    rows = []
+    for arm in sorted(by):
+        sims = sorted(by[arm])
+        for i, s1 in enumerate(sims):
+            for s2 in sims[i + 1 :]:
+                common = sorted(set(by[arm][s1]) & set(by[arm][s2]))
+                if not common:
+                    continue
+                x = [by[arm][s1][p] for p in common]
+                y = [by[arm][s2][p] for p in common]
+                t1, t2 = (sum(r["top1"] for r in rs) / len(rs) for rs in (x, y))
+                same = sum(1 for u, v in zip(x, y) if u.get("slug") and u.get("slug") == v.get("slug")) / len(common)
+                b = sum(1 for u, v in zip(x, y) if u["top1"] and not v["top1"])
+                c = sum(1 for u, v in zip(x, y) if v["top1"] and not u["top1"])
+                gap = abs(t1 - t2) * 100
+                ok = gap <= a.max_gap and same >= a.min_same
+                rows.append(
+                    [
+                        arm,
+                        short_model(s1),
+                        short_model(s2),
+                        str(len(common)),
+                        f"{t1:.0%}",
+                        f"{t2:.0%}",
+                        f"{gap:.0f}",
+                        f"{same:.0%}",
+                        stats.fmt_p(stats.mcnemar(b, c)),
+                        "yes" if ok else "no",
+                    ]
+                )
+    if not rows:
+        raise SystemExit("no arm was run with two simulated users on the same profiles")
+    cols = [
+        "arm",
+        "simulator",
+        "vs",
+        "profiles",
+        "top-1",
+        "vs top-1",
+        "gap (points)",
+        "same phone",
+        "McNemar p",
+        "pass",
+    ]
+    print(report.table(cols, rows))
+    print(f"\npass: gap at most {a.max_gap:g} points and the same phone for at least {a.min_same:.0%} of the profiles")
 
 
 def cmd_rejudge(a) -> None:
@@ -384,6 +553,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--first", type=int, default=12)
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "probe.jsonl")
+    s.add_argument("--resume", action="store_true", help="keep the file, skip what it holds, run the failed again")
     s.set_defaults(fn=cmd_probe)
     s = sub.add_parser("converse", help="simulated users talk to interfaces")
     s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
@@ -402,6 +572,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--turn-timeout", type=float, default=600.0, help="seconds per assistant turn (the app: 90)")
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "converse.jsonl")
+    s.add_argument("--resume", action="store_true", help="keep the file, skip what it holds, run the failed again")
     s.set_defaults(fn=cmd_converse)
     s = sub.add_parser("compare", help="summaries and paired tests over result files")
     s.add_argument("inputs", type=Path, nargs="+")
@@ -410,7 +581,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--baseline", help="the arm every other is tested against, paired by profile")
     s.add_argument("--by", type=lambda v: v.split(","), default=[], help="extra tables by family, vagueness")
     s.add_argument("--common", action="store_true", help="only the profiles every arm ran")
+    s.add_argument("--keep-errors", action="store_true", help="count dialogues that ended in an error as results")
     s.set_defaults(fn=cmd_compare)
+    s = sub.add_parser("agree", help="the same arms with two simulated users: phase 0's checkpoint")
+    s.add_argument("inputs", type=Path, nargs="+")
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
+    s.add_argument("--arms", type=lambda v: v.split(","), help="only these arms")
+    s.add_argument("--max-gap", type=float, default=10.0, help="largest top-1 gap that passes, in points")
+    s.add_argument("--min-same", type=float, default=0.7, help="smallest share of profiles with the same phone")
+    s.set_defaults(fn=cmd_agree)
     s = sub.add_parser("rejudge", help="judge saved dialogues again with the current rules")
     s.add_argument("input", type=Path)
     s.add_argument("-p", "--profiles", type=Path, default=PROFILES)

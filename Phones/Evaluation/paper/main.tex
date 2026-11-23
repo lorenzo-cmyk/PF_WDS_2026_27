@@ -400,13 +400,18 @@ and because no tested assistant shares its family; before use it is calibrated a
 the pilot's 24 profiles (adopted if top-1 per arm stays within 10 points and the chosen phone matches for at least
 70\% of profiles). The assistants are DeepSeek~V4.1~Flash and GPT-6~Luna, two low-cost models from different
 families; a free Nemotron~3.5~Super is optional. Strong models do not fit the budget (about \$0.20 per profile for the
-four LLM arms). The extractor is Claude Haiku~5.5 for every arm.
+four LLM arms). The extractor of the phones a reply names is Claude Haiku~5.5 for every arm; the probe's extractor
+stays Claude Sonnet~5.5, as in the earlier probes.
 
 \paragraph{Phases and budget.} Phase 0 calibrates the simulator (about \$0.45); phase 1 runs the four LLM arms with
-both assistants on the 48 profiles (384 dialogues, \$3.0--3.7); phase 2 replays the assistant and plain arms on 16
+both assistants on the 48 profiles (384 dialogues, \$3.3--4.0); phase 2 replays the assistant and plain arms on 18
 profiles with a second, free simulator from another family (Nemotron~3~Ultra, validated by the free probe) to test
 the simulator's influence.
-The deterministic arms run at no cost. The run stops at \$4.50 spent.
+The deterministic arms run at no cost. The run stops at \$4.50 spent; a run cut short is resumed without losing
+what it finished, and dialogues that end in an error (a failed model or interface, not a choice) are run again and
+left out of the comparisons. The Opus dialogues of the calibration ran on code before the review's fixes, so a gap
+between the two simulators would mix the simulator with those changes: either a few pilot profiles are replayed with
+Opus on the current code, or the calibration says so.
 
 \paragraph{Hypotheses.}
 \begin{enumerate}[label=H\arabic*]

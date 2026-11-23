@@ -1,7 +1,7 @@
 # Review of the evaluation, 2026-11-23
 
-**Status: the first review's findings are fixed (see "Fixed"). A second review (end of this file) found more,
-open: fix them before phase 0.** The pilots were re-judged with the fixes
+**Status: the findings of both reviews are fixed (see "Fixed" and the end of the file). One decision is left to the
+user: phase 0's baseline (second review, point 3).** The pilots were re-judged with the fixes
 (`results/2026-11-23-pilots/rejudged/`): their numbers did not move.
 
 A review of `Evaluation/` before the paid runs of `PLAN.md`: what it measures, what is built and run, what is wrong,
@@ -116,14 +116,14 @@ small human check that the persona texts carry the preferences the oracle assume
 | 10  | coded answers are not user turns; the bootstrap index is right; dominance stays among valid choices, labelled so                                                                                      |
 | -   | paired tests (`stats.py`, `compare --baseline`), stratified selection (`--stratified 48`), frozen profiles (`profiles/v1.jsonl`), a `.meta.json` with the code version for every run, `rejudge`       |
 
-## Second review, 2026-11-23 evening: open
+## Second review, 2026-11-23 evening
 
 By an independent reviewer, after the day's Phone Finder changes; the first two checked again by hand. The sample of
 the first review's fixes still holds. Today's Phone Finder changes do not break anything here: no code compares error
 messages, and the models built by `models.make_model` now inherit Phone Finder's 16k output cap, which the assistant
 arm lacked in the pilots.
 
-To fix before phase 0:
+Found (each fixed or decided; see "Fixed after the second review" below):
 
 1. **A run cannot be resumed, and failed dialogues count as results.** `Recorder` (`cli.py:148`) empties the output
    file at start and there is no resume. Phase 1 runs its arms one after another, so a run stopped at the $4.50 limit
@@ -156,3 +156,25 @@ Smaller:
    6/6/4 profiles per family; the brand-share analysis has no code (the brand tables were made by hand).
 8. Tests missing for: compare with duplicate or errored records, `Recorder` on an existing file, the assistant arm
    when a turn ends in an error event with picks already shown, Wilcoxon with near-ties.
+
+### Fixed after the second review
+
+1. `--resume` on `probe` and `converse` (`Recorder`, `cli.py`): the file is kept, (arm, simulator, profile) already
+   done are skipped, failed records move to `<name>.retried.jsonl` and run again; the `.meta.json` lists every start.
+   `compare` leaves out dialogues that ended in an error (`--keep-errors` keeps them) and says how many.
+2. `compare` splits an arm run with several simulators into `arm@simulator`, refuses the same arm and profile twice,
+   and names the arms when `--baseline` matches none. The phase 0 and phase 2 checkpoints are the new `agree` command
+   (top-1 per simulator, gap, same phone, McNemar, pass at 10 points and 70%).
+3. Decided by the user, not by code: PLAN.md ("Calibration against Opus") and the paper describe the two ways
+   (replay 6 profiles with Opus on the current code for about $0.45, or calibrate on the old dialogues and say so).
+4. The assistant arm runs a turn refused for credit or load again after a wait (`assistant_arm.busy`), restoring the
+   question the turn answers; README says so.
+5. What a refused or failed assistant turn spent cannot be read back from Phone Finder's assistant: README says the
+   key's spend is the total to trust. PLAN's phase 1 estimate now includes the extractor ($3.3-4.0, total $4.0-4.7,
+   Luna's run the one to shrink).
+6. `wilcoxon` rounds differences before finding ties, and is exact up to 25 non-zero pairs (sign flips over the
+   observed mid-ranks); the McNemar docstring no longer mentions an "optimal" variant.
+7. README: the extractor per command; PLAN: phase 0's probe on `--first 24` with the probe's default extractor
+   (Sonnet, as in the Opus probe), phase 2 on 18 profiles (3 per cell), brand shares marked as done by hand.
+8. Tests for all of the above: resume (Recorder, converse, probe), compare with errors, simulators and duplicates,
+   `agree`, the assistant's retry and give-up, an interface error after picks, Wilcoxon near-ties and both regimes.

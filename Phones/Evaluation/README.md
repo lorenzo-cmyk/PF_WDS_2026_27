@@ -89,11 +89,23 @@ uv run python -m src.decision converse --first 24 -a anthropic/claude-haiku-5.5,
 uv run python -m src.decision converse --first 24 -a bare:deepseek/deepseek-v4.1-flash,context:deepseek/deepseek-v4.1-flash
 uv run python -m src.decision converse --stratified 48 -a noq:deepseek/deepseek-v4.1-flash
 uv run python -m src.decision compare runs/no-llm.jsonl runs/converse.jsonl --common --baseline filters@24 --by vagueness
+uv run python -m src.decision agree results/2026-11-23-pilots/rejudged/converse-pilot.jsonl runs/p0-replay.jsonl
 uv run python -m src.decision rejudge results/2026-11-23-pilots/bare-pilot.jsonl -o runs/bare-rejudged.jsonl
 ```
 
 An arm is `kind:model`, the kind one of `assistant` (Phone Finder's, the default), `noq`, `bare` or `context`.
 `--stratified N` picks N profiles balanced over family x vagueness (48: 8 per cell) instead of `--first N`.
+
+**A run cut short is resumed** with the same command and `-o` plus `--resume` (`probe`, `converse`): the file is kept,
+what it holds is skipped (by arm, simulator and profile), and the dialogues or interviews that failed move to
+`<name>.retried.jsonl` (what they cost stays on record) and run again. Without `--resume` the file starts empty.
+
+**`compare` leaves out dialogues that ended in an error** (an interface or model that failed: a run problem, not a
+result; `--keep-errors` keeps them) and says how many. An arm run with more than one simulated user becomes one arm
+per simulator (`assistant:m@claude-haiku-5.5`), and the same arm and profile twice (a file and its re-judged copy) is
+refused. **`agree`** puts the same arm with two simulated users side by side: top-1 for each, the gap in points, the
+share of profiles where the user ends with the same phone, and whether that passes PLAN.md's checkpoint (`--max-gap`
+10 points, `--min-same` 70%).
 
 **The paper's profiles are frozen** in `profiles/v1.jsonl` (the 300 of seed 1, with their `.meta.json`), the
 default for every command. Every run writes a `.meta.json` next to its records: when it started, the code version
@@ -110,10 +122,14 @@ The commands with no LLM are seeded: the same profiles and seed give the same fi
 tracked.
 
 `probe` and `converse` call OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env` or
-`Phone-Finder/src/backend/.env`; prompts kept off providers that train on them). Models are OpenRouter ids; the
-extractor is `anthropic/claude-sonnet-5.5` unless `--extractor` says otherwise. It runs `-j` interviews at a time
-(3 by default) on one event loop, caps each reply's tokens and retries on 402 and 429: OpenRouter reserves a
-request's worst-case cost against the key's credit while it runs, so many requests at once can be refused.
+`Phone-Finder/src/backend/.env`; prompts kept off providers that train on them). Models are OpenRouter ids. The
+extractor (`--extractor`) is `anthropic/claude-sonnet-5.5` for `probe` (it writes down the profile it hears) and
+`anthropic/claude-haiku-5.5` for `converse` (it lists the phones a reply names). Both run `-j` at a time (3 by
+default) on one event loop, cap each reply's tokens and retry on 402 and 429: OpenRouter reserves a request's
+worst-case cost against the key's credit while it runs, so many requests at once can be refused. Phone Finder's
+assistant turns such a refusal into an error event; its arm runs that turn again after a wait, like the others. What a
+refused or failed assistant turn spent is not reported back by the assistant, so it is missing from the records: the
+key's spend on OpenRouter is the total to trust.
 
 ## Data on S3
 

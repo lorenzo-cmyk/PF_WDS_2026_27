@@ -159,6 +159,46 @@ def test_assistant_interface(monkeypatch):
     assert iface.extractor_usage is None and "extractor" not in iface.messages()
 
 
+def test_assistant_interface_retries_a_turn_refused_for_credit(monkeypatch):
+    attempts, waits = [], []
+
+    async def fake_run(self, conv, turn, sink):
+        attempts.append(conv.pending_question)
+        conv.pending_question = None  # as the assistant does at the start of every turn
+        if len(attempts) < 3:
+            sink.error = "ModelQuotaExceededError('status_code: 402, ...')"
+            yield {"type": "error", "message": "out of credit"}
+            return
+        sink.text = "Here."
+        yield PICKS
+
+    async def no_wait(s):
+        waits.append(s)
+
+    monkeypatch.setattr(assistant_arm.Assistant, "run", fake_run)
+    iface = assistant_arm.AssistantInterface(None, "test", "m/x", sleep=no_wait)
+    iface.conv.pending_question = {"id": "q"}
+    st = asyncio.run(iface.step("Between €0 and €400", {"questionId": "q", "value": [0, 400]}))
+    assert st.events == [PICKS] and not st.error and len(waits) == 2
+    assert attempts == [{"id": "q"}] * 3  # every attempt answers the same question
+    assert assistant_arm.busy("ModelHTTPError(status_code: 429)") and not assistant_arm.busy("UsageLimitExceeded()")
+    assert not assistant_arm.busy(None)
+
+
+def test_assistant_interface_gives_up_after_the_retries(monkeypatch):
+    async def fake_run(self, conv, turn, sink):
+        sink.error = "ModelQuotaExceededError('402')"
+        yield {"type": "error", "message": "out of credit"}
+
+    async def no_wait(s):
+        pass
+
+    monkeypatch.setattr(assistant_arm.Assistant, "run", fake_run)
+    iface = assistant_arm.AssistantInterface(None, "test", "m/x", sleep=no_wait)
+    st = asyncio.run(iface.step("hi", None))
+    assert st.error and st.events == [{"type": "error", "message": "out of credit"}]
+
+
 def test_assistant_interface_reads_its_text(monkeypatch):
     from src.decision.llm_arms import MentionReader
     from src.decision.names import Known, Matcher
@@ -287,3 +327,12 @@ def test_noq_assistant_has_no_question_tools():
     msgs = with_q.messages()["interface"]
     assert [m["kind"] for m in msgs] == ["request", "response"]
     assert msgs[1]["parts"][0]["content"] == "Take the Acme a."
+
+
+def test_an_interface_error_after_picks_ends_the_dialogue_keeping_them(cat):
+    """A turn that showed cards and then failed (out of credit, a usage limit): the dialogue ends in an error, the
+    cards still count as shown, and `compare` / `--resume` treat it as failed."""
+    sim = SimulatedUser(prof(), FunctionModel(lambda m, i: ModelResponse(parts=[TextPart("more?")])))
+    err = Step("", [PICKS, {"type": "error", "message": "out of credit"}], error="ModelQuotaExceededError()")
+    d = asyncio.run(dialogue.converse(cat, Scripted(err), sim))
+    assert d.end == "error" and d.shown == ["a", "b"] and cli.failed({"end": d.end})
