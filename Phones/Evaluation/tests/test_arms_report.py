@@ -89,3 +89,18 @@ def test_table_and_oracle_stats():
     s = report.oracle_stats([10, 20, 30], [1, 1, 2], ["A", "A", "B"], ["A", "B", "B", "C"])
     assert "median 20" in s and "| A " in s and "66.7%" in s
     assert "median 5" in report.oracle_stats([5], [1], ["A"], ["A"])
+
+
+def test_filters_user_does_not_type_implicit_constraints():
+    from .conftest import phone
+
+    items = [phone("brick", battery=9000, weight=400.0), phone("ok", battery=5000), phone("tiny", battery=1000)]
+    p = prof(weights={"battery": 1.0})
+    q = arms.filters_query(p)
+    assert q.weight is None and q.screen == (None, None)
+    sh = arms.filters_arm(catalogue(items), p, 2)
+    assert sh.shown == ["brick", "ok"]
+    o = Oracle(p, items, Scorer(items))
+    assert o.choose(sh.shown) == "ok" and o.judge("brick").violations == ["brick"]
+    only_brick = arms.filters_arm(catalogue(items), p, 1).shown
+    assert o.judge(o.choose(only_brick)).violations == ["brick"]

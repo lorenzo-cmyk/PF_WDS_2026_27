@@ -84,3 +84,19 @@ def test_save_load_roundtrip(tmp_path, big):
     path = tmp_path / "sub" / "p.jsonl"
     profiles.save(ps, path)
     assert [p.to_dict() for p in profiles.load(path)] == [p.to_dict() for p in ps]
+
+
+def test_implicit_constraints():
+    p = Profile(id="x", family="compensatory", vagueness="low")
+    assert p.implicit == ["brick", "feature_phone"]
+    assert violations(p, {"weight": 251, "screen": 4.9}) == ["brick", "feature_phone"]
+    assert violations(p, {"weight": 250, "screen": 5.0}) == []
+    assert violations(p, {"weight": None, "screen": None}) == []  # not listed is not ruled out
+    p.implicit = ["feature_phone"]
+    assert violations(p, {"weight": 400, "screen": 6.5}) == []
+
+
+def test_draw_opts_out_of_implicit_sometimes():
+    drawn = [profiles.draw(random.Random(i), "x", "compensatory").implicit for i in range(1000)]
+    assert sum("brick" not in d for d in drawn) > 0 and sum("feature_phone" not in d for d in drawn) > 0
+    assert sum(d == ["brick", "feature_phone"] for d in drawn) > 850

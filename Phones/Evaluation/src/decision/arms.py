@@ -1,8 +1,9 @@
 """Arms with no LLM: what each one shows the profile. The choice is always the oracle's `choose` over what was
 shown (the profile decides), so an arm is judged only on the phones it puts in front of the user.
 
-  filters  a rule-based user of the catalogue: its hard constraints as filters, sorted by its most important
-           attribute, looking at the first N results (the catalogue's own search, as /api/phones runs it)
+  filters  a rule-based user of the catalogue: its stated hard constraints as filters, sorted by its most
+           important attribute, looking at the first N results (the catalogue's own search, as /api/phones runs
+           it). Its implicit constraints are not typed: it skips such phones among those it sees
   random   one phone drawn among those that satisfy the profile: the floor any interface should beat
 """
 
@@ -26,7 +27,8 @@ class Shown:
 
 
 def filters_query(p: Profile) -> Query:
-    """The catalogue query a rule-based user sets: its hard constraints, sorted by its top attribute."""
+    """The catalogue query a rule-based user sets: its stated hard constraints (not the implicit ones), sorted by its
+    top attribute."""
     top = ATTRIBUTES[p.order()[0]]
     return Query(
         price=(None, p.budget),

@@ -7,6 +7,12 @@ two to four attributes it cares about, with weights. How it combines them is its
   compensatory   a weighted sum of the attribute scores: trade-offs
   lexicographic  the attributes in order of weight, each compared in bands of a tenth of the catalogue
   satisficing    a threshold per attribute; among the phones that pass the most thresholds, the cheapest
+
+Every profile also has implicit constraints: what nearly everyone wants without saying it. By default no brick
+(over 250 g: rugged phones with huge batteries) and no feature phone (a screen under 5"); a few profiles opt out of
+one. They are hard constraints for the oracle, but the profile never states them: a simulated user does not say
+them and the rule-based filters user does not type them (it skips such phones when it sees them). A missing value
+does not break an implicit constraint: nobody rules out a phone for a weight that is not listed.
 """
 
 from __future__ import annotations
@@ -31,6 +37,14 @@ MAX_SCREENS = [6.3, 6.5]
 MAX_SCREEN_P = 0.1
 ATTRIBUTE_COUNTS = [2, 3, 4]
 THRESHOLD_RANGE = (0.4, 0.8)
+# Implicit constraints: name -> (fact, test on a known value that breaks it).
+BRICK_G = 250
+FEATURE_PHONE_IN = 5.0
+IMPLICIT = {
+    "brick": ("weight", lambda v: v > BRICK_G),
+    "feature_phone": ("screen", lambda v: v < FEATURE_PHONE_IN),
+}
+OPT_OUT_P = {"brick": 0.05, "feature_phone": 0.03}  # the share of profiles that do not mind one
 MIN_FEASIBLE = 10  # a profile no more than this many phones satisfy is drawn again
 
 
@@ -45,6 +59,7 @@ class Profile:
     max_screen: float | None = None
     weights: dict[str, float] = field(default_factory=dict)  # attribute -> weight, summing to 1, heaviest first
     thresholds: dict[str, float] = field(default_factory=dict)  # satisficing only: score to reach per attribute
+    implicit: list[str] = field(default_factory=lambda: list(IMPLICIT))  # unstated constraints in force
 
     def order(self) -> list[str]:
         """The attributes, most important first (ties by name, so the order is stable)."""
@@ -68,6 +83,10 @@ def violations(p: Profile, facts: dict) -> list[str]:
         out.append("max_weight")
     if p.max_screen is not None and (facts.get("screen") is None or facts["screen"] > p.max_screen):
         out.append("max_screen")
+    for name in p.implicit:
+        fact, breaks = IMPLICIT[name]
+        if facts.get(fact) is not None and breaks(facts[fact]):
+            out.append(name)
     return out
 
 
@@ -105,6 +124,7 @@ def draw(rng: random.Random, pid: str, family: str) -> Profile:
         p.max_screen = rng.choice(MAX_SCREENS)
         banned.add("big_screen")
     p.weights = _weights(rng, _attributes(rng, rng.choice(ATTRIBUTE_COUNTS), banned))
+    p.implicit = [name for name in IMPLICIT if rng.random() >= OPT_OUT_P[name]]
     if family == "satisficing":
         lo, hi = THRESHOLD_RANGE
         p.thresholds = {a: round(rng.uniform(lo, hi), 2) for a in p.order()}
