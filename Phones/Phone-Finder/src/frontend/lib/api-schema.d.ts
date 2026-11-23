@@ -308,6 +308,11 @@ export interface components {
             new?: boolean | null;
             /** Pricenote */
             priceNote?: string | null;
+            /**
+             * Priceurl
+             * @description The page on idealo.it of the product the price comes from; absent when there is none
+             */
+            priceUrl?: string | null;
             /** Glance */
             glance: components["schemas"]["Meter"][];
             /** Cataloguesize */

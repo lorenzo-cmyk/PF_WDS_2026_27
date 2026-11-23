@@ -241,8 +241,9 @@ def test_records_without_the_optional_schema_fields_still_render(catalogue):
 def test_the_catalogue_is_the_phones_with_a_price_and_the_price_is_idealos_lowest(catalogue):
     """facts, card, cells and the datasheet's note agree, and every phone has a price: one idealo has no offer for
     is not in the catalogue."""
-    assert 500 < len(catalogue.phones) < 1000  # of the 2,295 datasheets
+    assert 500 < len(catalogue.phones) < 1000  # of about 2,300 datasheets
     for ph in catalogue.phones:
         assert ph.facts["price"] == ph.price.amount and ph.card["price"] == fmt.eur(ph.price.amount)
         assert ph.cells["price"] == ph.card["price"] and C.price_note(ph)
         assert C.datasheet(catalogue, ph)["priceNote"] == C.price_note(ph)
+        assert C.datasheet(catalogue, ph).get("priceUrl") == ph.price.url  # absent when idealo gives no page

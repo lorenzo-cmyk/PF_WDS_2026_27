@@ -135,7 +135,8 @@ Pictures are cached for a day (`Cache-Control`), revalidated by ETag after that.
 
 Rules from the design system that live in the backend: EUR prices only, rounded (`€279`), the lowest on idealo.it
 (`prices.py`: matched products with at least one offer, the cheapest per phone; the snapshot's day is in the datasheet's
-price note, as prices change daily); `new` (released in the last 90 days, worked out per request) for the "New" badge; "Released" from
+price note, as prices change daily, and the note links to the cheapest product's page on idealo.it when idealo has one:
+`priceUrl`, only an `https://www.idealo.it/` address); `new` (released in the last 90 days, worked out per request) for the "New" badge; "Released" from
 `launch.status.released`, else "Announced"; Qualcomm part numbers dropped on cards; wired charging first,
 else wireless; highest refresh rate; slider stops and 32-bin histograms on the non-linear scales; IP68 or
 better = dust 6 and water 8 or 9; a price filter or price sort leaves phones without a € price out and
@@ -288,5 +289,6 @@ updated from the same files: `tokens.json`, `bundle.css`, `index.d.ts` and `bund
 `components/bundle.js`) are byte for byte the artifact's, and `BRAND.md` is its `README.md`.
 
 Departures on purpose: a `new` flag on `Phone` and its badge on cards and datasheets (`components/pf/types.ts`,
-`phone.tsx`), for phones released in the last 90 days (the design system's types say three months). The datasheet's
-own "Price" row (Misc) stays GSMArena's list price.
+`phone.tsx`), for phones released in the last 90 days (the design system's types say three months); a `priceHref` on
+`Datasheet` that makes the price note a link to the product's page on idealo.it, opened in a new tab (`phone.tsx`). The
+datasheet's own "Price" row (Misc) stays GSMArena's list price.

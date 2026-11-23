@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CURRENCY = "EUR"
+IDEALO = "https://www.idealo.it/"  # the only pages a product link may point to
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Price:
     offers: int  # how many offers idealo lists for the cheapest product
     idealo_id: int
     snapshot: dt.date  # the day the pages were saved: prices change daily
+    url: str | None = None  # the cheapest product's page on idealo.it; None when idealo lists it without one
 
 
 def latest_snapshot(prices_dir: Path) -> Path | None:
@@ -61,7 +63,10 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
         price = p.get("price") or {}
         if slug is None or not p.get("offers") or price.get("currency") != CURRENCY or not price.get("amount"):
             continue
-        cand = Price(price["amount"], p["offers"], p["id"], day)
+        url = p.get("url")
+        cand = Price(
+            price["amount"], p["offers"], p["id"], day, url if isinstance(url, str) and url.startswith(IDEALO) else None
+        )
         cur = best.get(slug)
         if cur is None or (cand.amount, cand.idealo_id) < (cur.amount, cur.idealo_id):
             best[slug] = cand

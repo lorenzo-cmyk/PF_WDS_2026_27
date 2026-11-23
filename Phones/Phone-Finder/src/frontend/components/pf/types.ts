@@ -225,6 +225,8 @@ export interface DatasheetGroup {
 }
 export interface DatasheetProps extends Phone {
   priceNote?: string | null;
+  /** Where the price comes from (the product's page on idealo.it): the note links there, in a new tab. */
+  priceHref?: string | null;
   loading?: boolean;
   groups: DatasheetGroup[];
   glance?: SpecMeterProps[];

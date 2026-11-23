@@ -474,7 +474,22 @@ export function Datasheet(p: DatasheetProps) {
             <div className="pf-sheet-price">
               <div className="pf-label">Price</div>
               <div className="pf-sheet-amount">{p.price || "Not listed"}</div>
-              {p.priceNote ? <div className="pf-sheet-pnote">{p.priceNote}</div> : null}
+              {p.priceNote ? (
+                <div className="pf-sheet-pnote">
+                  {p.priceHref ? (
+                    <a
+                      href={p.priceHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Opens idealo.it in a new tab"
+                    >
+                      {p.priceNote}
+                    </a>
+                  ) : (
+                    p.priceNote
+                  )}
+                </div>
+              ) : null}
             </div>
           </div>
         </header>

@@ -263,13 +263,30 @@ describe("Datasheet", () => {
     expect(screen.getByRole("heading", { level: 1, name: "One" })).toBeTruthy();
     expect(screen.getByText("New")).toBeTruthy();
     expect(screen.getByText("Discontinued")).toBeTruthy();
-    expect(screen.getByText("Lowest price on idealo.it, 20 Nov 2026")).toBeTruthy();
+    expect(screen.getByText("Lowest price on idealo.it, 20 Nov 2026").tagName).toBe("DIV"); // no page: no link
     expect(screen.getByText(/against all 2,295 phones/)).toBeTruthy();
     expect(screen.getByText("6.1 in")).toBeTruthy();
     expect(screen.getAllByText("Not listed").length).toBe(2);
     expect(screen.getByText("custom body")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Display & Co." }).getAttribute("href")).toBe("#pf-g-display-co-");
     expect(screen.queryByRole("button", { name: "Catalogue" })).toBeNull();
+  });
+
+  it("links the price note to the product's page on idealo.it, in a new tab", () => {
+    render(
+      <Datasheet
+        brand="Acme"
+        name="One"
+        price="€300"
+        priceNote="Lowest price on idealo.it, 23 Nov 2026 · 8 offers"
+        priceHref="https://www.idealo.it/confronta-prezzi/1/acme-one.html"
+        groups={[]}
+      />,
+    );
+    const a = screen.getByRole("link", { name: "Lowest price on idealo.it, 23 Nov 2026 · 8 offers" });
+    expect(a.getAttribute("href")).toBe("https://www.idealo.it/confronta-prezzi/1/acme-one.html");
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
   it("copes with no price, no glance and no groups", () => {

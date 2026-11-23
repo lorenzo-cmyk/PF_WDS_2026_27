@@ -97,3 +97,21 @@ def test_the_catalogue_keeps_only_priced_phones_and_takes_nothing_else_from_idea
     assert C.price_note(replace(pa, price=replace(pa.price, offers=12))).endswith("· 12 offers")
     assert pa.rec == a.rec  # the datasheet is GSMArena's, untouched
     assert small.brands == [a.facts["brand"]]
+
+
+def test_the_price_links_to_its_own_products_page_on_idealo_only(tmp_path):
+    page = "https://www.idealo.it/confronta-prezzi/2/acme-one.html"
+    snapshot(
+        tmp_path,
+        "2026-11-20",
+        [
+            {**product(1, 900.0), "url": "https://www.idealo.it/confronta-prezzi/1/acme-one-512.html"},
+            {**product(2, 700.0), "url": page},  # the cheapest: its page, not the dearer one's
+            {**product(3, 300.0), "url": "https://example.com/phish"},  # anything but idealo.it is dropped
+            product(4, 200.0),  # listed with no page of its own
+        ],
+        [match(1, "a-1"), match(2, "a-1"), match(3, "b-2"), match(4, "c-3")],
+    )
+    got = P.load(tmp_path)
+    assert got["a-1"].url == page
+    assert got["b-2"].url is None and got["c-3"].url is None
