@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
@@ -179,7 +180,7 @@ def test_converse_command(tmp_path, capsys, monkeypatch, big):
     monkeypatch.setattr(cli, "make_model", lambda name: sim_model("DONE")[0] if name == "sim" else name)
 
     class FakeIface:
-        def __init__(self, store, model, model_name):
+        def __init__(self, store, model, model_name, questions=True):
             if model_name == "bad":
                 raise RuntimeError("no such model")
             self.name = f"assistant:{model_name}"
@@ -220,3 +221,23 @@ def test_load_store_real_dataset():
     cat, meta = cli.load_catalogue()
     store = cli.load_store(cat, meta)
     assert store.query("select count(*) from phones").rows[0][0] == len(cat.phones)
+
+
+def test_noq_assistant_has_no_question_tools():
+    seen = []
+
+    async def stream(messages, info):
+        seen.append(info)
+        yield "Take the Acme a."
+
+    store = SimpleNamespace(catalogue=catalogue([phone("a")]))
+    with_q = assistant_arm.AssistantInterface(store, FunctionModel(stream_function=stream), "m/x")
+    assert asyncio.run(with_q.step("Hi", None)).text == "Take the Acme a."
+    noq = assistant_arm.AssistantInterface(store, FunctionModel(stream_function=stream), "m/x", questions=False)
+    assert noq.name == "noq:m/x"
+    st = asyncio.run(noq.step("Hi", None))
+    assert st.text == "Take the Acme a." and st.error is None
+    asked = {t.name for t in seen[0].output_tools}
+    assert {"ask_range", "ask_choice"} <= asked and not {t.name for t in seen[1].output_tools}
+    assert assistant_arm.NO_QUESTIONS in seen[1].instructions and "Phone Finder" in seen[1].instructions
+    assert noq.assistant.agent.name == with_q.assistant.agent.name  # everything else is the same agent's

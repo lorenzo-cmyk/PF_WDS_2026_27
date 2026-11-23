@@ -105,19 +105,31 @@ def cmd_persona(a) -> None:
 
 
 def make_model(name: str):
-    """A model by its OpenRouter id, with Phone Finder's settings (key from its .env, provider policy)."""
-    from phonefinder.agent import make_model as pf_make_model
+    """A model by its OpenRouter id, with Phone Finder's settings and retries on rate limits (see models.py)."""
+    from . import models
 
-    return pf_make_model(name)
+    return models.make_model(name)
+
+
+class Recorder:
+    """Writes each record the moment it is done, so a run cut short keeps what it finished, and says so on stderr."""
+
+    def __init__(self, path: Path, total: int):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path, self.total, self.done = path, total, 0
+        path.write_text("", encoding="utf-8")
+
+    def add(self, record: dict, label: str) -> dict:
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        self.done += 1
+        print(f"[{self.done}/{self.total}] {label}", file=sys.stderr, flush=True)
+        return record
 
 
 def cmd_probe(a) -> None:
     ps = profiles.load(a.profiles)[: a.first]
     records = asyncio.run(_probe_all(a, ps))
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
     errors = [r for r in records if r.get("error")]
     print(f"{len(records)} interviews ({len(errors)} failed) -> {a.out}\n")
     for r in errors[:5]:
@@ -135,20 +147,22 @@ def cmd_probe(a) -> None:
 async def _probe_all(a, ps) -> list[dict]:
     """Every (simulator, profile) interview on one event loop, at most `a.jobs` at a time."""
     gate = asyncio.Semaphore(a.jobs)
+    rec = Recorder(a.out, len(a.models) * len(ps))
 
     async def one(m, p):
         async with gate:
             try:
                 res = await probe.run_probe(p, make_model(m), make_model(a.extractor))
-                return {"simulator": m, "extractor": a.extractor, **res}
+                r = {"simulator": m, "extractor": a.extractor, **res}
             except Exception as e:  # pylint: disable=broad-exception-caught  # a failed interview is a result, logged
-                return {
+                r = {
                     "simulator": m,
                     "profile": p.id,
                     "vagueness": p.vagueness,
                     "error": f"{type(e).__name__}: {e}",
                     "trace": traceback.format_exc(),
                 }
+            return rec.add(r, f"{m} {p.id}" + (" failed" if r.get("error") else ""))
 
     return list(await asyncio.gather(*(one(m, p) for m in a.models for p in ps)))
 
@@ -159,7 +173,7 @@ def load_store(cat, meta):
     return DuckStore(cat, Path(meta["data_dir"]))
 
 
-KINDS = ("assistant", "bare", "context")
+KINDS = ("assistant", "noq", "bare", "context")  # noq: the assistant unable to ask questions (the ablation)
 
 
 def arm_spec(spec: str) -> tuple[str, str]:
@@ -178,17 +192,22 @@ def cmd_converse(a) -> None:
     from .assistant_arm import AssistantInterface
     from .llm_arms import LLMInterface
 
+    import phonefinder.agent
+
+    # Waits for rate limits are not the model's time: the web app's per-turn limit is lifted for the run.
+    phonefinder.agent.TURN_TIMEOUT_S = a.turn_timeout
     cat, meta = load_catalogue()
     kinds = {arm_spec(s)[0] for s in a.assistants}
-    store = load_store(cat, meta) if "assistant" in kinds else None
-    matcher = load_matcher(cat, meta) if kinds - {"assistant"} else None
+    store = load_store(cat, meta) if kinds & {"assistant", "noq"} else None
+    matcher = load_matcher(cat, meta) if kinds & {"bare", "context"} else None
     scorer = Scorer(cat.phones)
     ps = profiles.load(a.profiles)[: a.first]
     gate = asyncio.Semaphore(a.jobs)
+    rec = Recorder(a.out, len(a.assistants) * len(ps))
 
     def interface(kind, model_name):
-        if kind == "assistant":
-            return AssistantInterface(store, make_model(model_name), model_name)
+        if kind in ("assistant", "noq"):
+            return AssistantInterface(store, make_model(model_name), model_name, questions=kind == "assistant")
         return LLMInterface(kind, make_model(model_name), model_name, cat, matcher, make_model(a.extractor))
 
     async def one(spec, p):
@@ -210,17 +229,13 @@ def cmd_converse(a) -> None:
                 d = dialogue.Dialogue(p.id, base["arm"], end="error")
                 base["crash"] = f"{type(e).__name__}: {e}"
             o = Oracle(p, cat.phones, scorer)
-            choice = o.choose(d.shown)
-            return dialogue.as_record(d, base) | asdict(o.judge(choice))
+            r = dialogue.as_record(d, base) | asdict(o.judge(o.choose(d.shown)))
+            return rec.add(r, f"{base['arm']} {p.id}: {d.end}, rank {r['rank']} of {r['feasible']}")
 
     async def go():
         return list(await asyncio.gather(*(one(m, p) for m in a.assistants for p in ps)))
 
     records = asyncio.run(go())
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
     print(f"{len(records)} dialogues with simulator {a.simulator} -> {a.out}\n")
     for r in [r for r in records if r.get("crash")][:5]:
         print(f"  {r['arm']} {r['profile']}: {r['crash'][:300]}")
@@ -276,12 +291,13 @@ def parser() -> argparse.ArgumentParser:
         "--assistants",
         type=lambda v: v.split(","),
         required=True,
-        help="arms as kind:model, kind one of assistant, bare, context (no kind: assistant)",
+        help="arms as kind:model, kind one of assistant, noq, bare, context (no kind: assistant)",
     )
     s.add_argument("--extractor", default=MENTION_EXTRACTOR, help="lists the phones a bare or context LLM names")
     s.add_argument("-m", "--simulator", default=SIMULATOR)
     s.add_argument("--first", type=int, default=12)
     s.add_argument("--max-turns", type=int, default=dialogue.MAX_TURNS)
+    s.add_argument("--turn-timeout", type=float, default=600.0, help="seconds per assistant turn (the app: 90)")
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "converse.jsonl")
     s.set_defaults(fn=cmd_converse)

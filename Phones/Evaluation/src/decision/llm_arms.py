@@ -28,6 +28,7 @@ from .simuser import Usage, run_with_retry, usage_of
 TODAY = "2026-11-23"
 REPLY_MAX_TOKENS = 16000  # thinking models spend thousands on a 655-line catalogue before replying
 EXTRACT_MAX_TOKENS = 2000
+OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
 BARE = f"""\
 You are a helpful assistant. Today is {TODAY}. You are helping someone in Italy choose a smartphone to buy new \
@@ -119,7 +120,7 @@ class LLMInterface:
         self.cat, self.matcher = cat, matcher
         instructions = BARE if kind == "bare" else catalogue_text(cat)
         self.agent = Agent(model, instructions=instructions)
-        self.extractor = Agent(extractor, output_type=Mentions, instructions=EXTRACT)
+        self.extractor = Agent(extractor, output_type=Mentions, instructions=EXTRACT, retries=OUTPUT_RETRIES)
         self.history: list[ModelMessage] = []
         self.extractor_usage = Usage()
 

@@ -23,6 +23,7 @@ from .profiles import Profile
 from .simuser import SimulatedUser, Usage, run_with_retry, usage_of
 
 EXTRACT_MAX_TOKENS = 4000
+OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
 QUESTIONS = [
     "What matters most to you in a phone, and what comes after that?",
@@ -77,7 +78,7 @@ def transcript(turns: list[tuple[str, str]]) -> str:
 async def extract(model: Model | str, turns: list[tuple[str, str]]) -> tuple[ProfileGuess, Usage]:
     import time
 
-    agent = Agent(model, output_type=ProfileGuess, instructions=EXTRACT)
+    agent = Agent(model, output_type=ProfileGuess, instructions=EXTRACT, retries=OUTPUT_RETRIES)
     t = time.monotonic()
     res = await run_with_retry(agent, transcript(turns), model_settings={"max_tokens": EXTRACT_MAX_TOKENS})
     return res.output, usage_of(res, time.monotonic() - t)

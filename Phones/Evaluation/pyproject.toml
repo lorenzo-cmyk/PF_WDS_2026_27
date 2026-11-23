@@ -5,7 +5,11 @@ description = "Evaluation of Phone Finder for the paper: decision quality agains
 readme = "README.md"
 requires-python = ">=3.12"
 # The catalogue (same facts as the filters and the assistant's `phones` table) comes from Phone Finder's library.
-dependencies = ["phonefinder"]
+dependencies = [
+    "httpx2>=2.16.2",
+    "phonefinder",
+    "pydantic-ai-slim[retries]>=2.0,<3",
+]
 
 [tool.uv.sources]
 phonefinder = { path = "../Phone-Finder/src/backend", editable = true }

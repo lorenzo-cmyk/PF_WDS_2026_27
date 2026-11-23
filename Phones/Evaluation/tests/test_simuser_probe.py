@@ -217,13 +217,6 @@ def test_probe_command_reports_cost(profile_file, tmp_path, capsys, monkeypatch)
     assert "sim: simulator $5.0000, with extraction $7.0000" in capsys.readouterr().out
 
 
-def test_make_model_uses_phone_finder(monkeypatch):
-    import phonefinder.agent
-
-    monkeypatch.setattr(phonefinder.agent, "make_model", lambda name: f"model:{name}")
-    assert cli.make_model("x/y") == "model:x/y"
-
-
 def test_run_with_retry():
     from pydantic_ai.exceptions import ModelHTTPError
 

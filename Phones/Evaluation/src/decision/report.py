@@ -79,8 +79,10 @@ def _arm_order(key: tuple) -> tuple:
         a: tuple = (0, 0, arm)
     elif arm.startswith("filters@"):
         a = (1, int(arm.split("@")[1]), arm)
+    elif arm.split(":")[0] in ("assistant", "noq", "context", "bare"):  # with the harness first, then without
+        a = (2 + ("assistant", "noq", "context", "bare").index(arm.split(":")[0]), 0, arm)
     else:
-        a = (2, 0, arm)
+        a = (6, 0, arm)
     return a + tuple(key[1:])
 
 
