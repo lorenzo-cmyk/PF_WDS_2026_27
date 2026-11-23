@@ -43,3 +43,12 @@ def test_without_prices_there_is_no_catalogue(tmp_path, monkeypatch):
     (tmp_path / "2026-11-20" / "products.jsonl").write_text("")
     (tmp_path / "2026-11-20" / "matches.jsonl").write_text("")
     assert not config.missing_prices(tmp_path)
+
+
+def test_providers_are_asked_not_to_train_and_optionally_not_to_retain(monkeypatch):
+    monkeypatch.setattr(config, "ZDR", False)
+    s = agent.make_model("some/model", "sk-test").settings
+    assert s["openrouter_provider"] == {"data_collection": config.DATA_COLLECTION}
+    assert s["openrouter_usage"] == {"include": True}  # the cost of each request comes back with it
+    monkeypatch.setattr(config, "ZDR", True)
+    assert agent.make_model("some/model", "sk-test").settings["openrouter_provider"]["zdr"] is True

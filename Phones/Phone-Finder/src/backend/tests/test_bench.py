@@ -125,3 +125,19 @@ def test_scenarios_name_phones_that_exist(catalogue):
             ):
                 if " and the " in turn["say"] or name.split()[0] in {"Sharp", "Apple", "Google", "Samsung"}:
                     assert name.lower() in full, (sc.id, name)
+
+
+def test_summary_reports_cost_per_run():
+    from phonefinder.bench.runner import ScenarioRun
+
+    def run(model, cost):
+        r = ScenarioRun("s1", model, 0, turns=[{"usage": {"input_tokens": 10, "output_tokens": 2, "cost": cost}}])
+        r.results = [{"check": "no_error", "ok": True, "detail": ""}]
+        return r
+
+    paid = [run("paid", 0.002), run("paid", 0.004)]
+    assert paid[0].totals()["cost"] == 0.002
+    out = summarize(paid + [run("free", None)])
+    assert "$/run" in out and "0.0030" in out and "$0.0060 in all" in out
+    free = out.split("== free")[1].split("== paid")[0]
+    assert "in all" not in free and " -  " in free

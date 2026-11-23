@@ -1,12 +1,14 @@
 // The chat protocol. The assistant runs in the backend and streams one structured message per thing
 // the UI renders, as Server-Sent Events; the request goes to /api/chat on the page's own origin, through
 // the Next.js proxy like every other call.
-import type { Capabilities, CompareRow } from "@/components/pf";
+import type { BarChartBar, Capabilities, CompareRow } from "@/components/pf";
 import type { CardData } from "@/lib/api";
 
 export interface ChatRequest {
   /** Identifies the conversation on the server (the assistant keeps its history there). */
   session?: string;
+  /** The thread already holds earlier turns: the server says so with a notice when it no longer has them. */
+  resume?: boolean;
   /** The user's message; with `answer`, the same answer in words, as shown in the thread. */
   text?: string;
   answer?: { questionId: string; value: unknown; context?: Record<string, unknown> };
@@ -54,6 +56,8 @@ export type ChatEvent =
       sentence: string;
     }
   | { type: "combos"; slug: string; brand: string; name: string; capabilities: Capabilities }
+  | { type: "chart"; title: string; bars: BarChartBar[]; note?: string }
+  | { type: "notice"; message: string }
   | { type: "error"; message: string }
   | { type: "done"; suggestions?: string[] };
 
@@ -62,6 +66,7 @@ export type CompareEvent = Extract<ChatEvent, { type: "compare" }>;
 export type TableEvent = Extract<ChatEvent, { type: "table" }>;
 export type MeterEvent = Extract<ChatEvent, { type: "meter" }>;
 export type CombosEvent = Extract<ChatEvent, { type: "combos" }>;
+export type ChartEvent = Extract<ChatEvent, { type: "chart" }>;
 
 export const UNREACHABLE = "Couldn't reach the assistant. Search and filters still work.";
 

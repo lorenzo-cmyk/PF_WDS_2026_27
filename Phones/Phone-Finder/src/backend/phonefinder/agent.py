@@ -37,6 +37,7 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
     ModelRequest,
+    ModelResponse,
     PartDeltaEvent,
     PartStartEvent,
     TextPart,
@@ -70,6 +71,17 @@ def _turn_starts(messages: list[ModelMessage]) -> list[int]:
         for i, m in enumerate(messages)
         if isinstance(m, ModelRequest) and any(isinstance(p, UserPromptPart) for p in m.parts)
     ]
+
+
+def turn_cost(messages: list[ModelMessage]) -> float | None:
+    """What the turn's model requests cost in USD, as OpenRouter reports it on each response (`usage.cost`,
+    asked for with `openrouter_usage`; Pydantic AI puts it in `provider_details`). None when no response says."""
+    costs = [
+        m.provider_details["cost"]
+        for m in messages
+        if isinstance(m, ModelResponse) and isinstance((m.provider_details or {}).get("cost"), (int, float))
+    ]
+    return round(sum(costs), 6) if costs else None
 
 
 def trim_history(messages: list[ModelMessage]) -> list[ModelMessage]:
@@ -267,6 +279,23 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         return ctx.deps.ui(lambda: ui.combos_event(ctx.deps.cat, slug))
 
     @agent.tool
+    def show_chart(ctx: RunContext[Deps], title: str, sql: str, unit: ui.ChartUnit, note: str | None = None) -> str:
+        """Show a bar chart of one SELECT's result: two columns, a label then a number, 2 to 12 rows, in the order
+        to draw (sort it). The query runs on the same tables as run_sql, the bars take their values from it, and
+        the bars drawn come back to you, to quote.
+        `title` says what the bars measure ("Average lowest price by brand"); `note`, optional, what was counted
+        ("Phones with a 120 Hz screen")."""
+        drawn: list[dict] = []
+
+        def build() -> dict:
+            ev = ui.chart_event(ctx.deps.store, title, sql, unit, note)
+            drawn.extend(ev["bars"])
+            return ev
+
+        ctx.deps.ui(build)
+        return "Shown to the user: " + "; ".join(f"{b['label']}: {b['display']}" for b in drawn)
+
+    @agent.tool
     def suggest_followups(ctx: RunContext[Deps], suggestions: list[str]) -> str:
         """Two or three short things the user may want next, shown as quick replies."""
         ctx.deps.followups = [s.strip()[:80] for s in suggestions if s.strip()][:3]
@@ -287,7 +316,7 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
         raise RuntimeError("OPENROUTER_API_KEY is not set")
     s = {
         "openrouter_usage": {"include": True},
-        "openrouter_provider": {"data_collection": config.DATA_COLLECTION},
+        "openrouter_provider": {"data_collection": config.DATA_COLLECTION, **({"zdr": True} if config.ZDR else {})},
         **(settings or {}),
     }
     return OpenRouterModel(
@@ -332,6 +361,23 @@ def answer_text(answer: dict, pending: dict | None) -> str:
         vals = v if isinstance(v, list) else [v]
         return ", ".join(labels.get(x, str(x)) if isinstance(x, str) else str(x) for x in vals) or "No preference"
     return str(v)
+
+
+def log_turn(conv: Conversation, model: str, usage: dict, seconds: float, error: str | None) -> None:
+    """One line per turn, to the console: what it cost and whether it failed. Never what was said: no user
+    text, no answer, no tool arguments, and no browser session id (the conversation's own random id, cut)."""
+    log.info(
+        "turn conv=%s model=%s requests=%s tokens=%s/%s tools=%s cost=%s seconds=%.1f%s",
+        conv.id[:8],
+        model,
+        usage.get("requests", 0),
+        usage.get("input_tokens", 0),
+        usage.get("output_tokens", 0),
+        usage.get("tool_calls", 0),
+        "-" if usage.get("cost") is None else f"${usage['cost']:.4f}",
+        seconds,
+        f" error={error.split('(')[0]}" if error else "",
+    )
 
 
 class Assistant:
@@ -423,6 +469,7 @@ class Assistant:
                                 "input_tokens": u.input_tokens,
                                 "output_tokens": u.output_tokens,
                                 "tool_calls": u.tool_calls,
+                                "cost": turn_cost(res.new_messages()),
                             }
                         while queue:
                             e = queue.pop(0)
@@ -443,13 +490,15 @@ class Assistant:
             conv.pending_question = q
             yield {"type": "done", "suggestions": [] if q else deps.followups}
         finally:
+            seconds = time.monotonic() - t0
+            log_turn(conv, self.model_name, usage, seconds, error)
             if sink is not None:
                 sink.events = out
                 sink.text = "".join(say)
                 sink.usage = usage
                 sink.tool_calls = deps.tool_calls
                 sink.error = error
-                sink.seconds = time.monotonic() - t0
+                sink.seconds = seconds
 
     def run_sync(self, conv: Conversation, text: str, context: dict | None = None) -> RunResult:
         """For scripts: one turn, all events collected."""

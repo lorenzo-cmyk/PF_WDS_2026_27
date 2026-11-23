@@ -146,6 +146,19 @@ describe("ChatDock: the thread", () => {
       turn: "t",
       data: { type: "combos", slug: "a", brand: "A", name: "One", capabilities: { lte_ca_max: 4 } },
     },
+    {
+      kind: "chart",
+      id: "c1",
+      turn: "t",
+      data: {
+        type: "chart",
+        title: "Phones by year",
+        bars: [
+          { label: "2025", value: 300, display: "300" },
+          { label: "2026", value: 120, display: "120" },
+        ],
+      },
+    },
   ];
 
   it("renders every kind of item and opens a phone from them", async () => {
@@ -157,6 +170,7 @@ describe("ChatDock: the thread", () => {
     expect(screen.getByText("More than most.")).toBeTruthy();
     expect(screen.getAllByText("A One", { selector: "p" }).length).toBe(2);
     expect(screen.getAllByText("4").length).toBeGreaterThan(0);
+    expect(screen.getByText("Phones by year").closest("figure")?.textContent).toBe("Phones by year20253002026120");
     fireEvent.click(screen.getByRole("link", { name: "B Two" }));
     expect(push).toHaveBeenLastCalledWith("/phone/b");
     fireEvent.click(

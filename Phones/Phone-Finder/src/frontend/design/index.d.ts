@@ -67,7 +67,7 @@ export interface Phone {
   status?: string;
   /** picture.file: 160×212 JPEG on white */
   image?: string;
-  /** Approximate € price, e.g. "€279"; omit when the dataset has no EUR amount */
+  /** The lowest price on idealo.it, e.g. "€279" */
   price?: string;
 }
 export interface PhoneCardProps extends Phone {
@@ -107,7 +107,7 @@ export interface PaginationProps { page: number; pageCount: number; perPage?: nu
 export declare function Pagination(props: PaginationProps): React.ReactElement;
 export interface DatasheetRow { label: string; value?: string | null }
 export interface DatasheetGroup { title: string; rows?: DatasheetRow[]; /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode }
-export interface DatasheetProps extends Phone { /** Under the price, e.g. "Approximate" while prices are approximate */ priceNote?: string; /** Skeleton of the same layout */ loading?: boolean; groups: DatasheetGroup[]; glance?: SpecMeterProps[]; catalogueSize?: string; onBack?: () => void; className?: string }
+export interface DatasheetProps extends Phone { /** Under the price, e.g. "Lowest price on idealo.it, 23 Nov 2026 · 8 offers" */ priceNote?: string; /** Skeleton of the same layout */ loading?: boolean; groups: DatasheetGroup[]; glance?: SpecMeterProps[]; catalogueSize?: string; onBack?: () => void; className?: string }
 export declare function Datasheet(props: DatasheetProps): React.ReactElement;
 export interface ChatLauncherProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { floating?: boolean }
 export declare function ChatLauncher(props: ChatLauncherProps): React.ReactElement;
@@ -122,6 +122,23 @@ export declare function ChatQuestion(props: ChatQuestionProps): React.ReactEleme
 export interface CompareRow { label: string; values: (string | null)[]; raw?: (number | null)[]; better?: 'low' | 'high' }
 export interface CompareTableProps { phones: { brand: string; name: string; image?: string; href?: string }[]; rows: CompareRow[]; note?: string; className?: string }
 export declare function CompareTable(props: CompareTableProps): React.ReactElement;
+export interface BarChartBar {
+  label: string;
+  /** Draws the bar: from zero, against the largest value. */
+  value: number;
+  /** The value as written, with its unit: "€412", "5,100 mAh". */
+  display: string;
+}
+export interface BarChartProps {
+  /** What the bars measure, e.g. "Average lowest price by brand" */
+  title: string;
+  /** Two to twelve, in the order to draw */
+  bars: BarChartBar[];
+  /** What was counted, e.g. "Phones with a 120 Hz screen" */
+  note?: string;
+  className?: string;
+}
+export declare function BarChart(props: BarChartProps): React.ReactElement;
 export interface ChatComposerProps { value?: string; defaultValue?: string; onChange?: (value: string) => void; onSend?: (text: string) => void; suggestions?: string[]; placeholder?: string; disabled?: boolean; className?: string }
 export declare function ChatComposer(props: ChatComposerProps): React.ReactElement;
-declare global { interface Window { PhoneFinder: { Button: typeof Button; Badge: typeof Badge; SearchField: typeof SearchField; Select: typeof Select; Chip: typeof Chip; RangeSlider: typeof RangeSlider; CheckboxList: typeof CheckboxList; Switch: typeof Switch; SegmentedControl: typeof SegmentedControl; FilterSection: typeof FilterSection; FilterField: typeof FilterField; FilterPanel: typeof FilterPanel; ActiveFilters: typeof ActiveFilters; FilterSheet: typeof FilterSheet; EmptyState: typeof EmptyState; PhoneCard: typeof PhoneCard; PhoneTable: typeof PhoneTable; SpecMeter: typeof SpecMeter; NetworkCombos: typeof NetworkCombos; ChatQuestion: typeof ChatQuestion; CompareTable: typeof CompareTable; Pagination: typeof Pagination; Datasheet: typeof Datasheet; ChatLauncher: typeof ChatLauncher; ChatPanel: typeof ChatPanel; ChatWelcome: typeof ChatWelcome; ChatMessage: typeof ChatMessage; ChatComposer: typeof ChatComposer } } }
+declare global { interface Window { PhoneFinder: { Button: typeof Button; Badge: typeof Badge; SearchField: typeof SearchField; Select: typeof Select; Chip: typeof Chip; RangeSlider: typeof RangeSlider; CheckboxList: typeof CheckboxList; Switch: typeof Switch; SegmentedControl: typeof SegmentedControl; FilterSection: typeof FilterSection; FilterField: typeof FilterField; FilterPanel: typeof FilterPanel; ActiveFilters: typeof ActiveFilters; FilterSheet: typeof FilterSheet; EmptyState: typeof EmptyState; PhoneCard: typeof PhoneCard; PhoneTable: typeof PhoneTable; SpecMeter: typeof SpecMeter; NetworkCombos: typeof NetworkCombos; ChatQuestion: typeof ChatQuestion; CompareTable: typeof CompareTable; BarChart: typeof BarChart; Pagination: typeof Pagination; Datasheet: typeof Datasheet; ChatLauncher: typeof ChatLauncher; ChatPanel: typeof ChatPanel; ChatWelcome: typeof ChatWelcome; ChatMessage: typeof ChatMessage; ChatComposer: typeof ChatComposer } } }

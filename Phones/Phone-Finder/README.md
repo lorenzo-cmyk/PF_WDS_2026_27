@@ -2,7 +2,7 @@
 
 Part of the `gsmarena-datasheets` repository, next to `Datasheets/` (the scraper and parser whose
 output it reads). A web app for choosing a phone from our own catalogue: the phones announced 2023–2026 in the scraped GSMArena
-dataset **that have a price on idealo** (654 of the 2,295 on the 2026-11-20 snapshot). Three surfaces: the **catalogue**, the **datasheet** (`/phone/<slug>`) and
+dataset **that have a price on idealo** (655 of the 2,300 on the 2026-11-23 snapshot). Three surfaces: the **catalogue**, the **datasheet** (`/phone/<slug>`) and
 the **chat**. The UI implements the Phone Finder design system
 (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA); only the dataset's values are shown, and a
 missing value reads "Not listed".
@@ -12,8 +12,8 @@ price comes from idealo.it (`../Prices/`), which is a good source for commercial
 technical ones (its specs are often wrong): from idealo the app takes the **lowest price** and its number of offers, and nothing else. A
 datasheet matches many idealo products (one per colour and memory size); the cheapest of them is its price, and
 the others are not shown. Next to it goes that product's number of offers; both are in the datasheet's price
-note, and the assistant's `phones` table has them as `price_eur` and `idealo_offers`. (idealo's ratings are left out: only
-about 290 of 654 phones have enough reviews to mean anything.) A phone with no valid idealo offer is **not in the catalogue at all**: not in the list, the chat, the counts or the
+note, and the assistant's `phones` table has them as `price_eur` and `idealo_offers`. (idealo's ratings are left out: too
+few phones have enough reviews for a rating to mean anything.) A phone with no valid idealo offer is **not in the catalogue at all**: not in the list, the chat, the counts or the
 assistant's tables, and `/phone/<slug>` is a 404 (the backend refuses to start without a Prices snapshot).
 
 ```
@@ -172,7 +172,9 @@ COPY, ATTACH, PRAGMA, SET) is refused. A different database later means a differ
 **Showing things.** The assistant answers in text and, when it fits, with a component. Each is a tool
 whose arguments are slugs, fields and short notes; the values on screen (cards, table cells, slider
 scales and histograms, meters, combos) are filled in from the catalogue, so a number in a component is
-never typed by the model. Unknown slugs and out-of-range counts go back to the model as a tool error.
+never typed by the model. A chart's arguments are a SELECT, a title and a unit: the query runs on the same read-only
+store and its rows become the bars (2 to 12, a label then a value of zero or more), which are also returned to the model
+to quote. Unknown slugs, out-of-range counts and a query of the wrong shape go back to the model as a tool error.
 
 | Tool                                                                    | Event              | Design system component |
 | ----------------------------------------------------------------------- | ------------------ | ----------------------- |
@@ -181,6 +183,7 @@ never typed by the model. Unknown slugs and out-of-range counts go back to the m
 | `show_table` (≤10 phones)                                               | `table`            | `PhoneTable`            |
 | `show_meter` (price, battery, screen, weight)                           | `meter`            | `SpecMeter`             |
 | `show_combos`                                                           | `combos`           | `NetworkCombos`         |
+| `show_chart` (a SELECT: label, value; 2–12 rows)                        | `chart`            | `BarChart`              |
 | `ask_range`, `ask_choice` (ends the turn)                               | `question`         | `ChatQuestion`          |
 | `suggest_followups`                                                     | `done.suggestions` | `ChatComposer` chips    |
 
@@ -195,13 +198,18 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 {"type": "table", "items": [card props + "cells"]}
 {"type": "meter", "slug", "brand", "name", "label", "value", "at", "min", "max", "bins", "sentence"}
 {"type": "combos", "slug", "brand", "name", "capabilities": {...}}
+{"type": "chart", "title", "bars": [{"label", "value", "display"}], "note"}
+{"type": "notice", "message"}
 {"type": "error", "message"}
 {"type": "done", "suggestions": [...]}
 ```
 
 A turn is `{"session", "text"}` or `{"session", "text", "answer": {"questionId", "value"}}` (the text is
-the answer in words), plus `context` (`slug` of the datasheet open, `lastPicks`). The server keeps the
-conversation per `session` in memory (the last 8 turns, and at most 150,000 characters, are sent to the model); "New chat" starts a new session. A request is validated (`turn.py`): wrong types are refused, a longer message is cut, and the page
+the answer in words), plus `context` (`slug` of the datasheet open, `lastPicks`) and `resume` (an earlier turn in the browser's thread got an answer). The server keeps the
+conversation per `session` in memory (the last 8 turns, and at most 150,000 characters, are sent to the model); "New chat" starts a new session.
+A conversation is gone after 2 h idle or a backend restart while the browser still shows it (sessionStorage): a
+turn with `resume` that finds no history starts with a `notice` event, shown as its own message, saying that the
+assistant no longer remembers the messages above and answers this one on its own. A request is validated (`turn.py`): wrong types are refused, a longer message is cut, and the page
 context is only used for slugs that are in the catalogue. Limits: 16 KB per request, 2,000
 characters per message, 4 turns at once, at most 25 model requests and 120k tokens per turn, 90 s per turn.
 
@@ -212,17 +220,28 @@ from phonefinder import catalogue, config
 from phonefinder.store import DuckStore
 from phonefinder.agent import Assistant, Conversation
 
-store = DuckStore(catalogue.load(config.DATA_DIR), config.DATA_DIR)
+store = DuckStore(catalogue.load(config.DATA_DIR, config.PRICES_DIR), config.DATA_DIR)
 assistant = Assistant(store, model_name="anthropic/claude-sonnet-4.5")   # key from OPENROUTER_API_KEY
 result = assistant.run_sync(Conversation(), "Best battery under €300")   # .events .text .usage .tool_calls
 ```
 
+**Logs and privacy.** The backend logs to the console only, nothing to disk: one line per turn with the
+conversation's own random id (cut to 8 characters, never the browser's session id), the model, requests, tokens, tool
+calls, cost and seconds, plus the error's class when the turn failed; never the user's text, the answer or the tool
+arguments. A failed turn also logs the exception, as before. Conversations live in memory only, for 2 h after their last turn. OpenRouter is
+asked for each request's cost (`usage.include`) and, by default, to keep prompts off providers that may train on them
+(`PHONE_FINDER_DATA_COLLECTION=deny`); `PHONE_FINDER_ZDR=true` also restricts routing to endpoints with zero data
+retention, which narrows the providers (some models have none). The providers' own retention is theirs: check it on
+OpenRouter for the model you choose.
+
 **Benchmarks.** `phonefinder/bench/scenarios/*.yaml` hold scripted conversations (user lines, answers to the
 assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
-appears in what the assistant read, no SQL errors, "that isn't in
+appears in what the assistant read or is worked out from it (a rounding within 2%, or a difference, sum, ratio or
+percentage of two read numbers that the same answer states), no SQL errors, "that isn't in
 our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
-tool call) and prints pass rate, time, tokens and tool calls per scenario and model.
+tool call) and prints pass rate, time, tokens, tool calls and cost per run (USD, as OpenRouter reports it; "-" for
+an offline model) per scenario and model, and what each model cost in all.
 
 ```bash
 cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-sonnet-4.5,openai/gpt-5 -n 3
@@ -238,7 +257,7 @@ cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-son
   `build`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
   `bundle.css` to `app/styles/components.css`. No Tailwind; `app/styles/app.css` holds page layout and uses
   tokens only.
-- `components/pf/`: the 27 components ported to typed React, same markup, classes and focus rules.
+- `components/pf/`: the 28 components ported to typed React, same markup, classes and focus rules.
 - `components/app/`: the surfaces: `Catalogue`, `Filters`, `DatasheetView`, `ChatProvider` (one
   conversation across pages, kept in sessionStorage), `ChatDock`, `AppShell` (`.pf-with-chat`).
 - `lib/filters.ts`: catalogue state in the URL, section summaries, active-filter tags, slider settings
@@ -250,25 +269,11 @@ cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-son
 ### The design system's version
 
 The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"). `design/`
-was copied from it on 2026-11-15 (commit `49f0fae`). On 2026-11-20 it was compared with the live version
-`1795188071-cd5e` (published 2026-11-20 15:21 UTC; the design's own last change, in its index: 2026-11-15 15:09 UTC):
-`tokens.json`, `bundle.css` and `index.d.ts` are byte for byte the same; `BRAND.md` is its `README.md` with the
-catalogue's size changed (2,295 phones, not 2,149). `bundle.reference.js` (the artifact's `components/bundle.js`) was
-not compared.
+was copied from it on 2026-11-15 (commit `49f0fae`). On 2026-11-23 `BarChart` was added there and the brand book
+corrected for the idealo prices (version `1795431581-d744`, the index's last change 2026-11-23 10:59 UTC), and `design/`
+updated from the same files: `tokens.json`, `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's
+`components/bundle.js`) are byte for byte the artifact's, and `BRAND.md` is its `README.md`.
 
 Departures on purpose: a `new` flag on `Phone` and its badge on cards and datasheets (`components/pf/types.ts`,
-`phone.tsx`); prices are "the lowest price on idealo.it", not MSRP or "approximate", on cards, datasheets and in the chat (the
-brand book still says "approximate"). The datasheet's own "Price" row (Misc) stays GSMArena's list price.
-
-To bring a newer version in, read these files of the artifact and copy them over, then run `npm run tokens`:
-
-| In the artifact                 | In `design/`          |
-| ------------------------------- | --------------------- |
-| `project/tokens.json`           | `tokens.json`         |
-| `project/components/bundle.css` | `bundle.css`          |
-| `project/components/index.d.ts` | `index.d.ts`          |
-| `project/components/bundle.js`  | `bundle.reference.js` |
-| `project/README.md`             | `BRAND.md`            |
-
-Then port what changed in `bundle.reference.js` and `index.d.ts` into `components/pf/` (the typed React components and
-`types.ts`), keep the departures above, and update this section with the new version.
+`phone.tsx`), for phones released in the last 90 days (the design system's types say three months). The datasheet's
+own "Price" row (Misc) stays GSMArena's list price.

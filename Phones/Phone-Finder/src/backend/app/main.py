@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import re
 from contextlib import asynccontextmanager
@@ -27,11 +28,23 @@ from .schemas import Card, CatalogueResponse, ChatInfo, Datasheet, Health
 from .sessions import Sessions
 
 config.require_dataset()
+
+# The assistant's log (one line per turn, errors) goes to the console next to uvicorn's: nothing is written to disk.
+_log = logging.getLogger("phonefinder")
+if not _log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    _log.addHandler(_h)
+    _log.setLevel(logging.INFO)
 state: dict[str, Any] = {}
 MAX_BODY = 16_000  # bytes per chat request
 SESSION_ID = re.compile(r"[A-Za-z0-9-]{20,64}")
 MAX_CARDS = 50  # slugs per /api/cards request
 MAX_PARALLEL_TURNS = 4  # few users: a small cap is enough
+FORGOTTEN = (
+    "I was restarted, or this chat sat idle for too long: I no longer remember the messages above, "
+    "so I'm answering this one on its own."
+)
 
 
 @asynccontextmanager
@@ -181,6 +194,9 @@ async def turn_events(turn: Turn) -> AsyncIterator[dict]:
             yield {"type": "error", "message": "The assistant is busy. Try again in a moment."}
             return
         try:
+            # The browser still shows earlier turns the server no longer has (a restart, or 2 h idle): say so.
+            if turn.resume and not conv.messages:
+                yield {"type": "notice", "message": FORGOTTEN}
             async for ev in assistant.run(conv, turn):
                 yield ev
         finally:

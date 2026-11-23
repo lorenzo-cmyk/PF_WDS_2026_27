@@ -61,6 +61,7 @@ describe("ChatProvider: a turn", () => {
     await waitFor(() => expect(srv.chats.length).toBe(1));
     expect(srv.chats[0]).toMatchObject({ text: "hello", context: { slug: "acme-one", lastPicks: [] } });
     expect(typeof srv.chats[0].session).toBe("string");
+    expect(srv.chats[0].resume).toBe(false);
 
     await act(async () => {
       live.push({ type: "typing" });
@@ -91,6 +92,7 @@ describe("ChatProvider: a turn", () => {
     await waitFor(() => expect(srv.chats.length).toBe(2));
     expect(srv.chats[1].context?.lastPicks).toEqual(["a", "b"]);
     expect(srv.chats[1].session).toBe(srv.chats[0].session);
+    expect(srv.chats[1].resume).toBe(true);
     expect(srv.cards.length).toBe(1);
   });
 
@@ -115,13 +117,14 @@ describe("ChatProvider: a turn", () => {
         sentence: "s",
       },
       { type: "combos", slug: "s", brand: "A", name: "B", capabilities: {} },
+      { type: "chart", title: "T", bars: [] },
       { type: "done" },
     ];
     installFetch({ chat: () => streamOf(events) });
     const r = setup();
     act(() => r.result.current.sendText("go"));
     await waitFor(() => expect(r.result.current.busy).toBe(false));
-    expect(texts(r)).toEqual(["U:go", "question", "A:After", "compare", "table", "meter", "combos"]);
+    expect(texts(r)).toEqual(["U:go", "question", "A:After", "compare", "table", "meter", "combos", "chart"]);
   });
 
   it("answers a question: marks it answered and sends the answer with its context", async () => {
@@ -264,6 +267,46 @@ describe("ChatProvider: aborting", () => {
 });
 
 describe("ChatProvider: the session and storage", () => {
+  it("shows the server's notice as its own message, above the reply", async () => {
+    const live = controlled();
+    installFetch({ chat: () => live.response });
+    const r = setup();
+    act(() => r.result.current.sendText("and the cheaper one?"));
+    await act(async () => {
+      live.push({ type: "notice", message: "I no longer remember." });
+      live.push({ type: "text", delta: "The cheapest is" });
+      live.push({ type: "done", suggestions: [] });
+      live.end();
+    });
+    await waitFor(() => expect(r.result.current.busy).toBe(false));
+    expect(texts(r)).toEqual(["U:and the cheaper one?", "A:I no longer remember.", "A:The cheapest is"]);
+  });
+
+  it("does not claim a conversation to resume when the only earlier turn failed", async () => {
+    const srv = installFetch({ chat: () => streamOf([{ type: "error", message: "down" }]) });
+    const r = setup();
+    act(() => r.result.current.sendText("first"));
+    await waitFor(() => expect(r.result.current.busy).toBe(false));
+    act(() => r.result.current.sendText("second"));
+    await waitFor(() => expect(srv.chats.length).toBe(2));
+    expect(srv.chats.map((c) => c.resume)).toEqual([false, false]);
+  });
+
+  it("appends the notice when the reply's placeholder is already gone", async () => {
+    const live = controlled();
+    installFetch({ chat: () => live.response });
+    const r = setup();
+    act(() => r.result.current.sendText("x"));
+    await act(async () => {
+      live.push(question());
+      live.push({ type: "notice", message: "Note" });
+      live.push({ type: "done", suggestions: [] });
+      live.end();
+    });
+    await waitFor(() => expect(r.result.current.busy).toBe(false));
+    expect(texts(r)).toEqual(["U:x", "question", "A:Note"]);
+  });
+
   it("keeps the thread in sessionStorage and restores it, locking questions and dropping a cut-off reply", async () => {
     sessionStorage.setItem("pf-chat-session", "sid-1");
     sessionStorage.setItem(
@@ -290,6 +333,7 @@ describe("ChatProvider: the session and storage", () => {
     act(() => r.result.current.sendText("again"));
     await waitFor(() => expect(srv.chats.length).toBe(1));
     expect(srv.chats[0].session).toBe("sid-1");
+    expect(srv.chats[0].resume).toBe(true); // a restored thread: the server may have lost it
     expect(srv.chats[0].context?.lastPicks).toEqual(["x"]);
     act(() => r.result.current.setOpen(false));
     await waitFor(() => expect(JSON.parse(sessionStorage.getItem("pf-chat")!).open).toBe(false));

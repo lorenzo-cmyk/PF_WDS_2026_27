@@ -27,6 +27,15 @@ export {
   Plate,
   dateLine,
 } from "./phone";
-export { ChatLauncher, ChatPanel, ChatWelcome, ChatMessage, ChatQuestion, CompareTable, ChatComposer } from "./chat";
+export {
+  ChatLauncher,
+  ChatPanel,
+  ChatWelcome,
+  ChatMessage,
+  ChatQuestion,
+  CompareTable,
+  BarChart,
+  ChatComposer,
+} from "./chat";
 export { cx, icons, useOverlay, useNarrow } from "./base";
 export type * from "./types";

@@ -1,11 +1,12 @@
 "use client";
-// ChatLauncher, ChatPanel, ChatWelcome, ChatMessage, ChatQuestion, CompareTable, ChatComposer,
+// ChatLauncher, ChatPanel, ChatWelcome, ChatMessage, ChatQuestion, CompareTable, BarChart, ChatComposer,
 // ported from design/bundle.reference.js: same markup, classes and behaviour.
 import { useRef, useState } from "react";
 import { cx, icons, linkProps, useNarrow, useOverlay } from "./base";
 import { Button, Chip, RangeSlider } from "./controls";
 import { Plate } from "./phone";
 import type {
+  BarChartProps,
   ChatComposerProps,
   ChatLauncherProps,
   ChatMessageProps,
@@ -254,6 +255,33 @@ export function CompareTable(p: CompareTableProps) {
       </table>
       {p.note ? <p className="pf-compare-note">{p.note}</p> : null}
     </div>
+  );
+}
+
+export function BarChart(p: BarChartProps) {
+  const bars = p.bars || [],
+    top = Math.max(...bars.map((b) => b.value), 0);
+  return (
+    <figure className={cx("pf-bars", p.className)}>
+      <figcaption className="pf-bars-title">{p.title}</figcaption>
+      <ol className="pf-bars-list">
+        {bars.map((b, i) => {
+          const w = top > 0 && b.value > 0 ? Math.max(1, (b.value / top) * 100) : 0;
+          return (
+            <li key={i} className="pf-bars-row">
+              <span className="pf-bars-label" title={b.label}>
+                {b.label}
+              </span>
+              <span className="pf-bars-track" aria-hidden>
+                <i style={{ width: w + "%" }} />
+              </span>
+              <span className="pf-bars-value">{b.display}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {p.note ? <p className="pf-bars-note">{p.note}</p> : null}
+    </figure>
   );
 }
 

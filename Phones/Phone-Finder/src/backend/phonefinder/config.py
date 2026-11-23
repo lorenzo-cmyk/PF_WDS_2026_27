@@ -47,6 +47,9 @@ MODEL = env("PHONE_FINDER_MODEL", "anthropic/claude-sonnet-4.5")
 # OpenRouter provider policy for prompts: "deny" (default) keeps requests off providers that may
 # train on them, which also rules out the free models; "allow" lifts that.
 DATA_COLLECTION = env("PHONE_FINDER_DATA_COLLECTION", "deny")
+# "true" routes only to endpoints with zero data retention (OpenRouter's `zdr`): stricter than "deny", which
+# only rules out training. Off by default: it narrows the providers, and some models have none.
+ZDR = env("PHONE_FINDER_ZDR", "false").lower() in ("1", "true", "yes")
 
 
 def openrouter_api_key() -> str:

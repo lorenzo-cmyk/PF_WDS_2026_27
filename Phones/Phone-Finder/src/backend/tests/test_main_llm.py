@@ -123,3 +123,19 @@ def test_the_openapi_module_writes_the_schema(monkeypatch, capsys):
     runpy.run_module("app.openapi", run_name="__main__")
     assert json.loads(written["openapi.json"])["info"]["title"] == "Phone Finder API"
     assert "wrote" in capsys.readouterr().out
+
+
+def test_a_conversation_the_server_lost_is_announced(llm):
+    """The browser resumes a thread the server no longer has (restart, idle): a notice first, then the answer."""
+    c, _ = llm
+    ev = sse(c.post("/api/chat", json={"text": "and the cheaper one?", "session": "z" * 24, "resume": True}))
+    assert ev[0] == {"type": "notice", "message": main.FORGOTTEN} and ev[-1]["type"] == "done"
+
+
+def test_a_new_or_known_conversation_has_no_notice(llm):
+    c, fake = llm
+    fake.events = [{"type": "done"}]
+    first = sse(c.post("/api/chat", json={"text": "hi", "session": "k" * 24}))
+    fake.convs[0].messages.append("a turn")  # what the real assistant keeps after a turn
+    again = sse(c.post("/api/chat", json={"text": "more", "session": "k" * 24, "resume": True}))
+    assert first == again == [{"type": "done"}]

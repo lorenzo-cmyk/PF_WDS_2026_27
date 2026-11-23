@@ -73,3 +73,40 @@ def test_scripted_turns_say_or_answer():
     assert _user_text({"answer_choice": ["a"]}, conv)
     with pytest.raises(ValueError):
         _user_text({}, conv)
+
+
+def grounded_run(text, result):
+    turn = {"user": "compare them", "text": text, "events": [], "tool_calls": [{"tool": "run_sql", "result": result}]}
+    return SimpleNamespace(turns=[turn], catalogue_size=655)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The A has 5,000 mAh and the B 4,500 mAh: 500 mAh more.",  # a difference of two numbers it states
+        "€399 against €299, €100 cheaper, about 25% less.",  # a percentage difference
+        "The A has 5,000 mAh, about 11% more than the B's 4,500 mAh.",
+        "It weighs about 199 g.",  # 199.4 rounded
+        "Its battery is about 5,000 mAh.",  # 4,980 rounded, within 2%
+        "One of 655 phones.",
+    ],
+)
+def test_numbers_worked_out_from_what_was_read_are_grounded(text):
+    result = {"rows": [[5000, 399], [4500, 299], [199.4, 4980]]}
+    ok, detail = K.numbers_grounded(grounded_run(text, result), None, None)
+    assert ok, detail
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The A has 5,200 mAh.",  # not read anywhere
+        "It is 500 mAh bigger.",  # the difference, but the answer states neither capacity
+        "Its battery is about 4,000 mAh.",  # rounding 4,500 or 4,980 that far is not a rounding
+        "It weighs 312 g.",
+    ],
+)
+def test_numbers_not_read_nor_worked_out_are_not(text):
+    result = {"rows": [[5000, 399], [4500, 299], [199.4, 4980]]}
+    ok, detail = K.numbers_grounded(grounded_run(text, result), None, None)
+    assert not ok and "ungrounded" in detail

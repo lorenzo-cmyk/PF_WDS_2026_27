@@ -41,9 +41,15 @@ class ScenarioRun:
 
     def totals(self) -> dict:
         t = {"requests": 0, "input_tokens": 0, "output_tokens": 0, "tool_calls": 0}
+        costs = []
         for turn in self.turns:
+            u = turn.get("usage") or {}
             for k in t:
-                t[k] += (turn.get("usage") or {}).get(k) or 0
+                t[k] += u.get(k) or 0
+            if u.get("cost") is not None:
+                costs.append(u["cost"])
+        # USD, as OpenRouter reports it; None when no turn reported one (an offline model, or a failed turn)
+        t["cost"] = round(sum(costs), 6) if costs else None
         return t
 
 
@@ -136,12 +142,25 @@ async def run_matrix(
 
 
 def summarize(runs: list[ScenarioRun]) -> str:
-    """One table per model: pass rate, latency, tokens, tool calls, and the checks that failed."""
+    """One table per model: pass rate, latency, tokens, tool calls, cost per run (USD, "-" when OpenRouter
+    reported none), and the checks that failed."""
+
+    def usd(costs: list[float | None]) -> str:
+        known = [c for c in costs if c is not None]
+        return f"{statistics.mean(known):.4f}" if known else "-"
+
     lines = []
     for model in sorted({r.model for r in runs}):
         rs = [r for r in runs if r.model == model]
-        lines.append(f"\n== {model}: {sum(r.passed for r in rs)}/{len(rs)} runs passed")
-        lines.append(f"{'scenario':28} {'pass':>7} {'time s':>7} {'tokens in/out':>15} {'tools':>5}  failed checks")
+        all_costs = [r.totals()["cost"] for r in rs]
+        spent = sum(c for c in all_costs if c is not None)
+        lines.append(
+            f"\n== {model}: {sum(r.passed for r in rs)}/{len(rs)} runs passed"
+            + (f", ${spent:.4f} in all" if any(c is not None for c in all_costs) else "")
+        )
+        lines.append(
+            f"{'scenario':28} {'pass':>7} {'time s':>7} {'tokens in/out':>15} {'tools':>5} {'$/run':>7}  failed checks"
+        )
         for sid in sorted({r.scenario for r in rs}):
             g = [r for r in rs if r.scenario == sid]
             tot = [r.totals() for r in g]
@@ -154,7 +173,7 @@ def summarize(runs: list[ScenarioRun]) -> str:
                 f"{sid:28} {sum(r.passed for r in g):>3}/{len(g):<3} {statistics.mean(r.seconds for r in g):>7.1f} "
                 f"{int(statistics.mean(t['input_tokens'] for t in tot)):>7}/"
                 f"{int(statistics.mean(t['output_tokens'] for t in tot)):<7} "
-                f"{statistics.mean(t['tool_calls'] for t in tot):>5.1f}  "
-                + ", ".join(f"{k}×{v}" for k, v in failed.items())
+                f"{statistics.mean(t['tool_calls'] for t in tot):>5.1f} "
+                f"{usd([t['cost'] for t in tot]):>7}  " + ", ".join(f"{k}×{v}" for k, v in failed.items())
             )
     return "\n".join(lines)

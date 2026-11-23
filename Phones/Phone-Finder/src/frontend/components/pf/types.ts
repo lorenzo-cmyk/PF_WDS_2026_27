@@ -296,6 +296,22 @@ export interface CompareTableProps {
   onOpen?: (phone: ComparePhone, e: React.MouseEvent) => void;
   className?: string;
 }
+export interface BarChartBar {
+  label: string;
+  /** Draws the bar: from zero, against the largest value. */
+  value: number;
+  /** The value as written, with its unit: "€412", "5,100 mAh". */
+  display: string;
+}
+export interface BarChartProps {
+  /** What the bars measure, e.g. "Average lowest price by brand" */
+  title: string;
+  /** Two to twelve, in the order to draw */
+  bars: BarChartBar[];
+  /** What was counted, e.g. "Phones with a 120 Hz screen" */
+  note?: string;
+  className?: string;
+}
 export interface ChatComposerProps {
   value?: string;
   defaultValue?: string;
