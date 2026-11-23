@@ -46,9 +46,8 @@ Prices/
   data/             the snapshots and the Chrome profile (not in git)
 ```
 
-Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+; Linux and
-macOS), started as a
-module from `Prices/`. It needs Google Chrome (or Chromium) installed: Playwright drives that
+Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+), started as
+a module from `Prices/`. It needs Google Chrome (or Chromium) installed: Playwright drives that
 browser, so there is nothing to `playwright install`.
 
 ## Fetch
@@ -225,13 +224,14 @@ with and without filters); the scraper reads that as the end of the listing, not
 So the catalogue is read in slices that each fit:
 
 - **Years.** Only the phones introduced in 2023–2026 (the "Introduzione sul mercato" filter), the
-  years of the datasheets snapshot, are wanted: 3,440 products.
+  years of the datasheets snapshot, are wanted: about 3,400 products.
 - **Brands.** One slice per brand ("Produttore") with the four years selected. A brand announcing
   more than 504 products (Samsung, Xiaomi) is split further, one slice per year.
 - **Checks.** A slice whose announced count still exceeds 504 is logged and listed by `status` as
-  *cut off*: its end is missing. The plan also records the product count of the whole 2023–2026
-  catalogue (3,434 at the time of writing, all of them in a brand slice), and both the plan step
-  and `status` say how many products fall in no slice.
+  *cut off*: its end is missing. A plan made by the current code also records the product count of
+  the whole 2023–2026 catalogue, and both the plan step and `status` say how many products fall in
+  no slice. The 2026-11-20 plan predates that field: its slices hold 3,434 products, each counted
+  by the parser against what its slice announced.
 
 ## Why a real browser
 

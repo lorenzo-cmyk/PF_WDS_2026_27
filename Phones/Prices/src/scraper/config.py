@@ -1,6 +1,6 @@
 """Where things live and how the idealo.it catalogue is addressed."""
 
-from ..common.paths import DATA_DIR, SNAPSHOTS_DIR
+from ..common.paths import DATA_DIR
 
 PROFILE_DIR = DATA_DIR / "chrome-profile"  # Chrome's user data dir, kept between runs
 

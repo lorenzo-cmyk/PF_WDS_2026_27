@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from ..common.files import newest_folder
+from ..common.paths import SNAPSHOTS_DIR
 from . import config
 from .browser import open_chrome
 from .catalog import fits
@@ -151,7 +152,7 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     browser: BrowserFactory = open_chrome,
-    root: Path = config.SNAPSHOTS_DIR,
+    root: Path = SNAPSHOTS_DIR,
 ) -> int:
     """Run the command line; returns the exit status."""
     logging.basicConfig(

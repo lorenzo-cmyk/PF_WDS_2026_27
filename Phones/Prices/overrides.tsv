@@ -16,9 +16,6 @@
 210262685	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
 210263144	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
 210263126	14643	Razr 70 (not the Ultra); chipset and camera differ in the data
-209532774	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
-209533345	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
-209532020	none	Oppo A6k 4G (checked by hand): Snapdragon 685, 6,500 mAh; GSMArena only has the A6k 5G (Dimensity 6300)
 212294193	14751	Reno16 F, not FS: the name says F
 211591799	14747	Reno16 (not F/FS)
 211719901	14490	P4 Lite 4G is GSMArena's Realme P4 Lite; the 5G has its own entry
@@ -40,21 +37,6 @@
 205489967	13496	Red Magic 10 Pro, not the Pro+
 205547163	13507	the name 'Moto G158GB/256GB' is G15 + 8GB/256GB
 207652281	13691	Armor 34 Pro in a colour
-204320795	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
-204320816	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
-206921905	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
-206921906	none	GSMArena has no such phone (the closest one is another model): BV4800 and BV4800 SE, only the Pro is listed
-203816077	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
-203816080	none	GSMArena has no such phone (the closest one is another model): BV5300 Plus, only the Pro is listed
-206184322	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
-206184356	none	GSMArena has no such phone (the closest one is another model): Blade10 Power
-205901414	none	GSMArena has no such phone (the closest one is another model): Blade A35e
-206250973	none	GSMArena has no such phone (the closest one is another model): Blade A35e
-205901330	none	GSMArena has no such phone (the closest one is another model): Blade A35e
-202269948	none	GSMArena has no such phone (the closest one is another model): Gusto 3
-202269949	none	GSMArena has no such phone (the closest one is another model): Gusto 3
-202269950	none	GSMArena has no such phone (the closest one is another model): Gusto 3
-215066960	none	Emporia Flip LTE is not the 2014 Flip Basic
 209609874	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
 209609882	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
 209609877	14503	Nothing Phone (4a) is the (4a), not the (4a) Pro: 6.78 inch like the (4a)
@@ -98,3 +80,4 @@
 205551639	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
 205583281	13613	Redmi Note 14 Pro 5G sold in Italy is the Global one (checked by hand); idealo's 5,500 mAh is the 4G's and the Indian 5G's, the Global has 5,110
 207821364	none	Oukitel WP53 Pro (checked by hand): GSMArena has the WP53 only; the Pro has 8/256 GB where the WP53 has 8/128
+215066960	none	Emporia Flip LTE is not the 2014 Flip Basic
