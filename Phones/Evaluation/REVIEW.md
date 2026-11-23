@@ -1,0 +1,98 @@
+# Review of the evaluation, 2026-11-23
+
+A review of `Evaluation/` before the paid runs of `PLAN.md`: what it measures, what is built and run, what is wrong,
+and what is left. The code was read by an independent reviewer (a fresh agent given the code, not the conclusions);
+every finding below marked confirmed was checked again by running it on the real catalogue or the pilot records.
+
+## What we are measuring
+
+The paper's question: **does an interface lead a person with given needs to the right phone?** On Phone Finder's
+catalogue (655 phones with an idealo price), five ways of choosing are compared on the same hidden profiles:
+
+| arm         | what it is                                                                          |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `filters@N` | a rule-based user of the catalogue's filters, looking at the first N results        |
+| `assistant` | Phone Finder's assistant (tools, read-only SQL, components), as the web app runs it |
+| `noq`       | the same assistant unable to ask questions (the ablation)                           |
+| `context`   | a plain LLM with the whole catalogue in its prompt, no tools                        |
+| `bare`      | a plain LLM with no data, answering from memory (what people do with a chatbot)     |
+
+A profile is numbers (budget, must-haves, two to four weighted attributes, a decision rule); an exact oracle ranks
+the phones for it; an LLM plays the person (it talks, never chooses); the person's choice is the oracle's best
+among the phones the interface showed. Measures: top-1, optimal set, rank regret, Pareto dominance, broken
+constraints, cost; for `bare`, phones that do not exist or are not sold, price errors, brand shares.
+
+## What is built and run
+
+| piece                           | state                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------- |
+| profiles, oracle, filters arm   | built, tested; 300 profiles drawn (seed 1), no-LLM batch run                |
+| verbal profiles, simulated user | built, tested; fidelity probe run with Opus 5.5 and Gemini 4 Neon (24 each) |
+| assistant arm                   | built, tested; pilot with Haiku 5.5 and DeepSeek V4.1 Flash (24 each)       |
+| bare and context arms           | built, tested; bare piloted (24), context only smoke-tested (2)             |
+| noq ablation                    | built, tested offline; never run on a real model                            |
+| free models, retries            | built, tested; free probe (Nemotron 3 Ultra, Gemma 4 31B) running           |
+| full message logs (thinking)    | built, tested; not yet in any real run                                      |
+| results kept                    | `results/2026-11-23-pilots/` (paid pilots, without thinking)                |
+
+76 tests, 100% coverage, pylint 10/10. 8 commits on `paper-evaluation`, nothing pushed.
+
+## Findings
+
+Most severe first. "Pilots affected" says whether a number reported in the README is touched.
+
+| #   | finding                                                                                                                                                                                                                                                                                                                                                                | status    | pilots affected                                            |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------- |
+| 1   | **The name matcher ignores the brand.** It strips brand words and joins the rest, so 51 keys hold phones of different brands: "Xiaomi 15" also gives the OnePlus 15, "Realme 14 5G" the Xiaomi 14. Every one counts as shown.                                                                                                                                          | confirmed | bare: extra phones, brand shares                           |
+| 2   | **The 4G/5G filter fails when one version has no generation in its name.** GSMArena calls the 5G A17 "Samsung Galaxy A17" and the other "Galaxy A17 4G": "Galaxy A17 5G" matches both. In p0004 the LLM said "A17 5G" and the user was credited with the A17 4G. 18 of 397 pilot names hit several phones.                                                             | confirmed | bare                                                       |
+| 3   | **What counts as shown differs by arm.** For bare and context, every catalogue phone named anywhere in the text counts (median 8.5, up to 18 per dialogue); for the assistant only cards, tables, comparisons and meters (median 6, up to 19), never phones it names only in its text. The choice is the best of everything shown in any turn, so breadth is rewarded. | confirmed | all LLM arms                                               |
+| 4   | **The simulated user does not know the implicit constraints; the filters user does.** No brick and no feature phone are in no persona, so the simulated user cannot object when shown one (and says DONE), while the filters user skips such phones. The oracle's `choose` knows them for every arm.                                                                   | confirmed | assistant, bare (the two Haiku failures were of this kind) |
+| 5   | **A crash loses everything shown and counts as a broken constraint.** An exception rebuilds the record from an empty dialogue (no choice, regret 1), and the report's "breaks a constraint" counts `no_choice` too. The assistant's own failures keep what was shown; the extractor's or simulator's do not, so bare and context carry the extra risk.                 | confirmed | none crashed in the pilots                                 |
+| 6   | **The simulated user sees less than a UI user.** Rendering keeps names, prices and notes, and drops table cells, comparison rows, the meter's value and the "Show all N" link. In the bare arm the specs are in the text it reads.                                                                                                                                     | confirmed | assistant (slightly)                                       |
+| 7   | **The assistant does not get the page context the app sends.** The frontend sends `lastPicks` every turn; the evaluation sends none, so the README's "exactly as the web app runs it" is not quite true.                                                                                                                                                               | confirmed | assistant (small handicap)                                 |
+| 8   | **DONE must be the whole reply.** "Thanks, I'll take X. DONE" keeps the dialogue going, which adds turns and shown phones.                                                                                                                                                                                                                                             | confirmed | unknown                                                    |
+| 9   | **The cost column leaves out the extractor** for bare and context.                                                                                                                                                                                                                                                                                                     | confirmed | README costs (small)                                       |
+| 10  | Coded slider answers use up one of the 8 user turns (only the assistant asks sliders); the bootstrap's lower percentile is off by one index; dominance and utility regret are computed only on choices that break nothing; the mention price error takes the best of several matched phones.                                                                           | confirmed | negligible                                                 |
+
+Checked and correct: the oracle's scores, ranking and ties, the optimal sets, Pareto dominance, the fallback choice,
+`violations`, the Wilson interval and the probe's Kendall τ.
+
+## Design risks (choices, not bugs)
+
+- **The person is a perfect chooser** over everything shown, at any turn. Arms are ranked on the shown set, so the
+  size of that set has to be reported next to top-1, or the choice limited to what the interface recommends.
+- **Random draws among phones that satisfy the profile**: a floor for regret, not for broken constraints.
+- **Vagueness is not balanced by family** in the first 48 profiles (12 high-vagueness lexicographic, 5 satisficing):
+  stratify the selection, or analyse by stratum.
+- **Satisficing thresholds** become three phrases; on discrete attributes (refresh, storage) some cannot be told in
+  words. Every arm has the same handicap, but satisficing scores will look low for it.
+- **Paired tests** (McNemar, Wilcoxon by profile) are planned and not implemented; the Wilson intervals assume
+  independent rows.
+- **The probe's must-have question lists every switch**: its 100% fidelity is an upper bound.
+- Profiles with 10 or fewer feasible phones are drawn again: the set leans to lenient profiles.
+
+## What is left, in order
+
+**Before any paid run (fixes, no money):**
+
+1. Name matcher: keep the written brand (a name with a brand matches only that brand's phones; one without, a known
+   alias such as iPhone/Galaxy/Pixel/Redmi/Poco, or nothing), and pick the version by the catalogue's 5G fact, not
+   by the name's suffix. Re-judge the bare pilot.
+2. Shown set: one rule for every arm. Proposal: what the interface _recommends_ (the assistant's picks, table,
+   comparison, meter; for text, the phones the extractor lists as recommended, run on the assistant's text too), and
+   report the shown-set size beside top-1.
+3. Implicit constraints in the persona: "you would never want a heavy rugged phone or a basic feature phone; you
+   would not think to say so, but you would turn one down".
+4. Crashes: judge on what was shown up to the crash, report crashes apart, keep `no_choice` out of "breaks a
+   constraint".
+5. Send `lastPicks` like the app; render table cells and comparison rows for the simulated user; accept DONE at the
+   end of a reply; add the extractor to the cost; fix the bootstrap index.
+6. Paired statistics (McNemar for top-1, Wilcoxon for regret) and a stratified choice of the 48 profiles.
+7. Freeze: commit the profile file and the code version the paid runs use.
+
+**Then `PLAN.md`** (once the key's limit is raised): phase 0 (Haiku 5.5 as the user, calibrated against the Opus
+pilot), phase 1 (48 profiles, four arms, DeepSeek V4.1 Flash and GPT-6 Luna), phase 2 (the free Nemotron 3 Ultra as a
+second user). The pilots' numbers in the README stay as pilots: the main study is run after the fixes.
+
+**After the runs:** the paper's tables and figures from `results/`; spec errors of the bare LLM (as for prices); a
+small human check that the persona texts carry the preferences the oracle assumes.
