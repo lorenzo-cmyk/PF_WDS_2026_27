@@ -129,4 +129,6 @@ What the project's evaluation will have shown when this plan is done, and what c
 
 ## Before starting
 
+Fix the open findings of the second review in `REVIEW.md` (resume, compare by simulator, the phase 0 baseline).
+
 The OpenRouter key's limit has to go up by $5 (it had $0.23 left). Then phase 0.

@@ -1,6 +1,7 @@
 # Review of the evaluation, 2026-11-23
 
-**Status: every finding below is fixed (see "Fixed" at the end).** The pilots were re-judged with the fixes
+**Status: the first review's findings are fixed (see "Fixed"). A second review (end of this file) found more,
+open: fix them before phase 0.** The pilots were re-judged with the fixes
 (`results/2026-11-23-pilots/rejudged/`): their numbers did not move.
 
 A review of `Evaluation/` before the paid runs of `PLAN.md`: what it measures, what is built and run, what is wrong,
@@ -114,3 +115,44 @@ small human check that the persona texts carry the preferences the oracle assume
 | 9   | the cost per dialogue includes the extractor                                                                                                                                                          |
 | 10  | coded answers are not user turns; the bootstrap index is right; dominance stays among valid choices, labelled so                                                                                      |
 | -   | paired tests (`stats.py`, `compare --baseline`), stratified selection (`--stratified 48`), frozen profiles (`profiles/v1.jsonl`), a `.meta.json` with the code version for every run, `rejudge`       |
+
+## Second review, 2026-11-23 evening: open
+
+By an independent reviewer, after the day's Phone Finder changes; the first two checked again by hand. The sample of
+the first review's fixes still holds. Today's Phone Finder changes do not break anything here: no code compares error
+messages, and the models built by `models.make_model` now inherit Phone Finder's 16k output cap, which the assistant
+arm lacked in the pilots.
+
+To fix before phase 0:
+
+1. **A run cannot be resumed, and failed dialogues count as results.** `Recorder` (`cli.py:148`) empties the output
+   file at start and there is no resume. Phase 1 runs its arms one after another, so a run stopped at the $4.50 limit
+   loses the last arm, and running it again with the same `-o` deletes what was paid for. Dialogues that ended in an
+   error still carry `top1`, and `compare` keeps them as "no phone". Wanted: `--resume` (skip the (arm, profile)
+   pairs already in the file), and `compare` leaving out or reporting errored dialogues.
+2. **`compare` merges records that share an arm name.** The arm name does not include the simulator: `summary_rows`
+   pools them (the pilot and its re-judged copy gave n=48), `paired_rows` (`stats.py:77`) keeps the last. Phase 0
+   (Haiku against the Opus pilot) and phase 2 (Nemotron) reuse the same arm names, so their checkpoints cannot be
+   computed. Wanted: the simulator in the key (or `--by simulator`), and the phase 0 checkpoint (top-1 within 10
+   points, same chosen phone for 70%+) as a command.
+3. **Phase 0 compares Opus and Haiku across code changes.** The pilot dialogues ran before the review's fixes
+   (persona, rendering, DONE, `lastPicks`, phones named only in the assistant's text not extracted). A Haiku-vs-Opus
+   gap would mix the simulator with the code. Either replay a few pilot profiles with Opus on the current code, or say
+   so in the plan and the paper.
+4. **The assistant arm does not retry a 402.** Phone Finder turns it into an error event, while the simulator,
+   extractor and plain-LLM arms retry it; the README says "retries on 402 and 429" without this exception.
+5. **Costs:** a failed assistant turn records no usage (`sink.usage` stays empty), so the dearest turns cost $0 in
+   the records; PLAN's $0.0076 per assistant dialogue leaves out the extractor reading its text (about $0.0015 more,
+   about $0.3 over phase 1: within the margin, not in the estimate).
+
+Smaller:
+
+6. `stats.wilcoxon` finds ties by exact float equality (regret differences can differ in the last bit: round them);
+   it uses the normal approximation even with few non-zero pairs (the ablation: use the exact test there); the
+   McNemar docstring mentions an "optimal" variant that does not exist.
+7. Docs: README says the extractor is Sonnet 5.5 by default, true only for `probe` (`converse` uses Haiku 5.5);
+   PLAN's phase 0 probe uses `--stratified 24` while the Opus probe used `--first 24` (not comparable profile by
+   profile) and the default extractor (Sonnet, not the Haiku its prose names); `--stratified 16` (phase 2) gives
+   6/6/4 profiles per family; the brand-share analysis has no code (the brand tables were made by hand).
+8. Tests missing for: compare with duplicate or errored records, `Recorder` on an existing file, the assistant arm
+   when a turn ends in an error event with picks already shown, Wilcoxon with near-ties.
