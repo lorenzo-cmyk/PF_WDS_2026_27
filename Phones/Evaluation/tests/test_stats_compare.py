@@ -1,0 +1,150 @@
+import json
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from src.decision import cli, profiles, stats
+from src.decision.profiles import Profile
+
+from .conftest import acme_matcher, catalogue
+
+
+def test_mcnemar():
+    assert stats.mcnemar(10, 2) == pytest.approx(0.0386, abs=1e-4)
+    assert stats.mcnemar(0, 0) == 1.0 and stats.mcnemar(5, 5) == 1.0
+    assert stats.mcnemar(0, 15) < 0.001
+
+
+def test_wilcoxon():
+    a = [1.83, 0.5, 1.62, 2.48, 1.68, 1.88, 1.55, 3.06, 1.3]
+    b = [0.878, 0.647, 0.598, 2.05, 1.06, 1.29, 1.06, 3.14, 1.29]
+    p, n = stats.wilcoxon([x - y for x, y in zip(a, b)])
+    assert n == 9 and p == pytest.approx(0.044, abs=0.002)
+    assert stats.wilcoxon([0, 0]) == (1.0, 0)
+    p, n = stats.wilcoxon([0.5, -0.5, 0.5, -0.5])  # ties, balanced: no evidence
+    assert n == 4 and p == 1.0
+    assert stats.wilcoxon([0.1]) == (1.0, 1)  # one pair: z below zero, p capped
+
+
+def rec(arm, profile, top1, regret):
+    return {"arm": arm, "profile": profile, "top1": top1, "regret_rank": regret}
+
+
+def test_paired_rows():
+    rs = [rec("base", f"p{i}", True, 0.0) for i in range(12)]
+    rs += [rec("other", f"p{i}", i < 2, 0.3 if i >= 2 else 0.0) for i in range(12)]
+    rs += [rec("lonely", "zzz", True, 0.0)]
+    rows = stats.paired_rows(rs, "base")
+    assert len(rows) == 1
+    arm, vs, n, t1, vt1, only_a, only_b, p, delta, wp = rows[0]
+    assert (arm, vs, n, t1, vt1, only_a, only_b) == ("other", "base", "12", "17%", "100%", "0", "10")
+    assert p == "0.002" and delta == "+0.250" and wp.endswith("(10)")
+    assert not stats.paired_rows(rs, "missing")
+    assert stats._fmt_p(0.0001) == "<0.001"  # pylint: disable=protected-access
+
+
+def test_stratified():
+    ps = [
+        Profile(id=f"p{i}", family=f, vagueness=v)
+        for i, (f, v) in enumerate([(f, v) for _ in range(5) for f in profiles.FAMILIES for v in profiles.VAGUENESS])
+    ]
+    got = profiles.stratified(ps, 12)
+    cells = {(p.family, p.vagueness) for p in got}
+    assert len(got) == 12 and len(cells) == 6
+    assert all(sum(1 for p in got if (p.family, p.vagueness) == c) == 2 for c in cells)
+    assert len(profiles.stratified(ps[:3], 10)) == 3  # fewer profiles than asked: all of them
+
+
+def test_select_and_git(tmp_path, monkeypatch):
+    path = tmp_path / "p.jsonl"
+    ps = [Profile(id=f"p{i}", family=profiles.FAMILIES[i % 3], vagueness=profiles.VAGUENESS[i % 2]) for i in range(12)]
+    profiles.save(ps, path)
+
+    a = SimpleNamespace(profiles=path, stratified=None, first=4)
+    assert [p.id for p in cli.select(a)] == ["p0", "p1", "p2", "p3"]
+    a.stratified = 6
+    assert len(cli.select(a)) == 6
+    a.stratified, a.first = None, None
+    assert len(cli.select(a)) == 12
+    assert cli.git_version() is None or isinstance(cli.git_version(), str)
+
+    def fail(*args, **kwargs):
+        raise subprocess.CalledProcessError(1, "git")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    assert cli.git_version() is None
+
+
+def judged(arm, profile, top1, shown=("p29",)):
+    return {
+        "arm": arm,
+        "profile": profile,
+        "top1": top1,
+        "optimal": top1,
+        "regret_rank": 0.0 if top1 else 0.5,
+        "dominated": False,
+        "violations": [],
+        "utility_regret": None,
+        "shown": list(shown),
+    }
+
+
+def test_compare_command(tmp_path, capsys):
+    path = tmp_path / "p.jsonl"
+    profiles.save([Profile(id=f"p{i}", family="compensatory", vagueness="low") for i in range(3)], path)
+    f1, f2 = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
+    f1.write_text("\n".join(json.dumps(judged("filters@5", f"p{i}", i == 0)) for i in range(3)) + "\n")
+    rows = [judged("assistant:m", f"p{i}", True) for i in range(2)] + [{"arm": "x", "profile": "p0"}]
+    f2.write_text("\n".join(map(json.dumps, rows)) + "\n")
+    cli.main(["compare", str(f1), str(f2), "-p", str(path), "--baseline", "filters@5", "--by", "vagueness", "--common"])
+    out = capsys.readouterr().out
+    assert "| assistant:m" in out and "| low" in out and "McNemar p" in out
+    cli.main(["compare", str(f1), "-p", str(path), "--arms", "filters@5"])
+    assert "McNemar" not in capsys.readouterr().out
+
+
+def test_rejudge_command(tmp_path, monkeypatch, big, capsys):
+    cat = catalogue(big)
+    monkeypatch.setattr(cli, "load_catalogue", lambda: (cat, {"phones": 30, "prices_snapshot": "x", "data_dir": "."}))
+    monkeypatch.setattr(cli, "load_matcher", lambda c, m: acme_matcher(c))
+    path = tmp_path / "p.jsonl"
+    profiles.save([Profile(id="p0001", family="compensatory", vagueness="low", weights={"battery": 1.0})], path)
+    old = {
+        "arm": "bare:m",
+        "profile": "p0001",
+        "shown": ["p00", "p01"],
+        "turns": [
+            {
+                "role": "interface",
+                "events": [
+                    {
+                        "type": "mentions",
+                        "items": [{"slug": "p00"}],
+                        "named": [{"name": "Acme p29", "price_eur": None, "where": "unknown", "slugs": []}],
+                    },
+                    {"type": "meter", "slug": "p01"},
+                ],
+            }
+        ],
+    }
+    inp = tmp_path / "in.jsonl"
+    inp.write_text(json.dumps(old) + "\n" + json.dumps({"arm": "filters@1", "profile": "p0001"}) + "\n")
+    out = tmp_path / "sub" / "out.jsonl"
+    cli.main(["rejudge", str(inp), "-p", str(path), "-o", str(out)])
+    first, second = [json.loads(x) for x in out.read_text().splitlines()]
+    assert first["shown"] == ["p29"] and first["top1"]  # the name matched now, the meter no longer counts
+    assert first["turns"][0]["events"][0]["named"][0]["where"] == "catalogue"
+    assert second == {"arm": "filters@1", "profile": "p0001"}
+    assert "2 records judged again" in capsys.readouterr().out
+
+
+def test_recorder_meta(tmp_path):
+    class A:
+        fn, x = None, 1
+
+    rec = cli.Recorder(tmp_path / "r.jsonl", 2, A())
+    meta = json.loads((tmp_path / "r.meta.json").read_text())
+    assert "started" in meta and "command" in meta and meta["args"] == {}
+    rec.add({"a": 1}, "one")
+    assert (tmp_path / "r.jsonl").read_text().strip() == '{"a": 1}'

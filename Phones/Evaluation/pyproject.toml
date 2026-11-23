@@ -50,6 +50,7 @@ disable = [
     "too-many-arguments",
     "too-many-positional-arguments",
     "too-many-locals",
+    "too-many-statements",  # the argument parser, one statement per option
     "too-many-instance-attributes",
     "redefined-outer-name",  # pytest fixtures
     "import-outside-toplevel",  # the catalogue loads only for the commands that need it

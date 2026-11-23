@@ -69,6 +69,29 @@ Every record carries each model's whole exchange, thinking included when the pro
 every run is copied to `results/` when it ends. The pilots' raw output is in `results/2026-11-23-pilots/`; their
 thinking was not recorded and is lost.
 
+## Commands
+
+The profiles are `profiles/v1.jsonl` (the default); `--stratified 48` gives 8 per family x vagueness cell.
+
+```bash
+# phase 0
+uv run python -m src.decision probe --stratified 24 -m anthropic/claude-haiku-5.5 -o runs/p0-probe.jsonl
+uv run python -m src.decision converse --first 24 -m anthropic/claude-haiku-5.5 \
+  -a deepseek/deepseek-v4.1-flash,bare:deepseek/deepseek-v4.1-flash -o runs/p0-replay.jsonl
+# phase 1 (one model at a time, the key read in between)
+uv run python -m src.decision converse --stratified 48 -m anthropic/claude-haiku-5.5 -j 4 \
+  -a deepseek/deepseek-v4.1-flash,noq:deepseek/deepseek-v4.1-flash,bare:deepseek/deepseek-v4.1-flash,context:deepseek/deepseek-v4.1-flash \
+  -o runs/p1-deepseek.jsonl
+# phase 2
+uv run python -m src.decision converse --stratified 16 -m nvidia/nemotron-3-ultra-550b-a55b:free -j 2 \
+  -a deepseek/deepseek-v4.1-flash,bare:deepseek/deepseek-v4.1-flash -o runs/p2-nemotron.jsonl
+# then
+uv run python -m src.decision run --stratified 48 -o runs/p1-no-llm.jsonl
+uv run python -m src.decision compare runs/p1-*.jsonl --common --baseline assistant:deepseek/deepseek-v4.1-flash --by vagueness,family
+```
+
+Phase 0's replay uses `--first 24`, the pilot's profiles, so it compares with the Opus dialogues profile by profile.
+
 ## Before starting
 
 The OpenRouter key's limit has to go up by $5 (it had $0.23 left). Then phase 0.

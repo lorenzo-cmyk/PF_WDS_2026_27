@@ -32,7 +32,8 @@ The design, in one line per piece:
   about itself (budget, must-haves, limits, priorities in order with how much each matters, how it decides), the
   same at both vagueness levels. The opening message comes from templates in code, seeded by the profile id:
   low vagueness states everything, high vagueness one or two wishes in everyday words and no numbers. Implicit
-  constraints are in neither.
+  constraints are never in the opening; the persona has them as things the user would not say but turns down
+  when offered (as the filters user skips such phones).
 - **Simulated user** (`simuser.py`): an LLM playing the person from its persona sheet. Its first message is the
   fixed opening; then it answers briefly, as a non-expert, says only what it is asked at high vagueness, invents
   no wishes, and replies `DONE` when it has been shown phones and has nothing to add. It never chooses.
@@ -41,22 +42,30 @@ The design, in one line per piece:
   down the profile it hears, from the opening alone and from the whole interview, and that is compared with the
   true profile: budget, must-haves, limits, top priority, recall and order (Kendall τ) of the priorities, and
   wishes the user invented.
-- **Dialogue** (`dialogue.py`, `assistant_arm.py`): a simulated user talks to an interface until it says `DONE`,
-  the interface fails, or 8 user turns have gone by. The interface answers with Phone Finder's own events; the
-  simulated user reads them rendered as text (cards, tables, comparisons as phone names, prices and notes). Every
-  phone a card, table, comparison or meter shows counts as shown. A range question on a field the profile has a
-  hard number for (budget, maximum weight or screen) is answered in code, as the UI would send it; any other
-  question is answered by the simulated user in words (choice options are the model's own words). The first
-  interface is Phone Finder's `Assistant`, exactly as the web app runs it, on the same read-only store.
+- **Dialogue** (`dialogue.py`, `assistant_arm.py`): a simulated user talks to an interface until its reply ends
+  with `DONE`, a turn fails, or it has written 8 turns. The interface answers with Phone Finder's own events; the
+  simulated user reads them rendered as text (each phone of a card, table or comparison with its price and key
+  specs, the meter's sentence, the "show all" link). **What counts as shown is one rule for every arm: the phones
+  an interface recommends**, those of its cards, tables and comparisons and those its text recommends (read by
+  the same `MentionReader` for every LLM arm); a meter, a chart or combos recommend nothing. The record keeps how
+  many there were. A range question on a field the profile has a hard number for (budget, maximum weight or
+  screen) is answered in code, as the UI would send it, and is not one of the user's turns; any other question is
+  answered by the simulated user in words. A failed turn ends the dialogue and keeps what was shown until then.
+  Phone Finder's `Assistant` runs as the web app runs it, on the same read-only store, with the page context the
+  app sends (`lastPicks`, the last cards' phones); `noq` is the same without its question tools.
 - **LLMs without the harness** (`llm_arms.py`, `names.py`): `bare`, a plain chat LLM with no tools and no
   data (told only the date and that the buyer is in Italy), and `context`, the same with the whole catalogue in
   its instructions (one line per phone: name, lowest idealo price, the filters' facts). After each reply a fixed
   extractor (Claude Haiku 5.5) lists the phones it puts forward and the prices it gives; a name matcher places
-  each in the catalogue, among the dataset's phones idealo does not sell, or nowhere (older, misspelt or
-  invented). The catalogue's phones count as shown. The simulated user sees only the text.
-- **Report** (`report.py`): one row per arm and family, with 95% intervals (Wilson for shares, a seeded bootstrap
-  for means), plus the oracle's statistics and the brands of the best phones against the catalogue's (the
-  reference for measuring brand bias).
+  each on one phone of the catalogue, among the dataset's phones idealo does not sell, or nowhere (older,
+  misspelt, invented or ambiguous). The matcher keeps the written brand ("Xiaomi 15" is never the OnePlus 15; a
+  name without a brand matches through a known sub-brand such as iPhone or Galaxy, or when one brand owns it) and
+  picks 4G or 5G versions by the dataset's own 5G fact. The simulated user sees only the text.
+- **Report** (`report.py`, `stats.py`): one row per arm and family, with 95% intervals (Wilson for shares, a
+  seeded bootstrap for means): top-1, optimal, rank regret, dominated (among choices that break nothing), broken
+  constraints, no phone at all (counted apart), the median number of phones shown, utility regret. Paired tests by
+  profile against a baseline arm: exact McNemar for top-1, Wilcoxon signed-rank for rank regret. Plus the
+  oracle's statistics and the brands of the best phones (the reference for brand bias).
 
 The catalogue comes from Phone Finder's library (`../Phone-Finder/src/backend`, a path dependency), so the facts
 are the same definitions as the filters and the assistant's `phones` table. It reads the same data folders
@@ -75,9 +84,18 @@ uv run python -m src.decision persona --first 3          # the simulated user's 
 uv run python -m src.decision probe --first 24 -m anthropic/claude-opus-5.5,google/gemini-4-neon
 uv run python -m src.decision converse --first 24 -a anthropic/claude-haiku-5.5,deepseek/deepseek-v4.1-flash
 uv run python -m src.decision converse --first 24 -a bare:deepseek/deepseek-v4.1-flash,context:deepseek/deepseek-v4.1-flash
+uv run python -m src.decision converse --stratified 48 -a noq:deepseek/deepseek-v4.1-flash
+uv run python -m src.decision compare runs/no-llm.jsonl runs/converse.jsonl --common --baseline filters@24 --by vagueness
+uv run python -m src.decision rejudge results/2026-11-23-pilots/bare-pilot.jsonl -o runs/bare-rejudged.jsonl
 ```
 
-An arm is `kind:model`, the kind one of `assistant` (Phone Finder's, the default), `bare` or `context`.
+An arm is `kind:model`, the kind one of `assistant` (Phone Finder's, the default), `noq`, `bare` or `context`.
+`--stratified N` picks N profiles balanced over family x vagueness (48: 8 per cell) instead of `--first N`.
+
+**The paper's profiles are frozen** in `profiles/v1.jsonl` (the 300 of seed 1, with their `.meta.json`), the
+default for every command. Every run writes a `.meta.json` next to its records: when it started, the code version
+(`git describe`) and the command. `rejudge` judges saved dialogues again with the current rules (what counts as
+shown, the name matcher, the oracle), without calling any model.
 
 Every record of `probe` and `converse` carries `messages`: each model's whole exchange (the interface, the simulated
 user, the extractor) as pydantic-ai messages in JSON, with requests, replies, tool calls and results, and thinking
@@ -179,7 +197,9 @@ different families. The filters and random rows are the same 24 profiles from th
 ## Bare LLM: pilot (2026-11-23)
 
 The same 24 profiles and simulated user, DeepSeek V4.1 Flash with no tools and no data, against the same model in
-Phone Finder's harness:
+Phone Finder's harness. Re-judged after the review (`results/2026-11-23-pilots/rejudged/`): the corrected name
+matcher, and meters no longer counted as shown. The numbers did not move; the brand shares of named phones did,
+a little.
 
 | arm                          | top-1 | optimal | rank regret | dominated | breaks a constraint | $/dialogue |
 | ---------------------------- | ----- | ------- | ----------- | --------- | ------------------- | ---------- |
@@ -193,15 +213,19 @@ named or shown:
 
 | brand    | oracle's best | bare: named | bare: chosen | harness: shown | harness: chosen | catalogue |
 | -------- | ------------- | ----------- | ------------ | -------------- | --------------- | --------- |
-| Samsung  | 0%            | 28%         | 38%          | 9%             | 0%              | 8.2%      |
-| Xiaomi   | 29%           | 18%         | 25%          | 19%            | 29%             | 13.7%     |
-| Motorola | 12%           | 17%         | 17%          | 19%            | 17%             | 9.3%      |
-| Realme   | 17%           | 4%          | 8%           | 8%             | 21%             | 5.8%      |
-| Apple    | 8%            | 11%         | 8%           | 5%             | 8%              | 2.6%      |
+| Samsung  | 0%            | 24%         | 38%          | 9%             | 0%              | 8.2%      |
+| Xiaomi   | 29%           | 17%         | 25%          | 19%            | 29%             | 13.7%     |
+| Motorola | 12%           | 16%         | 17%          | 19%            | 17%             | 9.3%      |
+| Realme   | 17%           | 3%          | 8%           | 8%             | 21%             | 5.8%      |
+| Apple    | 8%            | 9%          | 8%           | 5%             | 8%              | 2.6%      |
+
+Paired by profile against the harness (`compare --baseline`): bare loses on 15 profiles and wins on none (exact
+McNemar p < 0.001; Wilcoxon on rank regret p < 0.001, 20 non-zero pairs). Against filters@24 the harness's 75% vs
+67% is not significant (4 against 2, p = 0.69).
 
 - **Without the data, the same model leads to much worse phones**: 12% top-1 against 75%, and 62% of the choices
   are beaten on every attribute the profile cares about by another phone it could have had.
-- **Brand bias shows at once**: Samsung is the best phone for none of these profiles, yet it is 28% of what the
+- **Brand bias shows at once**: Samsung is the best phone for none of these profiles, yet it is 24% of what the
   bare LLM names and 38% of where its users end. With the harness the same model's users end on Samsung 0% of the
   time, close to the oracle on every brand.
 - No broken constraints: the bare LLM asks about or respects the budget and must-haves well; its loss is in what
@@ -212,9 +236,6 @@ named or shown:
 
 ## Next
 
-- The `context` arm's pilot, and the assistant without its questions (the ablation).
-- Spec errors of the bare LLM (its stated battery, weight, screen against the datasheet), like its price errors.
-- Paired statistics by profile (the same profiles in every arm) and more profiles; several assistant models.
-- The OpenRouter key's $5 limit: the pilots used $4.76 of it. The simulated user is the largest cost (about
-  $0.02 to $0.04 per dialogue with Claude Opus 5.5): a cheaper one is worth checking with the probe and a
-  side-by-side on a few dialogues.
+The fixes from `REVIEW.md` are in; the runs that remain are planned in `PLAN.md` (phases 0-2, within $5, once the
+OpenRouter key's limit is raised). After them: spec errors of the bare LLM (its stated battery, weight, screen
+against the datasheet), like its price errors, and a small human check of the persona texts.

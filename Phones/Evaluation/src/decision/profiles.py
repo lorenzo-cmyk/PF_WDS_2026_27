@@ -157,3 +157,20 @@ def save(profiles: Sequence[Profile], path: Path) -> None:
 def load(path: Path) -> list[Profile]:
     with open(path, encoding="utf-8") as f:
         return [Profile.from_dict(json.loads(line)) for line in f if line.strip()]
+
+
+def stratified(profiles: Sequence[Profile], n: int) -> list[Profile]:
+    """`n` profiles balanced over family x vagueness: the same number from each cell (in file order), the cells
+    taken in turn until `n`. With 3 families and 2 vagueness levels, 48 gives 8 per cell."""
+    cells: dict[tuple[str, str], list[Profile]] = {}
+    for p in profiles:
+        cells.setdefault((p.family, p.vagueness), []).append(p)
+    keys = [(f, v) for f in FAMILIES for v in VAGUENESS if (f, v) in cells]
+    out: list[Profile] = []
+    depth = 0
+    while len(out) < n and any(depth < len(cells[k]) for k in keys):
+        for k in keys:
+            if len(out) < n and depth < len(cells[k]):
+                out.append(cells[k][depth])
+        depth += 1
+    return out

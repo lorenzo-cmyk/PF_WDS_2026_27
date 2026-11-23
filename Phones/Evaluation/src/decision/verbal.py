@@ -8,7 +8,9 @@
            the limits and the priorities in order; high vagueness says one or two wishes in everyday words, with no
            numbers.
 
-Implicit constraints are in neither: they are what the user would never think to say.
+Implicit constraints (no brick, no feature phone) are never in the opening: they are what the user would not think to
+say. They are in the persona as such: the user does not bring them up, but turns such a phone down when it is offered,
+as the rule-based filters user skips one when it sees it.
 """
 
 from __future__ import annotations
@@ -49,6 +51,12 @@ HINTS = {
     "refresh": ["I want the screen to feel smooth when I scroll.", "Laggy-looking screens bother me."],
     "storage": ["I take loads of photos and videos, so space matters.", "I keep running out of space."],
     "ram": ["I keep lots of apps open at once.", "It shouldn't slow down with many apps."],
+}
+IMPLICIT_LINES = {
+    "brick": "- You would never want a heavy, chunky phone (a rugged one, over about 250 g). It goes without saying "
+    "for you, so you don't mention it, but you turn such a phone down if it is offered.",
+    "feature_phone": "- You want a smartphone, never a basic phone with a tiny screen. It goes without saying for you, "
+    "so you don't mention it, but you turn one down if it is offered.",
 }
 OPENERS = ["Hi, I'm looking for a new phone.", "Hello! I need a new phone.", "Hi, can you help me pick a phone?"]
 
@@ -106,6 +114,7 @@ def persona(p: Profile) -> str:
     else:
         how = "You want each of these to be good enough, not the best; among the phones that are, the cheapest."
     lines.append(f"- How you decide: {how}")
+    lines += [IMPLICIT_LINES[name] for name in p.implicit]
     lines.append("- Anything else (camera, brand, colour, software, looks) you don't particularly mind.")
     return "\n".join(lines)
 

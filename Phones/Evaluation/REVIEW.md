@@ -1,5 +1,8 @@
 # Review of the evaluation, 2026-11-23
 
+**Status: every finding below is fixed (see "Fixed" at the end).** The pilots were re-judged with the fixes
+(`results/2026-11-23-pilots/rejudged/`): their numbers did not move.
+
 A review of `Evaluation/` before the paid runs of `PLAN.md`: what it measures, what is built and run, what is wrong,
 and what is left. The code was read by an independent reviewer (a fresh agent given the code, not the conclusions);
 every finding below marked confirmed was checked again by running it on the real catalogue or the pilot records.
@@ -96,3 +99,18 @@ second user). The pilots' numbers in the README stay as pilots: the main study i
 
 **After the runs:** the paper's tables and figures from `results/`; spec errors of the bare LLM (as for prices); a
 small human check that the persona texts carry the preferences the oracle assumes.
+
+## Fixed
+
+| #   | fix                                                                                                                                                                                                   |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1-2 | `names.py`: the written brand decides (known sub-brands for names without one, else only keys one brand owns); 4G/5G by the dataset's 5G fact; one phone per name                                     |
+| 3   | one rule for every arm: phones an interface recommends (cards, tables, comparisons, text read by the same `MentionReader`, the assistant's too); meters no longer count; shown-set size in the report |
+| 4   | the persona states the implicit constraints as unsaid but turned down when offered                                                                                                                    |
+| 5   | a failed turn ends the dialogue and keeps what was shown; "no phone" is its own column, not a broken constraint                                                                                       |
+| 6   | rendering shows each phone's price and key specs, the meter's sentence, the "show all" link                                                                                                           |
+| 7   | the assistant gets `lastPicks` like the app                                                                                                                                                           |
+| 8   | DONE is accepted at the end of a reply                                                                                                                                                                |
+| 9   | the cost per dialogue includes the extractor                                                                                                                                                          |
+| 10  | coded answers are not user turns; the bootstrap index is right; dominance stays among valid choices, labelled so                                                                                      |
+| -   | paired tests (`stats.py`, `compare --baseline`), stratified selection (`--stratified 48`), frozen profiles (`profiles/v1.jsonl`), a `.meta.json` with the code version for every run, `rejudge`       |

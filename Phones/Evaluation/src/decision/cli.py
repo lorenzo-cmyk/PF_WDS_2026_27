@@ -7,6 +7,8 @@ persona   the first profiles as the simulated user gets them: its instructions a
 probe     interview simulated users (one or more models) and judge what they say against their profiles
 converse  simulated users talk to interfaces (Phone Finder's assistant, a bare LLM, an LLM with the catalogue in
           its prompt) on one or more models; the phones shown, judged
+compare   summaries and paired tests (McNemar, Wilcoxon) over result files
+rejudge   saved dialogues judged again by the current rules (shown phones, name matcher, oracle)
 """
 
 from __future__ import annotations
@@ -27,9 +29,35 @@ from .oracle import Oracle
 
 ROOT = Path(__file__).resolve().parents[2]  # Evaluation/
 RUNS = ROOT / "runs"
+PROFILES = ROOT / "profiles" / "v1.jsonl"  # frozen: the profiles the paper's runs use
 SIMULATOR = "anthropic/claude-opus-5.5"  # the simulated user's model by default (OpenRouter id)
 EXTRACTOR = "anthropic/claude-sonnet-5.5"  # the probe's extractor: one fixed model for every simulator
 MENTION_EXTRACTOR = "anthropic/claude-haiku-5.5"  # lists the phones a bare or context LLM's reply names
+
+
+def select(a) -> list:
+    """The profiles a command runs on: the stratified choice when asked for, else the first ones."""
+    ps = profiles.load(a.profiles)
+    if getattr(a, "stratified", None):
+        return profiles.stratified(ps, a.stratified)
+    first = getattr(a, "first", None)
+    return ps[:first] if first else ps
+
+
+def git_version() -> str | None:
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(ROOT), "describe", "--always", "--dirty"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None
 
 
 def load_catalogue():
@@ -55,7 +83,7 @@ def cmd_profiles(a) -> None:
 def cmd_show(a) -> None:
     cat, _ = load_catalogue()
     scorer = Scorer(cat.phones)
-    for p in profiles.load(a.profiles)[: a.first]:
+    for p in select(a):
         o = Oracle(p, cat.phones, scorer)
         print(json.dumps(p.to_dict(), ensure_ascii=False))
         print(f"  feasible {len(o.feasible)}, optimal set {len(o.optimal)}")
@@ -71,7 +99,7 @@ def cmd_show(a) -> None:
 def cmd_run(a) -> None:
     cat, meta = load_catalogue()
     scorer = Scorer(cat.phones)
-    ps = profiles.load(a.profiles)
+    ps = select(a)
     rng = random.Random(a.seed)
     records, feasible, optimal, best_brands = [], [], [], []
     for p in ps:
@@ -97,7 +125,7 @@ def cmd_run(a) -> None:
 
 
 def cmd_persona(a) -> None:
-    for p in profiles.load(a.profiles)[: a.first]:
+    for p in select(a):
         print(f"== {p.id} ({p.family}, vagueness {p.vagueness})")
         print(simuser.instructions(p))
         print(f"Opening: {verbal.opening(p)}")
@@ -114,10 +142,17 @@ def make_model(name: str):
 class Recorder:
     """Writes each record the moment it is done, so a run cut short keeps what it finished, and says so on stderr."""
 
-    def __init__(self, path: Path, total: int):
+    def __init__(self, path: Path, total: int, args=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path, self.total, self.done = path, total, 0
         path.write_text("", encoding="utf-8")
+        meta = {
+            "started": dt.datetime.now().isoformat(timespec="seconds"),
+            "code": git_version(),
+            "command": sys.argv[1:],
+            "args": {k: str(v) for k, v in vars(args).items() if k != "fn"} if args is not None else {},
+        }
+        path.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     def add(self, record: dict, label: str) -> dict:
         with open(self.path, "a", encoding="utf-8") as f:
@@ -128,7 +163,7 @@ class Recorder:
 
 
 def cmd_probe(a) -> None:
-    ps = profiles.load(a.profiles)[: a.first]
+    ps = select(a)
     records = asyncio.run(_probe_all(a, ps))
     errors = [r for r in records if r.get("error")]
     print(f"{len(records)} interviews ({len(errors)} failed) -> {a.out}\n")
@@ -147,7 +182,7 @@ def cmd_probe(a) -> None:
 async def _probe_all(a, ps) -> list[dict]:
     """Every (simulator, profile) interview on one event loop, at most `a.jobs` at a time."""
     gate = asyncio.Semaphore(a.jobs)
-    rec = Recorder(a.out, len(a.models) * len(ps))
+    rec = Recorder(a.out, len(a.models) * len(ps), a)
 
     async def one(m, p):
         async with gate:
@@ -185,12 +220,12 @@ def arm_spec(spec: str) -> tuple[str, str]:
 def load_matcher(cat, meta):
     from . import names
 
-    return names.load(Path(meta["data_dir"]), set(cat.by_slug))
+    return names.load(Path(meta["data_dir"]), {s: p.facts["price"] for s, p in cat.by_slug.items()})
 
 
 def cmd_converse(a) -> None:
     from .assistant_arm import AssistantInterface
-    from .llm_arms import LLMInterface
+    from .llm_arms import LLMInterface, MentionReader
 
     import phonefinder.agent
 
@@ -199,16 +234,17 @@ def cmd_converse(a) -> None:
     cat, meta = load_catalogue()
     kinds = {arm_spec(s)[0] for s in a.assistants}
     store = load_store(cat, meta) if kinds & {"assistant", "noq"} else None
-    matcher = load_matcher(cat, meta) if kinds & {"bare", "context"} else None
+    matcher = load_matcher(cat, meta)  # every LLM arm's replies are read for the phones they recommend
     scorer = Scorer(cat.phones)
-    ps = profiles.load(a.profiles)[: a.first]
+    ps = select(a)
     gate = asyncio.Semaphore(a.jobs)
-    rec = Recorder(a.out, len(a.assistants) * len(ps))
+    rec = Recorder(a.out, len(a.assistants) * len(ps), a)
 
     def interface(kind, model_name):
+        reader = MentionReader(matcher, make_model(a.extractor))
         if kind in ("assistant", "noq"):
-            return AssistantInterface(store, make_model(model_name), model_name, questions=kind == "assistant")
-        return LLMInterface(kind, make_model(model_name), model_name, cat, matcher, make_model(a.extractor))
+            return AssistantInterface(store, make_model(model_name), model_name, reader, questions=kind == "assistant")
+        return LLMInterface(kind, make_model(model_name), model_name, cat, reader)
 
     async def one(spec, p):
         async with gate:
@@ -223,7 +259,7 @@ def cmd_converse(a) -> None:
                 iface = interface(kind, model_name)
                 sim = simuser.SimulatedUser(p, make_model(a.simulator))
                 d = await dialogue.converse(cat, iface, sim, a.max_turns)
-                if hasattr(iface, "extractor_usage"):
+                if getattr(iface, "extractor_usage", None) is not None:
                     base["extractor_usage"] = vars(iface.extractor_usage)
             except Exception as e:  # pylint: disable=broad-exception-caught  # a failed dialogue is a result, logged
                 d = dialogue.Dialogue(p.id, base["arm"], end="error")
@@ -252,6 +288,69 @@ def cmd_converse(a) -> None:
     print(f"\nsimulator ${sim_cost:.4f}")
 
 
+def read_records(paths: list[Path]) -> list[dict]:
+    out = []
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            out += [json.loads(line) for line in f if line.strip()]
+    return out
+
+
+def cmd_compare(a) -> None:
+    """Summaries and paired tests over result files (any mix of no-LLM and dialogue runs)."""
+    from . import stats
+
+    by_id = {p.id: p for p in profiles.load(a.profiles)}
+    records = [r for r in read_records(a.inputs) if r.get("profile") in by_id and "top1" in r]
+    if a.arms:
+        records = [r for r in records if r["arm"] in a.arms]
+    for r in records:
+        r.setdefault("vagueness", by_id[r["profile"]].vagueness)
+        r.setdefault("family", by_id[r["profile"]].family)
+    if a.common:  # only the profiles every arm ran
+        arms = {r["arm"] for r in records}
+        keep = set.intersection(*({r["profile"] for r in records if r["arm"] == arm} for arm in arms))
+        records = [r for r in records if r["profile"] in keep]
+    print(report.table(report.COLUMNS, report.summary_rows([{**r, "family": "all"} for r in records])))
+    for by in a.by:
+        print()
+        print(report.table([*report.COLUMNS[:1], by, *report.COLUMNS[2:]], report.summary_rows(records, ("arm", by))))
+    if a.baseline:
+        print()
+        print(report.table(stats.PAIRED_COLUMNS, stats.paired_rows(records, a.baseline)))
+
+
+def cmd_rejudge(a) -> None:
+    """Judge saved dialogues again with the current rules: what counts as shown, the name matcher, the oracle."""
+    cat, meta = load_catalogue()
+    matcher = load_matcher(cat, meta)
+    scorer = Scorer(cat.phones)
+    by_id = {p.id: p for p in profiles.load(a.profiles)}
+    out = []
+    for r in read_records([a.input]):
+        if "turns" not in r or r.get("profile") not in by_id:
+            out.append(r)
+            continue
+        shown: list[str] = []
+        for t in r["turns"]:
+            for ev in t.get("events", []):
+                if ev.get("type") == "mentions":
+                    for m in ev["named"]:
+                        hit = matcher.match(m["name"])
+                        m.update(where=hit.where, slugs=hit.slugs)
+                    ev["items"] = [{"slug": s} for s in dict.fromkeys(s for m in ev["named"] for s in m["slugs"])]
+                shown += [s for s in dialogue.shown_slugs(ev) if s not in shown]
+        o = Oracle(by_id[r["profile"]], cat.phones, scorer)
+        r["shown"] = shown
+        r.update(asdict(o.judge(o.choose(shown))))
+        out.append(r)
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as f:
+        for r in out:
+            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+    print(f"{len(out)} records judged again -> {a.out}")
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m src.decision", description=__doc__.split("\n", 2)[2])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -262,22 +361,24 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--out", type=Path, default=RUNS / "profiles.jsonl")
     s.set_defaults(fn=cmd_profiles)
     s = sub.add_parser("show", help="profiles and the oracle's top phones")
-    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
     s.add_argument("--first", type=int, default=3)
     s.add_argument("--top", type=int, default=5)
     s.set_defaults(fn=cmd_show)
     s = sub.add_parser("run", help="the arms with no LLM, judged")
-    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
+    s.add_argument("--stratified", type=int, help="this many profiles, balanced over family x vagueness")
     s.add_argument("-N", "--n-seen", type=lambda v: [int(x) for x in v.split(",")], default=[1, 3, 5, 10, 24])
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "no-llm.jsonl")
     s.set_defaults(fn=cmd_run)
     s = sub.add_parser("persona", help="the simulated user's instructions and opening")
-    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
     s.add_argument("--first", type=int, default=3)
     s.set_defaults(fn=cmd_persona)
     s = sub.add_parser("probe", help="interview simulated users and judge their fidelity")
-    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
+    s.add_argument("--stratified", type=int, help="this many profiles, balanced over family x vagueness")
     s.add_argument("-m", "--models", type=lambda v: v.split(","), default=[SIMULATOR])
     s.add_argument("--extractor", default=EXTRACTOR)
     s.add_argument("--first", type=int, default=12)
@@ -285,7 +386,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--out", type=Path, default=RUNS / "probe.jsonl")
     s.set_defaults(fn=cmd_probe)
     s = sub.add_parser("converse", help="simulated users talk to interfaces")
-    s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
+    s.add_argument("--stratified", type=int, help="this many profiles, balanced over family x vagueness")
     s.add_argument(
         "-a",
         "--assistants",
@@ -301,6 +403,19 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "converse.jsonl")
     s.set_defaults(fn=cmd_converse)
+    s = sub.add_parser("compare", help="summaries and paired tests over result files")
+    s.add_argument("inputs", type=Path, nargs="+")
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
+    s.add_argument("--arms", type=lambda v: v.split(","), help="only these arms")
+    s.add_argument("--baseline", help="the arm every other is tested against, paired by profile")
+    s.add_argument("--by", type=lambda v: v.split(","), default=[], help="extra tables by family, vagueness")
+    s.add_argument("--common", action="store_true", help="only the profiles every arm ran")
+    s.set_defaults(fn=cmd_compare)
+    s = sub.add_parser("rejudge", help="judge saved dialogues again with the current rules")
+    s.add_argument("input", type=Path)
+    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
+    s.add_argument("-o", "--out", type=Path, required=True)
+    s.set_defaults(fn=cmd_rejudge)
     return ap
 
 

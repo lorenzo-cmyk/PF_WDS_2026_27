@@ -29,7 +29,7 @@ def bootstrap_mean(xs: Sequence[float], seed: int = 0) -> tuple[float, float]:
         return (0.0, 0.0)
     rng = random.Random(seed)
     means = sorted(statistics.fmean(rng.choices(xs, k=len(xs))) for _ in range(BOOTSTRAP))
-    return (means[int(0.025 * BOOTSTRAP)], means[int(0.975 * BOOTSTRAP) - 1])
+    return (means[int(0.025 * BOOTSTRAP) - 1], means[int(0.975 * BOOTSTRAP) - 1])
 
 
 def share(rows: Sequence[dict], test) -> str:
@@ -45,7 +45,25 @@ def mean(xs: Sequence[float]) -> str:
     return f"{statistics.fmean(xs):.2f} [{lo:.2f}–{hi:.2f}]"
 
 
-COLUMNS = ["arm", "family", "n", "top-1", "optimal", "rank regret", "dominated", "violates", "utility regret"]
+COLUMNS = [
+    "arm",
+    "family",
+    "n",
+    "top-1",
+    "optimal",
+    "rank regret",
+    "dominated (valid)",
+    "violates",
+    "no phone",
+    "shown",
+    "utility regret",
+]
+NO_PHONE = {"no_choice", "unknown_phone"}  # no phone to judge: not a broken constraint
+
+
+def breaks(r: dict) -> bool:
+    """The choice breaks a hard constraint (a missing choice is counted apart)."""
+    return any(v not in NO_PHONE for v in r["violations"])
 
 
 def summary_rows(records: Iterable[dict], by: Sequence[str] = ("arm", "family")) -> list[list[str]]:
@@ -65,7 +83,9 @@ def summary_rows(records: Iterable[dict], by: Sequence[str] = ("arm", "family"))
                 share(rows, lambda r: r["optimal"]),
                 mean([r["regret_rank"] for r in rows]),
                 share(valid, lambda r: r["dominated"]) if valid else "-",
-                share(rows, lambda r: bool(r["violations"])),
+                share(rows, breaks),
+                share(rows, lambda r: any(v in NO_PHONE for v in r["violations"])),
+                f"{statistics.median(len(r.get('shown') or []) for r in rows):g}",
                 mean(utils),
             ]
         )
@@ -161,6 +181,13 @@ def probe_rows(records: Iterable[dict]) -> list[list[str]]:
     return out
 
 
+def dialogue_cost(r: dict) -> float | None:
+    """What the arm cost in a dialogue: the interface and the reader of its replies (not the simulated user)."""
+    parts = [(r.get(k) or {}).get("cost") for k in ("interface_usage", "extractor_usage")]
+    parts = [c for c in parts if c is not None]
+    return sum(parts) if parts else None
+
+
 DIALOGUE_COLUMNS = [
     "arm",
     "n",
@@ -182,7 +209,7 @@ def dialogue_rows(records: Iterable[dict]) -> list[list[str]]:
     out = []
     for arm in sorted(groups, key=lambda a: _arm_order((a,))):
         rows = groups[arm]
-        costs = [r["interface_usage"]["cost"] for r in rows if r["interface_usage"].get("cost") is not None]
+        costs = [dialogue_cost(r) for r in rows if dialogue_cost(r) is not None]
         out.append(
             [
                 arm,

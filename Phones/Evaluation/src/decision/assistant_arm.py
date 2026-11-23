@@ -1,5 +1,7 @@
 """Phone Finder's assistant as an interface for the dialogue: the same `Assistant` the web app runs (tools,
-read-only store, components, limits), one `Conversation` per dialogue.
+read-only store, components, limits), one `Conversation` per dialogue. Like the app, every turn sends the phones
+of its last cards as page context (`lastPicks`). Its text is read by the same `MentionReader` as the other LLM arms,
+so a phone it recommends only in words counts as recommended too.
 
 The ablation `noq` is the same assistant unable to ask: without its two question tools (`ask_range`, `ask_choice`)
 and told it cannot ask the user anything, so it recommends from whatever the user said."""
@@ -35,8 +37,10 @@ class NoQuestions:
 
 
 class AssistantInterface:
-    def __init__(self, store: Store, model, model_name: str, questions: bool = True):
+    def __init__(self, store: Store, model, model_name: str, reader=None, questions: bool = True):
         self.assistant = Assistant(store, model=model, model_name=model_name)
+        self.reader = reader  # a MentionReader, or None to count components only
+        self.last_picks: list[str] = []
         self.conv = Conversation()
         self.log: list = []  # every message of the conversation, kept whole (the assistant trims what it resends)
         self.name = f"assistant:{model_name}"
@@ -46,11 +50,25 @@ class AssistantInterface:
 
     async def step(self, text: str, answer: dict | None) -> Step:
         sink = RunResult([], "", {}, [])
-        turn = {"text": text, **({"answer": answer} if answer else {})}
+        turn = {"text": text, "context": {"lastPicks": self.last_picks}, **({"answer": answer} if answer else {})}
         events = [e async for e in self.assistant.run(self.conv, turn, sink)]
         self.log = new_messages(self.log, self.conv.messages)
         ui = [e for e in events if e["type"] not in STREAM_ONLY]
+        for e in ui:
+            if e["type"] == "picks":
+                self.last_picks = [i["slug"] for i in e["items"]]
+        if self.reader is not None and not sink.error:
+            mentions = await self.reader.read(sink.text)
+            if mentions:
+                ui.append(mentions)
         return Step(sink.text, ui, sink.usage, sink.tool_calls, sink.error, sink.seconds)
 
+    @property
+    def extractor_usage(self):
+        return self.reader.usage if self.reader is not None else None
+
     def messages(self) -> dict:
-        return {"interface": dump_messages(self.log)}
+        out = {"interface": dump_messages(self.log)}
+        if self.reader is not None:
+            out["extractor"] = dump_messages(self.reader.log)
+        return out

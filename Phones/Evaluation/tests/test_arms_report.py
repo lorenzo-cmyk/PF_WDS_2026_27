@@ -76,9 +76,12 @@ def test_summary_rows_order_and_values():
     ]
     rows = report.summary_rows(records)
     assert [r[0] for r in rows] == ["random", "filters@3", "filters@10", "assistant"]
-    assert rows[0][6] == "-" and rows[0][7].startswith("100%")
-    assert rows[2][3].startswith("100%") and rows[2][8].startswith("0.00")
-    assert rows[1][8] == "-"
+    assert rows[0][6] == "-" and rows[0][7].startswith("0%") and rows[0][8].startswith("100%")  # no phone apart
+    assert rows[2][3].startswith("100%") and rows[2][10].startswith("0.00")
+    assert rows[1][10] == "-" and rows[1][9] == "0"
+    assert report.breaks({"violations": ["budget", "no_choice"]}) and not report.breaks({"violations": ["no_choice"]})
+    assert report.dialogue_cost({"interface_usage": {"cost": 0.5}, "extractor_usage": {"cost": 0.25}}) == 0.75
+    assert report.dialogue_cost({"interface_usage": {}}) is None
     assert report.share([], lambda r: True) == "-"
     assert report.mean([]) == "-"
 

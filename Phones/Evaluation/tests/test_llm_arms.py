@@ -9,21 +9,43 @@ from pydantic_ai.models.test import TestModel
 from src.decision import cli, llm_arms, names, report
 from src.decision.dialogue import render, shown_slugs
 
-from .conftest import catalogue, phone
+from .conftest import acme_matcher, catalogue, phone
 
+K = names.Known
 DATASET = [
-    ("Apple", "Apple iPhone 16", "iphone16"),
-    ("Samsung", "Samsung Galaxy A16", "a16"),
-    ("Samsung", "Samsung Galaxy A16 5G", "a16_5g"),
-    ("Xiaomi", "Xiaomi Redmi Note 14 Pro+ 5G (Global)", "rn14pp"),
-    ("Honor", "Honor Magic7 Lite", "magic7lite"),
-    ("Nokia", "Nokia 3210", "n3210"),
+    K("Apple", "Apple iPhone 16", "iphone16", True),
+    K("Samsung", "Samsung Galaxy A17 4G", "a17", False),
+    K("Samsung", "Samsung Galaxy A17", "a17_5g", True),
+    K("Xiaomi", "Xiaomi Redmi Note 14 Pro+ 5G (Global)", "rn14pp", True),
+    K("Xiaomi", "Xiaomi Redmi Note 14 Pro 5G", "rn14p", True),
+    K("Xiaomi", "Xiaomi Redmi Note 14 Pro 5G (India)", "rn14p_in", True),
+    K("Xiaomi", "Xiaomi 15", "x15", True),
+    K("OnePlus", "OnePlus 15", "op15", True),
+    K("Cubot", "Cubot Note 50", "cubot_n50", False),
+    K("Realme", "Realme Note 50", "realme_n50", False),
+    K("Honor", "Honor Magic7 Lite", "magic7lite", True),
+    K("Nokia", "Nokia 3210", "n3210", False),
+    K("Fairphone", "Fairphone 5", "fp5", True),
 ]
+PRICES = {
+    "iphone16": 700.0,
+    "a17": 150.0,
+    "a17_5g": 180.0,
+    "rn14pp": 300.0,
+    "rn14p": 250.0,
+    "rn14p_in": 240.0,
+    "x15": 600.0,
+    "op15": 650.0,
+    "cubot_n50": 90.0,
+    "realme_n50": 80.0,
+    "magic7lite": 250.0,
+    "fp5": 400.0,
+}
 
 
 @pytest.fixture
 def matcher():
-    return names.Matcher(DATASET, {"iphone16", "a16", "a16_5g", "rn14pp", "magic7lite"})
+    return names.Matcher(DATASET, PRICES)
 
 
 def test_words_and_generation():
@@ -32,24 +54,38 @@ def test_words_and_generation():
     assert names.generation("Galaxy A16 5G") == "5g" and names.generation("Galaxy A16") is None
 
 
-def test_match(matcher):
-    assert matcher.match("iPhone 16").slugs == ["iphone16"]
-    assert matcher.match("Apple iPhone 16 128GB").where == "catalogue"
-    assert matcher.match("Galaxy A16 5G").slugs == ["a16_5g"]
-    assert matcher.match("Samsung Galaxy A16").slugs == ["a16", "a16_5g"]
-    assert matcher.match("Galaxy A16 LTE").slugs == ["a16", "a16_5g"]  # no version has LTE: every one
-    assert matcher.match("Redmi Note 14 Pro+").slugs == ["rn14pp"]
+def test_brand_decides(matcher):
+    assert matcher.match("Xiaomi 15").slugs == ["x15"]
+    assert matcher.match("OnePlus 15").slugs == ["op15"]
+    assert matcher.match("15").where == "unknown"  # a bare key of two brands is ambiguous
+    assert matcher.match("Note 50").where == "unknown"
+    assert matcher.match("Realme Note 50").slugs == ["realme_n50"]
+    assert matcher.match("Magic7 Lite").slugs == ["magic7lite"]  # one brand owns the key
     assert matcher.match("Honor Magic 7 Lite").slugs == ["magic7lite"]
+    assert matcher.match("Fairphone 5").slugs == ["fp5"]  # the brand is the whole name
+    assert matcher.match("iPhone 16").slugs == ["iphone16"] and matcher.match("Apple iPhone 16 128GB").slugs
+
+
+def test_version_by_the_5g_fact(matcher):
+    assert matcher.match("Galaxy A17 5G").slugs == ["a17_5g"]  # its name has no '5G': the fact decides
+    assert matcher.match("Samsung Galaxy A17 4G").slugs == ["a17"]
+    assert matcher.match("Galaxy A17 LTE").slugs == ["a17"]
+    assert matcher.match("Galaxy A17").slugs == ["a17_5g"]  # no generation said: the plain name
+    assert matcher.match("Redmi Note 14 Pro+").slugs == ["rn14pp"]
+    assert matcher.match("Xiaomi Redmi Note 14 Pro 5G").slugs == ["rn14p_in"]  # regional versions: the cheapest
+
+
+def test_places(matcher):
     assert matcher.match("Nokia 3210 4G").where == "dataset"
     assert matcher.match("iPhone 13").where == "unknown" and not matcher.match("iPhone 13").slugs
-    assert matcher.key("Samsung") == "samsung"  # a brand alone stays a word
+    assert matcher.match("").where == "unknown"
+    assert names.Matcher.version("Galaxy A17 5G", [DATASET[1]]) == [DATASET[1]]  # nothing better: keep what there is
 
 
 def test_load_matcher_command_helper(tmp_path):
     (tmp_path / "parsed").mkdir()
-    (tmp_path / "parsed" / "datasheets.jsonl").write_text(
-        json.dumps({"brand": "Apple", "name": "Apple iPhone 16", "slug": "iphone16"}) + "\n"
-    )
+    row = {"brand": "Apple", "name": "Apple iPhone 16", "slug": "iphone16", "network": {"technologies": ["5G"]}}
+    (tmp_path / "parsed" / "datasheets.jsonl").write_text(json.dumps(row) + "\n")
     cat = catalogue([phone("iphone16", brand="Apple")])
     m = cli.load_matcher(cat, {"data_dir": str(tmp_path)})
     assert m.match("iPhone 16").slugs == ["iphone16"]
@@ -57,10 +93,19 @@ def test_load_matcher_command_helper(tmp_path):
 
 def test_load(tmp_path):
     (tmp_path / "parsed").mkdir()
-    rows = [{"brand": b, "name": n, "slug": s} for b, n, s in DATASET]
+    rows = [
+        {
+            "brand": k.brand,
+            "name": k.name,
+            "slug": k.slug,
+            **({"network": {"technologies": ["LTE", "5G"]}} if k.has_5g else {}),
+        }
+        for k in DATASET
+    ]
     (tmp_path / "parsed" / "datasheets.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n\n")
-    m = names.load(tmp_path, {"iphone16"})
-    assert m.match("iPhone 16").where == "catalogue" and m.match("Galaxy A16").where == "dataset"
+    m = names.load(tmp_path, {"iphone16": 700.0})
+    assert m.match("iPhone 16").where == "catalogue" and m.match("Galaxy A17").where == "dataset"
+    assert m.match("Galaxy A17 5G").where == "dataset"
 
 
 def test_catalogue_text():
@@ -90,10 +135,14 @@ MENTIONS = {
 }
 
 
+def reader(matcher, out):
+    return llm_arms.MentionReader(matcher, TestModel(custom_output_args=out))
+
+
 def test_llm_interface(matcher):
     cat = catalogue([phone("iphone16", brand="Apple", price=690.0)])
     model, seen = scripted("Get the iPhone 16, about €700.", "Anything else?")
-    iface = llm_arms.LLMInterface("bare", model, "m/x", cat, matcher, TestModel(custom_output_args=MENTIONS))
+    iface = llm_arms.LLMInterface("bare", model, "m/x", cat, reader(matcher, MENTIONS))
     assert iface.name == "bare:m/x"
     st = asyncio.run(iface.step("Hi", None))
     assert st.text == "Get the iPhone 16, about €700." and st.error is None
@@ -105,20 +154,28 @@ def test_llm_interface(matcher):
     assert iface.extractor_usage.requests == 1 and st.usage["requests"] == 1
     asyncio.run(iface.step("Thanks", None))
     assert len(iface.history) == 4
-    ctx = llm_arms.LLMInterface(
-        "context", scripted("Hm.")[0], "m/x", cat, matcher, TestModel(custom_output_args={"phones": []})
-    )
+    ctx = llm_arms.LLMInterface("context", scripted("Hm.")[0], "m/x", cat, reader(matcher, {"phones": []}))
     st = asyncio.run(ctx.step("Hi", None))
-    assert st.events == [] and ctx.name == "context:m/x"
+    assert st.events == [{"type": "mentions", "items": [], "named": []}] and ctx.name == "context:m/x"
 
 
 def test_llm_interface_error(matcher):
     def boom(messages, info):
         raise RuntimeError("down")
 
-    iface = llm_arms.LLMInterface("bare", FunctionModel(boom), "m", catalogue([]), matcher, TestModel())
+    iface = llm_arms.LLMInterface("bare", FunctionModel(boom), "m", catalogue([]), reader(matcher, {"phones": []}))
     st = asyncio.run(iface.step("Hi", None))
     assert st.error and "down" in st.error and st.events[0]["type"] == "error"
+
+
+def test_mention_reader_failures_and_empty(matcher):
+    def boom(messages, info):
+        raise RuntimeError("extractor down")
+
+    r = llm_arms.MentionReader(matcher, FunctionModel(boom))
+    ev = asyncio.run(r.read("Take the iPhone 16."))
+    assert ev["items"] == [] and "extractor down" in ev["error"]
+    assert asyncio.run(r.read("   ")) is None
 
 
 def test_mention_rows():
@@ -177,11 +234,7 @@ def test_converse_command_llm_arms(tmp_path, capsys, monkeypatch, big):
     cat = catalogue(big)
     monkeypatch.setattr(cli, "load_catalogue", lambda: (cat, {"phones": 30, "prices_snapshot": "x", "data_dir": "."}))
     monkeypatch.setattr(cli, "load_store", lambda c, m: pytest.fail("no store needed without the assistant"))
-    monkeypatch.setattr(
-        cli,
-        "load_matcher",
-        lambda c, m: names.Matcher([("Acme", f"Acme p{i:02d}", f"p{i:02d}") for i in range(30)], set(cat.by_slug)),
-    )
+    monkeypatch.setattr(cli, "load_matcher", lambda c, m: acme_matcher(c))
 
     def make(name):
         if name == "sim":

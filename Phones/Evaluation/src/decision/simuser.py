@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -150,4 +151,5 @@ class SimulatedUser:
 
     @staticmethod
     def done(text: str) -> bool:
-        return text.strip().rstrip(".").upper() == DONE
+        """The reply ends with DONE (in capitals, as instructed), alone or after a last sentence."""
+        return re.search(rf"(?:^|\W){DONE}\W*$", text.strip()) is not None

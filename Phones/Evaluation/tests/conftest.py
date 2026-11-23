@@ -57,3 +57,13 @@ def small():
 def big():
     """Thirty phones: more than a catalogue page, for paging."""
     return [phone(f"p{i:02d}", price=100.0 + 10 * i, battery=3000 + 100 * i) for i in range(30)]
+
+
+def acme_matcher(cat: Catalogue):
+    """A name matcher over the `big` fixture's phones ("Acme p00" ... "Acme p29")."""
+    from src.decision import names
+
+    return names.Matcher(
+        [names.Known("Acme", f"Acme p{i:02d}", f"p{i:02d}", False) for i in range(30)],
+        {s: p.facts["price"] for s, p in cat.by_slug.items()},
+    )

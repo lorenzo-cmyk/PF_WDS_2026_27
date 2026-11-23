@@ -1,0 +1,10 @@
+{
+  "seed": 1,
+  "n": 300,
+  "created": "2026-11-23",
+  "catalogue": {
+    "phones": 655,
+    "prices_snapshot": "2026-11-23",
+    "data_dir": "/home/lorenzo/Repositories/gsmarena/gsmarena-datasheets/Datasheets/data"
+  }
+}

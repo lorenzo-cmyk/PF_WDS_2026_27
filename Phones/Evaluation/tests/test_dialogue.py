@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.models.test import TestModel
 
 from src.decision import assistant_arm, cli, dialogue, report
 from src.decision.dialogue import Step, coded_answer, render, shown_slugs
@@ -54,7 +55,8 @@ def test_shown_slugs():
     assert shown_slugs(PICKS) == ["a", "b"]
     assert shown_slugs({"type": "table", "items": [{"slug": "c"}]}) == ["c"]
     assert shown_slugs({"type": "compare", "phones": [{"slug": "a"}, {"slug": "c"}]}) == ["a", "c"]
-    assert shown_slugs({"type": "meter", "slug": "a"}) == ["a"]
+    assert shown_slugs({"type": "meter", "slug": "a"}) == []  # a meter places a phone, it does not recommend it
+    assert shown_slugs({"type": "mentions", "items": [{"slug": "b"}], "named": []}) == ["b"]
     assert shown_slugs({"type": "question"}) == []
 
 
@@ -78,7 +80,8 @@ def test_render(cat):
     ]
     s = render(cat, Step("Here you go.", events))
     assert s.startswith("Here you go.")
-    assert "- Acme a, from €199: big battery" in s and "- Acme b\n" in s and "- zzz" in s
+    assert '- Acme a, from €199 (6.5", 190 g, 5,000 mAh, 33 W, 120 Hz, 8/256 GB): big battery' in s
+    assert '- Acme b (6.5"' in s and "- zzz" in s
     assert "[Comparison table]" in s and "[Meter: where it sits on battery]" in s and "Acme 3" in s
     assert "(choose one or more: Battery; Price)" in s and "(a slider for price)" in s and "[Error] Oops" in s
     assert render(cat, Step("", [])) == "(no answer)"
@@ -108,7 +111,7 @@ def test_converse_until_done(cat):
         Step("And one more.", [{"type": "meter", "slug": "c"}, {"type": "compare", "phones": [{"slug": "a"}]}]),
     )
     d = asyncio.run(dialogue.converse(cat, iface, sim))
-    assert d.end == "done" and d.shown == ["a", "b", "c"] and d.questions == 1 and d.coded_answers == 1
+    assert d.end == "done" and d.shown == ["a", "b"] and d.questions == 1 and d.coded_answers == 1
     assert iface.sent[0] == (sim.first_message, None)
     assert iface.sent[1] == ("Between €0 and €400", {"questionId": "q1", "value": [0, 400]})
     assert iface.sent[2] == ("Battery matters, thanks.", None)
@@ -146,9 +149,40 @@ def test_assistant_interface(monkeypatch):
     assert st.text == "Hi" and st.events == [PICKS] and st.usage == {"cost": 0.1} and st.seconds == 1.5
     asyncio.run(iface.step("Between €0 and €400", {"questionId": "q", "value": [0, 400]}))
     assert calls == [
-        {"text": "hello"},
-        {"text": "Between €0 and €400", "answer": {"questionId": "q", "value": [0, 400]}},
+        {"text": "hello", "context": {"lastPicks": []}},
+        {
+            "text": "Between €0 and €400",
+            "context": {"lastPicks": ["a", "b"]},  # the last cards' phones, as the app sends them
+            "answer": {"questionId": "q", "value": [0, 400]},
+        },
     ]
+    assert iface.extractor_usage is None and "extractor" not in iface.messages()
+
+
+def test_assistant_interface_reads_its_text(monkeypatch):
+    from src.decision.llm_arms import MentionReader
+    from src.decision.names import Known, Matcher
+
+    async def fake_run(self, conv, turn, sink):
+        sink.text = "The Acme c is also worth a look."
+        yield PICKS
+
+    monkeypatch.setattr(assistant_arm.Assistant, "run", fake_run)
+    matcher = Matcher([Known("Acme", "Acme c", "c", False)], {"c": 300.0})
+    reader = MentionReader(matcher, TestModel(custom_output_args={"phones": [{"name": "Acme c", "price_eur": None}]}))
+    iface = assistant_arm.AssistantInterface(None, "test", "m/x", reader)
+    st = asyncio.run(iface.step("hi", None))
+    assert st.events[0] == PICKS and st.events[1]["items"] == [{"slug": "c"}]
+    assert iface.extractor_usage.requests == 1 and "extractor" in iface.messages()
+
+
+def test_converse_keeps_what_was_shown_when_a_turn_fails(cat):
+    def boom(messages, info):
+        raise RuntimeError("simulator down")
+
+    sim = SimulatedUser(prof(), FunctionModel(boom))
+    d = asyncio.run(dialogue.converse(cat, Scripted(Step("Here.", [PICKS])), sim))
+    assert d.end == "error" and d.shown == ["a", "b"] and "simulator down" in d.turns[-1]["text"]
 
 
 def drec(arm, end="done", cost=0.01, **kw):
@@ -177,10 +211,19 @@ def test_converse_command(tmp_path, capsys, monkeypatch, big):
     cat = catalogue(big)
     monkeypatch.setattr(cli, "load_catalogue", lambda: (cat, {"phones": 30, "prices_snapshot": "x", "data_dir": "."}))
     monkeypatch.setattr(cli, "load_store", lambda c, m: None)
-    monkeypatch.setattr(cli, "make_model", lambda name: sim_model("DONE")[0] if name == "sim" else name)
+    monkeypatch.setattr(cli, "load_matcher", lambda c, m: None)
+
+    def make(name):
+        if name == "sim":
+            return sim_model("DONE")[0]
+        if name == "ext":
+            return TestModel(custom_output_args={"phones": []})
+        return name
+
+    monkeypatch.setattr(cli, "make_model", make)
 
     class FakeIface:
-        def __init__(self, store, model, model_name, questions=True):
+        def __init__(self, store, model, model_name, reader=None, questions=True):
             if model_name == "bad":
                 raise RuntimeError("no such model")
             self.name = f"assistant:{model_name}"
@@ -194,7 +237,7 @@ def test_converse_command(tmp_path, capsys, monkeypatch, big):
     path = tmp_path / "p.jsonl"
     profiles.save([prof(), prof(id="p0002", family="lexicographic")], path)
     out = tmp_path / "c.jsonl"
-    cli.main(["converse", "-p", str(path), "-a", "good,bad", "-m", "sim", "-o", str(out)])
+    cli.main(["converse", "-p", str(path), "-a", "good,bad", "-m", "sim", "--extractor", "ext", "-o", str(out)])
     recs = [json.loads(x) for x in out.read_text().splitlines()]
     good = [r for r in recs if r["arm"] == "assistant:good"]
     assert len(recs) == 4 and all(r["end"] == "done" and r["slug"] == "p29" and r["top1"] for r in good)

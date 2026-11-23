@@ -20,3 +20,8 @@ hold: the models' thinking. These runs predate saving the full message histories
 
 `converse-pilot.jsonl` was re-judged after the fallback choice changed (fewest broken constraints, then the best
 score); its numbers did not change.
+
+`rejudged/` holds `bare-pilot.jsonl` and `converse-pilot.jsonl` judged again after the review (`REVIEW.md`) with
+`rejudge`: the corrected name matcher (brand kept, 4G/5G by the 5G fact) and meters no longer counted as shown.
+Their top-1, regret and dominance did not change; the bare LLM's named brand shares moved a little (Samsung 28% to
+24% of named phones). Phones the assistant recommended only in its text were not extracted in these runs.
