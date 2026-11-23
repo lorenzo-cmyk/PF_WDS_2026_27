@@ -35,14 +35,6 @@ behaviour (grounded numbers, refusals, components); whether the user ends with a
       benchmark's scenarios. Add a scenario that asks for a chart and check the answer agrees with the bars.
 - [ ] An LLM-judged rubric for tone and the one-line notes, only if the programmatic checks turn out not to be enough.
 
-Verified by the Evaluation's pilot (24 dialogues with `anthropic/claude-haiku-5.5` through this assistant, the same
-`turn_cost` and cache marks the benchmark reads): the cost is read on every turn, and 90% of the input came from the
-cache. The benchmark's `$/run` and `cached` columns use those figures, so they need no separate check.
-
-Fixed on 2026-11-23 after a review: the 90 s turn limit now holds after the first words (the API runs a turn in one
-task); "Show all N" links keep every filter; each response is capped at 16k output tokens, so a key with little credit
-still works; the chat keeps a cut-off reply's words and retries a failed turn as a whole.
-
 ## Elsewhere
 
 - [ ] Design system: the component previews (`SpecMeter`, `CompareTable`, the catalogue screens) still show the
