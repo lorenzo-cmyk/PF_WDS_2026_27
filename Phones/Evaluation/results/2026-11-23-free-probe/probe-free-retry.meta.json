@@ -1,0 +1,29 @@
+{
+  "started": "2026-11-23T16:51:20",
+  "code": "49b91e1",
+  "command": [
+    "probe",
+    "-p",
+    "runs/probe-free-retry.profiles.jsonl",
+    "--first",
+    "3",
+    "-m",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "--extractor",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "-j",
+    "2",
+    "-o",
+    "runs/probe-free-retry.jsonl"
+  ],
+  "args": {
+    "cmd": "probe",
+    "profiles": "runs/probe-free-retry.profiles.jsonl",
+    "stratified": "None",
+    "models": "['nvidia/nemotron-3-ultra-550b-a55b:free']",
+    "extractor": "nvidia/nemotron-3.5-super-vl:free",
+    "first": "3",
+    "jobs": "2",
+    "out": "runs/probe-free-retry.jsonl"
+  }
+}

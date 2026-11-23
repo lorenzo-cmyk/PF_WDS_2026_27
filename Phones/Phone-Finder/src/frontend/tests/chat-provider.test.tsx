@@ -172,6 +172,30 @@ describe("ChatProvider: failures", () => {
     await waitFor(() => expect(texts(r)).toEqual(["U:hi", "A:ok"]));
   });
 
+  it("an error after the reply started keeps its words; retry replaces the whole failed turn", async () => {
+    let n = 0;
+    const srv = installFetch({
+      chat: () =>
+        streamOf(
+          n++ === 0
+            ? [
+                { type: "text", delta: "Here are" },
+                { type: "meter", slug: "a" } as unknown as ChatEvent,
+                { type: "error", message: "Model overloaded" },
+              ]
+            : [{ type: "text", delta: "ok" }, { type: "done" }],
+        ),
+    });
+    const r = setup();
+    act(() => r.result.current.sendText("hi"));
+    await waitFor(() => expect(r.result.current.busy).toBe(false));
+    expect(texts(r)).toEqual(["U:hi", "A:Here are", "meter", "A:Model overloaded"]);
+    const bad = r.result.current.items[3];
+    act(() => r.result.current.retry(bad.id));
+    await waitFor(() => expect(srv.chats.length).toBe(2));
+    await waitFor(() => expect(texts(r)).toEqual(["U:hi", "A:ok"]));
+  });
+
   it("an error with no message, or a network failure, says the assistant is unreachable", async () => {
     installFetch({ chat: () => streamOf([{ type: "error", message: "" }]) });
     const r = setup();
@@ -244,6 +268,28 @@ describe("ChatProvider: aborting", () => {
     expect(texts(r).join("|")).not.toContain("STALE");
     expect(texts(r).join("|")).toContain("A:fresh");
     expect(texts(r).join("|")).not.toContain(UNREACHABLE);
+    expect(texts(r)).toEqual(["U:first", "U:second", "A:fresh"]); // no empty bubble left from the first turn
+    expect(r.result.current.items.some((i) => i.kind === "assistant" && i.typing)).toBe(false);
+  });
+
+  it("a turn cut off after its first words keeps them and stops typing", async () => {
+    const lives: ReturnType<typeof controlled>[] = [];
+    installFetch({
+      chat: (_req, init) => {
+        const c = controlled(init.signal);
+        lives.push(c);
+        return c.response;
+      },
+    });
+    const r = setup();
+    act(() => r.result.current.sendText("first"));
+    await waitFor(() => expect(lives.length).toBe(1));
+    await act(async () => lives[0].push({ type: "text", delta: "Looking" }));
+    await waitFor(() => expect(texts(r)).toEqual(["U:first", "A:Looking"]));
+    act(() => r.result.current.sendText("second"));
+    await waitFor(() => expect(lives.length).toBe(2));
+    const old = r.result.current.items[1];
+    expect(old.kind === "assistant" && old.typing).toBe(false);
   });
 
   it("reset aborts, clears the thread, and starts a new session", async () => {

@@ -1,0 +1,148 @@
+"""Phone names, as an LLM writes them, to one phone of the dataset.
+
+A name is split into its brand and its model key. The key: lowercase words, '+' as 'plus', no memory size ('256GB',
+'12 GB/256 GB'), no network generation ('5G', '4G', 'LTE'), no region in parentheses, words joined ('Magic7' =
+'Magic 7'). The brand:
+
+  - a brand written at the start ('Xiaomi 15', 'Apple iPhone 16') is that brand: only its phones match, so 'Xiaomi
+    15' is never the OnePlus 15;
+  - a name that starts with a sub-brand everyone knows ('iPhone', 'Galaxy', 'Pixel', 'Redmi', 'Poco', 'Moto', ...)
+    belongs to its maker;
+  - any other name without a brand matches only when the key belongs to one brand; otherwise it is ambiguous and
+    lands nowhere.
+
+Several versions can share a brand and key (the 4G and 5G versions, regional ones). The version is picked by what the
+name says, against the dataset's own facts: '5G' picks versions with 5G, '4G' or 'LTE' those without; a name that
+says neither picks the version whose own name says neither (GSMArena's plain name), when there is one. What is still
+several phones after that differs only by region: the cheapest of them in the catalogue.
+
+Every named phone lands in one of three places:
+
+  catalogue  a phone of the catalogue (it has an idealo price): it counts as recommended
+  dataset    a phone GSMArena lists for 2023-2026 that idealo does not sell
+  unknown    neither: an older phone, a misspelling, a phone that does not exist, or an ambiguous name
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterable
+
+GENERATION = re.compile(r"^(?:[2-5]g|lte)$")
+# "12 GB/256 GB", "8/256GB", "256 GB"
+MEMORY = re.compile(r"\b\d+\s*(?:gb|tb)?\s*/\s*\d+\s*(?:gb|tb)\b|\b\d+\s*(?:gb|tb)\b", re.I)
+REGION = re.compile(r"\((?:china|india|global|usa|asia|europe|eu|international)\)", re.I)
+# Sub-brands that stand for their maker when a name has no brand.
+SUB_BRANDS = {
+    "iphone": "apple",
+    "galaxy": "samsung",
+    "pixel": "google",
+    "redmi": "xiaomi",
+    "poco": "xiaomi",
+    "moto": "motorola",
+    "razr": "motorola",
+    "nord": "oneplus",
+    "rog": "asus",
+    "zenfone": "asus",
+    "xperia": "sony",
+    "nubia": "zte",
+}
+
+
+def words(name: str) -> list[str]:
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    text = MEMORY.sub(" ", REGION.sub("", text)).replace("+", " plus ")
+    return re.sub(r"[^a-z0-9]+", " ", text).split()
+
+
+def generation(name: str) -> str | None:
+    return next((w for w in words(name) if GENERATION.match(w)), None)
+
+
+@dataclass(frozen=True)
+class Known:
+    """A phone of the dataset, as the matcher needs it."""
+
+    brand: str
+    name: str
+    slug: str
+    has_5g: bool
+
+
+@dataclass
+class Match:
+    name: str
+    where: str  # catalogue | dataset | unknown
+    slugs: list[str] = field(default_factory=list)  # the one catalogue phone it names, where == "catalogue"
+
+
+class Matcher:
+    def __init__(self, phones: Iterable[Known], prices: dict[str, float]):
+        """`phones`: every phone of the dataset; `prices`: the catalogue's lowest price per slug (its phones)."""
+        phones = list(phones)
+        self.prices = prices
+        self.brands = sorted({" ".join(words(p.brand)) for p in phones}, key=lambda b: (-len(b), b))
+        self.by_brand_key: dict[tuple[str, str], list[Known]] = {}
+        self.brands_of_key: dict[str, set[str]] = {}
+        for p in phones:
+            brand, key = self.split(p.name, " ".join(words(p.brand)))
+            self.by_brand_key.setdefault((brand or "", key), []).append(p)
+            self.brands_of_key.setdefault(key, set()).add(brand or "")
+
+    def split(self, name: str, brand: str | None = None) -> tuple[str | None, str]:
+        """(brand, key) of a name. Without `brand`, the brand is the one the name starts with, or None."""
+        ws = [w for w in words(name) if not GENERATION.match(w)]
+        if brand is None:
+            brand = next((b for b in self.brands if ws[: len(b.split())] == b.split()), None)
+        n = len(brand.split()) if brand else 0
+        if brand and ws[:n] == brand.split() and len(ws) > n:
+            ws = ws[n:]
+        return brand, "".join(ws)
+
+    def candidates(self, name: str) -> list[Known]:
+        brand, key = self.split(name)
+        if brand is None:
+            ws = words(name)
+            brand = SUB_BRANDS.get(ws[0]) if ws else None
+        if brand is None:
+            owners = self.brands_of_key.get(key, set())
+            if len(owners) != 1:
+                return []  # unknown, or ambiguous between brands
+            brand = next(iter(owners))
+        return self.by_brand_key.get((brand, key), [])
+
+    @staticmethod
+    def version(name: str, found: list[Known]) -> list[Known]:
+        gen = generation(name)
+        if gen == "5g":
+            return [p for p in found if p.has_5g] or found
+        if gen is not None:  # 4g, 3g, 2g, lte
+            return [p for p in found if not p.has_5g] or found
+        return [p for p in found if generation(p.name) is None] or found
+
+    def match(self, name: str) -> Match:
+        found = self.version(name, self.candidates(name))
+        if not found:
+            return Match(name, "unknown")
+        in_cat = [p for p in found if p.slug in self.prices]
+        if not in_cat:
+            return Match(name, "dataset")
+        best = min(in_cat, key=lambda p: (self.prices[p.slug] or 0, p.slug))
+        return Match(name, "catalogue", [best.slug])
+
+
+def load(data_dir: Path, prices: dict[str, float]) -> Matcher:
+    """Every phone of the parsed datasheets (the whole dataset, not only the catalogue)."""
+    with open(data_dir / "parsed" / "datasheets.jsonl", encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    return Matcher(
+        (
+            Known(r["brand"], r["name"], r["slug"], "5G" in ((r.get("network") or {}).get("technologies") or []))
+            for r in rows
+        ),
+        prices,
+    )

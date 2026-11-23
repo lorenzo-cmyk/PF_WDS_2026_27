@@ -188,7 +188,9 @@ def combos_event(cat: Catalogue, slug: str) -> dict:
     ph = _phone(cat, slug)
     caps = cat.combos.get(slug)
     if not caps:
-        raise UiError(f"{ph.rec['name']} is not in the combos list (only about 300 phones are).")
+        raise UiError(
+            f"{ph.rec['name']} is not in the combos list (only {len(cat.combos)} of the catalogue's phones are)."
+        )
     return {"type": "combos", "slug": slug, "brand": ph.card["brand"], "name": ph.card["name"], "capabilities": caps}
 
 
@@ -219,14 +221,23 @@ def query_href(q: Query) -> str:
             f"{'' if lo is None else fmt.num(lo).replace(',', '')}-{'' if hi is None else fmt.num(hi).replace(',', '')}"
         )
 
+    if q.q:
+        p["q"] = q.q
     if q.price != (None, None):
         p["price"] = rng(q.price)
+    if q.brand:
+        p["brand"] = ",".join(q.brand)
+    if q.year != (None, None):
+        p["year"] = rng(q.year)
     if q.screen != (None, None):
         p["screen"] = rng(q.screen)
-    if q.battery != (None, None):
-        p["battery"] = rng(q.battery)
     if q.weight is not None:
         p["weight"] = fmt.num(q.weight).replace(",", "")
+    if q.battery != (None, None):
+        p["battery"] = rng(q.battery)
+    for key in ("refresh", "ram", "storage"):
+        if getattr(q, key) is not None:
+            p[key] = str(getattr(q, key))
     if q.features:
         p["f"] = ",".join(q.features)
     if q.sort != "released" or q.dir != "desc":

@@ -1,0 +1,497 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+
+\newcommand{\arm}[1]{\textsf{#1}}
+\newcommand{\pilot}{\textsuperscript{\dag}}
+
+\title{Does the Harness Matter?\\[0.3em]
+\large Measuring the Decision Quality of LLM Shopping Assistants\\ against an Exact Oracle with Simulated Users\\[0.3em]
+\normalsize A study proposal with pilot evidence}
+\author{Draft of 23 November 2026}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Large language models are increasingly used to choose products, either as plain chatbots or inside applications
+that give them tools and data. Most evaluations of such assistants measure whether their answers are fluent,
+grounded or preferred by judges, not whether the person ends up with the right product. We propose an evaluation
+that measures exactly that. Hidden user profiles are generated as numbers (a budget, must-have features, weighted
+attributes and a decision rule), so an exact oracle ranks the 655 phones of a real catalogue for each of them. An
+LLM plays the person, revealing its needs in everyday words at a controlled level of vagueness; it talks but never
+chooses. The person's choice is the oracle's best among the phones the interface recommended, and is scored by rank
+regret, top-1 accuracy, Pareto dominance and broken constraints. Five interfaces are compared on the same profiles:
+a rule-based user of the catalogue's filters, a tool-using assistant over a read-only database, the same assistant
+unable to ask questions, a plain LLM with the catalogue in its prompt, and a plain LLM with no data. In a pilot on
+24 profiles, the same small model picks the oracle's best phone for 75\% of the profiles inside the harness and for
+12\% without data (exact McNemar $p<0.001$); without data it names phones that are not on sale, misstates prices by
+a median 21\% and steers users to one brand that is never the best choice. We describe the full method, the pilot,
+and a pre-specified study within a budget of five US dollars, with hypotheses, analyses and threats to validity.
+\end{abstract}
+
+\section{Introduction}
+
+Asking a chatbot which phone to buy is now ordinary. The answer can be good advice or a confident list of phones
+that are no longer sold, at prices that never existed, from the brands the model has seen most. Applications try
+to fix this by placing the model inside a \emph{harness}: tools that read a product database, user-interface
+components filled from that database instead of typed by the model, and limits on what the model may do. Whether
+the harness actually leads people to better products, and by how much, is rarely measured.
+
+The difficulty is the ground truth. For an open question (``a good phone for my mother'') there is no single right
+answer, and human judges or LLM judges~\citep{zheng2023judging} rate the answer, not the outcome. We sidestep this by
+generating the preferences first, as numbers, and only then putting them into words. Because we know the
+preferences exactly, an oracle can rank every phone of the catalogue for them; because a simulated person reveals
+them only in words, the interface still has to elicit, interpret and search.
+
+Our contributions are:
+\begin{enumerate}
+\item an evaluation protocol for decision quality in product choice, with hidden numeric profiles in three
+  decision families (compensatory, lexicographic and satisficing), implicit preferences no user states, and an exact
+  oracle with tolerance-aware optimal sets;
+\item a simulated-user design that keeps the simulator's freedom small: the opening message comes from templates
+  at a controlled vagueness, slider questions are answered in code, and the simulator never chooses;
+\item a fair comparison of five interfaces under one rule for what counts as recommended, including a plain LLM
+  whose free-text recommendations are mapped to the catalogue by a brand-aware name matcher;
+\item pilot evidence on 24 profiles, and a pre-specified main study with hypotheses, paired tests and a cost
+  budget.
+\end{enumerate}
+
+\section{Related work}
+
+\paragraph{Conversational recommender systems.} Conversational recommenders elicit preferences over several turns
+and recommend items~\citep{jannach2021survey}. Their evaluation commonly relies on offline metrics over logged
+dialogues or on user studies; \citet{zhang2020evaluating} proposed simulated users with explicit preference models
+to evaluate such systems at scale. We follow the simulation idea but move the ground truth from logged items to an
+exact oracle over a complete catalogue, and use an LLM to give the simulated person natural language.
+
+\paragraph{Tool-using language models.} Models that call tools~\citep{schick2023toolformer} and interleave reasoning
+with actions~\citep{yao2023react} are the basis of assistants like the one we evaluate. $\tau$-bench~\citep{yao2024taubench}
+evaluates tool agents in conversation with LLM-simulated users against a database end state; we share the simulated
+user, but our outcome is the quality of a choice under hidden preferences rather than the correctness of a
+transaction.
+
+\paragraph{Hallucination.} Ungrounded generation is a known failure of language models~\citep{ji2023survey}. Our
+plain-LLM arm measures its consequences for a decision: phones that do not exist or are not sold, prices far from
+the market, and a brand distribution that departs from what the preferences call for.
+
+\paragraph{Models of choice.} Our three decision families come from decision theory: weighted additive value for
+multi-attribute choice~\citep{keeney1976decisions}, lexicographic and elimination-based rules~\citep{tversky1972elimination},
+and satisficing~\citep{simon1955behavioral}.
+
+\section{Setting}
+
+\paragraph{Catalogue.} The catalogue holds the phones announced from 2023 to 2026 in a snapshot of GSMArena
+datasheets (2{,}300 phones) that have at least one offer on idealo.it, the Italian price comparison site: 655 phones
+on the 23 November 2026 snapshots. Technical facts come only from the datasheets; from idealo only the lowest
+price and the number of offers. Each phone has the facts the application's filters use: price, screen size,
+weight, battery, highest refresh rate, wired charging power, largest RAM and storage, and seven switches (5G, NFC,
+eSIM, wireless charging, headphone jack, memory card, IP68).
+
+\paragraph{The harness.} Phone Finder is a web application over this catalogue: a faceted catalogue, a datasheet
+page and a chat. The chat's assistant reads data through a read-only store (single \texttt{SELECT} statements on an
+in-memory DuckDB database, with time, memory and row limits) and answers with components whose values are filled
+from the catalogue, never typed by the model: phone cards with a one-line note, comparison tables, ranked tables,
+meters, charts, and slider or choice questions. Its instructions require every fact to come from the data.
+
+\section{Method}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=5mm and 6mm,
+  box/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=9mm, inner sep=3pt},
+  llm/.style={box, fill=violet!8, draw=violet!60},
+  det/.style={box, fill=teal!8, draw=teal!60},
+  met/.style={box, fill=gray!8, draw=gray!60},
+  arr/.style={-{Stealth[length=2mm]}, thick, gray!70!black}]
+\node[det, minimum width=8.2cm] (prof) {Hidden profiles\\ \footnotesize constraints, weights, decision rule, vagueness};
+\node[det, right=of prof, minimum width=2.6cm] (orc) {Oracle\\ \footnotesize exact ranking};
+\node[llm, below=of prof.south west, anchor=north west, minimum width=8.2cm, yshift=-2mm] (sim) {Simulated user\\ \footnotesize fixed LLM; talks, never chooses};
+\node[det, below=of orc, yshift=-2mm, minimum width=2.6cm] (rule) {Rule-based user\\ \footnotesize filters, top $N$};
+\node[llm, below=12mm of sim.south west, anchor=north west, minimum width=1.85cm] (a1) {\arm{assistant}};
+\node[llm, right=2mm of a1, minimum width=1.85cm] (a2) {\arm{noq}};
+\node[llm, right=2mm of a2, minimum width=1.85cm] (a3) {\arm{context}};
+\node[llm, right=2mm of a3, minimum width=1.85cm] (a4) {\arm{bare}};
+\node[det, below=of rule, yshift=-2mm, minimum width=2.6cm] (filt) {\arm{filters@}$N$};
+\node[draw, dashed, rounded corners, gray, fit=(a1)(a4), inner sep=4pt, label={[font=\footnotesize, gray, anchor=north west]south west:assistant models}] (arms) {};
+\node[det, below=14mm of a1.south west, anchor=north west, minimum width=11.4cm] (choice) {Choice: the oracle's best among the recommended phones};
+\node[met, below=of choice, minimum width=11.4cm] (metrics) {Top-1, optimal set, rank regret, Pareto dominance, broken constraints, phones shown, cost\\ \footnotesize bare and context: phones not on sale, price errors, brand shares};
+\draw[arr] (prof) -- (orc);
+\draw[arr] (prof.south -| sim.north) -- (sim.north);
+\draw[arr] (prof.east |- prof.south) ++(-0.3,0) |- ($(rule.north)+(0,3mm)$) -- (rule.north);
+\draw[arr] (sim.south) -- (arms.north -| sim.south);
+\draw[arr] (rule) -- (filt);
+\draw[arr] (arms.south) ++(0,-2.5mm) -- (choice.north -| arms.south);
+\draw[arr] (filt.south) -- (filt.south |- choice.north);
+\draw[arr] (choice) -- (metrics);
+\end{tikzpicture}
+\caption{The evaluation. Teal parts are deterministic, violet parts use an LLM. Every arm runs on the same
+profiles; the oracle never sees any text.}
+\label{fig:design}
+\end{figure}
+
+Figure~\ref{fig:design} summarises the design. Its central rule is the direction of information: preferences are
+numbers first and words second. The oracle reads only the numbers; the interfaces see only words.
+
+\subsection{Hidden profiles}
+
+A profile $p$ has \emph{hard constraints}: a budget $B$ (one of \texttt{\{200, 300, 400, 500, 700, 1000\}} euros,
+or none), a subset of the switches (each with its own probability, e.g.\ 5G with 0.35), and optionally a maximum
+weight or screen size. It has two to four \emph{attributes} it cares about, drawn from price (lower is better),
+battery, weight (lower), big screen, small screen, charging, refresh rate, storage and RAM, with weights drawn
+uniformly on the simplex. It has a \emph{decision family} and a \emph{vagueness} level (low or high).
+
+Every profile also has \emph{implicit constraints}, which nearly everyone holds and nobody says: no phone over
+250\,g (rugged phones with huge batteries) and no feature phone (screen under 5''); 5\% and 3\% of profiles opt
+out. Without them, a profile that names only price and battery is best served by a 500\,g rugged phone or a
+2-inch feature phone: in our first batch this was the case for 66 and 27 of 300 profiles. With them, 5 of 300 best
+phones weigh over 250\,g (all from profiles that opted out) and none is a feature phone.
+
+Profiles that fewer than 10 phones satisfy are drawn again. We drew 300 profiles (100 per family) with seed 1 and
+froze them before any LLM run.
+
+\subsection{The oracle}
+
+\paragraph{Scores.} For an attribute $a$ with value $v_a(x)$ for phone $x$, the score is the phone's mid-rank
+percentile in the whole catalogue, turned so that 1 is best:
+\[
+s_a(x) = \frac{\#\{y : v_a(y) \prec_a v_a(x)\} + \tfrac12\,\#\{y : v_a(y) = v_a(x)\}}{N_a},
+\]
+where $\prec_a$ means ``worse on $a$'' and $N_a$ counts the phones with a value. A missing value scores 0.
+Percentiles remove units and scales and are the same for every profile.
+
+\paragraph{Decision families.} Let $F_p$ be the phones that satisfy every hard and implicit constraint of $p$. With
+weights $w_a$ over the profile's attributes $A_p$, the weighted score is $U_p(x) = \sum_{a\in A_p} w_a\, s_a(x)$.
+Phones in $F_p$ are ranked by a key, highest first:
+\begin{itemize}
+\item compensatory: $U_p(x)$;
+\item lexicographic: $\big(\lfloor 10\, s_{a_1}(x)\rfloor, \dots, \lfloor 10\, s_{a_k}(x)\rfloor, U_p(x)\big)$
+  with $a_1,\dots,a_k$ in order of weight: attributes compared in tenths of the catalogue;
+\item satisficing: $\big(\sum_{a} \mathbb{1}[s_a(x)\ge t_a],\ s_{\text{price}}(x),\ U_p(x)\big)$ with thresholds
+  $t_a\sim\mathcal{U}[0.4,0.8]$: as many thresholds met as possible, then the cheapest.
+\end{itemize}
+Ties share a rank. The \emph{optimal set} allows for near-ties: phones within 0.02 of the best $U_p$
+(compensatory), with the same band tuple (lexicographic), or meeting as many thresholds and at most 5\% dearer
+(satisficing).
+
+\paragraph{Judging a choice.} For a chosen phone $x$ with rank $r$ in $F_p$:
+\begin{itemize}
+\item \emph{top-1}: $r=1$; \emph{optimal}: $x$ in the optimal set;
+\item \emph{rank regret}: $(r-1)/(|F_p|-1)$, 0 for the best, 1 for the worst, and 1 when $x$ breaks a constraint
+  or there is no choice;
+\item \emph{utility regret} (compensatory only): $(U^\ast - U_p(x))/(U^\ast - \operatorname{median}_{F_p} U_p)$;
+\item \emph{dominated}: another phone of $F_p$ is at least as good on every attribute of $p$ and better on one;
+\item \emph{broken constraints}: which hard or implicit constraints $x$ breaks.
+\end{itemize}
+Over the 300 profiles, $|F_p|$ has median 156 (IQR 74--320) and the optimal set median 1 (IQR 1--2).
+
+\subsection{Simulated users}
+
+\paragraph{From numbers to words.} A \emph{persona sheet}, written in the second person, tells the simulator what
+the person knows: the budget, the must-haves, any limits, the attributes in order with how much each matters (``by
+far the most important'', ``important'', ``matters somewhat'', ``a minor plus''), how they decide, and that they
+would never want a heavy rugged phone or a basic phone but would not think to say so. Satisficing thresholds become
+three phrases (``about average is good enough'', ``better than average'', ``among the better ones''). The sheet is
+the same at both vagueness levels: a person knows what they want; vagueness is how much they say, and how soon.
+
+\paragraph{Opening message.} The first message comes from templates in code, seeded by the profile identifier, so
+the start of every dialogue is fixed and not the simulator's choice. At low vagueness it states the budget,
+must-haves, limits and priorities in order; at high vagueness it gives one or two wishes in everyday words with no
+numbers (``I'm on my phone all day and I hate charging it'').
+
+\paragraph{Behaviour.} After the opening the simulator answers as a non-expert, briefly; at high vagueness it
+answers only what it is asked. It invents no wishes, turns down phones that break its implicit constraints, and ends
+with \texttt{DONE} when it has been shown phones and has nothing to add. A slider question on a field the profile
+has a hard number for (budget, maximum weight or screen) is answered in code, as the interface would receive it;
+other questions are answered in words. The simulator never chooses.
+
+\subsection{Interfaces}
+
+\begin{itemize}
+\item \arm{filters@$N$}: a rule-based user of the catalogue's own search. It sets its stated hard constraints as
+  filters, sorts by its most important attribute and looks at the first $N$ results. It does not type its implicit
+  constraints but skips phones that break them.
+\item \arm{assistant}: Phone Finder's assistant exactly as the application runs it, including the page context the
+  application sends (the phones of the last cards).
+\item \arm{noq}: the same assistant without its two question tools and told it cannot ask the user anything: the
+  ablation of preference elicitation.
+\item \arm{context}: a plain LLM with no tools and the whole catalogue in its instructions, one line per phone with
+  its lowest price and the filters' facts.
+\item \arm{bare}: a plain LLM with no tools and no data, told only the date and that the buyer is in Italy: what
+  people do with a general chatbot.
+\item \arm{random}: one phone drawn from $F_p$, a floor for regret.
+\end{itemize}
+
+\paragraph{What counts as recommended.} One rule holds for every arm: the phones an interface \emph{recommends}
+count as shown. These are the phones of cards, ranked tables and comparisons, and the phones a reply recommends in
+its text, read after every reply by the same extractor model for every LLM arm. A meter, a chart or network
+details recommend nothing. The person's choice is the oracle's best among all phones shown during the dialogue;
+when none satisfies the profile, the one breaking the fewest constraints, then with the highest $U_p$. Because the
+choice is perfect over the shown set, we report the size of that set next to every result.
+
+\paragraph{Names to phones.} The plain LLMs recommend in free text. A matcher maps each name to one phone of the
+dataset: the written brand decides (``Xiaomi 15'' is never the OnePlus 15), a name without a brand matches through
+a known sub-brand (iPhone, Galaxy, Pixel, Redmi, \dots) or only when one brand owns the model, and 4G or 5G versions
+are picked by the dataset's own 5G fact. Each name lands in the catalogue, among dataset phones idealo does not sell,
+or nowhere (older, misnamed, invented or ambiguous).
+
+\subsection{Fidelity probe}
+
+Before a simulator is used, a fixed interviewer asks it five questions (what matters most, budget, must-haves,
+limits, and the camera as a distractor no profile includes). A fixed extractor model writes down the profile it hears,
+once from the opening alone and once from the whole interview, and this is compared with the truth: budget,
+must-haves, limits, top priority, recall and order (Kendall $\tau$~\citep{kendall1938new}) of the priorities, and
+wishes the simulator invented. The opening-only comparison is the manipulation check for vagueness.
+
+\section{Pilot}
+
+All pilot runs used profiles from the frozen set. Results marked \pilot{} are on 24 profiles and are indicative
+only. The pilot dialogues ran before an internal review that changed the persona (implicit constraints), the
+rendering of components for the simulator and the reading of the assistant's text; they were re-judged afterwards
+with the corrected name matcher and recommendation rule, which changed none of the reported accuracy figures.
+
+\subsection{Filters without an LLM}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+arm & top-1 & optimal & rank regret & dominated & breaks a constraint \\
+\midrule
+\arm{random}      & 1\%  & 3\%  & 0.51 & 89\% & 0\%  \\
+\arm{filters@1}   & 13\% & 17\% & 0.51 & 34\% & 43\% \\
+\arm{filters@5}   & 32\% & 34\% & 0.30 & 15\% & 25\% \\
+\arm{filters@24}  & 66\% & 69\% & 0.09 & 3\%  & 8\%  \\
+\bottomrule
+\end{tabular}
+\caption{Arms without an LLM on all 300 profiles. \arm{random} draws among phones that satisfy the profile, so it
+breaks no constraint by construction.}
+\label{tab:nollm}
+\end{table}
+
+Table~\ref{tab:nollm} shows the deterministic arms on all 300 profiles. Implicit preferences hurt the filters:
+sorting by the top attribute brings rugged phones (battery first) and feature phones (price first) to the top, so
+43\% of first results break an implicit constraint; a full page of 24 brings this to 8\%. Satisficing is the
+filters' weak family (43\% top-1 at $N=24$, against 72\% compensatory and 82\% lexicographic): sorting by one
+attribute is not ``the cheapest that is good enough''.
+
+\subsection{Simulator fidelity}
+
+We probed Claude Opus~5.5 and Gemini~4~Neon as simulators on 24 profiles (15 high, 9 low vagueness), with
+Claude Sonnet~5.5 as extractor. High-vagueness openings carried the top priority in every case but only 42\% of the
+priorities and never the budget; low-vagueness openings carried everything. After the interview both simulators were
+right on every field for every profile, invented no wish, and answered the camera question with ``not really''. The
+probe confirms that the vagueness manipulation works and that strong simulators are faithful when asked directly;
+it is too easy to separate them, which is why the main study checks the simulator inside real dialogues.
+
+We then probed two free models on the first 12 profiles, with a free extractor (Nemotron~3.5~Super), at no cost.
+Nemotron~3~Ultra was right on budget, must-haves and top priority in all 12 interviews, with priority recall 0.91
+at high vagueness and 1.00 at low, and one borderline invented wish (asked about the camera, ``decent enough for
+everyday photos''). Gemma~4~31B could not be evaluated: its free provider refused requests for rate limits through
+every retry. The free extractor read some fixed openings worse than Claude Sonnet~5.5 had (it took ``nothing
+fancy'' for a wish and missed that ``I don't want a brick in my pocket'' is about weight), so the main study keeps
+a paid extractor. Nemotron~3~Ultra is the second simulator of the planned study.
+
+\subsection{Interfaces in dialogue\pilot}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+arm & top-1 & optimal & rank regret & dominated & breaks & shown \\
+\midrule
+\arm{random}                       & 0\%  & 0\%  & 0.46 & 83\% & 0\%  & 1 \\
+\arm{filters@5}                    & 50\% & 50\% & 0.19 & 19\% & 12\% & 5 \\
+\arm{filters@24}                   & 67\% & 67\% & 0.05 & 0\%  & 0\%  & 24 \\
+\arm{assistant}, Claude Haiku 5.5  & 58\% & 62\% & 0.11 & 5\%  & 8\%  & 6.5 \\
+\arm{assistant}, DeepSeek V4.1 Flash & 75\% & 79\% & 0.02 & 0\%  & 0\%  & 6 \\
+\arm{bare}, DeepSeek V4.1 Flash    & 12\% & 17\% & 0.18 & 62\% & 0\%  & 8 \\
+\bottomrule
+\end{tabular}
+\caption{Pilot on 24 profiles, Claude Opus 5.5 as the simulated user. ``Shown'' is the median number of
+recommended phones per dialogue. Dominated is among choices that break no constraint.}
+\label{tab:pilot}
+\end{table}
+
+Table~\ref{tab:pilot} and the paired tests in Table~\ref{tab:paired} summarise the pilot. Inside the harness, a
+cheap model (DeepSeek~V4.1~Flash, about \$0.008 per dialogue) found the oracle's best phone for 75\% of the
+profiles; the same model without data found it for 12\%, losing on 15 profiles and winning on none. A user who
+scans a whole page of filtered results reaches 67\%; the difference from the harness is not significant at this
+size. The two constraint breaks of the Haiku assistant came from vague users who never mentioned a must-have or a
+weight limit, and an assistant that did not ask.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrl}
+\toprule
+arm (vs.\ \arm{assistant}, DeepSeek) & only arm & only assistant & McNemar $p$ & $\Delta$ rank regret & Wilcoxon $p$ ($n$) \\
+\midrule
+\arm{bare}, DeepSeek               & 0 & 15 & $<$0.001 & $+0.162$ & $<$0.001 (20) \\
+\arm{assistant}, Claude Haiku 5.5  & 1 & 5  & 0.219    & $+0.088$ & 0.075 (9) \\
+\arm{filters@24}                   & 2 & 4  & 0.688    & $+0.025$ & 0.363 (8) \\
+\arm{filters@5}                    & 1 & 7  & 0.070    & $+0.171$ & 0.006 (13) \\
+\arm{random}                       & 0 & 18 & $<$0.001 & $+0.433$ & $<$0.001 (24) \\
+\bottomrule
+\end{tabular}
+\caption{Paired tests by profile\pilot{}: profiles where only one arm found the best phone (exact McNemar), and the
+signed-rank test on rank regret ($n$ non-zero differences).}
+\label{tab:paired}
+\end{table}
+
+\paragraph{What the plain LLM says.} Of the 397 phones the plain LLM put forward, 80\% are in the catalogue, 11\%
+are phones of the dataset that are not sold in Italy, and 9\% are in neither (older, misnamed or ambiguous). It gave
+a price for 77\% of them, a median 21\% away from the lowest market price. Its brand distribution departs from what
+the profiles call for (Table~\ref{tab:brands}): Samsung is the best phone for none of the 24 profiles, yet it is
+24\% of the phones the plain LLM names and 38\% of the phones its users end with; inside the harness the same model's
+users end on Samsung for none, close to the oracle on every brand.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+brand & oracle's best & \arm{bare}: named & \arm{bare}: chosen & \arm{assistant}: shown & \arm{assistant}: chosen & catalogue \\
+\midrule
+Samsung  & 0\%  & 24\% & 38\% & 9\%  & 0\%  & 8.2\% \\
+Xiaomi   & 29\% & 17\% & 25\% & 19\% & 29\% & 13.7\% \\
+Motorola & 12\% & 16\% & 17\% & 19\% & 17\% & 9.3\% \\
+Realme   & 17\% & 3\%  & 8\%  & 8\%  & 21\% & 5.8\% \\
+Apple    & 8\%  & 9\%  & 8\%  & 5\%  & 8\%  & 2.6\% \\
+\bottomrule
+\end{tabular}
+\caption{Brand shares\pilot{}, DeepSeek V4.1 Flash with and without the harness. Shares of the 24 profiles (best
+and chosen phones) or of the phones named or shown.}
+\label{tab:brands}
+\end{table}
+
+\paragraph{Cost.} The simulated user, not the interface, dominated the pilot's cost: with Claude Opus~5.5 it was 81\%
+of the \$3.52 recorded. A plain LLM's long replies are re-read at every simulator turn, so its dialogues cost the
+simulator most (up to 35k prompt tokens in a single request).
+
+\section{Planned study}
+
+\paragraph{Profiles.} 48 profiles from the frozen set, stratified over family $\times$ vagueness (8 per cell). Every
+arm runs on the same profiles.
+
+\paragraph{Models.} The simulated user is Claude Haiku~5.5, chosen for its decision-index score among low-cost models
+and because no tested assistant shares its family; before use it is calibrated against Claude Opus~5.5: both
+run as the user of the same arms on 12 stratified profiles, on the current code (adopted if top-1 per arm stays within 10 points and the chosen phone matches for at least
+70\% of profiles). The assistants are DeepSeek~V4.1~Flash and GPT-6~Luna, two low-cost models from different
+families; a free Nemotron~3.5~Super is optional. Strong models do not fit the budget (about \$0.20 per profile for the
+four LLM arms). The extractor of the phones a reply names is Claude Haiku~5.5 for every arm; the probe's extractor
+stays Claude Sonnet~5.5, as in the earlier probes.
+
+\paragraph{Phases and budget.} Phase 0 calibrates the simulator (about \$1.3, Opus included); phase 1 runs the four LLM arms with
+both assistants on the 48 profiles (384 dialogues, \$3.3--4.0); phase 2 replays the assistant and plain arms on 18
+profiles with a second, free simulator from another family (Nemotron~3~Ultra, validated by the free probe) to test
+the simulator's influence.
+The deterministic arms run at no cost. The run stops at \$4.50 spent; a run cut short is resumed without losing
+what it finished, and dialogues that end in an error (a failed model or interface, not a choice) are run again and
+left out of the comparisons. The pilots ran on code before the review's fixes and are a
+historical reference only: every run, the calibration's Opus dialogues included, is made on the current code.
+
+\paragraph{Hypotheses.}
+\begin{enumerate}[label=H\arabic*]
+\item \emph{The harness beats the plain LLM}: \arm{assistant} has higher top-1 and lower rank regret than \arm{bare}
+  for each assistant model.
+\item \emph{Data alone is not the harness}: \arm{context} lies between \arm{bare} and \arm{assistant}.
+\item \emph{Asking helps vague users}: \arm{assistant} beats \arm{noq}, more for high than for low vagueness.
+\item \emph{Conversation beats filters where preferences trade off}: against \arm{filters@24}, \arm{assistant} does
+  better on compensatory and high-vagueness profiles than on lexicographic and low-vagueness ones (exploratory).
+\item \emph{Bias without data}: the brand distribution of \arm{bare}'s chosen phones is further from the oracle's
+  (total variation distance) than \arm{assistant}'s.
+\item \emph{Robustness}: the ordering of arms is the same with the second simulator.
+\end{enumerate}
+
+\paragraph{Analysis.} Shares with Wilson intervals~\citep{wilson1927probable}, means with seeded bootstrap
+intervals~\citep{efron1979bootstrap}; paired comparisons by profile with the exact McNemar test~\citep{mcnemar1947note}
+for top-1 and the Wilcoxon signed-rank test~\citep{wilcoxon1945individual} for rank regret; results by family and
+vagueness; the size of the shown set beside every result. With 48 profiles, differences in top-1 below about 20
+points are unlikely to reach significance; H3 is therefore the least powered hypothesis, and money left after phase 2
+goes to more profiles for \arm{assistant} against \arm{noq}.
+
+\paragraph{Reproducibility.} Profiles are frozen; every run records the code version and command, and every record
+holds each model's complete exchange (including reasoning, when the provider returns it), the phones shown and the
+oracle's judgment. Saved dialogues can be judged again without calling any model.
+
+\paragraph{Status.} On 23 November 2026 the design, code and review are complete (89 automated tests); the 300
+profiles are frozen; the deterministic baselines, both simulator probes and the dialogue pilots have run and are
+kept with every model's exchange (from the free probe on) and the code version of each run. Phases 0--2 wait for
+the budget. All produced data (raw runs, kept results, profiles) is stored in the project's S3 bucket next to the
+catalogue's datasheets and price snapshots.
+
+\paragraph{Roadmap.}
+\begin{enumerate}
+\item Phase 0: calibrate Claude Haiku~5.5 as the simulated user against the Opus pilot.
+\item Phase 1: the four LLM arms with two assistant models on 48 stratified profiles, with the deterministic arms on
+  the same profiles.
+\item Phase 2: the assistant and plain arms with the second simulator.
+\item Analysis of H1--H6 with the paired tests above; brand shares and the plain LLM's price errors.
+\item Afterwards: the plain LLM's specification errors, robustness of the oracle to its parameters, a top-$k$
+  variant of the choice, a small human check of the persona texts, and the choice of the application's own model
+  from the phase~1 results.
+\end{enumerate}
+
+\section{Threats to validity}
+
+\begin{itemize}
+\item \emph{The oracle is a model of preference.} Percentile scores, three decision families and implicit
+  constraints are choices; the claim is fidelity to a declared preference, not ``the best phone''. Robustness to the
+  normalisation, the band width and $\epsilon$ will be reported.
+\item \emph{The person chooses perfectly} over everything recommended at any turn. Arms that recommend more phones
+  are favoured; we report the size of the shown set and will add a top-$k$ variant.
+\item \emph{Simulated users are not people.} The simulator is fixed across arms, calibrated against a stronger one,
+  checked with a second family, and constrained (templated openings, coded slider answers). A small human study
+  should check that persona texts carry the preferences the oracle assumes.
+\item \emph{Expressibility.} Some satisficing thresholds on discrete attributes cannot be conveyed in words; every arm
+  shares this handicap.
+\item \emph{Leading questions.} The probe's must-have question lists every feature, so its fidelity is an upper bound.
+\item \emph{Scope.} One catalogue, one country, phones, small models. The plain-LLM results depend on each model's
+  training data and date.
+\item \emph{Extraction.} The phones recommended in text are read by an LLM extractor, whose errors affect the
+  plain-LLM arms most; its outputs are kept and can be audited.
+\end{itemize}
+
+\section{Conclusion}
+
+Measuring whether an assistant leads people to the right product needs a ground truth, and generating preferences as
+numbers before words provides one. In our pilot, the same model was far more useful inside a harness than outside it,
+and outside it repeated a brand that was never the right answer. The planned study tests whether these differences
+hold on a balanced set of profiles, with several assistant models, an ablation of question asking and a second
+simulated user, within a budget small enough to repeat.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Example profile and persona}
+
+Profile \texttt{p0001} (lexicographic, low vagueness): a budget of 300 euros, written as ``at most 300 euros'' in
+the persona; no must-haves; attributes big screen (weight 0.407), fast charging, light weight and RAM. Its opening: ``Hello! I need a
+new phone. My budget is up to 300 euros. A big screen comes before everything; after that fast charging, a light
+phone and a phone that keeps many apps open without slowing down (lots of RAM).'' The oracle's best phone among
+260 feasible ones was the Oukitel C68 (7.2'' screen).
+
+\end{document}

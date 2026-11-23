@@ -5,12 +5,14 @@ import json
 
 import pytest
 
+from pydantic_ai.exceptions import ModelQuotaExceededError
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
 from phonefinder.agent import (
     MAX_HISTORY_CHARS,
     MAX_KEPT_TURNS,
+    NO_CREDIT,
     Assistant,
     Conversation,
     RunResult,
@@ -193,6 +195,14 @@ def test_failure_becomes_an_error_event(store):
 
     r = Assistant(store, model_from(boom)).run_sync(Conversation(), "x")
     assert r.events[-1]["type"] == "error" and r.error
+
+
+def test_a_key_out_of_credit_says_so(store):
+    def broke(messages):
+        raise ModelQuotaExceededError("some/model", "This request requires more credits")
+
+    r = Assistant(store, model_from(broke)).run_sync(Conversation(), "x")
+    assert r.events[-1] == {"type": "error", "message": NO_CREDIT} and "ModelQuotaExceededError" in r.error
 
 
 def test_a_bad_turn_is_an_error_event_not_a_crash(store):

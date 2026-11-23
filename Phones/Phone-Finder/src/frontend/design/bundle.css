@@ -407,4 +407,5 @@ body { margin: 0; font-family: var(--font-sans); font-size: 15px; line-height: 2
 .pf-combo-num { font-weight: 600; }
 
 .pf-sheet-pnote { font-size: 13px; color: var(--ink-muted); }
+.pf-sheet-pnote a { color: var(--link); }
 .pf-pricenote { font-size: 13px; color: var(--ink-muted); }

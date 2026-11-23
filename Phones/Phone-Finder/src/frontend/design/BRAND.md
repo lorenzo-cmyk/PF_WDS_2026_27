@@ -3,7 +3,7 @@ Phone Finder is a web app, on phones and laptops, for choosing a phone from our 
 ## Structured and measured
 
 - Every value has a label. Specs are shown as label–value rows or table columns, never as loose text or icons alone.
-- Every number can be placed: filters show the catalogue's distribution, the datasheet shows where this phone sits ("Lighter than 93% of phones"), comparisons mark the better value where better is a fact.
+- Every number can be placed: filters show the catalogue's distribution, the datasheet shows where this phone sits ("Lighter than 91% of the 624 phones with a listed weight"), comparisons mark the better value where better is a fact.
 - People answer with controls, not typing, wherever a control fits: sliders, checkboxes, switches, segmented choices, in the filters and in the chat alike. Typing always remains possible in the chat.
 - One control per kind of data, the same everywhere: ranges are `RangeSlider`, lists are `CheckboxList`, yes/don't-care is `Switch`, "at least" thresholds are `SegmentedControl`.
 
@@ -23,7 +23,7 @@ Phone Finder is a web app, on phones and laptops, for choosing a phone from our 
 ## Content fundamentals
 
 - **Voice:** plain, specific, second person. "The Pixel 9a has the bigger battery: 5,100 mAh against 4,005 mAh."
-- **Casing:** sentence case everywhere, including buttons ("Show 1,365 phones") and spec groups ("Main camera"). Labels in `label` are uppercased by style, never typed in caps.
+- **Casing:** sentence case everywhere, including buttons ("Show 428 phones") and spec groups ("Main camera"). Labels in `label` are uppercased by style, never typed in caps.
 - **Names:** brand above, model below, the model without the brand: "Motorola" / "Edge 60 Fusion".
 - **Numbers:** always with units and a space: `5,200 mAh`, `68 W`, `120 Hz`, `177.5 g`; inches as `6.67"`. Ranges with an en dash: `8–12 GB RAM`. Thousands with a comma: `5,200 mAh`, `€1,099`.
 - **Dates:** "Released 9 April 2025" (in the table, where space is short: "9 Apr 2025") from `launch.status.released`. With no release date, "Announced 21 October 2026" from the announcement; never call an announcement a release. Month and year when the day is missing; "Date not listed" when there is neither.

@@ -248,7 +248,7 @@
         h('div', { className: 'pf-card-id' },
           h('div', { className: 'pf-card-brand' }, p.brand),
           h('h3', { className: 'pf-card-name' }, p.name),
-          h('div', { className: 'pf-card-meta' }, h('span', null, dateLine(p)), p.status ? h(Badge, { tone: 'warn' }, p.status) : null),
+          h('div', { className: 'pf-card-meta' }, h('span', null, dateLine(p)), p.new ? h(Badge, { tone: 'new' }, 'New') : null, p.status ? h(Badge, { tone: 'warn' }, p.status) : null),
           h('div', { className: 'pf-card-pricebox' }, price))),
       h('dl', { className: 'pf-card-specs' }, SPEC_ROWS.map(function (r) {
         var v = specParts(specs[r[0]]);
@@ -409,8 +409,8 @@
           h('div', { className: 'pf-sheet-id' },
             h('div', { className: 'pf-card-brand' }, p.brand),
             h('h1', { className: 'pf-sheet-name' }, p.name),
-            h('div', { className: 'pf-card-meta' }, h('span', null, dateLine(p)), p.status ? h(Badge, { tone: 'warn' }, p.status) : null),
-            h('div', { className: 'pf-sheet-price' }, h('div', { className: 'pf-label' }, 'Price'), h('div', { className: 'pf-sheet-amount' }, p.price || 'Not listed'), p.priceNote ? h('div', { className: 'pf-sheet-pnote' }, p.priceNote) : null))),
+            h('div', { className: 'pf-card-meta' }, h('span', null, dateLine(p)), p.new ? h(Badge, { tone: 'new' }, 'New') : null, p.status ? h(Badge, { tone: 'warn' }, p.status) : null),
+            h('div', { className: 'pf-sheet-price' }, h('div', { className: 'pf-label' }, 'Price'), h('div', { className: 'pf-sheet-amount' }, p.price || 'Not listed'), p.priceNote ? h('div', { className: 'pf-sheet-pnote' }, p.priceHref ? h('a', { href: p.priceHref, target: '_blank', rel: 'noopener noreferrer', title: 'Opens idealo.it in a new tab' }, p.priceNote) : p.priceNote) : null))),
         h('div', { className: 'pf-sheet-body' },
           p.glance && p.glance.length ? h('section', { className: 'pf-glance', 'aria-label': 'At a glance' }, h('h2', { className: 'pf-glance-title' }, 'At a glance', h('span', null, 'against all ' + (p.catalogueSize || '') + ' phones in the catalogue')),
             h('div', { className: 'pf-glance-grid' }, p.glance.map(function (m) { return h(SpecMeter, Object.assign({ key: m.label }, m)); }))) : null,

@@ -49,7 +49,7 @@ frontend both read it.
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
 **2. Backend** (Python 3.12+, managed with [uv](https://docs.astral.sh/uv/); dependencies are in `src/backend/pyproject.toml`
-and pinned in `uv.lock`, `.python-version` pins 3.14). `uv sync` creates `.venv` and installs everything, `uv run`
+and pinned in `uv.lock`, `.python-version` pins 3.15). `uv sync` creates `.venv` and installs everything, `uv run`
 uses it: nothing to activate.
 
 ```bash
@@ -69,7 +69,7 @@ goes in brackets: `http://[2001:db8::1]:8080`). No flags: the defaults are the o
 ### Development
 
 `npm run dev` instead of build and start (it reads the same `.env`, port included), and
-`uv run uvicorn app.main:app --reload` instead of `phonefinder-api`. Tests (no network, no key; the assistant runs on scripted stand-in models):
+`uv run uvicorn app.main:app --reload --host ::1 --port 8085` instead of `phonefinder-api`. Tests (no network, no key; the assistant runs on scripted stand-in models):
 
 ```bash
 cd src/backend && uv run pytest --cov
@@ -100,11 +100,27 @@ cd src/frontend && npm run check
 ```
 
 `npm run format` rewrites the files; `npm run lint`, `npm run typecheck` and `npm test` run on their own. `design/` (the design
-system's sources) and the generated files are left alone. Prettier also formats this README, the TODO, the system
+system's sources) and the generated files are left alone. Prettier also formats this README, the system
 prompt, the benchmark scenarios and `src/shared`. Where a rule is switched off for one line, the comment says why.
 
 The defaults for the data folder and `PHONE_FINDER_SCALES` (the scales file) point into this repository's tree: an
 installed copy (a container) sets both. Nothing in the dataset is copied or modified.
+
+## Decisions
+
+- Chrome only: no other browser is supported or tried.
+- For internal use: no spend cap or per-client rate limit beyond the per-turn limits, no CI. The chat's streamed events
+  stay described by hand in `lib/chat.ts` (the HTTP responses have generated types, the events do not).
+- A demo of a few hours, started by hand (above): no Docker, process manager, CDN or logs beyond the console.
+- Every phone has a price: one with no valid idealo offer is not in the catalogue, so the "N hidden, no price" handling
+  of the price filter and sort never fires; it is kept in case such a phone is ever let in.
+- After a new parse or Prices snapshot: work through the snapshot's `review.tsv` (`../Prices/README.md`; a phone the
+  matching misses silently drops out of the catalogue), then restart the backend.
+- The assistant is left as free as possible: its only limits are the per-turn ones and the read-only store; nothing
+  limits how many questions it asks. Its quirks (repeating a sentence after `show_picks`, answering "compare the top
+  two" with a question) are the model's choices and are left alone.
+- The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is decided by `../Evaluation/` (its
+  `PLAN.md`, phase 1), on the quality of the phone a user ends with; the benchmark (below) stays the regression check.
 
 ## Backend API
 
@@ -217,7 +233,8 @@ A conversation is gone after 2 h idle or a backend restart while the browser sti
 turn with `resume` that finds no history starts with a `notice` event, shown as its own message, saying that the
 assistant no longer remembers the messages above and answers this one on its own. A request is validated (`turn.py`): wrong types are refused, a longer message is cut, and the page
 context is only used for slugs that are in the catalogue. Limits: 16 KB per request, 2,000
-characters per message, 4 turns at once, at most 25 model requests and 120k tokens per turn, 90 s per turn.
+characters per message, 4 turns at once, at most 25 model requests and 120k tokens per turn, 16k output tokens per response (OpenRouter holds a request's
+worst case against the key's credit), 90 s per turn. A key out of credit gets its own message in the chat.
 
 **From a script.**
 
@@ -251,8 +268,8 @@ whole of the one before. Past 8 turns, dropping the oldest one changes the prefi
 assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
 appears in what the assistant read or is worked out from it (a rounding within 2%, or a difference, sum, ratio or
-percentage of two read numbers that the same answer states), no SQL errors, "that isn't in
-our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
+percentage of two read numbers that the same answer states), no SQL errors, a chart's bars
+equal to a query's rows, "that isn't in our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
 tool call) and prints pass rate, time, tokens, the share of input tokens read from the prompt cache, tool calls
 and cost per run (USD, as OpenRouter reports it; "-" for
 an offline model) per scenario and model, and what each model cost in all.
@@ -271,7 +288,7 @@ cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-son
   `build`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
   `bundle.css` to `app/styles/components.css`. No Tailwind; `app/styles/app.css` holds page layout and uses
   tokens only.
-- `components/pf/`: the 28 components ported to typed React, same markup, classes and focus rules.
+- `components/pf/`: the design system's 29 components ported to typed React (plus `Plate`, the picture or brand plate they share), same markup, classes and focus rules.
 - `components/app/`: the surfaces: `Catalogue`, `Filters`, `DatasheetView`, `ChatProvider` (one
   conversation across pages, kept in sessionStorage), `ChatDock`, `AppShell` (`.pf-with-chat`).
 - `lib/filters.ts`: catalogue state in the URL, section summaries, active-filter tags, slider settings
@@ -283,12 +300,10 @@ cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-son
 ### The design system's version
 
 The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"). `design/`
-was copied from it on 2026-11-15 (commit `49f0fae`). On 2026-11-23 `BarChart` was added there and the brand book
-corrected for the idealo prices (version `1795431581-d744`, the index's last change 2026-11-23 10:59 UTC), and `design/`
-updated from the same files: `tokens.json`, `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's
-`components/bundle.js`) are byte for byte the artifact's, and `BRAND.md` is its `README.md`.
-
-Departures on purpose: a `new` flag on `Phone` and its badge on cards and datasheets (`components/pf/types.ts`,
-`phone.tsx`), for phones released in the last 90 days (the design system's types say three months); a `priceHref` on
-`Datasheet` that makes the price note a link to the product's page on idealo.it, opened in a new tab (`phone.tsx`). The
-datasheet's own "Price" row (Misc) stays GSMArena's list price.
+was copied from it on 2026-11-15 (commit `49f0fae`) and last updated from it on 2026-11-23 (version `1795466625-fc37`):
+`tokens.json`, `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's `components/bundle.js`) are byte for
+byte the artifact's, and `BRAND.md` is its `README.md`. That version took over what had been this app's departures (a
+`new` flag on `Phone` for phones released in the last 90 days, with its badge on cards and datasheets; a `priceHref` on
+`Datasheet` that makes the price note a link to idealo.it) and refreshed every preview from the current catalogue, so
+the app now follows the design system with no departures. The datasheet's own "Price" row (Misc) stays GSMArena's list
+price.

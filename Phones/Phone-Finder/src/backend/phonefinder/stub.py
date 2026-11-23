@@ -5,7 +5,7 @@ count in them is read from the catalogue.
 Request (one per user turn):
     {"text": "...", "answer": {"questionId", "value", "context"}, "context": {"slug", "lastPicks"}}
 
-Events streamed back, one JSON object each (SSE `data:` lines or WebSocket text frames):
+Events streamed back, one JSON object each (SSE `data:` lines):
     {"type": "typing"}
     {"type": "text", "delta": "..."}                        appended to the assistant's message
     {"type": "picks", "items": [{"slug", "note"}], "more": {"count", "href"}}

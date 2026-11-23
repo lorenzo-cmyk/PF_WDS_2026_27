@@ -1,0 +1,15 @@
+[1/24] nvidia/nemotron-3-ultra-550b-a55b:free p0000 failed
+[2/24] nvidia/nemotron-3-ultra-550b-a55b:free p0002
+[3/24] nvidia/nemotron-3-ultra-550b-a55b:free p0001
+[4/24] nvidia/nemotron-3-ultra-550b-a55b:free p0003
+[5/24] nvidia/nemotron-3-ultra-550b-a55b:free p0005
+[6/24] nvidia/nemotron-3-ultra-550b-a55b:free p0004
+[7/24] nvidia/nemotron-3-ultra-550b-a55b:free p0007
+[8/24] nvidia/nemotron-3-ultra-550b-a55b:free p0006
+[9/24] nvidia/nemotron-3-ultra-550b-a55b:free p0009
+[10/24] nvidia/nemotron-3-ultra-550b-a55b:free p0008
+[11/24] nvidia/nemotron-3-ultra-550b-a55b:free p0010 failed
+[12/24] nvidia/nemotron-3-ultra-550b-a55b:free p0011 failed
+[13/24] google/gemma-4-31b-it:free p0000
+[14/24] google/gemma-4-31b-it:free p0001 failed
+[15/24] google/gemma-4-31b-it:free p0002 failed

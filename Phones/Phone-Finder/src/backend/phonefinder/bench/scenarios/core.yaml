@@ -80,6 +80,18 @@
   checks:
     emitted: combos
 
+- id: brand-chart
+  description: A chart the user asks for, its bars from the data and the text agreeing with them
+  turns:
+    [
+      {
+        say: "Show me a chart of how many phones the five biggest brands have in the catalogue",
+      },
+    ]
+  checks:
+    used_tool: show_chart
+    chart_matches: "select brand, count(*) from phones group by brand order by 2 desc, brand limit 5"
+
 - id: no-price-no-phone
   description: A phone with no price on idealo is not in the catalogue; the assistant says so and gives no price
   turns: [{ say: "What does the Nokia 130 Music cost?" }]

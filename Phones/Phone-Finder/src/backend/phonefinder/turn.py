@@ -1,4 +1,4 @@
-"""The chat request, validated. One model for every way in (SSE, WebSocket, scripts), so a malformed
+"""The chat request, validated. One model for every way in (the SSE endpoint and scripts), so a malformed
 body is refused at the door and the assistant only ever sees well-formed turns.
 
     {"session": "...", "resume": true, "text": "...", "answer": {"questionId", "value", "context"},

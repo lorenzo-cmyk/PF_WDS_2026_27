@@ -1,0 +1,68 @@
+[project]
+name = "gsmarena-evaluation"
+version = "0.1.0"
+description = "Evaluation of Phone Finder for the paper: decision quality against an exact oracle, with simulated users, across interfaces (filters, assistant, bare LLMs)"
+readme = "README.md"
+requires-python = ">=3.12"
+# The catalogue (same facts as the filters and the assistant's `phones` table) comes from Phone Finder's library.
+dependencies = [
+    "httpx2>=2.16.2",
+    "phonefinder",
+    "pydantic-ai-slim[retries]>=2.0,<3",
+]
+
+[tool.uv.sources]
+phonefinder = { path = "../Phone-Finder/src/backend", editable = true }
+
+[dependency-groups]
+dev = [
+    "black>=26.1",
+    "pylint>=4.1",
+    "pytest>=9",
+    "pytest-cov>=7.1",
+]
+
+[tool.uv]
+# An application run as modules (`uv run python -m src.decision ...`), not an installable package.
+package = false
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+
+[tool.pylint.main]
+ignore = [".venv"]
+
+[tool.pylint.format]
+max-line-length = 120
+max-module-lines = 1000  # the project's limit per file
+
+[tool.pylint."messages control"]
+disable = [
+    "missing-module-docstring",
+    "missing-function-docstring",
+    "missing-class-docstring",
+    "too-few-public-methods",
+    "too-many-arguments",
+    "too-many-positional-arguments",
+    "too-many-locals",
+    "too-many-statements",  # the argument parser, one statement per option
+    "too-many-instance-attributes",
+    "redefined-outer-name",  # pytest fixtures
+    "import-outside-toplevel",  # the catalogue loads only for the commands that need it
+    "unused-argument",  # stand-in models and interfaces in the tests take the real signatures
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["src/decision/__main__.py"]  # two lines that call cli.main
+branch = true
+
+[tool.coverage.report]
+fail_under = 90  # `uv run pytest --cov` fails below this
+show_missing = true
+skip_covered = true
