@@ -23,7 +23,7 @@ from phonefinder.catalogue import Catalogue
 
 from .dialogue import Step
 from .names import Matcher
-from .simuser import Usage, run_with_retry, usage_of
+from .simuser import Usage, dump_messages, run_with_retry, usage_of
 
 TODAY = "2026-11-23"
 REPLY_MAX_TOKENS = 16000  # thinking models spend thousands on a 655-line catalogue before replying
@@ -123,6 +123,7 @@ class LLMInterface:
         self.extractor = Agent(extractor, output_type=Mentions, instructions=EXTRACT, retries=OUTPUT_RETRIES)
         self.history: list[ModelMessage] = []
         self.extractor_usage = Usage()
+        self.extractor_log: list[ModelMessage] = []  # one extraction per reply, each its own exchange
 
     async def step(self, text: str, answer: dict | None) -> Step:
         t = time.monotonic()
@@ -150,6 +151,7 @@ class LLMInterface:
         t = time.monotonic()
         res = await run_with_retry(self.extractor, reply, model_settings={"max_tokens": EXTRACT_MAX_TOKENS})
         self.extractor_usage.add(usage_of(res, time.monotonic() - t))
+        self.extractor_log += res.all_messages()
         named = []
         items = []
         for m in res.output.phones:
@@ -157,3 +159,6 @@ class LLMInterface:
             named.append({"name": m.name, "price_eur": m.price_eur, "where": hit.where, "slugs": hit.slugs})
             items += [{"slug": s} for s in hit.slugs if s not in [i["slug"] for i in items]]
         return {"type": "mentions", "items": items, "named": named}
+
+    def messages(self) -> dict:
+        return {"interface": dump_messages(self.history), "extractor": dump_messages(self.extractor_log)}

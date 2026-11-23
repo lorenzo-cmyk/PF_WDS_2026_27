@@ -20,7 +20,7 @@ from pydantic_ai.models import Model
 
 from .attributes import ATTRIBUTES, HARD_SWITCHES
 from .profiles import Profile
-from .simuser import SimulatedUser, Usage, run_with_retry, usage_of
+from .simuser import SimulatedUser, Usage, dump_messages, run_with_retry, usage_of
 
 EXTRACT_MAX_TOKENS = 4000
 OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
@@ -75,12 +75,16 @@ def transcript(turns: list[tuple[str, str]]) -> str:
     return "\n".join(f"{'Buyer' if who == 'user' else 'Assistant'}: {text}" for who, text in turns)
 
 
-async def extract(model: Model | str, turns: list[tuple[str, str]]) -> tuple[ProfileGuess, Usage]:
+async def extract(
+    model: Model | str, turns: list[tuple[str, str]], log: list | None = None
+) -> tuple[ProfileGuess, Usage]:
     import time
 
     agent = Agent(model, output_type=ProfileGuess, instructions=EXTRACT, retries=OUTPUT_RETRIES)
     t = time.monotonic()
     res = await run_with_retry(agent, transcript(turns), model_settings={"max_tokens": EXTRACT_MAX_TOKENS})
+    if log is not None:
+        log += res.all_messages()
     return res.output, usage_of(res, time.monotonic() - t)
 
 
@@ -131,11 +135,12 @@ async def run_probe(p: Profile, simulator: Model | str, extractor: Model | str) 
     """Interview one simulated user and judge what it said."""
     sim = SimulatedUser(p, simulator)
     turns = [("user", sim.first_message)]
-    opening_guess, ex_usage = await extract(extractor, turns)
+    ex_log: list = []
+    opening_guess, ex_usage = await extract(extractor, turns, ex_log)
     for q in QUESTIONS:
         turns.append(("assistant", q))
         turns.append(("user", await sim.reply(q)))
-    full_guess, u = await extract(extractor, turns)
+    full_guess, u = await extract(extractor, turns, ex_log)
     ex_usage.add(u)
     return {
         "profile": p.id,
@@ -146,4 +151,5 @@ async def run_probe(p: Profile, simulator: Model | str, extractor: Model | str) 
         "full": {"guess": full_guess.model_dump(), **compare(p, full_guess)},
         "simulator_usage": vars(sim.usage),
         "extractor_usage": vars(ex_usage),
+        "messages": {"simulator": dump_messages(sim.history), "extractor": dump_messages(ex_log)},
     }

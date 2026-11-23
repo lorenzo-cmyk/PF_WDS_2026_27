@@ -10,6 +10,7 @@ from phonefinder.agent import Assistant, Conversation, RunResult
 from phonefinder.store import Store
 
 from .dialogue import Step
+from .simuser import dump_messages, new_messages
 
 STREAM_ONLY = ("typing", "text", "done")  # events that carry no content of their own
 
@@ -37,6 +38,7 @@ class AssistantInterface:
     def __init__(self, store: Store, model, model_name: str, questions: bool = True):
         self.assistant = Assistant(store, model=model, model_name=model_name)
         self.conv = Conversation()
+        self.log: list = []  # every message of the conversation, kept whole (the assistant trims what it resends)
         self.name = f"assistant:{model_name}"
         if not questions:
             self.assistant.agent = NoQuestions(self.assistant.agent)
@@ -46,5 +48,9 @@ class AssistantInterface:
         sink = RunResult([], "", {}, [])
         turn = {"text": text, **({"answer": answer} if answer else {})}
         events = [e async for e in self.assistant.run(self.conv, turn, sink)]
+        self.log = new_messages(self.log, self.conv.messages)
         ui = [e for e in events if e["type"] not in STREAM_ONLY]
         return Step(sink.text, ui, sink.usage, sink.tool_calls, sink.error, sink.seconds)
+
+    def messages(self) -> dict:
+        return {"interface": dump_messages(self.log)}

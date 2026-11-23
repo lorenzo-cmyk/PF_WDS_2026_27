@@ -23,7 +23,7 @@ from typing import Any, Protocol
 from phonefinder.catalogue import SCALES, Catalogue
 
 from .profiles import Profile
-from .simuser import SimulatedUser, Usage
+from .simuser import SimulatedUser, Usage, dump_messages
 
 MAX_TURNS = 8  # user turns, the opening included
 
@@ -120,6 +120,7 @@ class Dialogue:
     interface_usage: dict = field(default_factory=dict)
     simulator_usage: dict = field(default_factory=dict)
     seconds: float = 0.0
+    messages: dict = field(default_factory=dict)  # every model's whole exchange, thinking included (see simuser)
 
 
 def _add(total: dict, usage: dict) -> None:
@@ -165,6 +166,7 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
             d.end = "done"
             break
     d.simulator_usage = vars(sim.usage) if isinstance(sim.usage, Usage) else dict(sim.usage)
+    d.messages = {**(iface.messages() if hasattr(iface, "messages") else {}), "simulator": dump_messages(sim.history)}
     d.seconds = time.monotonic() - t0
     return d
 

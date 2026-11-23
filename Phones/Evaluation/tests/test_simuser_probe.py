@@ -244,3 +244,34 @@ def test_run_with_retry():
     with pytest.raises(ModelHTTPError):
         asyncio.run(simuser.run_with_retry(Flaky(99), "hi", sleep=wait))
     assert len(calls) == simuser.RETRIES + 1
+
+
+def test_thinking_is_kept_in_the_messages():
+    from pydantic_ai.messages import ThinkingPart
+
+    def fn(messages, info):
+        return ModelResponse(parts=[ThinkingPart("They want battery first."), TextPart("Battery, mostly.")])
+
+    u = simuser.SimulatedUser(prof(), FunctionModel(fn))
+    assert asyncio.run(u.reply("What matters?")) == "Battery, mostly."
+    dumped = simuser.dump_messages(u.history)
+    parts = [p for m in dumped for p in m["parts"]]
+    assert {"part_kind": "thinking", "content": "They want battery first."}.items() <= next(
+        p for p in parts if p["part_kind"] == "thinking"
+    ).items()
+    assert json.dumps(dumped)  # plain JSON
+
+
+def test_new_messages_keeps_a_trimmed_history_whole():
+    a, b, c = object(), object(), object()
+    log = simuser.new_messages([], [a, b])
+    assert simuser.new_messages(log, [b, c]) == [a, b, c]  # `a` was trimmed from what the model is resent
+
+
+def test_probe_records_messages():
+    sim, _ = scripted("Battery.", "No limit.", "None.", "No.", "No.")
+    r = asyncio.run(probe.run_probe(prof(), sim, TestModel(custom_output_args=GUESS)))
+    assert len(r["messages"]["simulator"]) == 2 + 2 * len(probe.QUESTIONS)
+    assert len(r["messages"]["extractor"]) >= 4  # two extractions, request and reply each
+    g, _ = asyncio.run(probe.extract(TestModel(custom_output_args=GUESS), [("user", "Hi")]))
+    assert g.budget == "no_limit"

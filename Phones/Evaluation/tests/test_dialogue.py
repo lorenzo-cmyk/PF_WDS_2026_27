@@ -241,3 +241,6 @@ def test_noq_assistant_has_no_question_tools():
     assert {"ask_range", "ask_choice"} <= asked and not {t.name for t in seen[1].output_tools}
     assert assistant_arm.NO_QUESTIONS in seen[1].instructions and "Phone Finder" in seen[1].instructions
     assert noq.assistant.agent.name == with_q.assistant.agent.name  # everything else is the same agent's
+    msgs = with_q.messages()["interface"]
+    assert [m["kind"] for m in msgs] == ["request", "response"]
+    assert msgs[1]["parts"][0]["content"] == "Take the Acme a."

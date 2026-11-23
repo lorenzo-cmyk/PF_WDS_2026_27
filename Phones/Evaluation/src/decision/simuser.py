@@ -8,13 +8,21 @@ been shown phones and has nothing to add.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelHTTPError
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelMessagesTypeAdapter,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    UserPromptPart,
+)
 from pydantic_ai.models import Model
 
 from . import verbal
@@ -83,6 +91,19 @@ async def run_with_retry(agent: Agent, prompt: str, sleep=asyncio.sleep, **kw: A
                 raise
             await sleep(min(RETRY_WAIT_S, RETRY_WAIT_S * (attempt + 1) / 2))
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+def dump_messages(messages: list[ModelMessage]) -> list[dict]:
+    """A model's whole exchange as JSON: requests, replies, tool calls and results, and thinking parts when the
+    provider returns them."""
+    return json.loads(ModelMessagesTypeAdapter.dump_json(messages))
+
+
+def new_messages(log: list[ModelMessage], current: list[ModelMessage]) -> list[ModelMessage]:
+    """`log` plus the messages of `current` it does not hold yet (by identity: a history that was trimmed at the
+    start still shares its message objects with the log)."""
+    seen = {id(m) for m in log}
+    return log + [m for m in current if id(m) not in seen]
 
 
 def usage_of(result, seconds: float) -> Usage:

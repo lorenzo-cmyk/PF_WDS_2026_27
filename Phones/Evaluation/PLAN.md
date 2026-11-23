@@ -63,6 +63,12 @@ requests a minute and 1,000 a day across free models).
   profile).
 - Two simulators from different families answer the question of how much the simulated user's model matters.
 
+## What is kept
+
+Every record carries each model's whole exchange, thinking included when the provider returns it (`messages`), and
+every run is copied to `results/` when it ends. The pilots' raw output is in `results/2026-11-23-pilots/`; their
+thinking was not recorded and is lost.
+
 ## Before starting
 
 The OpenRouter key's limit has to go up by $5 (it had $0.23 left). Then phase 0.

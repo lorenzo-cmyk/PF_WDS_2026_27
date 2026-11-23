@@ -79,6 +79,12 @@ uv run python -m src.decision converse --first 24 -a bare:deepseek/deepseek-v4.1
 
 An arm is `kind:model`, the kind one of `assistant` (Phone Finder's, the default), `bare` or `context`.
 
+Every record of `probe` and `converse` carries `messages`: each model's whole exchange (the interface, the simulated
+user, the extractor) as pydantic-ai messages in JSON, with requests, replies, tool calls and results, and thinking
+parts when the provider returns them (OpenRouter passes on the reasoning of the models that expose it; a model that
+reasons only when asked, as Claude does, reasons as Phone Finder runs it). Runs worth keeping are copied from `runs/`
+(not tracked) to `results/<date>-<name>/`, with a README that says what each file is.
+
 The commands with no LLM are seeded: the same profiles and seed give the same file, byte for byte. `runs/` is not
 tracked.
 
