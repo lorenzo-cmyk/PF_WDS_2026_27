@@ -95,6 +95,19 @@ def device_from(listing: dict, sheet: dict | None) -> Device:
     return Device(**device)
 
 
+def _chipset_names(chipsets: list[dict]) -> list[str]:
+    """The chipset names of a datasheet, one per chipset the phone is sold with. The datasheet
+    keeps the line apart from the name ('Exynos' + '1330 (5 nm) or Mediatek Dimensity 6300') and
+    can say two chipsets in one entry: the line goes back in front, and ' or ' splits the entry."""
+    names = []
+    for chipset in chipsets:
+        if "name" not in chipset:
+            continue
+        first, *more = re.split(r"\s+or\s+", chipset["name"], flags=re.IGNORECASE)
+        names += [f"{chipset.get('vendor', '')} {first}".strip(), *more]
+    return names
+
+
 def _from_datasheet(sheet: dict, listing_values: dict) -> dict:
     """What the datasheet says, where it says more than the listing."""
     found: dict = {}
@@ -103,7 +116,7 @@ def _from_datasheet(sheet: dict, listing_values: dict) -> dict:
     mah = [b["mah"] for b in sheet.get("battery", {}).get("type", []) if "mah" in b]
     if mah:
         found["battery_mah"] = mah[0]
-    names = [c["name"] for c in sheet.get("platform", {}).get("chipset", []) if "name" in c]
+    names = _chipset_names(sheet.get("platform", {}).get("chipset", []))
     if names:
         found["chipset"] = chipset_tokens(names[0])
         found["other_chipsets"] = tuple(

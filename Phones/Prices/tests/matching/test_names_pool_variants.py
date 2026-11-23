@@ -88,6 +88,23 @@ def test_a_datasheet_with_several_chipsets_keeps_them_all():
     assert not one.other_chipsets
 
 
+def test_a_chipset_entry_with_or_is_two_chipsets_and_keeps_its_line():
+    sheet = {
+        "platform": {
+            "chipset": [
+                {"vendor": "Exynos", "name": "1330 (5 nm) or Mediatek Dimensity 6300"},
+                {"name": "MT8788V/WA"},  # a slash is one chipset with its variants
+            ]
+        }
+    }
+    found = device_from(listing(11, "Acme Phone"), sheet)
+    assert found.chipset == frozenset({"exynos", "1330", "5", "nm"})
+    assert found.other_chipsets == (
+        frozenset({"dimensity", "6300"}),
+        frozenset({"mt8788v", "wa"}),
+    )
+
+
 def test_the_datasheet_says_more_than_the_listing():
     sheet = {
         "display": {"size": {"inches": 6.7}},
