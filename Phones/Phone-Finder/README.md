@@ -100,11 +100,27 @@ cd src/frontend && npm run check
 ```
 
 `npm run format` rewrites the files; `npm run lint`, `npm run typecheck` and `npm test` run on their own. `design/` (the design
-system's sources) and the generated files are left alone. Prettier also formats this README, the TODO, the system
+system's sources) and the generated files are left alone. Prettier also formats this README, the system
 prompt, the benchmark scenarios and `src/shared`. Where a rule is switched off for one line, the comment says why.
 
 The defaults for the data folder and `PHONE_FINDER_SCALES` (the scales file) point into this repository's tree: an
 installed copy (a container) sets both. Nothing in the dataset is copied or modified.
+
+## Decisions
+
+- Chrome only: no other browser is supported or tried.
+- For internal use: no spend cap or per-client rate limit beyond the per-turn limits, no CI. The chat's streamed events
+  stay described by hand in `lib/chat.ts` (the HTTP responses have generated types, the events do not).
+- A demo of a few hours, started by hand (above): no Docker, process manager, CDN or logs beyond the console.
+- Every phone has a price: one with no valid idealo offer is not in the catalogue, so the "N hidden, no price" handling
+  of the price filter and sort never fires; it is kept in case such a phone is ever let in.
+- After a new parse or Prices snapshot: work through the snapshot's `review.tsv` (`../Prices/README.md`; a phone the
+  matching misses silently drops out of the catalogue), then restart the backend.
+- The assistant is left as free as possible: its only limits are the per-turn ones and the read-only store; nothing
+  limits how many questions it asks. Its quirks (repeating a sentence after `show_picks`, answering "compare the top
+  two" with a question) are the model's choices and are left alone.
+- The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is decided by `../Evaluation/` (its
+  `PLAN.md`, phase 1), on the quality of the phone a user ends with; the benchmark (below) stays the regression check.
 
 ## Backend API
 

@@ -124,7 +124,7 @@ What the project's evaluation will have shown when this plan is done, and what c
 4. **After**: the plain LLM's spec errors (battery, weight, screen against the datasheet); robustness of the oracle
    (normalisation, band width, epsilon); a top-k variant of the choice; a small human check that the persona texts
    carry the preferences the oracle assumes; then the paper's results section, replacing the pilot tables.
-5. **Choosing Phone Finder's model** (`Phone-Finder/TODO.md`): from phase 1's assistant arms, with Phone Finder's own
+5. **Choosing Phone Finder's model** (`Phone-Finder/README.md`, Decisions): from phase 1's assistant arms, with Phone Finder's own
    benchmark as the regression check.
 
 ## Before starting
