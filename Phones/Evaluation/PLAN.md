@@ -1,5 +1,19 @@
 # Plan to finish the evaluation within $5
 
+## Status on 2026-11-23
+
+| step                                   | state                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------- |
+| design, code, tests (89, 99% coverage) | done; reviewed (`REVIEW.md`), every finding fixed                       |
+| profiles                               | frozen: `profiles/v1.jsonl` (300, seed 1)                               |
+| pilots (paid, $3.52 recorded)          | done: `results/2026-11-23-pilots/` (re-judged after the review)         |
+| free fidelity probe                    | done: `results/2026-11-23-free-probe/`; Nemotron 3 Ultra faithful 12/12 |
+| phase 0, calibration                   | not run: waiting on the OpenRouter key's limit (+$5)                    |
+| phase 1, main study                    | not run                                                                 |
+| phase 2, second simulator              | not run (simulator validated by the free probe)                         |
+| analysis, paper                        | the proposal is written (`paper/main.pdf`); results to fill in          |
+| data on S3                             | `scaleway:gsmarena-dump/gsmarena-datasheets/Evaluation/` (see README)   |
+
 Written 2026-11-23, after the pilots used up the first $5. The models were chosen from OpenRouter's API (prices,
 cache prices, the Artificial Analysis indices it returns) and the runs sized from the token usage measured in the
 pilots (`runs/*-pilot.jsonl`).
@@ -21,8 +35,11 @@ the plan starts from it.
 
 - **Primary: `anthropic/claude-haiku-5.5`.** Intelligence 36.5, decision index 76.5 (the highest decision score
   listed), about $0.001 per dialogue (35x less than Opus). No assistant tested is from Anthropic: no family bias.
-- **Second, for robustness: `nvidia/nemotron-3-ultra-550b-a55b:free`** (another family, $0). In the free probe it was
-  faithful in every interview it finished (the failures came from the free extractor, since fixed).
+- **Second, for robustness: `nvidia/nemotron-3-ultra-550b-a55b:free`** (another family, $0). Free probe on the first
+  12 profiles (`results/2026-11-23-free-probe/`): right budget, must-haves and top priority in 12 of 12, priority
+  recall 0.91 at high vagueness and 1.00 at low, one borderline invented wish (the camera "decent enough"). Gemma 4
+  31B, the other free candidate, was blocked by its provider's rate limit and is dropped. The free extractor
+  (Nemotron 3.5 Super) misread some openings, so the extractor stays a paid model (Haiku 5.5).
 - **Calibration against Opus**: the 24 pilot profiles already have dialogues with Opus as the user (harness and bare,
   DeepSeek). Replaying them with Haiku shows whether the cheaper simulator changes the results.
 
@@ -91,6 +108,24 @@ uv run python -m src.decision compare runs/p1-*.jsonl --common --baseline assist
 ```
 
 Phase 0's replay uses `--first 24`, the pilot's profiles, so it compares with the Opus dialogues profile by profile.
+
+## The evaluation as a whole
+
+What the project's evaluation will have shown when this plan is done, and what comes after it:
+
+1. **Done**: the protocol (hidden numeric profiles, exact oracle, simulated users at controlled vagueness, one rule
+   for what counts as recommended), the deterministic baselines on 300 profiles, two simulator probes, the pilots.
+2. **This plan**: phase 0 (Haiku 5.5 as the user, calibrated against Opus), phase 1 (48 stratified profiles, four LLM
+   arms, DeepSeek V4.1 Flash and GPT-6 Luna), phase 2 (Nemotron 3 Ultra as a second user). Every run copied to
+   `results/<date>-<name>/` and to S3.
+3. **Analysis**: `compare --common --baseline assistant:<model> --by vagueness,family` for the tables and paired
+   tests of the six hypotheses in `paper/main.tex`; brand shares and the plain LLM's price errors; the size of the
+   shown set beside every result.
+4. **After**: the plain LLM's spec errors (battery, weight, screen against the datasheet); robustness of the oracle
+   (normalisation, band width, epsilon); a top-k variant of the choice; a small human check that the persona texts
+   carry the preferences the oracle assumes; then the paper's results section, replacing the pilot tables.
+5. **Choosing Phone Finder's model** (`Phone-Finder/TODO.md`): from phase 1's assistant arms, with Phone Finder's own
+   benchmark as the regression check.
 
 ## Before starting
 

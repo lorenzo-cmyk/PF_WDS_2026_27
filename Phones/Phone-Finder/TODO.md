@@ -38,10 +38,16 @@ sometimes repeats its sentence, and "compare the top two" got a question instead
 $0.029, a third of its input read from Gemini's own cache; the next turn took over 30 s to start and was cut off by
 the Next.js proxy (fixed: keep-alive, below), and after the fix it answered with picks.
 
-Waiting for a decision on how to evaluate the models:
+How the models are evaluated is decided (2026-11-23): in `../Evaluation/`, on the quality of the phone a user ends
+with, against an exact oracle, with LLM-simulated users; five interfaces compared (the catalogue's filters, this
+assistant, the assistant unable to ask, an LLM with the catalogue in its prompt, an LLM with no data). See its README,
+`PLAN.md` (the remaining runs, within $5) and the proposal in `paper/`. Pilot on 24 profiles: with DeepSeek V4.1 Flash
+the assistant finds the best phone for 75% of the profiles, the same model with no data for 12%. The benchmark here
+(`phonefinder/bench/`) stays as the check of the assistant's behaviour (grounded numbers, refusals, components).
 
-- [ ] Choose the model(s): compare on the benchmark (pass rate, time, tokens, cache share, cost). Check that the model
-      id default in `config.py` exists on OpenRouter.
+- [ ] Choose the model(s): from the Evaluation's main study (`PLAN.md`, phase 1: DeepSeek V4.1 Flash and GPT-6 Luna
+      in this harness), with this benchmark as the regression check. Waiting on the OpenRouter key's limit.
+- [x] The model id default in `config.py` (`anthropic/claude-sonnet-4.5`) exists on OpenRouter (checked 2026-11-23).
 - [ ] More scenarios from real use; an LLM-judged rubric for tone and the one-line notes if the
       programmatic checks are not enough. None uses `show_chart` yet.
 

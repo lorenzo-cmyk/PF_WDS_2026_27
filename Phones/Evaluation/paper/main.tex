@@ -300,8 +300,15 @@ Claude Sonnet~5.5 as extractor. High-vagueness openings carried the top priority
 priorities and never the budget; low-vagueness openings carried everything. After the interview both simulators were
 right on every field for every profile, invented no wish, and answered the camera question with ``not really''. The
 probe confirms that the vagueness manipulation works and that strong simulators are faithful when asked directly;
-it is too easy to separate them, which is why the main study checks the simulator inside real dialogues. A free
-simulator (Nemotron~3~Ultra) is being probed in the same way.
+it is too easy to separate them, which is why the main study checks the simulator inside real dialogues.
+
+We then probed two free models on the first 12 profiles, with a free extractor (Nemotron~3.5~Super), at no cost.
+Nemotron~3~Ultra was right on budget, must-haves and top priority in all 12 interviews, with priority recall 0.91
+at high vagueness and 1.00 at low, and one borderline invented wish (asked about the camera, ``decent enough for
+everyday photos''). Gemma~4~31B could not be evaluated: its free provider refused requests for rate limits through
+every retry. The free extractor read some fixed openings worse than Claude Sonnet~5.5 had (it took ``nothing
+fancy'' for a wish and missed that ``I don't want a brick in my pocket'' is about weight), so the main study keeps
+a paid extractor. Nemotron~3~Ultra is the second simulator of the planned study.
 
 \subsection{Interfaces in dialogue\pilot}
 
@@ -397,7 +404,8 @@ four LLM arms). The extractor is Claude Haiku~5.5 for every arm.
 
 \paragraph{Phases and budget.} Phase 0 calibrates the simulator (about \$0.45); phase 1 runs the four LLM arms with
 both assistants on the 48 profiles (384 dialogues, \$3.0--3.7); phase 2 replays the assistant and plain arms on 16
-profiles with a second, free simulator from another family (Nemotron~3~Ultra) to test the simulator's influence.
+profiles with a second, free simulator from another family (Nemotron~3~Ultra, validated by the free probe) to test
+the simulator's influence.
 The deterministic arms run at no cost. The run stops at \$4.50 spent.
 
 \paragraph{Hypotheses.}
@@ -423,6 +431,24 @@ goes to more profiles for \arm{assistant} against \arm{noq}.
 \paragraph{Reproducibility.} Profiles are frozen; every run records the code version and command, and every record
 holds each model's complete exchange (including reasoning, when the provider returns it), the phones shown and the
 oracle's judgment. Saved dialogues can be judged again without calling any model.
+
+\paragraph{Status.} On 23 November 2026 the design, code and review are complete (89 automated tests); the 300
+profiles are frozen; the deterministic baselines, both simulator probes and the dialogue pilots have run and are
+kept with every model's exchange (from the free probe on) and the code version of each run. Phases 0--2 wait for
+the budget. All produced data (raw runs, kept results, profiles) is stored in the project's S3 bucket next to the
+catalogue's datasheets and price snapshots.
+
+\paragraph{Roadmap.}
+\begin{enumerate}
+\item Phase 0: calibrate Claude Haiku~5.5 as the simulated user against the Opus pilot.
+\item Phase 1: the four LLM arms with two assistant models on 48 stratified profiles, with the deterministic arms on
+  the same profiles.
+\item Phase 2: the assistant and plain arms with the second simulator.
+\item Analysis of H1--H6 with the paired tests above; brand shares and the plain LLM's price errors.
+\item Afterwards: the plain LLM's specification errors, robustness of the oracle to its parameters, a top-$k$
+  variant of the choice, a small human check of the persona texts, and the choice of the application's own model
+  from the phase~1 results.
+\end{enumerate}
 
 \section{Threats to validity}
 

@@ -115,6 +115,22 @@ extractor is `anthropic/claude-sonnet-5.5` unless `--extractor` says otherwise. 
 (3 by default) on one event loop, caps each reply's tokens and retries on 402 and 429: OpenRouter reserves a
 request's worst-case cost against the key's credit while it runs, so many requests at once can be refused.
 
+## Data on S3
+
+What the runs produce is kept in the same S3 bucket as Datasheets' and Prices' data, with rclone, under
+`gsmarena-datasheets/Evaluation`: `runs/` (every raw run, failed and smoke runs included; git ignores it),
+`results/` (the runs worth keeping, with their READMEs; also in git) and `profiles/` (the frozen profiles). `sync`
+makes the bucket equal to the folder, so look at what it would delete first with `--dry-run`:
+
+```sh
+rclone sync runs REMOTE:BUCKET/gsmarena-datasheets/Evaluation/runs --dry-run -v
+rclone sync results REMOTE:BUCKET/gsmarena-datasheets/Evaluation/results --dry-run -v
+rclone sync profiles REMOTE:BUCKET/gsmarena-datasheets/Evaluation/profiles --dry-run -v
+```
+
+Then the same commands without `--dry-run`, and `rclone check` with the same arguments (use `--one-way`) to confirm
+that no file differs. Upload after a run ends, so that its records and `.meta.json` are complete.
+
 ## Tests and lint
 
 ```bash
