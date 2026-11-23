@@ -49,7 +49,7 @@ frontend both read it.
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
 **2. Backend** (Python 3.12+, managed with [uv](https://docs.astral.sh/uv/); dependencies are in `src/backend/pyproject.toml`
-and pinned in `uv.lock`, `.python-version` pins 3.14). `uv sync` creates `.venv` and installs everything, `uv run`
+and pinned in `uv.lock`, `.python-version` pins 3.15). `uv sync` creates `.venv` and installs everything, `uv run`
 uses it: nothing to activate.
 
 ```bash
@@ -69,7 +69,7 @@ goes in brackets: `http://[2001:db8::1]:8080`). No flags: the defaults are the o
 ### Development
 
 `npm run dev` instead of build and start (it reads the same `.env`, port included), and
-`uv run uvicorn app.main:app --reload` instead of `phonefinder-api`. Tests (no network, no key; the assistant runs on scripted stand-in models):
+`uv run uvicorn app.main:app --reload --host ::1 --port 8085` instead of `phonefinder-api`. Tests (no network, no key; the assistant runs on scripted stand-in models):
 
 ```bash
 cd src/backend && uv run pytest --cov
@@ -217,7 +217,8 @@ A conversation is gone after 2 h idle or a backend restart while the browser sti
 turn with `resume` that finds no history starts with a `notice` event, shown as its own message, saying that the
 assistant no longer remembers the messages above and answers this one on its own. A request is validated (`turn.py`): wrong types are refused, a longer message is cut, and the page
 context is only used for slugs that are in the catalogue. Limits: 16 KB per request, 2,000
-characters per message, 4 turns at once, at most 25 model requests and 120k tokens per turn, 90 s per turn.
+characters per message, 4 turns at once, at most 25 model requests and 120k tokens per turn, 16k output tokens per response (OpenRouter holds a request's
+worst case against the key's credit), 90 s per turn. A key out of credit gets its own message in the chat.
 
 **From a script.**
 
@@ -271,7 +272,7 @@ cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-son
   `build`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
   `bundle.css` to `app/styles/components.css`. No Tailwind; `app/styles/app.css` holds page layout and uses
   tokens only.
-- `components/pf/`: the 28 components ported to typed React, same markup, classes and focus rules.
+- `components/pf/`: the design system's 29 components ported to typed React (plus `Plate`, the picture or brand plate they share), same markup, classes and focus rules.
 - `components/app/`: the surfaces: `Catalogue`, `Filters`, `DatasheetView`, `ChatProvider` (one
   conversation across pages, kept in sessionStorage), `ChatDock`, `AppShell` (`.pf-with-chat`).
 - `lib/filters.ts`: catalogue state in the URL, section summaries, active-filter tags, slider settings

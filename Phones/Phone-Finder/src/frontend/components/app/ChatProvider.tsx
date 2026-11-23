@@ -179,7 +179,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     let current: string | null = uid();
     setBusy(true);
     setSuggestions([]);
-    setItems((list) => [...list, { kind: "assistant", id: current!, turn, text: "", typing: true }]);
+    // A turn this one cuts off (a question answered or a retry while a reply was coming) stops typing: its empty
+    // placeholder goes, and what it had written stays.
+    setItems((list) => [
+      ...list
+        .filter((i) => !(i.kind === "assistant" && i.typing && !i.text && !i.picks && !i.error))
+        .map((i) => (i.kind === "assistant" && i.typing ? { ...i, typing: false } : i)),
+      { kind: "assistant", id: current!, turn, text: "", typing: true },
+    ]);
 
     // The target message is fixed when the event arrives: updaters run later, at render.
     const patchCurrent = (
@@ -238,15 +245,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           current = null; // later text starts a new message below
           break;
         }
-        case "error":
-          patchCurrent((i) => ({
-            ...i,
-            typing: false,
-            text: e.message || UNREACHABLE,
-            error: e.message || UNREACHABLE,
-            retry: req,
-          }));
+        case "error": {
+          // The error takes the place of an empty reply; a reply that had started keeps its words, with the error
+          // as its own message below.
+          const message = e.message || UNREACHABLE;
+          const failed = { typing: false, text: message, error: message, retry: req };
+          const id = current;
+          setItems((list) => {
+            const cur = list.find((i) => i.id === id);
+            if (cur?.kind === "assistant" && !cur.text && !cur.picks)
+              return list.map((i) => (i.id === id ? { ...cur, ...failed } : i));
+            return [
+              ...list.map((i) => (i.kind === "assistant" && i.turn === turn ? { ...i, typing: false } : i)),
+              { kind: "assistant", id: uid(), turn, ...failed },
+            ];
+          });
+          current = null;
           break;
+        }
         case "done":
           setSuggestions(e.suggestions || []);
           setItems((list) =>
@@ -307,7 +323,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     (itemId: string) => {
       const it = itemsRef.current.find((i) => i.id === itemId);
       if (!it || it.kind !== "assistant" || !it.retry) return;
-      const next = itemsRef.current.filter((i) => i.id !== itemId);
+      // The failed turn goes as a whole (what it had shown too): the retry shows it again.
+      const next = itemsRef.current.filter((i) => i.kind === "user" || i.turn !== it.turn);
       itemsRef.current = next;
       setItems(next);
       run(it.retry);

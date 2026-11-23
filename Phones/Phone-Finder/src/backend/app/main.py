@@ -223,31 +223,40 @@ async def chat_sse(request: Request) -> StreamingResponse:
         raise HTTPException(422, "The request is not valid") from None
 
     async def gen():
-        events = turn_events(turn)
-        pending: asyncio.Task | None = None
+        # The whole turn runs in one task, which hands its events over a queue. One task matters: the turn's
+        # time limit (`asyncio.timeout`) cancels the task that entered it, so stepping the generator from a new
+        # task per event would let the limit fire on a task long finished, and a turn would never be cut off.
+        queue: asyncio.Queue = asyncio.Queue()
+        end = object()
+
+        async def produce():
+            try:
+                async for ev in turn_events(turn):
+                    await queue.put(ev)
+            finally:
+                queue.put_nowait(end)
+
+        producer = asyncio.create_task(produce())
         try:
             while True:
-                if pending is None:
-                    pending = asyncio.ensure_future(anext(events))
-                done, _ = await asyncio.wait({pending}, timeout=KEEPALIVE_S)
+                try:
+                    ev = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_S)
+                except TimeoutError:
+                    ev = None
                 if await request.is_disconnected():
                     break
-                if not done:
+                if ev is None:
                     yield ": keep-alive\n\n"
-                    continue
-                try:
-                    ev = pending.result()
-                except StopAsyncIteration:
+                elif ev is end:
                     break
-                pending = None
-                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+                else:
+                    yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         finally:
             # A client gone mid-turn: stop the turn (and its model request) instead of leaving it running.
-            if pending is not None and not pending.done():
-                pending.cancel()
-                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
-                    await pending
-            await events.aclose()
+            if not producer.done():
+                producer.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await producer
 
     return StreamingResponse(
         gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

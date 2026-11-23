@@ -50,6 +50,7 @@ def test_providers_are_asked_not_to_train_and_optionally_not_to_retain(monkeypat
     s = agent.make_model("some/model", "sk-test").settings
     assert s["openrouter_provider"] == {"data_collection": config.DATA_COLLECTION}
     assert s["openrouter_usage"] == {"include": True}  # the cost of each request comes back with it
+    assert s["max_tokens"] == agent.MAX_OUTPUT_TOKENS  # else OpenRouter holds the whole output window against credit
     # prompt caching: tools, the fixed system prompt, and the conversation (applied where the model supports it)
     assert s["openrouter_cache_tool_definitions"] is s["openrouter_cache_instructions"] is True
     assert s["openrouter_cache_messages"] is True

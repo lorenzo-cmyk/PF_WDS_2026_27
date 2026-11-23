@@ -30,7 +30,12 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")  # before pydantic_ai is imp
 
 from pydantic import ValidationError
 from pydantic_ai import Agent, AgentRunResultEvent, ModelRetry, OutputToolCallEvent, RunContext, ToolOutput
-from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.exceptions import (
+    ModelHTTPError,
+    ModelQuotaExceededError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+)
 from pydantic_ai.messages import (
     FunctionToolCallEvent,
     FunctionToolResultEvent,
@@ -57,8 +62,13 @@ log = logging.getLogger("phonefinder.agent")
 
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(encoding="utf-8")
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
+NO_CREDIT = "The assistant is out of credit for now. Search and filters still work."
 LIMITS = {"request_limit": 25, "total_tokens_limit": 120_000}
 TURN_TIMEOUT_S = 90
+# The most a single model response may write, thinking included. OpenRouter holds a request's worst case against
+# the key's credit while it runs: without a cap that is the model's whole output window (65,536 tokens for some), and
+# a key with a few dollars left refuses every request.
+MAX_OUTPUT_TOKENS = 16_000
 # The history sent with every request: the last turns only, and never more than this much text, so a
 # long conversation keeps fitting in a turn's token budget.
 MAX_KEPT_TURNS = 8
@@ -315,6 +325,7 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
     if not key:
         raise RuntimeError("OPENROUTER_API_KEY is not set")
     s = {
+        "max_tokens": MAX_OUTPUT_TOKENS,
         "openrouter_usage": {"include": True},
         # Prompt caching where the model takes the marks (Claude needs them; others cache on their own and get none):
         # the tool definitions, the fixed system prompt (up to the per-turn page context), and the conversation up to
@@ -487,6 +498,10 @@ class Assistant:
                             e = queue.pop(0)
                             out.append(e)
                             yield e
+        except ModelQuotaExceededError as e:  # the key's credit: retrying won't help, and the user should know why
+            log.warning("assistant turn failed: %r", e)
+            error = repr(e)
+            yield {"type": "error", "message": NO_CREDIT}
         except (ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded, TimeoutError, OSError) as e:
             log.warning("assistant turn failed: %r", e)
             error = repr(e)

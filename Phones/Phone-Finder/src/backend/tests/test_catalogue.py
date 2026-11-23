@@ -122,6 +122,34 @@ def test_query_href_uses_the_frontend_parameters():
     assert query_href(C.Query(price=(None, 300.5), weight=185)) == "/?price=-300.5&weight=185"
 
 
+def test_query_href_keeps_every_filter(catalogue):
+    """The "Show all N" link opens the catalogue on the same N phones: every filter the count used is in it."""
+    q = C.Query(
+        q="galaxy",
+        brand=["Samsung"],
+        year=(2025, None),
+        ram=8,
+        storage=256,
+        refresh=120,
+        features=["5g"],
+        battery=(4000, None),
+    )
+    href = query_href(q)
+    assert href == ("/?q=galaxy&brand=Samsung&year=2025-&battery=4000-&refresh=120&ram=8&storage=256&f=5g")
+    params = dict(x.split("=", 1) for x in href[2:].split("&"))
+    back = C.Query(
+        q=params["q"],
+        brand=params["brand"].split(","),
+        year=C.parse_range(params["year"]),
+        battery=C.parse_range(params["battery"]),
+        refresh=int(params["refresh"]),
+        ram=int(params["ram"]),
+        storage=int(params["storage"]),
+        features=params["f"].split(","),
+    )
+    assert C.search(catalogue, back, with_items=False)["total"] == C.search(catalogue, q, with_items=False)["total"]
+
+
 def test_datasheet_has_glance_and_groups(catalogue):
     ph = next(
         p
@@ -133,7 +161,7 @@ def test_datasheet_has_glance_and_groups(catalogue):
     assert d["groups"] and d["fullName"] == ph.rec["name"] and d["priceNote"].startswith("Lowest price on idealo.it")
 
 
-# Odd strings the formatter must never produce (see TODO: "render every datasheet and look for odd strings").
+# Odd strings the formatter must never produce, checked on every datasheet of the catalogue.
 ODD = {
     "empty brackets": re.compile(r"\(\s*\)|\[\s*\]"),
     "trailing comma": re.compile(r",\s*$"),

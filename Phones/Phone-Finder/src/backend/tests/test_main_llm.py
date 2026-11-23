@@ -143,6 +143,41 @@ def test_a_new_or_known_conversation_has_no_notice(llm):
     assert first == again == [{"type": "done"}]
 
 
+class TimedAssistant(FakeAssistant):
+    """Like the real assistant: a time limit around the whole turn, which here sends a word and then stalls."""
+
+    async def run(self, conv, turn):
+        try:
+            async with asyncio.timeout(0.2):
+                yield {"type": "text", "delta": "Let me look"}
+                await asyncio.sleep(30)
+                yield {"type": "done", "suggestions": []}
+        except TimeoutError:
+            yield {"type": "error", "message": "timed out"}
+
+
+def test_the_turn_limit_still_cuts_a_turn_off_after_its_first_words(llm, monkeypatch):
+    """The limit is set inside the turn and must fire whatever the stream has already sent: the API runs the turn
+    in one task (a task per event would let the limit fire on a task already finished)."""
+    c, _ = llm
+    main.state["assistant"] = TimedAssistant()
+    monkeypatch.setattr(main, "KEEPALIVE_S", 0.05)
+    ev = sse(c.post("/api/chat", json={"text": "hi", "session": "t" * 24}))
+    assert [e["type"] for e in ev] == ["text", "error"]
+
+
+def test_a_failing_turn_still_ends_the_stream(llm):
+    c, fake = llm
+
+    async def boom(conv, turn):
+        yield {"type": "text", "delta": "a"}
+        raise RuntimeError("boom")
+
+    fake.run = boom
+    with pytest.raises(RuntimeError):
+        c.post("/api/chat", json={"text": "hi", "session": "b" * 24})
+
+
 def test_a_slow_turn_keeps_the_connection_alive(llm, monkeypatch):
     """While the model has sent nothing yet, comment lines keep idle-dropping proxies from closing the stream; they
     are not events."""

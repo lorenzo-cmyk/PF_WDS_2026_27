@@ -2,7 +2,7 @@
 
     uv run python -m app.openapi
 
-`npm run api-types` in src/frontend turns it into lib/api-schema.d.ts. tests/test_api.py fails when the
+`npm run api-types` in src/frontend turns it into lib/api-schema.d.ts. tests/test_schemas.py fails when the
 file is out of date.
 """
 
