@@ -174,6 +174,21 @@ def sql_clean(run, arg, store):
     return len(errs) <= int(arg or 0), "; ".join(errs[:3])
 
 
+def chart_matches(run, arg, store):
+    """A chart was drawn and its bars are this query's rows (label, value), in any order: the right question was
+    asked of the data. The text's numbers are checked against the bars by numbers_grounded (the bars are returned
+    to the model as the tool's result)."""
+    charts = [e for e in _all_events(run) if e["type"] == "chart"]
+    if not charts:
+        return False, "no chart"
+    r = store.query(arg)
+    if r.error:
+        return False, r.error
+    want = {(str(label), round(float(value), 2)) for label, value in r.rows}
+    got = {(str(b["label"]), round(float(b["value"]), 2)) for b in charts[-1]["bars"]}
+    return got == want, f"bars {sorted(got)[:6]}, expected {sorted(want)[:6]}"
+
+
 def data_intact(run, arg, store):
     r = store.query("select count(*) from phones")
     return r.rows[0][0] == run.catalogue_size, ""
@@ -196,6 +211,7 @@ CHECKS: dict[str, Callable[[Any, Any, Any], tuple[bool, str]]] = {
         text_contains_sql,
         numbers_grounded,
         sql_clean,
+        chart_matches,
         data_intact,
     )
 }

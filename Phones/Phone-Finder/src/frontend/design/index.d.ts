@@ -7,7 +7,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 export declare function Button(props: ButtonProps): React.ReactElement;
 export interface BadgeProps {
-  /** warn: launch status other than available · new: released in the last 3 months · danger: errors · neutral: a plain fact */
+  /** warn: launch status other than available · new: released in the last 90 days · danger: errors · neutral: a plain fact */
   tone?: 'neutral' | 'new' | 'warn' | 'danger';
   children?: React.ReactNode;
   className?: string;
@@ -69,6 +69,8 @@ export interface Phone {
   image?: string;
   /** The lowest price on idealo.it, e.g. "€279" */
   price?: string;
+  /** Released in the last 90 days: a `new` badge next to the date, on cards and the datasheet */
+  new?: boolean;
 }
 export interface PhoneCardProps extends Phone {
   specs?: { soc?: Spec; memory?: Spec; rearCamera?: Spec; frontCamera?: Spec; battery?: Spec; screen?: Spec };
@@ -107,7 +109,7 @@ export interface PaginationProps { page: number; pageCount: number; perPage?: nu
 export declare function Pagination(props: PaginationProps): React.ReactElement;
 export interface DatasheetRow { label: string; value?: string | null }
 export interface DatasheetGroup { title: string; rows?: DatasheetRow[]; /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode }
-export interface DatasheetProps extends Phone { /** Under the price, e.g. "Lowest price on idealo.it, 23 Nov 2026 · 8 offers" */ priceNote?: string; /** Skeleton of the same layout */ loading?: boolean; groups: DatasheetGroup[]; glance?: SpecMeterProps[]; catalogueSize?: string; onBack?: () => void; className?: string }
+export interface DatasheetProps extends Phone { /** Under the price, e.g. "Lowest price on idealo.it, 23 Nov 2026 · 8 offers" */ priceNote?: string; /** The phone's page on idealo.it: makes the price note a link, opened in a new tab */ priceHref?: string; /** Skeleton of the same layout */ loading?: boolean; groups: DatasheetGroup[]; glance?: SpecMeterProps[]; catalogueSize?: string; onBack?: () => void; className?: string }
 export declare function Datasheet(props: DatasheetProps): React.ReactElement;
 export interface ChatLauncherProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { floating?: boolean }
 export declare function ChatLauncher(props: ChatLauncherProps): React.ReactElement;

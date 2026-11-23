@@ -110,3 +110,15 @@ def test_numbers_not_read_nor_worked_out_are_not(text):
     result = {"rows": [[5000, 399], [4500, 299], [199.4, 4980]]}
     ok, detail = K.numbers_grounded(grounded_run(text, result), None, None)
     assert not ok and "ungrounded" in detail
+
+
+def test_chart_matches_wants_the_query_rows_as_bars(store):
+    sql = "select brand, count(*) from phones group by brand order by 2 desc, brand limit 3"
+    rows = store.query(sql).rows
+    bars = [{"label": b, "value": n, "display": str(n)} for b, n in reversed(rows)]  # any order
+    chart = {"type": "chart", "title": "t", "bars": bars}
+    assert K.chart_matches(make_run([chart]), sql, store)[0]
+    wrong = {**chart, "bars": [{**bars[0], "value": bars[0]["value"] + 1}, *bars[1:]]}
+    assert not K.chart_matches(make_run([wrong]), sql, store)[0]
+    assert K.chart_matches(make_run([pick("a")]), sql, store) == (False, "no chart")
+    assert not K.chart_matches(make_run([chart]), "select nope from nowhere", store)[0]

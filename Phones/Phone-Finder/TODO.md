@@ -31,14 +31,3 @@ behaviour (grounded numbers, refusals, components); whether the user ends with a
 
 - [ ] Choose the model: from the Evaluation's main study (`PLAN.md`, phase 1: DeepSeek V4.1 Flash and GPT-6 Luna in
       this harness), with the benchmark as the regression check. Waiting on the OpenRouter key's limit.
-- [ ] `show_chart` with a real model: never called in the Evaluation's 48 paid assistant dialogues, nor in the
-      benchmark's scenarios. Add a scenario that asks for a chart and check the answer agrees with the bars.
-- [ ] An LLM-judged rubric for tone and the one-line notes, only if the programmatic checks turn out not to be enough.
-
-## Elsewhere
-
-- [ ] Design system: the component previews (`SpecMeter`, `CompareTable`, the catalogue screens) still show the
-      2026-11-15 dataset (2,149 phones, GSMArena's approximate prices), while its brand book says examples use real
-      records. Refresh them from the current catalogue.
-- [ ] Design system: carry over this app's departures, `priceHref` on `Datasheet` (the price note as a link to
-      idealo.it) and the "New" badge's 90 days (its types say three months).

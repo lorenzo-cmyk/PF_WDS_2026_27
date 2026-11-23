@@ -252,8 +252,8 @@ whole of the one before. Past 8 turns, dropping the oldest one changes the prefi
 assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
 appears in what the assistant read or is worked out from it (a rounding within 2%, or a difference, sum, ratio or
-percentage of two read numbers that the same answer states), no SQL errors, "that isn't in
-our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
+percentage of two read numbers that the same answer states), no SQL errors, a chart's bars
+equal to a query's rows, "that isn't in our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
 tool call) and prints pass rate, time, tokens, the share of input tokens read from the prompt cache, tool calls
 and cost per run (USD, as OpenRouter reports it; "-" for
 an offline model) per scenario and model, and what each model cost in all.
@@ -284,12 +284,10 @@ cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-son
 ### The design system's version
 
 The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"). `design/`
-was copied from it on 2026-11-15 (commit `49f0fae`). On 2026-11-23 `BarChart` was added there and the brand book
-corrected for the idealo prices (version `1795431581-d744`, the index's last change 2026-11-23 10:59 UTC), and `design/`
-updated from the same files: `tokens.json`, `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's
-`components/bundle.js`) are byte for byte the artifact's, and `BRAND.md` is its `README.md`.
-
-Departures on purpose: a `new` flag on `Phone` and its badge on cards and datasheets (`components/pf/types.ts`,
-`phone.tsx`), for phones released in the last 90 days (the design system's types say three months); a `priceHref` on
-`Datasheet` that makes the price note a link to the product's page on idealo.it, opened in a new tab (`phone.tsx`). The
-datasheet's own "Price" row (Misc) stays GSMArena's list price.
+was copied from it on 2026-11-15 (commit `49f0fae`) and last updated from it on 2026-11-23 (version `1795466625-fc37`):
+`tokens.json`, `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's `components/bundle.js`) are byte for
+byte the artifact's, and `BRAND.md` is its `README.md`. That version took over what had been this app's departures (a
+`new` flag on `Phone` for phones released in the last 90 days, with its badge on cards and datasheets; a `priceHref` on
+`Datasheet` that makes the price note a link to idealo.it) and refreshed every preview from the current catalogue, so
+the app now follows the design system with no departures. The datasheet's own "Price" row (Misc) stays GSMArena's list
+price.
