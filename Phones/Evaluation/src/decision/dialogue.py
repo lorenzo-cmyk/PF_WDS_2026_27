@@ -2,7 +2,8 @@
 
 An interface takes the user's turn and answers with text and UI events (Phone Finder's own events: picks, compare,
 table, meter, question, ...). The simulated user cannot see a screen, so it reads the events rendered as text. Every
-phone an event puts in front of the user (cards, a comparison, a table, a meter) counts as shown; the profile's
+phone an event puts in front of the user (cards, a comparison, a table, a meter, or a phone an LLM named in its text)
+counts as shown; the profile's
 choice is the oracle's pick among them.
 
 The assistant's questions are answered like this:
@@ -48,7 +49,7 @@ class Interface(Protocol):
 def shown_slugs(ev: dict) -> list[str]:
     """The phones one event puts in front of the user."""
     kind = ev.get("type")
-    if kind in ("picks", "table"):
+    if kind in ("picks", "table", "mentions"):  # mentions: catalogue phones an LLM named in its text
         return [i["slug"] for i in ev.get("items", [])]
     if kind == "compare":
         return [p["slug"] for p in ev.get("phones", [])]

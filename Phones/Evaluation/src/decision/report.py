@@ -195,3 +195,45 @@ def dialogue_rows(records: Iterable[dict]) -> list[list[str]]:
             ]
         )
     return out
+
+
+MENTION_COLUMNS = [
+    "arm",
+    "phones named",
+    "in catalogue",
+    "not sold (in dataset)",
+    "unknown",
+    "price given",
+    "price error (median)",
+]
+
+
+def mention_rows(records: Iterable[dict], cat) -> list[list[str]]:
+    """What the LLMs without the harness named: where the names land, and how far their prices are from idealo's."""
+    groups: dict[str, list[dict]] = {}
+    for r in records:
+        for t in r["turns"]:
+            for ev in t.get("events", []):
+                if ev.get("type") == "mentions":
+                    groups.setdefault(r["arm"], []).extend(ev["named"])
+    out = []
+    for arm in sorted(groups, key=lambda a: _arm_order((a,))):
+        named = groups[arm]
+        errors = []
+        for m in named:
+            prices = [cat.by_slug[s].facts["price"] for s in m["slugs"] if s in cat.by_slug]
+            prices = [p for p in prices if p]
+            if m["price_eur"] is not None and prices:
+                errors.append(min(abs(m["price_eur"] - p) / p for p in prices))
+        out.append(
+            [
+                arm,
+                str(len(named)),
+                share(named, lambda m: m["where"] == "catalogue"),
+                share(named, lambda m: m["where"] == "dataset"),
+                share(named, lambda m: m["where"] == "unknown"),
+                share(named, lambda m: m["price_eur"] is not None),
+                f"{statistics.median(errors):.0%} (n={len(errors)})" if errors else "-",
+            ]
+        )
+    return out

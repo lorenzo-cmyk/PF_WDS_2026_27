@@ -48,6 +48,12 @@ The design, in one line per piece:
   hard number for (budget, maximum weight or screen) is answered in code, as the UI would send it; any other
   question is answered by the simulated user in words (choice options are the model's own words). The first
   interface is Phone Finder's `Assistant`, exactly as the web app runs it, on the same read-only store.
+- **LLMs without the harness** (`llm_arms.py`, `names.py`): `bare`, a plain chat LLM with no tools and no
+  data (told only the date and that the buyer is in Italy), and `context`, the same with the whole catalogue in
+  its instructions (one line per phone: name, lowest idealo price, the filters' facts). After each reply a fixed
+  extractor (Claude Haiku 5.5) lists the phones it puts forward and the prices it gives; a name matcher places
+  each in the catalogue, among the dataset's phones idealo does not sell, or nowhere (older, misspelt or
+  invented). The catalogue's phones count as shown. The simulated user sees only the text.
 - **Report** (`report.py`): one row per arm and family, with 95% intervals (Wilson for shares, a seeded bootstrap
   for means), plus the oracle's statistics and the brands of the best phones against the catalogue's (the
   reference for measuring brand bias).
@@ -68,7 +74,10 @@ uv run python -m src.decision run -N 1,3,5,10,24         # random and filters@N,
 uv run python -m src.decision persona --first 3          # the simulated user's instructions and opening
 uv run python -m src.decision probe --first 24 -m anthropic/claude-opus-5.5,google/gemini-4-neon
 uv run python -m src.decision converse --first 24 -a anthropic/claude-haiku-5.5,deepseek/deepseek-v4.1-flash
+uv run python -m src.decision converse --first 24 -a bare:deepseek/deepseek-v4.1-flash,context:deepseek/deepseek-v4.1-flash
 ```
+
+An arm is `kind:model`, the kind one of `assistant` (Phone Finder's, the default), `bare` or `context`.
 
 The commands with no LLM are seeded: the same profiles and seed give the same file, byte for byte. `runs/` is not
 tracked.
@@ -161,9 +170,45 @@ different families. The filters and random rows are the same 24 profiles from th
   profiles and 44% on the 9 low ones. The full runs need many more profiles, and comparisons paired by profile
   (every arm on the same profiles).
 
+## Bare LLM: pilot (2026-11-23)
+
+The same 24 profiles and simulated user, DeepSeek V4.1 Flash with no tools and no data, against the same model in
+Phone Finder's harness:
+
+| arm                          | top-1 | optimal | rank regret | dominated | breaks a constraint | $/dialogue |
+| ---------------------------- | ----- | ------- | ----------- | --------- | ------------------- | ---------- |
+| bare, DeepSeek V4.1 Flash    | 12%   | 17%     | 0.18        | 62%       | 0%                  | $0.007     |
+| harness, DeepSeek V4.1 Flash | 75%   | 79%     | 0.02        | 0%        | 0%                  | $0.008     |
+
+Of the 397 phones the bare LLM put forward, 80% are in the catalogue, 11% are phones of the dataset idealo does
+not sell, 9% are in neither (older or misnamed). It gave a price for 77% of them, a median 21% away from idealo's
+lowest. Brands, as a share of the 24 profiles (the oracle's best phone, the user's final choice) or of the phones
+named or shown:
+
+| brand    | oracle's best | bare: named | bare: chosen | harness: shown | harness: chosen | catalogue |
+| -------- | ------------- | ----------- | ------------ | -------------- | --------------- | --------- |
+| Samsung  | 0%            | 28%         | 38%          | 9%             | 0%              | 8.2%      |
+| Xiaomi   | 29%           | 18%         | 25%          | 19%            | 29%             | 13.7%     |
+| Motorola | 12%           | 17%         | 17%          | 19%            | 17%             | 9.3%      |
+| Realme   | 17%           | 4%          | 8%           | 8%             | 21%             | 5.8%      |
+| Apple    | 8%            | 11%         | 8%           | 5%             | 8%              | 2.6%      |
+
+- **Without the data, the same model leads to much worse phones**: 12% top-1 against 75%, and 62% of the choices
+  are beaten on every attribute the profile cares about by another phone it could have had.
+- **Brand bias shows at once**: Samsung is the best phone for none of these profiles, yet it is 28% of what the
+  bare LLM names and 38% of where its users end. With the harness the same model's users end on Samsung 0% of the
+  time, close to the oracle on every brand.
+- No broken constraints: the bare LLM asks about or respects the budget and must-haves well; its loss is in what
+  it does not know, not in what it does not ask.
+- 24 profiles: a signal worth the full run, not yet a result. The `context` arm is built and tested but not
+  piloted: the bare LLM's long replies made the simulated user cost $0.90 for these 24 dialogues, and the
+  OpenRouter key has $0.24 left.
+
 ## Next
 
-- The other LLM arms: a bare LLM (no tools, no data; its phones mapped to the catalogue by name) and an LLM with
-  the catalogue in the prompt; the assistant without its questions (the ablation).
+- The `context` arm's pilot, and the assistant without its questions (the ablation).
+- Spec errors of the bare LLM (its stated battery, weight, screen against the datasheet), like its price errors.
 - Paired statistics by profile (the same profiles in every arm) and more profiles; several assistant models.
-- The OpenRouter key's $5 limit: the pilots used $3.48 of it.
+- The OpenRouter key's $5 limit: the pilots used $4.76 of it. The simulated user is the largest cost (about
+  $0.02 to $0.04 per dialogue with Claude Opus 5.5): a cheaper one is worth checking with the probe and a
+  side-by-side on a few dialogues.

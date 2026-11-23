@@ -5,7 +5,8 @@ show      the first profiles and the oracle's top phones for each, with their sc
 run       the arms with no LLM (filters at several N, random) on a profile file: judged choices and a summary
 persona   the first profiles as the simulated user gets them: its instructions and its opening message
 probe     interview simulated users (one or more models) and judge what they say against their profiles
-converse  simulated users talk to Phone Finder's assistant (one or more models); the phones shown, judged
+converse  simulated users talk to interfaces (Phone Finder's assistant, a bare LLM, an LLM with the catalogue in
+          its prompt) on one or more models; the phones shown, judged
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]  # Evaluation/
 RUNS = ROOT / "runs"
 SIMULATOR = "anthropic/claude-opus-5.5"  # the simulated user's model by default (OpenRouter id)
 EXTRACTOR = "anthropic/claude-sonnet-5.5"  # the probe's extractor: one fixed model for every simulator
+MENTION_EXTRACTOR = "anthropic/claude-haiku-5.5"  # lists the phones a bare or context LLM's reply names
 
 
 def load_catalogue():
@@ -157,27 +159,53 @@ def load_store(cat, meta):
     return DuckStore(cat, Path(meta["data_dir"]))
 
 
+KINDS = ("assistant", "bare", "context")
+
+
+def arm_spec(spec: str) -> tuple[str, str]:
+    """'bare:openai/gpt-x' -> ('bare', 'openai/gpt-x'); a spec with no known kind is Phone Finder's assistant."""
+    kind, _, rest = spec.partition(":")
+    return (kind, rest) if kind in KINDS and rest else ("assistant", spec)
+
+
+def load_matcher(cat, meta):
+    from . import names
+
+    return names.load(Path(meta["data_dir"]), set(cat.by_slug))
+
+
 def cmd_converse(a) -> None:
     from .assistant_arm import AssistantInterface
+    from .llm_arms import LLMInterface
 
     cat, meta = load_catalogue()
-    store = load_store(cat, meta)
+    kinds = {arm_spec(s)[0] for s in a.assistants}
+    store = load_store(cat, meta) if "assistant" in kinds else None
+    matcher = load_matcher(cat, meta) if kinds - {"assistant"} else None
     scorer = Scorer(cat.phones)
     ps = profiles.load(a.profiles)[: a.first]
     gate = asyncio.Semaphore(a.jobs)
 
-    async def one(model_name, p):
+    def interface(kind, model_name):
+        if kind == "assistant":
+            return AssistantInterface(store, make_model(model_name), model_name)
+        return LLMInterface(kind, make_model(model_name), model_name, cat, matcher, make_model(a.extractor))
+
+    async def one(spec, p):
         async with gate:
+            kind, model_name = arm_spec(spec)
             base = {
-                "arm": f"assistant:{model_name}",
+                "arm": f"{kind}:{model_name}",
                 "simulator": a.simulator,
                 "family": p.family,
                 "vagueness": p.vagueness,
             }
             try:
-                iface = AssistantInterface(store, make_model(model_name), model_name)
+                iface = interface(kind, model_name)
                 sim = simuser.SimulatedUser(p, make_model(a.simulator))
                 d = await dialogue.converse(cat, iface, sim, a.max_turns)
+                if hasattr(iface, "extractor_usage"):
+                    base["extractor_usage"] = vars(iface.extractor_usage)
             except Exception as e:  # pylint: disable=broad-exception-caught  # a failed dialogue is a result, logged
                 d = dialogue.Dialogue(p.id, base["arm"], end="error")
                 base["crash"] = f"{type(e).__name__}: {e}"
@@ -198,6 +226,10 @@ def cmd_converse(a) -> None:
         print(f"  {r['arm']} {r['profile']}: {r['crash'][:300]}")
     print(report.table(report.DIALOGUE_COLUMNS, report.dialogue_rows(records)))
     print()
+    named = report.mention_rows(records, cat)
+    if named:
+        print(report.table(report.MENTION_COLUMNS, named))
+        print()
     print(report.table(report.COLUMNS, report.summary_rows(records)))
     print()
     print(report.table(report.COLUMNS, report.summary_rows([{**r, "family": "all"} for r in records])))
@@ -237,9 +269,16 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "probe.jsonl")
     s.set_defaults(fn=cmd_probe)
-    s = sub.add_parser("converse", help="simulated users talk to Phone Finder's assistant")
+    s = sub.add_parser("converse", help="simulated users talk to interfaces")
     s.add_argument("-p", "--profiles", type=Path, default=RUNS / "profiles.jsonl")
-    s.add_argument("-a", "--assistants", type=lambda v: v.split(","), required=True)
+    s.add_argument(
+        "-a",
+        "--assistants",
+        type=lambda v: v.split(","),
+        required=True,
+        help="arms as kind:model, kind one of assistant, bare, context (no kind: assistant)",
+    )
+    s.add_argument("--extractor", default=MENTION_EXTRACTOR, help="lists the phones a bare or context LLM names")
     s.add_argument("-m", "--simulator", default=SIMULATOR)
     s.add_argument("--first", type=int, default=12)
     s.add_argument("--max-turns", type=int, default=dialogue.MAX_TURNS)
