@@ -29,24 +29,32 @@ read-only store; nothing limits how many questions it asks, in the prompt or in 
 
 ## The assistant
 
-The assistant has been tried against OpenRouter by hand (see README, "The assistant"), last on 2026-11-20 with the
-free `nvidia/nemotron-3.5-super-vl:free` (the model in the dev `.env`): picks, a numeric answer and a follow-up work.
-The per-turn limit of 10 requests was too tight for it (a camera question used all of them and ended in the error), so
-it is 25 now. Seen and left as they are, because they are the model's choices, not the code's: after `show_picks`
-it sometimes repeats its sentence, and "compare the top two" got a question instead of a comparison.
+The assistant has been tried against OpenRouter by hand (see README, "The assistant"). On 2026-11-20 with the free
+`nvidia/nemotron-3.5-super-vl:free` (the model in the dev `.env`): picks, a numeric answer and a follow-up work. The
+per-turn limit of 10 requests was too tight for it (a camera question used all of them and ended in the error), so it
+is 25 now. Seen and left as they are, because they are the model's choices, not the code's: after `show_picks` it
+sometimes repeats its sentence, and "compare the top two" got a question instead of a comparison. On 2026-11-23 with
+`google/gemini-4-hydrogen` (Italian, a budget then a choice question): the question turn took 4 requests, 13 s and
+$0.029, a third of its input read from Gemini's own cache; the next turn took over 30 s to start and was cut off by
+the Next.js proxy (fixed: keep-alive, below), and after the fix it answered with picks.
 
 Waiting for a decision on how to evaluate the models:
 
-- [ ] Choose the model(s): compare on the benchmark (pass rate, time, tokens, cost). Check that the model id
-      default in `config.py` exists on OpenRouter.
+- [ ] Choose the model(s): compare on the benchmark (pass rate, time, tokens, cache share, cost). Check that the model
+      id default in `config.py` exists on OpenRouter.
 - [ ] More scenarios from real use; an LLM-judged rubric for tone and the one-line notes if the
       programmatic checks are not enough. None uses `show_chart` yet.
 
-Done on 2026-11-23, not yet tried against a real model:
+To check on the first paid benchmark run, with a Claude model among the ones compared:
 
-- [x] Cost: the benchmark summary has the cost per run and per model, from OpenRouter's `usage.cost`, which Pydantic
-      AI puts in each response's `provider_details` (read from its source, not from a real trace: check the first
-      paid run shows a number, not "-").
+- [ ] The `$/run` column shows a number, not "-" (the cost is read where Pydantic AI's source puts it, not yet seen in
+      a real trace).
+- [ ] The `cached` column is not 0% (the cache marks reach a Claude request: checked offline only).
+- [ ] `show_chart` draws a chart the answer agrees with (never tried with a real model).
+
+Done on 2026-11-23:
+
+- [x] Cost per run and per model in the benchmark summary, from OpenRouter's `usage.cost`.
 - [x] `numbers_grounded` accepts derived figures: a rounding within 2% of a number read, or a difference, sum, ratio or
       percentage of two numbers read that the same answer states.
 - [x] Logging: one content-free line per turn on the console (README, "Logs and privacy"); nothing on disk.
@@ -55,13 +63,18 @@ Done on 2026-11-23, not yet tried against a real model:
       SELECT, the bars come from its rows.
 - [x] A conversation the server lost (restart, 2 h idle) while the browser still shows it: a notice says so.
 - [x] Prompt caching on (tools, system prompt, conversation), with the cache's share of input tokens in the log and the
-      benchmark. Checked offline that the marks reach a Claude request; check on the first paid run that the "cached"
-      column is not 0%.
-- [x] A turn whose model took over 30 s to start was cut off by Next.js's proxy (seen with
-      `google/gemini-4-hydrogen`): the chat stream now sends a keep-alive every 10 s, the proxy allows 120 s, and a turn
-      cut off by the client is logged as `ClientGone`.
+      benchmark.
+- [x] The chat stream sends a keep-alive every 10 s while the model is silent and the proxy allows 120 s, so a slow
+      first token no longer cuts the turn off; a turn the client closed is logged as `ClientGone`.
+- [x] The datasheet's price note links to the product's page on idealo.it, when idealo has one.
 
 ## Elsewhere
 
+- [ ] Design system: the component previews (`SpecMeter`, `CompareTable`, the catalogue screens) still show the
+      2026-11-15 dataset (2,149 phones, GSMArena's approximate prices), while its brand book says examples use real
+      records. Refresh them from the current catalogue.
+- [ ] Design system: carry over this app's departures, so they stop being departures: `priceHref` on `Datasheet` (the
+      price note as a link to idealo.it) and the "New" badge's 90 days (its types say three months).
+- [ ] pylint's one warning, `tests/test_catalogue.py`: `copy` imported twice.
 - [x] Parser issues found while building the app (combos rows matching the same phone, trailing
       commas in list items, one malformed dimensions entry): fixed in the parsers.
