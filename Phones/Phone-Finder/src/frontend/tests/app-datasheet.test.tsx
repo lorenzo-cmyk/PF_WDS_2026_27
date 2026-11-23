@@ -34,6 +34,12 @@ describe("DatasheetView", () => {
     expect(screen.getByRole("heading", { name: "Network combos" })).toBeTruthy();
   });
 
+  it("links the price to idealo.it when the backend gives its page", () => {
+    const url = "https://www.idealo.it/confronta-prezzi/1/acme-one.html";
+    render(<DatasheetView data={datasheet({ priceUrl: url })} />);
+    expect(screen.getByRole("link", { name: /Lowest price on idealo\.it/ }).getAttribute("href")).toBe(url);
+  });
+
   it("tells the chat which phone is open, and forgets it on leaving", () => {
     const { unmount } = render(<DatasheetView data={datasheet()} />);
     expect(chat.setPage).toHaveBeenCalledWith({ slug: "acme-one-1", name: "One" });

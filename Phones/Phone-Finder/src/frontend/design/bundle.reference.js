@@ -512,6 +512,20 @@
       p.note ? h('p', { className: 'pf-compare-note' }, p.note) : null);
   }
 
+  function BarChart(p) {
+    var bars = p.bars || [], top = Math.max.apply(null, bars.map(function (b) { return b.value; }).concat([0]));
+    return h('figure', { className: cx('pf-bars', p.className) },
+      h('figcaption', { className: 'pf-bars-title' }, p.title),
+      h('ol', { className: 'pf-bars-list' }, bars.map(function (b, i) {
+        var w = top > 0 && b.value > 0 ? Math.max(1, (b.value / top) * 100) : 0;
+        return h('li', { key: i, className: 'pf-bars-row' },
+          h('span', { className: 'pf-bars-label', title: b.label }, b.label),
+          h('span', { className: 'pf-bars-track', 'aria-hidden': true }, h('i', { style: { width: w + '%' } })),
+          h('span', { className: 'pf-bars-value' }, b.display));
+      })),
+      p.note ? h('p', { className: 'pf-bars-note' }, p.note) : null);
+  }
+
   function ChatComposer(p) {
     var st = React.useState(p.defaultValue || ''), value = p.value != null ? p.value : st[0];
     function set(v) { if (p.value == null) st[1](v); if (p.onChange) p.onChange(v); }
@@ -531,6 +545,6 @@
 
   window.PhoneFinder = Object.assign(window.PhoneFinder || {}, {
     Button: Button, Badge: Badge, SearchField: SearchField, Select: Select, Chip: Chip, RangeSlider: RangeSlider, CheckboxList: CheckboxList, Switch: Switch, SegmentedControl: SegmentedControl, FilterSection: FilterSection, FilterField: FilterField, FilterPanel: FilterPanel, ActiveFilters: ActiveFilters, FilterSheet: FilterSheet, PhoneCard: PhoneCard, Pagination: Pagination, EmptyState: EmptyState,
-    Datasheet: Datasheet, NetworkCombos: NetworkCombos, ChatWelcome: ChatWelcome, ChatLauncher: ChatLauncher, ChatPanel: ChatPanel, ChatMessage: ChatMessage, ChatQuestion: ChatQuestion, CompareTable: CompareTable, ChatComposer: ChatComposer, PhoneTable: PhoneTable, SpecMeter: SpecMeter
+    Datasheet: Datasheet, NetworkCombos: NetworkCombos, ChatWelcome: ChatWelcome, ChatLauncher: ChatLauncher, ChatPanel: ChatPanel, ChatMessage: ChatMessage, ChatQuestion: ChatQuestion, CompareTable: CompareTable, BarChart: BarChart, ChatComposer: ChatComposer, PhoneTable: PhoneTable, SpecMeter: SpecMeter
   });
 })();

@@ -18,9 +18,11 @@ class FakeAssistant:
     def __init__(self, events=None):
         self.events = events or [{"type": "text", "delta": "hi"}, {"type": "done", "suggestions": []}]
         self.convs = []
+        self.delay = 0.0  # seconds before the first event: a model slow to start
 
     async def run(self, conv, turn):
         self.convs.append(conv)
+        await asyncio.sleep(self.delay)
         for e in self.events:
             yield e
 
@@ -123,3 +125,30 @@ def test_the_openapi_module_writes_the_schema(monkeypatch, capsys):
     runpy.run_module("app.openapi", run_name="__main__")
     assert json.loads(written["openapi.json"])["info"]["title"] == "Phone Finder API"
     assert "wrote" in capsys.readouterr().out
+
+
+def test_a_conversation_the_server_lost_is_announced(llm):
+    """The browser resumes a thread the server no longer has (restart, idle): a notice first, then the answer."""
+    c, _ = llm
+    ev = sse(c.post("/api/chat", json={"text": "and the cheaper one?", "session": "z" * 24, "resume": True}))
+    assert ev[0] == {"type": "notice", "message": main.FORGOTTEN} and ev[-1]["type"] == "done"
+
+
+def test_a_new_or_known_conversation_has_no_notice(llm):
+    c, fake = llm
+    fake.events = [{"type": "done"}]
+    first = sse(c.post("/api/chat", json={"text": "hi", "session": "k" * 24}))
+    fake.convs[0].messages.append("a turn")  # what the real assistant keeps after a turn
+    again = sse(c.post("/api/chat", json={"text": "more", "session": "k" * 24, "resume": True}))
+    assert first == again == [{"type": "done"}]
+
+
+def test_a_slow_turn_keeps_the_connection_alive(llm, monkeypatch):
+    """While the model has sent nothing yet, comment lines keep idle-dropping proxies from closing the stream; they
+    are not events."""
+    c, fake = llm
+    fake.delay = 0.12
+    monkeypatch.setattr(main, "KEEPALIVE_S", 0.02)
+    resp = c.post("/api/chat", json={"text": "hi", "session": "w" * 24})
+    assert resp.text.startswith(": keep-alive\n\n") and resp.text.count(": keep-alive") >= 2
+    assert [e["type"] for e in sse(resp)] == ["text", "done"]

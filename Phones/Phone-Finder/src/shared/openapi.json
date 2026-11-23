@@ -892,6 +892,18 @@
       ],
       "title": "Pricenote"
      },
+     "priceUrl": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priceurl",
+      "description": "The page on idealo.it of the product the price comes from; absent when there is none"
+     },
      "glance": {
       "items": {
        "$ref": "#/components/schemas/Meter"

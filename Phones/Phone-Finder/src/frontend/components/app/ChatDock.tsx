@@ -5,6 +5,7 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
+  BarChart,
   Button,
   ChatComposer,
   ChatLauncher,
@@ -121,6 +122,7 @@ function Item({ it, openPhone }: { it: ThreadItem; openPhone: (href: string, e?:
       />
     );
   }
+  if (it.kind === "chart") return <BarChart title={it.data.title} bars={it.data.bars} note={it.data.note} />;
   if (it.kind === "table") {
     return (
       <PhoneTable

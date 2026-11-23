@@ -110,21 +110,55 @@ def text_contains_sql(run, arg, store):
     return want in _nums(text) or want in text, f"expected {want}"
 
 
+def _rounds_to(x: float, n: str) -> bool:
+    """`n` is `x` written with n's decimals, or rounded to the tens, hundreds or thousands n ends in when that
+    moves it by 2% at most ("about 5,000 mAh" for 4,980, not for 4,700)."""
+    v = float(n)
+    dec = len(n.split(".")[1]) if "." in n else 0
+    if round(x, dec) == v:
+        return True
+    return (
+        dec == 0
+        and v != 0
+        and abs(x - v) <= 0.02 * abs(v)
+        and any(v % p == 0 and round(x / p) * p == v for p in (10, 100, 1000))
+    )
+
+
+def _derived(n: str, rounded_from: set[float], operands: set[float]) -> bool:
+    """A figure worked out from what the assistant read: one grounded number rounded, or the difference, sum,
+    ratio or percentage difference of two grounded numbers that the same answer states."""
+    if any(_rounds_to(x, n) for x in rounded_from):
+        return True
+    for a in operands:
+        for b in operands:
+            if a == b:
+                continue
+            if _rounds_to(abs(a - b), n) or _rounds_to(a + b, n):
+                return True
+            if b and (_rounds_to(a / b, n) or _rounds_to(a / b * 100, n) or _rounds_to(abs(a - b) / b * 100, n)):
+                return True
+    return False
+
+
 def numbers_grounded(run, arg, store):
     """Every number in the assistant's text appears in what it read (tool results), in the user's
-    messages or in the catalogue size. Small whole numbers (counts of things) are ignored."""
+    messages or in the catalogue size, or is worked out from them (see `_derived`): "500 mAh more" passes
+    when the answer also states the two capacities. Small whole numbers (counts of things) are ignored."""
     ok_nums: set[str] = set()
     for t in run.turns:
         ok_nums |= _nums(t["user"])
         for c in t["tool_calls"]:
             ok_nums |= _nums(str(c.get("result", ""))) | _nums(str(c.get("args", "")))
     ok_nums |= _nums(str(run.catalogue_size))
+    grounded = {float(x) for x in ok_nums}
     bad = []
     for t in run.turns:
-        for n in _nums(t["text"]):
-            if n in ok_nums or (n.isdigit() and int(n) < 10):
+        said = _nums(t["text"])
+        operands = {float(x) for x in said if x in ok_nums}
+        for n in said:
+            if n in ok_nums or (n.isdigit() and int(n) < 10) or _derived(n, grounded, operands):
                 continue
-            # a derived value is allowed only when a tool result holds it after rounding
             bad.append(n)
     return not bad, "ungrounded: " + ", ".join(sorted(set(bad))[:8])
 

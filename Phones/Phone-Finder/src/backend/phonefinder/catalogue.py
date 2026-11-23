@@ -450,6 +450,7 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
         **({"new": True} if is_new(ph) else {}),
         "fullName": ph.rec["name"],
         "priceNote": price_note(ph),
+        **({"priceUrl": ph.price.url} if ph.price and ph.price.url else {}),
         "glance": glance(cat, ph),
         "catalogueSize": f"{len(cat.phones):,}",
         "groups": groups,

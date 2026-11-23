@@ -42,6 +42,11 @@ describe("sendChat", () => {
     expect(got.map((e) => (e.type === "text" ? e.delta : e.type))).toEqual(["one", "two", "done"]);
   });
 
+  it("skips the server's keep-alive comments", async () => {
+    stream([sse({ type: "typing" }), ": keep-alive\n\n", ": keep-alive\n\n" + sse({ type: "done" })]);
+    expect((await run()).map((e) => e.type)).toEqual(["typing", "done"]);
+  });
+
   it("finishes quietly on an error event", async () => {
     stream([sse({ type: "error", message: "boom" })]);
     expect(await run()).toEqual([{ type: "error", message: "boom" }]);

@@ -9,6 +9,7 @@ import {
   UNREACHABLE,
   type ChatEvent,
   type ChatRequest,
+  type ChartEvent,
   type CombosEvent,
   type CompareEvent,
   type MeterEvent,
@@ -34,7 +35,8 @@ export type ThreadItem =
   | { kind: "compare"; id: string; turn: string; data: CompareEvent }
   | { kind: "table"; id: string; turn: string; data: TableEvent }
   | { kind: "meter"; id: string; turn: string; data: MeterEvent }
-  | { kind: "combos"; id: string; turn: string; data: CombosEvent };
+  | { kind: "combos"; id: string; turn: string; data: CombosEvent }
+  | { kind: "chart"; id: string; turn: string; data: ChartEvent };
 
 interface ChatState {
   open: boolean;
@@ -198,6 +200,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       switch (e.type) {
         case "typing":
           break;
+        case "notice": {
+          // Its own message, above the reply being typed.
+          const note: ThreadItem = { kind: "assistant", id: uid(), turn, text: e.message };
+          const before = current;
+          setItems((list) => {
+            const at = list.findIndex((i) => i.id === before);
+            return at < 0 ? [...list, note] : [...list.slice(0, at), note, ...list.slice(at)];
+          });
+          break;
+        }
         case "text":
           patchCurrent((i) => ({ ...i, typing: false, text: i.text + e.delta }));
           break;
@@ -208,7 +220,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         case "compare":
         case "table":
         case "meter":
-        case "combos": {
+        case "combos":
+        case "chart": {
           const item: ThreadItem =
             e.type === "question"
               ? { kind: "question", id: uid(), turn, q: e }
@@ -218,7 +231,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                   ? { kind: "table", id: uid(), turn, data: e }
                   : e.type === "meter"
                     ? { kind: "meter", id: uid(), turn, data: e }
-                    : { kind: "combos", id: uid(), turn, data: e };
+                    : e.type === "chart"
+                      ? { kind: "chart", id: uid(), turn, data: e }
+                      : { kind: "combos", id: uid(), turn, data: e };
           setItems((list) => [...dropEmpty(list), item]);
           current = null; // later text starts a new message below
           break;
@@ -257,6 +272,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     (req: ChatRequest, list: ThreadItem[]): ChatRequest => ({
       ...req,
       session: currentSession(),
+      // An earlier turn got an answer, which the server may have lost since (restart, idle). A turn that only failed
+      // left nothing on the server, so it does not count.
+      resume: list.slice(0, -1).some((i) => i.kind !== "user" && !(i.kind === "assistant" && i.error)),
       context: { slug: page?.slug, lastPicks: lastPicks(list) },
     }),
     [page, lastPicks],

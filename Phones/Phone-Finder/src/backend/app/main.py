@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
 import math
 import re
 from contextlib import asynccontextmanager
@@ -27,11 +29,26 @@ from .schemas import Card, CatalogueResponse, ChatInfo, Datasheet, Health
 from .sessions import Sessions
 
 config.require_dataset()
+
+# The assistant's log (one line per turn, errors) goes to the console next to uvicorn's: nothing is written to disk.
+_log = logging.getLogger("phonefinder")
+if not _log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    _log.addHandler(_h)
+    _log.setLevel(logging.INFO)
 state: dict[str, Any] = {}
 MAX_BODY = 16_000  # bytes per chat request
 SESSION_ID = re.compile(r"[A-Za-z0-9-]{20,64}")
 MAX_CARDS = 50  # slugs per /api/cards request
 MAX_PARALLEL_TURNS = 4  # few users: a small cap is enough
+# A comment line on the chat stream while nothing else is sent (the model thinking before its first token): a proxy
+# that drops idle connections (Next.js's, after 30 s by default) keeps this one open. The browser ignores it.
+KEEPALIVE_S = 10
+FORGOTTEN = (
+    "I was restarted, or this chat sat idle for too long: I no longer remember the messages above, "
+    "so I'm answering this one on its own."
+)
 
 
 @asynccontextmanager
@@ -181,6 +198,9 @@ async def turn_events(turn: Turn) -> AsyncIterator[dict]:
             yield {"type": "error", "message": "The assistant is busy. Try again in a moment."}
             return
         try:
+            # The browser still shows earlier turns the server no longer has (a restart, or 2 h idle): say so.
+            if turn.resume and not conv.messages:
+                yield {"type": "notice", "message": FORGOTTEN}
             async for ev in assistant.run(conv, turn):
                 yield ev
         finally:
@@ -203,10 +223,31 @@ async def chat_sse(request: Request) -> StreamingResponse:
         raise HTTPException(422, "The request is not valid") from None
 
     async def gen():
-        async for ev in turn_events(turn):
-            if await request.is_disconnected():
-                break
-            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        events = turn_events(turn)
+        pending: asyncio.Task | None = None
+        try:
+            while True:
+                if pending is None:
+                    pending = asyncio.ensure_future(anext(events))
+                done, _ = await asyncio.wait({pending}, timeout=KEEPALIVE_S)
+                if await request.is_disconnected():
+                    break
+                if not done:
+                    yield ": keep-alive\n\n"
+                    continue
+                try:
+                    ev = pending.result()
+                except StopAsyncIteration:
+                    break
+                pending = None
+                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        finally:
+            # A client gone mid-turn: stop the turn (and its model request) instead of leaving it running.
+            if pending is not None and not pending.done():
+                pending.cancel()
+                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                    await pending
+            await events.aclose()
 
     return StreamingResponse(
         gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

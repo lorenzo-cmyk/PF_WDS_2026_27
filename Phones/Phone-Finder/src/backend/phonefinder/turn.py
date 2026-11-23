@@ -1,7 +1,7 @@
 """The chat request, validated. One model for every way in (SSE, WebSocket, scripts), so a malformed
 body is refused at the door and the assistant only ever sees well-formed turns.
 
-    {"session": "...", "text": "...", "answer": {"questionId", "value", "context"},
+    {"session": "...", "resume": true, "text": "...", "answer": {"questionId", "value", "context"},
      "context": {"slug", "lastPicks"}}
 """
 
@@ -34,6 +34,8 @@ class PageContext(BaseModel):
 class Turn(BaseModel):
     model_config = ConfigDict(extra="ignore")
     session: str | None = Field(None, max_length=200)
+    # The browser's thread already holds earlier turns of this conversation (it may outlive the server's copy).
+    resume: bool = False
     text: str | None = None
     answer: Answer | None = None
     context: PageContext = Field(default_factory=PageContext)

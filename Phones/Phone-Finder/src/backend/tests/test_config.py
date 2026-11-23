@@ -43,3 +43,48 @@ def test_without_prices_there_is_no_catalogue(tmp_path, monkeypatch):
     (tmp_path / "2026-11-20" / "products.jsonl").write_text("")
     (tmp_path / "2026-11-20" / "matches.jsonl").write_text("")
     assert not config.missing_prices(tmp_path)
+
+
+def test_providers_are_asked_not_to_train_and_optionally_not_to_retain(monkeypatch):
+    monkeypatch.setattr(config, "ZDR", False)
+    s = agent.make_model("some/model", "sk-test").settings
+    assert s["openrouter_provider"] == {"data_collection": config.DATA_COLLECTION}
+    assert s["openrouter_usage"] == {"include": True}  # the cost of each request comes back with it
+    # prompt caching: tools, the fixed system prompt, and the conversation (applied where the model supports it)
+    assert s["openrouter_cache_tool_definitions"] is s["openrouter_cache_instructions"] is True
+    assert s["openrouter_cache_messages"] is True
+    monkeypatch.setattr(config, "ZDR", True)
+    assert agent.make_model("some/model", "sk-test").settings["openrouter_provider"]["zdr"] is True
+
+
+@pytest.mark.parametrize("model,marks", [("anthropic/claude-sonnet-4.5", 3), ("openai/gpt-5", 0)])
+def test_cache_breakpoints_reach_the_request_where_the_model_takes_them(monkeypatch, store, model, marks):
+    """On a Claude model the request marks the last tool, the system prompt and the last message for caching;
+    a model that caches on its own gets no marks. The request never leaves: a fake transport records it."""
+    import json
+
+    import httpx2
+    from pydantic_ai.providers.openrouter import OpenRouterProvider
+
+    sent = []
+
+    def record(request):
+        sent.append(json.loads(request.content))
+        return httpx2.Response(500)
+
+    real = OpenRouterProvider.__init__
+
+    def offline(self, **kw):
+        real(self, **{**kw, "http_client": httpx2.AsyncClient(transport=httpx2.MockTransport(record))})
+
+    monkeypatch.setattr(OpenRouterProvider, "__init__", offline)
+    agent.Assistant(store, model_name=model, api_key="sk-test", limits={"request_limit": 1}).run_sync(
+        agent.Conversation(), "hi"
+    )
+    body = sent[0]
+    assert json.dumps(body).count("cache_control") == marks
+    if marks:
+        assert "cache_control" in body["tools"][-1]
+        assert "cache_control" in json.dumps(body["messages"][0]) and "cache_control" in json.dumps(
+            body["messages"][-1]
+        )

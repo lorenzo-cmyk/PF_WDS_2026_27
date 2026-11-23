@@ -156,6 +156,9 @@ class Datasheet(BaseModel):
     price: str | None = None
     new: bool | None = Field(None, description="True when released in the last 90 days; absent otherwise")
     priceNote: str | None = None
+    priceUrl: str | None = Field(
+        None, description="The page on idealo.it of the product the price comes from; absent when there is none"
+    )
     glance: list[Meter]
     catalogueSize: str
     groups: list[Group]

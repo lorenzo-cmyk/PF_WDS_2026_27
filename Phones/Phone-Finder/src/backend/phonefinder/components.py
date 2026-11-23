@@ -5,7 +5,7 @@ cells, slider scales and histograms, meters, combos) is filled in here from the 
 number on screen is never typed by the model. Each builder returns one chat event, the same
 events the scripted stub speaks, so the frontend renders them with the design system's
 components: PhoneCard, ChatQuestion (RangeSlider / choices), CompareTable, PhoneTable,
-SpecMeter, NetworkCombos.
+SpecMeter, NetworkCombos, BarChart (whose bars come from a query the assistant writes, run here).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, card_of
 RangeField = Literal["price", "battery", "screen", "weight"]
 Feature = Literal["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
 SortKey = Literal["released", "price", "battery", "screen", "weight", "ram", "storage", "charging", "refresh"]
+ChartUnit = Literal["eur", "mAh", "g", "inches", "W", "Hz", "GB", "MP", "percent", "count"]
 
 
 class UiError(ValueError):
@@ -303,3 +304,46 @@ def compare_event(phones: list[Phone]) -> dict:
         "rows": rows,
         "note": "Prices are the lowest on idealo.it. RAM and storage are the largest configuration.",
     }
+
+
+MIN_BARS, MAX_BARS = 2, 12
+MAX_CHART_LABEL = 40
+
+
+def _chart_value(v: float, unit: ChartUnit) -> str:
+    """The bar's value as the app writes it: units with a space, euros in whole units, thousands with a comma."""
+    if unit == "eur":
+        return fmt.eur(v)
+    if unit == "inches":
+        return fmt.num(round(v, 2)) + '"'
+    if unit == "percent":
+        return fmt.num(round(v, 1)) + "%"
+    if unit == "count":
+        return fmt.num(round(v, 1))
+    return f"{fmt.num(round(v, 1) if unit in ('g', 'GB') else round(v))} {unit}"
+
+
+def chart_event(store: Any, title: str, sql: str, unit: ChartUnit, note: str | None = None) -> dict:
+    """A bar chart of one query's result: the first column labels the bars, the second gives their values. The
+    query runs here, on the same read-only store, so every number on the bars comes from the data."""
+    title = (title or "").strip()
+    if not title:
+        raise UiError("show_chart needs a title that says what the bars measure, e.g. 'Average lowest price by brand'.")
+    r = store.query(sql, max_rows=MAX_BARS + 1)
+    if r.error:
+        raise UiError(f"The chart's query failed: {r.error}")
+    if len(r.columns) != 2:
+        raise UiError(f"The chart's query must return two columns, a label then a number; it returned {r.columns}.")
+    rows = r.rows
+    if r.truncated or len(rows) > MAX_BARS or len(rows) < MIN_BARS:
+        raise UiError(f"A chart shows {MIN_BARS} to {MAX_BARS} bars; the query returned {r.total or len(rows)} rows.")
+    bars = []
+    for label, v in rows:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+            raise UiError(f"Every bar needs a number of zero or more; {label!r} has {v!r}. Filter out NULLs.")
+        text = "Not listed" if label is None else str(label).strip()[:MAX_CHART_LABEL]
+        bars.append({"label": text, "value": float(v), "display": _chart_value(float(v), unit)})
+    ev: dict[str, Any] = {"type": "chart", "title": title[:80], "bars": bars}
+    if note and note.strip():
+        ev["note"] = note.strip()[:200]
+    return ev

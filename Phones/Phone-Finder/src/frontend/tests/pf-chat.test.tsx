@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  BarChart,
   ChatComposer,
   ChatLauncher,
   ChatMessage,
@@ -243,6 +244,40 @@ describe("CompareTable", () => {
   it("copes with nothing", () => {
     render(<CompareTable phones={undefined as never} rows={undefined as never} />);
     expect(screen.getByRole("region", { name: "Comparison" })).toBeTruthy();
+  });
+});
+
+describe("BarChart", () => {
+  it("draws bars from zero against the largest value, with the title, the values and the note", () => {
+    const { container } = render(
+      <BarChart
+        title="Average price by brand"
+        note="Lowest price on idealo.it"
+        bars={[
+          { label: "Apple", value: 800, display: "€800" },
+          { label: "Fairphone", value: 400, display: "€400" },
+          { label: "Tiny", value: 1, display: "€1" },
+          { label: "Free", value: 0, display: "€0" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Average price by brand").tagName).toBe("FIGCAPTION");
+    const widths = Array.from(container.querySelectorAll<HTMLElement>(".pf-bars-track i")).map((i) => i.style.width);
+    expect(widths).toEqual(["100%", "50%", "1%", "0%"]); // a tiny value still shows; zero shows nothing
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Apple€800",
+      "Fairphone€400",
+      "Tiny€1",
+      "Free€0",
+    ]);
+    expect(screen.getByTitle("Fairphone")).toBeTruthy();
+    expect(screen.getByText("Lowest price on idealo.it")).toBeTruthy();
+  });
+
+  it("copes with nothing", () => {
+    const { container } = render(<BarChart title="Empty" bars={undefined as never} />);
+    expect(container.querySelectorAll("li").length).toBe(0);
+    expect(container.querySelector(".pf-bars-note")).toBeNull();
   });
 });
 

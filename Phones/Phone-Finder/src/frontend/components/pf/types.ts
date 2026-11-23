@@ -225,6 +225,8 @@ export interface DatasheetGroup {
 }
 export interface DatasheetProps extends Phone {
   priceNote?: string | null;
+  /** Where the price comes from (the product's page on idealo.it): the note links there, in a new tab. */
+  priceHref?: string | null;
   loading?: boolean;
   groups: DatasheetGroup[];
   glance?: SpecMeterProps[];
@@ -294,6 +296,22 @@ export interface CompareTableProps {
   rows: CompareRow[];
   note?: string;
   onOpen?: (phone: ComparePhone, e: React.MouseEvent) => void;
+  className?: string;
+}
+export interface BarChartBar {
+  label: string;
+  /** Draws the bar: from zero, against the largest value. */
+  value: number;
+  /** The value as written, with its unit: "€412", "5,100 mAh". */
+  display: string;
+}
+export interface BarChartProps {
+  /** What the bars measure, e.g. "Average lowest price by brand" */
+  title: string;
+  /** Two to twelve, in the order to draw */
+  bars: BarChartBar[];
+  /** What was counted, e.g. "Phones with a 120 Hz screen" */
+  note?: string;
   className?: string;
 }
 export interface ChatComposerProps {
