@@ -209,7 +209,7 @@ describe("ChatDock: the thread", () => {
   it("shows a phone's versions on idealo.it, its name opening the datasheet", async () => {
     installFetch();
     mount({ items });
-    const card = screen.getByRole("region", { name: "Versions on idealo.it" }).closest(".app-chat-versions");
+    const card = screen.getByRole("region", { name: "Versions on idealo.it" }).closest(".pf-versions-card");
     expect(card).toBeTruthy();
     const line = within(card as HTMLElement)
       .getByText("512 GB · 8 GB RAM")

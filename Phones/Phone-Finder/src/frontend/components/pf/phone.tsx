@@ -1,5 +1,5 @@
 "use client";
-// PhoneCard, PhoneTable, Pagination, EmptyState, SpecMeter, NetworkCombos and Datasheet,
+// PhoneCard, PhoneTable, Pagination, EmptyState, SpecMeter, NetworkCombos, PriceVersions, VersionsCard and Datasheet,
 // ported from design/bundle.reference.js: same markup, classes and behaviour.
 /* eslint-disable @next/next/no-img-element -- the dataset's pictures are served by the backend and shown as they are */
 import { Fragment, useState, type ReactNode } from "react";
@@ -7,9 +7,9 @@ import { cx, icons, linkProps } from "./base";
 import { Badge, Button } from "./controls";
 import type {
   Capabilities,
-  DatasheetListing,
+  VersionListing,
   DatasheetProps,
-  DatasheetVersion,
+  PhoneVersion,
   EmptyStateProps,
   NetworkCombosProps,
   PaginationProps,
@@ -18,6 +18,7 @@ import type {
   Spec,
   SpecMeterProps,
   SortState,
+  VersionsCardProps,
 } from "./types";
 
 const SPEC_ROWS: [keyof NonNullable<PhoneCardProps["specs"]>, string][] = [
@@ -420,7 +421,7 @@ function anchor(s: string) {
 export const VERSIONS_SHOWN = 4;
 
 /** A configuration's products: each one's lowest price and offers, linked to its page on idealo.it (in a new tab). */
-function Listings({ items }: { items: DatasheetListing[] }) {
+function Listings({ items }: { items: VersionListing[] }) {
   return (
     <ul className="pf-listing-list">
       {items.map((l, i) => {
@@ -448,7 +449,7 @@ function Listings({ items }: { items: DatasheetListing[] }) {
 }
 
 /** A configuration: its lowest price; tapped, its products open below it. */
-function VersionRow({ v }: { v: DatasheetVersion }) {
+function VersionRow({ v }: { v: PhoneVersion }) {
   const body = (
     <>
       <span className="pf-version-label">{v.label}</span>
@@ -478,7 +479,7 @@ function VersionRow({ v }: { v: DatasheetVersion }) {
 
 /** Under the price: the memory configurations, each with its lowest price on idealo.it; past the first few, behind a
  * disclosure. */
-export function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
+export function PriceVersions({ versions }: { versions?: PhoneVersion[] }) {
   if (!versions || !versions.length) return null;
   let head = versions.slice(0, VERSIONS_SHOWN);
   let rest = versions.slice(VERSIONS_SHOWN);
@@ -493,7 +494,7 @@ export function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
     head = versions;
     rest = [];
   }
-  const list = (items: DatasheetVersion[]) => (
+  const list = (items: PhoneVersion[]) => (
     <ul className="pf-version-list">
       {items.map((v, i) => (
         <VersionRow key={i} v={v} />
@@ -511,6 +512,25 @@ export function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
         </details>
       ) : null}
     </section>
+  );
+}
+
+/** The same list in the chat, on a card of its own; the phone's name opens its datasheet. */
+export function VersionsCard(p: VersionsCardProps) {
+  const name = p.brand + " " + p.name;
+  return (
+    <div className={cx("pf-versions-card", p.className)}>
+      <p className="pf-versions-card-name">
+        {p.href ? (
+          <a href={p.href} onClick={p.onOpen}>
+            {name}
+          </a>
+        ) : (
+          name
+        )}
+      </p>
+      <PriceVersions versions={p.versions} />
+    </div>
   );
 }
 

@@ -109,7 +109,26 @@ export interface PaginationProps { page: number; pageCount: number; perPage?: nu
 export declare function Pagination(props: PaginationProps): React.ReactElement;
 export interface DatasheetRow { label: string; value?: string | null }
 export interface DatasheetGroup { title: string; rows?: DatasheetRow[]; /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode }
-export interface DatasheetProps extends Phone { /** Under the price, e.g. "Lowest price on idealo.it, 23 Nov 2026 · 8 offers" */ priceNote?: string; /** The phone's page on idealo.it: makes the price note a link, opened in a new tab */ priceHref?: string; /** Skeleton of the same layout */ loading?: boolean; groups: DatasheetGroup[]; glance?: SpecMeterProps[]; catalogueSize?: string; onBack?: () => void; className?: string }
+/** One idealo product of a configuration (a colour, an edition); its offers are on its page on idealo.it. */
+export interface VersionListing { name: string; price: string; /** "43 offers" */ offers: string; /** Its page on idealo.it: the line links there, in a new tab */ href?: string }
+/** One memory configuration of a phone, priced on idealo.it; or the listings whose configuration is unknown ("Other listings"). */
+export interface PhoneVersion {
+  /** "256 GB · 8 GB RAM", or "Other listings" */
+  label: string;
+  /** The lowest price of its listings; absent when idealo.it does not sell it */
+  price?: string;
+  /** "5 listings on idealo.it"; with no price "Not on idealo.it" or "No listing matched" */
+  detail: string;
+  /** The line holding the phone's cheapest product, where the price above comes from: never hidden behind "N more" */
+  source?: boolean;
+  /** Its products, cheapest first: tapping the line shows them */
+  listings?: VersionListing[];
+}
+export interface PriceVersionsProps { versions?: PhoneVersion[]; className?: string }
+export declare function PriceVersions(props: PriceVersionsProps): React.ReactElement | null;
+export interface VersionsCardProps { brand: string; name: string; /** The phone's datasheet: makes the name a link */ href?: string; /** Client-side routing; modified clicks fall through to the browser */ onOpen?: (e: React.MouseEvent) => void; versions?: PhoneVersion[]; className?: string }
+export declare function VersionsCard(props: VersionsCardProps): React.ReactElement;
+export interface DatasheetProps extends Phone { /** Under the price, e.g. "Lowest price on idealo.it, 23 Nov 2026 · 8 offers" */ priceNote?: string; /** The phone's page on idealo.it: makes the price note a link, opened in a new tab */ priceHref?: string; /** The memory configurations priced on idealo.it, listed under the price note (see `PriceVersions`) */ versions?: PhoneVersion[]; /** Skeleton of the same layout */ loading?: boolean; groups: DatasheetGroup[]; glance?: SpecMeterProps[]; catalogueSize?: string; onBack?: () => void; className?: string }
 export declare function Datasheet(props: DatasheetProps): React.ReactElement;
 export interface ChatLauncherProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { floating?: boolean }
 export declare function ChatLauncher(props: ChatLauncherProps): React.ReactElement;
@@ -143,4 +162,4 @@ export interface BarChartProps {
 export declare function BarChart(props: BarChartProps): React.ReactElement;
 export interface ChatComposerProps { value?: string; defaultValue?: string; onChange?: (value: string) => void; onSend?: (text: string) => void; suggestions?: string[]; placeholder?: string; disabled?: boolean; className?: string }
 export declare function ChatComposer(props: ChatComposerProps): React.ReactElement;
-declare global { interface Window { PhoneFinder: { Button: typeof Button; Badge: typeof Badge; SearchField: typeof SearchField; Select: typeof Select; Chip: typeof Chip; RangeSlider: typeof RangeSlider; CheckboxList: typeof CheckboxList; Switch: typeof Switch; SegmentedControl: typeof SegmentedControl; FilterSection: typeof FilterSection; FilterField: typeof FilterField; FilterPanel: typeof FilterPanel; ActiveFilters: typeof ActiveFilters; FilterSheet: typeof FilterSheet; EmptyState: typeof EmptyState; PhoneCard: typeof PhoneCard; PhoneTable: typeof PhoneTable; SpecMeter: typeof SpecMeter; NetworkCombos: typeof NetworkCombos; ChatQuestion: typeof ChatQuestion; CompareTable: typeof CompareTable; BarChart: typeof BarChart; Pagination: typeof Pagination; Datasheet: typeof Datasheet; ChatLauncher: typeof ChatLauncher; ChatPanel: typeof ChatPanel; ChatWelcome: typeof ChatWelcome; ChatMessage: typeof ChatMessage; ChatComposer: typeof ChatComposer } } }
+declare global { interface Window { PhoneFinder: { Button: typeof Button; Badge: typeof Badge; SearchField: typeof SearchField; Select: typeof Select; Chip: typeof Chip; RangeSlider: typeof RangeSlider; CheckboxList: typeof CheckboxList; Switch: typeof Switch; SegmentedControl: typeof SegmentedControl; FilterSection: typeof FilterSection; FilterField: typeof FilterField; FilterPanel: typeof FilterPanel; ActiveFilters: typeof ActiveFilters; FilterSheet: typeof FilterSheet; EmptyState: typeof EmptyState; PhoneCard: typeof PhoneCard; PhoneTable: typeof PhoneTable; SpecMeter: typeof SpecMeter; NetworkCombos: typeof NetworkCombos; ChatQuestion: typeof ChatQuestion; CompareTable: typeof CompareTable; BarChart: typeof BarChart; Pagination: typeof Pagination; Datasheet: typeof Datasheet; PriceVersions: typeof PriceVersions; VersionsCard: typeof VersionsCard; ChatLauncher: typeof ChatLauncher; ChatPanel: typeof ChatPanel; ChatWelcome: typeof ChatWelcome; ChatMessage: typeof ChatMessage; ChatComposer: typeof ChatComposer } } }

@@ -221,7 +221,7 @@ to quote. Unknown slugs, out-of-range counts and a query of the wrong shape go b
 | `show_table` (≤10 phones)                                               | `table`            | `PhoneTable`            |
 | `show_meter` (price, battery, screen, weight)                           | `meter`            | `SpecMeter`             |
 | `show_combos`                                                           | `combos`           | `NetworkCombos`         |
-| `show_versions` (one phone; optionally `storage_gb`, `ram_gb`)          | `versions`         | `PriceVersions` (app)   |
+| `show_versions` (one phone; optionally `storage_gb`, `ram_gb`)          | `versions`         | `VersionsCard`          |
 | `show_chart` (a SELECT: label, value; 2–12 rows)                        | `chart`            | `BarChart`              |
 | `ask_range`, `ask_choice` (ends the turn)                               | `question`         | `ChatQuestion`          |
 | `suggest_followups`                                                     | `done.suggestions` | `ChatComposer` chips    |
@@ -313,7 +313,7 @@ cd src/backend && uv run python -m phonefinder.regression run -m anthropic/claud
   `build`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
   `bundle.css` to `app/styles/components.css`. No Tailwind; `app/styles/app.css` holds page layout and uses
   tokens only.
-- `components/pf/`: the design system's 29 components ported to typed React (plus `Plate`, the picture or brand plate they share), same markup, classes and focus rules.
+- `components/pf/`: the design system's 31 components ported to typed React (plus `Plate`, the picture or brand plate they share), same markup, classes and focus rules.
 - `components/app/`: the surfaces: `Catalogue`, `Filters`, `DatasheetView`, `ChatProvider` (one
   conversation across pages, kept in sessionStorage), `ChatDock`, `AppShell` (`.pf-with-chat`).
 - `lib/filters.ts`: catalogue state in the URL, section summaries, active-filter tags, slider settings
@@ -325,15 +325,11 @@ cd src/backend && uv run python -m phonefinder.regression run -m anthropic/claud
 ### The design system's version
 
 The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"). `design/`
-was copied from it on 2026-11-15 (commit `49f0fae`) and last updated from it on 2026-11-23 (version `1795466625-fc37`):
-`tokens.json`, `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's `components/bundle.js`) are byte for
-byte the artifact's, and `BRAND.md` is its `README.md`. That version took over what had been this app's departures (a
-`new` flag on `Phone` for phones released in the last 90 days, with its badge on cards and datasheets; a `priceHref` on
-`Datasheet` that makes the price note a link to idealo.it) and refreshed every preview from the current catalogue, so
-the app then followed the design system with no departures. The datasheet's own "Price" row (Misc) stays GSMArena's list
-price.
-
-One departure since: `Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
-(`PriceVersions` in `components/pf/phone.tsx`, styled in `app/styles/app.css` with tokens only); the chat shows the
-same list for the assistant's `show_versions`, on a card (`.app-chat-versions`). Take it into the design system before
-the next update from it, or it will have to be carried over by hand.
+was copied from it on 2026-11-15 (commit `49f0fae`) and last updated from it on 2026-11-24 (version `1795552604-6474`): `tokens.json`,
+`bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's `components/bundle.js`) are byte for byte the
+artifact's, and `BRAND.md` is its `README.md`. That update took over what had been this app's last departure:
+`Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
+with `PriceVersions`, and `VersionsCard` shows the same list on a card in the chat, for the assistant's `show_versions`.
+Both have their guidelines and a preview in the design system, and their styles come from its `bundle.css`. An earlier
+update (2026-11-23, version `1795466625-fc37`) took `new` on `Phone` and `priceHref` on `Datasheet`. The app follows
+the design system with no departures. The datasheet's own "Price" row (Misc) stays GSMArena's list price.
