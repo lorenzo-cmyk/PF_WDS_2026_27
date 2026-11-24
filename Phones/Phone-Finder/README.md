@@ -245,7 +245,7 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 
 While a turn waits for the model (it may think for a while before its first token), the stream carries a
 `: keep-alive` comment line every 10 s, which the browser ignores: a proxy that drops idle connections keeps this one
-open. Next.js's proxy does so after 30 s by default; `next.config.ts` raises it to 120 s, above the 90 s a turn may take.
+open. Next.js's proxy does so after 30 s by default; `next.config.ts` raises it to 30 s above `PHONE_FINDER_TURN_TIMEOUT` (120 s for the default 90 s), so the proxy never cuts a turn the backend still allows.
 A stream the browser or a proxy closes mid-turn stops the turn and its model request; the log says `error=ClientGone`.
 
 A turn is `{"session", "text"}` or `{"session", "text", "answer": {"questionId", "value"}}` (the text is
