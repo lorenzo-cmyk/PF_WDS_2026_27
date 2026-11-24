@@ -53,6 +53,15 @@ def test_fetch_arguments():
     assert args.targets == ["x-1", "y-2"]
 
 
+@pytest.mark.parametrize("limit", ["0", "-1", "two"])
+def test_a_limit_below_one_is_a_usage_error(limit, capsys):
+    """--limit 0 used to mean every phone, -1 every phone but one: refused (status 2)."""
+    with pytest.raises(SystemExit) as stop:
+        parse("fetch", "--limit", limit)
+    assert stop.value.code == 2
+    assert "must be a whole number of 1 or more" in capsys.readouterr().err
+
+
 def test_combos_and_status_arguments():
     """Combos has --refresh; both exist as commands."""
     assert parse("combos", "--refresh").refresh is True
