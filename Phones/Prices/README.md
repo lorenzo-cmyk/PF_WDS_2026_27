@@ -221,8 +221,8 @@ parser's own consistency (variants of a model get the same phone).
 `data/` (git ignores it) is kept in the same S3 bucket as Datasheets' data, with rclone, under
 `gsmarena-datasheets/Prices/data`: every snapshot (the raw pages) and its parsed files, the
 matches included. The Chrome profile stays local. `sync` makes the bucket equal to the folder, so
-look at what it would delete first with `--dry-run` (old snapshots are kept on disk and in the
-bucket, nothing is deleted while both have them):
+look at what it would delete first with `--dry-run` (only the newest snapshot is kept, on disk
+and in the bucket: delete an old one locally and the next sync removes it from the bucket too):
 
 ```sh
 rclone sync data REMOTE:BUCKET/gsmarena-datasheets/Prices/data --dry-run -v \
