@@ -89,3 +89,14 @@ def test_cache_breakpoints_reach_the_request_where_the_model_takes_them(monkeypa
         assert "cache_control" in json.dumps(body["messages"][0]) and "cache_control" in json.dumps(
             body["messages"][-1]
         )
+
+
+def test_an_ollama_model_needs_no_key_and_none_of_openrouters_settings(monkeypatch):
+    monkeypatch.setattr(config, "OLLAMA_BASE_URL", "http://10.0.0.7:11434/v1")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    model = agent.make_model("ollama:qwen3.5:0.8b")
+    assert type(model).__name__ == "OpenAIChatModel"
+    assert model.model_name == "qwen3.5:0.8b"  # sent to Ollama without the prefix
+    assert str(model.client.base_url).rstrip("/") == "http://10.0.0.7:11434/v1"
+    assert model.settings == {"max_tokens": agent.MAX_OUTPUT_TOKENS}
+    assert config.uses_ollama("ollama:x") and not config.uses_ollama("anthropic/claude-sonnet-4.5")

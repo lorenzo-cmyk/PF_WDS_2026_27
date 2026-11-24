@@ -50,6 +50,15 @@ DATA_COLLECTION = env("PHONE_FINDER_DATA_COLLECTION", "deny")
 # "true" routes only to endpoints with zero data retention (OpenRouter's `zdr`): stricter than "deny", which
 # only rules out training. Off by default: it narrows the providers, and some models have none.
 ZDR = env("PHONE_FINDER_ZDR", "false").lower() in ("1", "true", "yes")
+# A model named "ollama:<name>" (e.g. ollama:qwen3.5:0.8b) runs on Ollama's OpenAI-compatible API instead, with no key;
+# the settings above are OpenRouter's and don't apply to it.
+OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
+# The most a chat turn may take, in seconds: a slow local model needs more.
+TURN_TIMEOUT_S = float(env("PHONE_FINDER_TURN_TIMEOUT", "90"))
+
+
+def uses_ollama(model_name: str = MODEL) -> bool:
+    return model_name.startswith("ollama:")
 
 
 def openrouter_api_key() -> str:

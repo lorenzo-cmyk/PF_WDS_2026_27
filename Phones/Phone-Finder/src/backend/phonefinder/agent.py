@@ -64,7 +64,7 @@ SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(enco
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
 NO_CREDIT = "The assistant is out of credit for now. Search and filters still work."
 LIMITS = {"request_limit": 25, "total_tokens_limit": 120_000}
-TURN_TIMEOUT_S = 90
+TURN_TIMEOUT_S = config.TURN_TIMEOUT_S
 # The most a single model response may write, thinking included. OpenRouter holds a request's worst case against
 # the key's credit while it runs: without a cap that is the model's whole output window (65,536 tokens for some), and
 # a key with a few dollars left refuses every request.
@@ -356,6 +356,17 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
     from pydantic_ai.models.openrouter import OpenRouterModel
     from pydantic_ai.providers.openrouter import OpenRouterProvider
 
+    name = model_name or MODEL
+    if config.uses_ollama(name):  # an Ollama model, e.g. ollama:qwen3.5:0.8b: no key, none of OpenRouter's settings
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.ollama import OllamaProvider
+
+        return OpenAIChatModel(
+            name.removeprefix("ollama:"),
+            provider=OllamaProvider(base_url=config.OLLAMA_BASE_URL),
+            settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
+        )
+
     key = api_key or config.openrouter_api_key()
     if not key:
         raise RuntimeError("OPENROUTER_API_KEY is not set")
@@ -373,7 +384,7 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
         **(settings or {}),
     }
     return OpenRouterModel(
-        model_name or MODEL,
+        name,
         provider=OpenRouterProvider(api_key=key, base_url=config.OPENROUTER_BASE_URL, app_title="Phone Finder"),
         settings=s,
     )
