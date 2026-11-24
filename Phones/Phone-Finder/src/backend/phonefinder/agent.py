@@ -9,7 +9,7 @@ chat events. Used by the web API and by scripts (the regression suite, Evaluatio
     result = agent.run_sync(conv, "best battery under €300")      # result.events, .usage, .tool_calls
 
 The loop, tool schemas, retries, streaming and usage accounting come from Pydantic AI. The
-model is anything Pydantic AI accepts: an OpenRouter model name (the default), or a model
+model is anything Pydantic AI accepts: a model name on the configured provider (OpenRouter by default), or a model
 object such as TestModel / FunctionModel for tests.
 """
 
@@ -356,20 +356,29 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
 # ---------------------------------------------------------------------------------------------
 
 
-def make_model(model_name: str | None = None, api_key: str | None = None, settings: dict | None = None) -> Model:
-    from pydantic_ai.models.openrouter import OpenRouterModel
-    from pydantic_ai.providers.openrouter import OpenRouterProvider
-
+def make_model(
+    model_name: str | None = None,
+    api_key: str | None = None,
+    settings: dict | None = None,
+    provider: str | None = None,
+) -> Model:
+    """The model `model_name` (default: PHONE_FINDER_MODEL) on `provider` (default: PHONE_FINDER_PROVIDER)."""
     name = model_name or MODEL
-    if config.uses_ollama(name):  # an Ollama model, e.g. ollama:qwen3.5:0.8b: no key, none of OpenRouter's settings
+    provider = provider or config.PROVIDER
+    if provider == "ollama":  # no key, none of OpenRouter's settings
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.ollama import OllamaProvider
 
         return OpenAIChatModel(
-            name.removeprefix("ollama:"),
+            name,
             provider=OllamaProvider(base_url=config.OLLAMA_BASE_URL),
             settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
         )
+    if provider != "openrouter":
+        raise RuntimeError(f"unknown provider {provider!r}: use one of {', '.join(config.PROVIDERS)}")
+
+    from pydantic_ai.models.openrouter import OpenRouterModel
+    from pydantic_ai.providers.openrouter import OpenRouterProvider
 
     key = api_key or config.openrouter_api_key()
     if not key:

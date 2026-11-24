@@ -57,10 +57,12 @@ async def lifespan(app: FastAPI):
     state["assistant"] = None
     state["sessions"] = Sessions()
     state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)
-    # With an OpenRouter key, or an Ollama model (which needs none), the assistant is the LLM; else the scripted demo.
-    key = config.openrouter_api_key()
-    if key or config.uses_ollama(config.MODEL):
-        state["assistant"] = Assistant(DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=key)
+    # With an OpenRouter key, or Ollama (which needs none), the assistant is the LLM; else the scripted demo.
+    config.check_provider()
+    if config.llm_configured():
+        state["assistant"] = Assistant(
+            DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=config.openrouter_api_key()
+        )
     yield
 
 

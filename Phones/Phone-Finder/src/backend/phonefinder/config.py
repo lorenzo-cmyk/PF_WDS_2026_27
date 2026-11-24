@@ -41,29 +41,52 @@ PER_PAGE = 24
 # Filter scales shared with the frontend (src/shared/scales.json).
 SCALES_FILE = Path(env("PHONE_FINDER_SCALES", str(ROOT / "src" / "shared" / "scales.json")))
 
-# The assistant, through OpenRouter (or any server that speaks its API).
+# The assistant: which provider serves the model, and the model it serves. Each provider has its own settings below.
+PROVIDERS = ("openrouter", "ollama")
+PROVIDER = env("PHONE_FINDER_PROVIDER", "openrouter").lower()
+DEFAULT_MODELS = {"openrouter": "anthropic/claude-sonnet-4.5"}  # Ollama has none: its models are the user's own
+MODEL = env("PHONE_FINDER_MODEL", DEFAULT_MODELS.get(PROVIDER, ""))
+
+# OpenRouter, or any server that speaks its API.
 OPENROUTER_BASE_URL = env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-MODEL = env("PHONE_FINDER_MODEL", "anthropic/claude-sonnet-4.5")
 # OpenRouter provider policy for prompts: "deny" (default) keeps requests off providers that may
 # train on them, which also rules out the free models; "allow" lifts that.
 DATA_COLLECTION = env("PHONE_FINDER_DATA_COLLECTION", "deny")
 # "true" routes only to endpoints with zero data retention (OpenRouter's `zdr`): stricter than "deny", which
 # only rules out training. Off by default: it narrows the providers, and some models have none.
 ZDR = env("PHONE_FINDER_ZDR", "false").lower() in ("1", "true", "yes")
-# A model named "ollama:<name>" (e.g. ollama:qwen3.5:0.8b) runs on Ollama's OpenAI-compatible API instead, with no key;
-# the settings above are OpenRouter's and don't apply to it.
+
+# Ollama's OpenAI-compatible API: no key, and OpenRouter's settings above don't apply.
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
+
 # The most a chat turn may take, in seconds: a slow local model needs more.
 TURN_TIMEOUT_S = float(env("PHONE_FINDER_TURN_TIMEOUT", "90"))
-
-
-def uses_ollama(model_name: str = MODEL) -> bool:
-    return model_name.startswith("ollama:")
 
 
 def openrouter_api_key() -> str:
     """Read when asked, not at import: without a key the chat answers with the scripted demo."""
     return env("OPENROUTER_API_KEY")
+
+
+def llm_configured() -> bool:
+    """True when the assistant can be the LLM: OpenRouter with a key, or Ollama (which needs none) with a model.
+    Otherwise the chat answers with the scripted demo."""
+    if PROVIDER == "ollama":
+        return bool(MODEL)
+    return bool(openrouter_api_key())
+
+
+def check_provider() -> None:
+    """Fail at startup with a plain message when the provider settings can't work."""
+    if PROVIDER not in PROVIDERS:
+        sys.exit(f"Phone Finder: PHONE_FINDER_PROVIDER={PROVIDER!r} is not one of {', '.join(PROVIDERS)}.")
+    if MODEL.startswith("ollama:"):
+        sys.exit(
+            f"Phone Finder: PHONE_FINDER_MODEL={MODEL} uses a prefix that is no longer read. "
+            f"Set PHONE_FINDER_PROVIDER=ollama and PHONE_FINDER_MODEL={MODEL.removeprefix('ollama:')}."
+        )
+    if PROVIDER == "ollama" and not MODEL:
+        sys.exit("Phone Finder: PHONE_FINDER_PROVIDER=ollama needs PHONE_FINDER_MODEL (a model `ollama list` shows).")
 
 
 def missing_dataset(data_dir: Path = DATA_DIR) -> list[str]:
