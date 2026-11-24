@@ -26,11 +26,16 @@ def _store(data_dir: str | None):
 
 
 def main() -> None:
+    from .. import config
+
     ap = argparse.ArgumentParser(prog="python -m phonefinder.regression", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="run scenarios on one or more models")
     run.add_argument(
-        "-m", "--models", required=True, help="comma-separated OpenRouter model ids; 'test' = offline stand-in"
+        "-m",
+        "--models",
+        required=True,
+        help="comma-separated model names on PHONE_FINDER_PROVIDER (OpenRouter ids by default); 'test' = offline stand-in",
     )
     run.add_argument("-s", "--scenarios", help="a scenario .yaml file or folder (default: the built-in ones)")
     run.add_argument("--only", help="comma-separated scenario ids")
@@ -63,7 +68,7 @@ def main() -> None:
 
         make = offline
 
-    elif not os.environ.get("OPENROUTER_API_KEY"):
+    elif config.PROVIDER == "openrouter" and not os.environ.get("OPENROUTER_API_KEY"):
         sys.exit("OPENROUTER_API_KEY is not set (put it in src/backend/.env or the environment)")
     out = Path(a.out) if a.out else Path("runs") / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)

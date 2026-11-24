@@ -28,8 +28,9 @@ def store(catalogue):
 
 @pytest.fixture()
 def client(monkeypatch):
-    """The API in demo mode (no OpenRouter key, and not an Ollama model from a local .env), lifespan included."""
+    """The API in demo mode (no OpenRouter key, and not Ollama from a local .env), lifespan included."""
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr("phonefinder.config.PROVIDER", "openrouter")
     monkeypatch.setattr("phonefinder.config.MODEL", "some/model")
     from app.main import app
 

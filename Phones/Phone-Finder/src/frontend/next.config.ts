@@ -13,12 +13,18 @@ try {
 // localhost: the backend is on ::1 or on 127.0.0.1, and Node tries both addresses.
 const BACKEND = process.env.BACKEND_URL || `http://localhost:${process.env.PHONE_FINDER_API_PORT || 8085}`;
 
+// A chat turn may take PHONE_FINDER_TURN_TIMEOUT seconds (backend, default 90): the proxy waits longer than that, or it
+// would cut a turn the backend still allows. A malformed value falls back to the default.
+const turnSeconds = Number(process.env.PHONE_FINDER_TURN_TIMEOUT);
+const TURN_TIMEOUT_S = Number.isFinite(turnSeconds) && turnSeconds > 0 ? turnSeconds : 90;
+const PROXY_MARGIN_S = 30;
+
 const config: NextConfig = {
   // Don't write an AGENTS.md into the project on `next dev`.
   agentRules: false,
-  // The proxy drops a request after this long without data (Next's default: 30 s). A chat turn may wait longer for
-  // the model's first token; the backend allows a turn 90 s and sends a keep-alive every 10 s, so this is a backstop.
-  experimental: { proxyTimeout: 120_000 },
+  // The proxy drops a request after this long (Next's default: 30 s). A chat turn may wait longer for the model's
+  // first token; the backend allows a turn TURN_TIMEOUT_S and sends a keep-alive every 10 s, so this stays above it.
+  experimental: { proxyTimeout: (TURN_TIMEOUT_S + PROXY_MARGIN_S) * 1000 },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${BACKEND}/api/:path*` },

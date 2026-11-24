@@ -91,12 +91,38 @@ def test_cache_breakpoints_reach_the_request_where_the_model_takes_them(monkeypa
         )
 
 
-def test_an_ollama_model_needs_no_key_and_none_of_openrouters_settings(monkeypatch):
+def test_the_ollama_provider_needs_no_key_and_none_of_openrouters_settings(monkeypatch):
+    monkeypatch.setattr(config, "PROVIDER", "ollama")
     monkeypatch.setattr(config, "OLLAMA_BASE_URL", "http://10.0.0.7:11434/v1")
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
-    model = agent.make_model("ollama:qwen3.5:0.8b")
+    model = agent.make_model("qwen3.5:0.8b")
     assert type(model).__name__ == "OpenAIChatModel"
-    assert model.model_name == "qwen3.5:0.8b"  # sent to Ollama without the prefix
+    assert model.model_name == "qwen3.5:0.8b"
     assert str(model.client.base_url).rstrip("/") == "http://10.0.0.7:11434/v1"
     assert model.settings == {"max_tokens": agent.MAX_OUTPUT_TOKENS}
-    assert config.uses_ollama("ollama:x") and not config.uses_ollama("anthropic/claude-sonnet-4.5")
+
+
+def test_an_unknown_provider_or_a_stale_prefix_stops_at_startup(monkeypatch):
+    monkeypatch.setattr(config, "PROVIDER", "nope")
+    with pytest.raises(SystemExit, match="not one of"):
+        config.check_provider()
+    monkeypatch.setattr(config, "PROVIDER", "openrouter")
+    monkeypatch.setattr(config, "MODEL", "ollama:qwen3.5:0.8b")
+    with pytest.raises(SystemExit, match="PHONE_FINDER_PROVIDER=ollama and PHONE_FINDER_MODEL=qwen3.5:0.8b"):
+        config.check_provider()
+    monkeypatch.setattr(config, "PROVIDER", "ollama")
+    monkeypatch.setattr(config, "MODEL", "")
+    with pytest.raises(SystemExit, match="needs PHONE_FINDER_MODEL"):
+        config.check_provider()
+
+
+def test_llm_is_configured_by_a_key_for_openrouter_and_a_model_for_ollama(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(config, "PROVIDER", "openrouter")
+    assert not config.llm_configured()
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-x")
+    assert config.llm_configured()
+    monkeypatch.setattr(config, "PROVIDER", "ollama")
+    monkeypatch.setattr(config, "MODEL", "qwen3.5:0.8b")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    assert config.llm_configured()
