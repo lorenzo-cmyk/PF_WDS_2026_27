@@ -337,6 +337,20 @@ a.pf-listing .pf-listing-name {
   color: var(--link);
 }
 
+/* The same list in the chat (show_versions), on a card of its own. */
+.app-chat-versions {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.app-chat-versions .app-count {
+  margin: 0;
+}
+.app-chat-versions .pf-versions {
+  margin-top: var(--space-2);
+}
+
 /* Motion: 240ms for the chat panel and the filter sheet; fade only with reduced motion. */
 @keyframes app-up {
   from {

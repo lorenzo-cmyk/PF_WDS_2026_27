@@ -217,6 +217,7 @@ to quote. Unknown slugs, out-of-range counts and a query of the wrong shape go b
 | `show_table` (≤10 phones)                                               | `table`            | `PhoneTable`            |
 | `show_meter` (price, battery, screen, weight)                           | `meter`            | `SpecMeter`             |
 | `show_combos`                                                           | `combos`           | `NetworkCombos`         |
+| `show_versions` (one phone; optionally `storage_gb`, `ram_gb`)          | `versions`         | `PriceVersions` (app)   |
 | `show_chart` (a SELECT: label, value; 2–12 rows)                        | `chart`            | `BarChart`              |
 | `ask_range`, `ask_choice` (ends the turn)                               | `question`         | `ChatQuestion`          |
 | `suggest_followups`                                                     | `done.suggestions` | `ChatComposer` chips    |
@@ -232,6 +233,7 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 {"type": "table", "items": [card props + "cells"]}
 {"type": "meter", "slug", "brand", "name", "label", "value", "at", "min", "max", "bins", "sentence"}
 {"type": "combos", "slug", "brand", "name", "capabilities": {...}}
+{"type": "versions", "slug", "brand", "name", "href", "versions": [{"label", "price", "detail", "source", "listings": [{"name", "price", "offers", "href"}]}]}
 {"type": "chart", "title", "bars": [{"label", "value", "display"}], "note"}
 {"type": "notice", "message"}
 {"type": "error", "message"}
@@ -327,5 +329,6 @@ the app then followed the design system with no departures. The datasheet's own 
 price.
 
 One departure since: `Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
-(`PriceVersions` in `components/pf/phone.tsx`, styled in `app/styles/app.css` with tokens only). Take it into the
-design system before the next update from it, or it will have to be carried over by hand.
+(`PriceVersions` in `components/pf/phone.tsx`, styled in `app/styles/app.css` with tokens only); the chat shows the
+same list for the assistant's `show_versions`, on a card (`.app-chat-versions`). Take it into the design system before
+the next update from it, or it will have to be carried over by hand.

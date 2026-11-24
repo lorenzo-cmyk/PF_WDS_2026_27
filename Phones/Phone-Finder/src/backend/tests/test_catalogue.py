@@ -395,3 +395,34 @@ def test_the_assistants_datasheet_has_the_prices_too(catalogue):
 @pytest.mark.parametrize("amount,text", [(250.5, "€251"), (249.5, "€250"), (837.9, "€838"), (1158.49, "€1,158")])
 def test_prices_round_halves_up_as_people_do(amount, text):
     assert fmt.eur(amount) == text
+
+
+def test_versions_of_one_configuration(catalogue):
+    internal = [
+        {"storage": {"amount": 256, "unit": "GB"}, "ram": GB8},
+        {"storage": {"amount": 1, "unit": "TB"}, "ram": GB12},
+        {"storage": {"amount": 1, "unit": "TB"}, "ram": {"amount": 16, "unit": "GB"}},
+    ]
+    skus = (
+        sku("Acme One", 700, 1),  # configuration unknown
+        sku("Acme One 256GB Blue", 749, 2, (8, 256)),
+        sku("Acme One 1TB Black", 1100, 4, (12, 1024)),
+    )
+    ph = catalogue.phones[0]
+    ph = replace(ph, rec={**ph.rec, "memory": {"internal": internal}}, price=replace(ph.price, idealo_id=1, skus=skus))
+
+    def labels(**k) -> list[str]:
+        return [v["label"] for v in C.versions(ph, **k)]
+
+    # what was asked has listings of its own: the unknown ones are another matter
+    assert labels(storage_gb=256) == ["256 GB · 8 GB RAM"]
+    assert labels(storage_gb=1024, ram_gb=12) == ["1 TB · 12 GB RAM"]
+    # one asked for has none: it may be among the unknown ones, shown too
+    assert labels(storage_gb=1024) == ["1 TB · 12 GB RAM", "1 TB · 16 GB RAM", C.OTHER_LISTINGS]
+    assert C.versions(ph, storage_gb=1024, ram_gb=16)[0]["detail"] == "No listing matched"
+    assert labels(ram_gb=8) == ["256 GB · 8 GB RAM"]
+    with pytest.raises(C.UiError, match="Its configurations: 256 GB · 8 GB RAM, 1 TB · 12 GB RAM, 1 TB · 16 GB RAM"):
+        C.versions(ph, storage_gb=512)
+    bare = replace(ph, rec={**ph.rec, "memory": {}}, price=replace(ph.price, skus=skus[:1]))
+    with pytest.raises(C.UiError, match="none listed"):
+        C.versions(bare, storage_gb=256)

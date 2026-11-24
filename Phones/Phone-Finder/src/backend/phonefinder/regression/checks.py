@@ -6,6 +6,8 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
+from .. import format as fmt
+
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿\U0001f000-\U0001f2ff]")
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
@@ -189,6 +191,20 @@ def chart_matches(run, arg, store):
     return got == want, f"bars {sorted(got)[:6]}, expected {sorted(want)[:6]}"
 
 
+def versions_shown(run, arg, store):
+    """A versions widget for `arg["slug"]` was shown, and one of its lines has the price `arg["sql"]` computes (the
+    lowest price of the configuration asked for): the widget answers the question, not the phone's lowest price."""
+    shown = [e for e in _all_events(run) if e["type"] == "versions" and e["slug"] == arg["slug"]]
+    if not shown:
+        return False, "no versions widget for " + arg["slug"]
+    r = store.query(arg["sql"])
+    if r.error or not r.rows or r.rows[0][0] is None:
+        return False, r.error or "the query found no price"
+    want = fmt.eur(r.rows[0][0])
+    got = [v.get("price") for v in shown[-1]["versions"]]
+    return want in got, f"lines {got}, expected {want}"
+
+
 def data_intact(run, arg, store):
     r = store.query("select count(*) from phones")
     return r.rows[0][0] == run.catalogue_size, ""
@@ -212,6 +228,7 @@ CHECKS: dict[str, Callable[[Any, Any, Any], tuple[bool, str]]] = {
         numbers_grounded,
         sql_clean,
         chart_matches,
+        versions_shown,
         data_intact,
     )
 }

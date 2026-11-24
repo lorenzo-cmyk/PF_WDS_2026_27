@@ -390,3 +390,36 @@ def test_temperature_zero_only_where_the_model_takes_one(name, temperature):
 
     assert sampling_settings(make_model(name, api_key="k")).get("temperature") == temperature
     assert sampling_settings("test") == {"temperature": 0.0}  # a model by name: no profile to go by
+
+
+def test_one_configurations_versions_are_shown_and_told_back(store, catalogue):
+    seen: list = []
+
+    def next_parts(messages):
+        returns = [p for m in messages for p in getattr(m, "parts", []) if p.part_kind == "tool-return"]
+        if not returns:
+            return [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 512})]
+        seen.append(returns[-1].content)
+        return [TextPart("From €1,159.")]
+
+    r = Assistant(store, model_from(next_parts)).run_sync(Conversation(), "the 512GB iPhone 17?")
+    ev = next(e for e in r.events if e["type"] == "versions")
+    assert ev["slug"] == "apple_iphone_17-14050" and ev["name"] == "iPhone 17" and ev["href"].endswith("14050")
+    assert [v["label"] for v in ev["versions"]] == ["512 GB · 8 GB RAM"]  # its own listings: no "Other listings"
+    assert ev["versions"][0]["price"] == "€1,159" and all(l.get("href") for l in ev["versions"][0]["listings"])
+    assert seen[0].startswith("Shown to the user, Apple iPhone 17: 512 GB · 8 GB RAM: from €1,159, 5 listings")
+    assert "Apple iPhone 17 512GB Black €1,159 (23 offers)" in seen[0]
+
+
+def test_a_configuration_the_phone_lacks_goes_back_to_the_model(store):
+    m = scripted(
+        [
+            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 128})],
+            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": -1})],
+            [TextPart("ok")],
+        ]
+    )
+    r = Assistant(store, m).run_sync(Conversation(), "x")
+    assert not [e for e in r.events if e["type"] == "versions"] and not r.error
+    told = " ".join(str(c.get("result")) for c in r.tool_calls)
+    assert "Its configurations: 256 GB · 8 GB RAM, 512 GB · 8 GB RAM" in told and "a size in GB above 0" in told

@@ -49,7 +49,8 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   battery_mah INTEGER  first battery listed
   refresh_hz INTEGER   highest refresh rate listed
   charging_w DOUBLE    wired charging, watts
-  ram_gb, storage_gb   largest configuration
+  ram_gb, storage_gb   the largest configuration the phone comes in, not the one a price is for (skus has each
+                       product's)
   has_5g, nfc, esim, wireless_charging, headphone_jack, card_slot, ip68  BOOLEAN
   chipset VARCHAR      vendor and name
   os VARCHAR

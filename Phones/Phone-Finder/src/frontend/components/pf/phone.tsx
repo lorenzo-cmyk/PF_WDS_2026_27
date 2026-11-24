@@ -478,7 +478,7 @@ function VersionRow({ v }: { v: DatasheetVersion }) {
 
 /** Under the price: the memory configurations, each with its lowest price on idealo.it; past the first few, behind a
  * disclosure. */
-function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
+export function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
   if (!versions || !versions.length) return null;
   const shown = versions.length > VERSIONS_SHOWN + 1 ? VERSIONS_SHOWN : versions.length; // never "1 more"
   let head = versions.slice(0, shown);

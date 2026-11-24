@@ -147,6 +147,33 @@ describe("ChatDock: the thread", () => {
       data: { type: "combos", slug: "a", brand: "A", name: "One", capabilities: { lte_ca_max: 4 } },
     },
     {
+      kind: "versions",
+      id: "v1",
+      turn: "t",
+      data: {
+        type: "versions",
+        slug: "c",
+        brand: "C",
+        name: "Three",
+        href: "/phone/c",
+        versions: [
+          {
+            label: "512 GB · 8 GB RAM",
+            price: "€1,159",
+            detail: "1 listing on idealo.it",
+            listings: [
+              {
+                name: "C Three 512GB Black",
+                price: "€1,159",
+                offers: "23 offers",
+                href: "https://www.idealo.it/x.html",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       kind: "chart",
       id: "c1",
       turn: "t",
@@ -177,6 +204,23 @@ describe("ChatDock: the thread", () => {
       within(screen.getByRole("region", { name: "Phones as a table" })).getByRole("link", { name: "A One" }),
     );
     expect(push).toHaveBeenLastCalledWith("/phone/a");
+  });
+
+  it("shows a phone's versions on idealo.it, its name opening the datasheet", async () => {
+    installFetch();
+    mount({ items });
+    const card = screen.getByRole("region", { name: "Versions on idealo.it" }).closest(".app-chat-versions");
+    expect(card).toBeTruthy();
+    const line = within(card as HTMLElement)
+      .getByText("512 GB · 8 GB RAM")
+      .closest("summary");
+    expect(line?.textContent).toBe("512 GB · 8 GB RAM€1,1591 listing on idealo.it");
+    fireEvent.click(line as HTMLElement);
+    const listing = screen.getByRole("link", { name: /C Three 512GB Black/ });
+    expect(listing.getAttribute("href")).toBe("https://www.idealo.it/x.html");
+    expect(listing.getAttribute("target")).toBe("_blank");
+    fireEvent.click(within(card as HTMLElement).getByRole("link", { name: "C Three" }));
+    expect(push).toHaveBeenLastCalledWith("/phone/c");
   });
 
   it("shows picks as cards, a skeleton for one not yet loaded, and Show all", async () => {

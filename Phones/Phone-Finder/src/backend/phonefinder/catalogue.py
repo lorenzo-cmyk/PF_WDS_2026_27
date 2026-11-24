@@ -461,7 +461,7 @@ def _listings(n: int) -> str:
     return f"{n} listing{'s' * (n != 1)}"
 
 
-def versions(ph: Phone) -> list[dict]:
+def versions(ph: Phone, storage_gb: float | None = None, ram_gb: float | None = None) -> list[dict]:
     """The datasheet's list under the price: one line per memory configuration GSMArena lists, with the lowest price
     of the idealo products the matching found to be it (each colour, each edition), how many they are and the products
     themselves (`listings`: price, offers, page on idealo.it). A configuration with none has no price: "Not on
@@ -470,6 +470,10 @@ def versions(ph: Phone) -> list[dict]:
     the matching found that this datasheet lacks (Prices read another parse of it) gets its own line before them. The
     line holding the phone's cheapest product is marked `source`: the price above comes from it. The datasheet's only,
     not the catalogue's: a card shows the cheapest alone.
+
+    `storage_gb` (and `ram_gb`) keep the configurations with that storage (and RAM), and "Other listings" only when one
+    of them has no listing of its own, as it may be among those (the assistant's show_versions). `UiError` lists the
+    phone's configurations when none fits.
     """
     skus = ph.price.skus if ph.price else ()
     cheapest = ph.price.idealo_id if ph.price else None
@@ -477,15 +481,38 @@ def versions(ph: Phone) -> list[dict]:
     for k in skus:  # cheapest first: a group's first product is its cheapest
         groups.setdefault(_key(*k.memory) if k.memory else None, []).append(k)
     unknown = groups.pop(None, [])
-    placed = [(label, groups.pop(key, [])) for label, key in _configurations(ph)]
-    placed += [(_pair_label(*key), found) for key, found in groups.items()]  # known, but not on this datasheet
+    placed = [(label, key, groups.pop(key, [])) for label, key in _configurations(ph)]
+    placed += [(_pair_label(*key), key, found) for key, found in groups.items()]  # known, but not on this datasheet
+    if storage_gb is not None or ram_gb is not None:
+        kept = [p for p in placed if _fits(p[1], storage_gb, ram_gb)]
+        if not kept:
+            have = ", ".join(label for label, _, _ in placed) or "none listed"
+            raise UiError(f"{ph.rec['name']} has no configuration with that memory. Its configurations: {have}.")
+        placed = kept
+        if all(found for _, _, found in placed):
+            unknown = []  # what was asked for has its own listings: the unplaced ones are another matter
     # With listings of unknown configuration, an empty configuration may be among them: unmatched, not unsold.
     empty = NO_LISTING_MATCHED if unknown else NOT_ON_IDEALO
-    out = [_version(label, found, empty, cheapest) for label, found in placed]
+    out = [_version(label, found, empty, cheapest) for label, _, found in placed]
     if unknown:
         detail = _listings(len(unknown)) + ", configuration unknown"
         out.append(_version(OTHER_LISTINGS, unknown, empty, cheapest, detail))
     return out
+
+
+class UiError(ValueError):
+    """Bad arguments from the assistant: the message goes back to it so it can correct the call (components.py,
+    agent.py). Defined here, as versions() raises it too."""
+
+
+def _fits(key: tuple, storage_gb: float | None, ram_gb: float | None) -> bool:
+    """Whether a configuration (RAM, storage) has the storage and RAM asked for; what is not asked fits."""
+
+    def same(have: float | None, want: float | None) -> bool:
+        return want is None or (have is not None and abs(have - want) < 0.01)
+
+    ram, storage = key
+    return same(storage, storage_gb) and same(ram, ram_gb)
 
 
 def _size(gb: float) -> str:

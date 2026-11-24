@@ -323,6 +323,24 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         return "Shown to the user: " + "; ".join(f"{b['label']}: {b['display']}" for b in drawn)
 
     @agent.tool
+    def show_versions(
+        ctx: RunContext[Deps], slug: str, storage_gb: float | None = None, ram_gb: float | None = None
+    ) -> str:
+        """Show one phone's versions on idealo.it, as under its datasheet's price: each memory configuration with its
+        lowest price, and its products (colours, editions), each with its own price, offers and a link to its page on
+        idealo.it. Pass `storage_gb` (1 TB is 1024), and `ram_gb` if the user named it, to show only that
+        configuration; leave both out for all of them. What was shown comes back to you, to quote."""
+        shown: list[dict] = []
+
+        def build() -> dict:
+            ev = ui.versions_event(ctx.deps.cat, slug, storage_gb, ram_gb)
+            shown.append(ev)
+            return ev
+
+        ctx.deps.ui(build)
+        return ui.versions_summary(shown[0])
+
+    @agent.tool
     def suggest_followups(ctx: RunContext[Deps], suggestions: list[str]) -> str:
         """Two or three short things the user may want next, shown as quick replies."""
         ctx.deps.followups = [s.strip()[:80] for s in suggestions if s.strip()][:3]

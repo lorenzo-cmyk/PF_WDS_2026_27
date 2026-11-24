@@ -117,6 +117,7 @@ describe("ChatProvider: a turn", () => {
         sentence: "s",
       },
       { type: "combos", slug: "s", brand: "A", name: "B", capabilities: {} },
+      { type: "versions", slug: "s", brand: "A", name: "B", href: "/phone/s", versions: [] },
       { type: "chart", title: "T", bars: [] },
       { type: "done" },
     ];
@@ -124,7 +125,17 @@ describe("ChatProvider: a turn", () => {
     const r = setup();
     act(() => r.result.current.sendText("go"));
     await waitFor(() => expect(r.result.current.busy).toBe(false));
-    expect(texts(r)).toEqual(["U:go", "question", "A:After", "compare", "table", "meter", "combos", "chart"]);
+    expect(texts(r)).toEqual([
+      "U:go",
+      "question",
+      "A:After",
+      "compare",
+      "table",
+      "meter",
+      "combos",
+      "versions",
+      "chart",
+    ]);
   });
 
   it("answers a question: marks it answered and sends the answer with its context", async () => {

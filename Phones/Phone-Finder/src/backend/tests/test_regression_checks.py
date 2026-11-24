@@ -122,3 +122,19 @@ def test_chart_matches_wants_the_query_rows_as_bars(store):
     assert not K.chart_matches(make_run([wrong]), sql, store)[0]
     assert K.chart_matches(make_run([pick("a")]), sql, store) == (False, "no chart")
     assert not K.chart_matches(make_run([chart]), "select nope from nowhere", store)[0]
+
+
+def test_versions_shown_wants_the_configurations_price(store):
+    slug = "apple_iphone_17-14050"
+    sql = f"select min(price_eur) from skus where slug = '{slug}' and storage_gb = 512"
+    ev = {"type": "versions", "slug": slug, "versions": [{"label": "512 GB · 8 GB RAM", "price": "€1,159"}]}
+    assert K.versions_shown(make_run([ev]), {"slug": slug, "sql": sql}, store)[0]
+    lowest = {**ev, "versions": [{"label": "256 GB · 8 GB RAM", "price": "€838"}]}
+    assert not K.versions_shown(make_run([lowest]), {"slug": slug, "sql": sql}, store)[0]
+    assert K.versions_shown(make_run([pick(slug)]), {"slug": slug, "sql": sql}, store) == (
+        False,
+        "no versions widget for " + slug,
+    )
+    assert not K.versions_shown(make_run([ev]), {"slug": slug, "sql": "select nope"}, store)[0]
+    none = f"select min(price_eur) from skus where slug = '{slug}' and storage_gb = 64"
+    assert K.versions_shown(make_run([ev]), {"slug": slug, "sql": none}, store) == (False, "the query found no price")
