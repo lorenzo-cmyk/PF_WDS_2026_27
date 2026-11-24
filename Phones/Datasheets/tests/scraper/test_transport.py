@@ -341,3 +341,17 @@ def test_a_real_tunnel_end_to_end_skips_a_dead_proxy():
     assert (body, final) == (b"via second", "http://origin.test/p")
     assert pool.current() == live.proxy
     assert live.targets == [("origin.test", 80)]
+
+
+def test_a_site_the_proxies_cannot_reach_uses_the_attempts_not_the_proxies(clock):
+    """Real sockets: a proxy that answers CONNECT with 'connection refused' (or host/network
+    unreachable, TTL expired) works; the site does not. The request backs off and ends in
+    Unavailable after its attempts, and every proxy stays, so a caller can fall back (the CDX
+    index down -> gsmarena)."""
+    with FakeSocks5Server(connect_reply=5) as first, FakeSocks5Server(connect_reply=4) as second:
+        pool = ProxyPool([first.proxy, second.proxy])
+        with pytest.raises(Unavailable, match="cdx unreachable .*connection refused"):
+            Transport(pool=pool).open("cdx", "http://cdx.test/q", HEADERS, timeout=5)
+    assert len(pool) == 2 and pool.current() == first.proxy
+    assert len(first.targets) == ATTEMPTS["cdx"]
+    assert 15 in clock.sleeps  # the backoff of a failed attempt

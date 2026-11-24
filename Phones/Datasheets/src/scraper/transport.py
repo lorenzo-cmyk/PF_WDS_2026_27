@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 
 from .config import ATTEMPTS, DELAYS, PROXY_COOLDOWN
 from .errors import Offline, ProxiesExhausted, Unavailable
-from .socks5 import ProxyPool, build_opener, proxy_is_dead
+from .socks5 import ProxyPool, build_opener, proxy_is_dead, target_unreachable
 from .util import log
 
 # kinds of server that rate-limit by IP address: their 429 means "change proxy"
@@ -37,7 +37,9 @@ class Transport:
       on the next one after the proxy is dropped (unreachable, refusing the handshake, TLS
       check failing, or SOCKS_FAILS requests failing in a row). These retries do not use up
       the attempts: the request only ends when it succeeds or no proxy is left
-      (ProxiesExhausted).
+      (ProxiesExhausted). A proxy that says the site is unreachable (CONNECT: network or
+      host unreachable, refused, TTL expired) is not to blame: that is an attempt, as
+      without proxies, and ends in Unavailable, so a caller can fall back.
     * With `offline`, nothing is ever requested: Offline is raised instead.
     """
 
@@ -136,11 +138,15 @@ class Transport:
 
         Without --socks5 the answer is no: the caller backs off and counts an attempt. With
         it the proxy is to blame: it is dropped if it is dead (or intercepts HTTPS), else it
-        is charged one failure (dropped at SOCKS_FAILS) and the request is retried at once."""
+        is charged one failure (dropped at SOCKS_FAILS) and the request is retried at once.
+        Except when the proxy says the site is unreachable (TargetUnreachable): that is the
+        site's failure, an attempt like without --socks5, and the proxy keeps its place."""
         if not self.pool:
             return type(error).__name__, False
         reason = getattr(error, "reason", None)
         err = f"{type(error).__name__}: {reason or error}"
+        if target_unreachable(error):
+            return err, False
         if proxy_is_dead(error):
             self.pool.drop(f"{kind}: {reason or error}")
         else:

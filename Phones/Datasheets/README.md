@@ -276,6 +276,10 @@ trusted, and certificate verification is never switched off); otherwise after tw
 failed requests in a row. A dropped proxy is never used again. These retries do not use
 up the request's attempts, so a run ends only when no proxy is left (status 2), never
 because several bad proxies came in a row; HTTP 5xx still use the attempts and the backoff.
+So does a proxy that answers CONNECT with "network/host unreachable", "connection refused" or
+"TTL expired": it works, the site does not, so it keeps its place and the request ends in
+"unavailable" after its attempts (the Wayback CDX index down falls back to gsmarena instead of
+burning the whole list).
 A page from gsmarena that is not the kind asked for (a listing page, a spec page) is more
 likely a proxy returning junk than what gsmarena serves, so the proxy is dropped and the
 request retried on the next one, up to 3 proxies; if the page is still wrong it is rejected
