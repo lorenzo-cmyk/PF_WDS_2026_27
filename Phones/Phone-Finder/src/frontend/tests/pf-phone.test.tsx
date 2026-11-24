@@ -304,7 +304,7 @@ describe("Datasheet", () => {
       { label: "2 TB · 16 GB RAM", detail: "Not on idealo.it" },
       { label: "Other listings", price: "€800", detail: "1 listing, configuration unknown", names: ["Acme One"] },
     ];
-    render(<Datasheet brand="Acme" name="One" price="€800" versions={versions} groups={[]} />);
+    render(<Datasheet brand="Acme" name="One" price="€838" versions={versions} groups={[]} />);
     expect(screen.getByRole("region", { name: "Versions on idealo.it" }).textContent).toContain(
       "Versions on idealo.it",
     );
@@ -322,6 +322,18 @@ describe("Datasheet", () => {
     expect(screen.getByText("2 more").tagName).toBe("SUMMARY");
     expect(screen.getByText("Other listings").closest("details")).toBeTruthy();
     expect(screen.getByText("1 TB · 16 GB RAM").closest("details")).toBeNull();
+  });
+
+  it("keeps the line the price comes from in sight, even past the first few", () => {
+    const v = (label: string, price?: string) => ({ label, price, detail: price ? "1 listing" : "No listing matched" });
+    const versions = [v("a", "€749"), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700")];
+    const { unmount } = render(<Datasheet brand="Acme" name="One" price="€700" versions={versions} groups={[]} />);
+    expect(screen.getByText("Other listings").closest("details")).toBeNull();
+    expect(screen.getByText("e").closest("details")).toBeTruthy();
+    expect(screen.getByText("1 more").tagName).toBe("SUMMARY");
+    unmount();
+    render(<Datasheet brand="Acme" name="One" price="€749" versions={versions} groups={[]} />);
+    expect(screen.getByText("Other listings").closest("details")).toBeTruthy(); // the price's line is already in sight
   });
 
   it("shows a fifth line rather than hiding it, and no list without versions", () => {

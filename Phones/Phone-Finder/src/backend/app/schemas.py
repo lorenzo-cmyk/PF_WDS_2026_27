@@ -150,7 +150,10 @@ class Version(BaseModel):
 
     label: str = Field(description='"256 GB · 8 GB RAM", or "Other listings"')
     price: str | None = Field(None, description='Lowest price on idealo.it, e.g. "€838"; absent when not sold there')
-    detail: str = Field(description='"5 listings on idealo.it", or "Not on idealo.it"')
+    detail: str = Field(
+        description='"5 listings on idealo.it"; with no price "Not on idealo.it", or "No listing matched" when some '
+        "listings' configuration is unknown"
+    )
     names: list[str] | None = Field(None, description="idealo's names of the products, cheapest first")
     href: str | None = Field(None, description="The cheapest product's page on idealo.it; absent when there is none")
 

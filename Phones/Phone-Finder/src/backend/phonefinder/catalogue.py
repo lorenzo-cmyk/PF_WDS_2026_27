@@ -464,26 +464,33 @@ def _listings(n: int) -> str:
 def versions(ph: Phone) -> list[dict]:
     """The datasheet's list under the price: one line per memory configuration GSMArena lists, with the lowest price
     of the idealo products the matching found to be it (each colour, each edition), how many they are and a link to
-    the cheapest; a configuration idealo does not sell has no price. The products whose configuration the matching
-    could not tell (idealo's listing of the model as a whole, a size GSMArena does not list) close the list as one
-    line. The datasheet's only, not the catalogue's: a card shows the cheapest alone."""
+    the cheapest. A configuration with none has no price: "Not on idealo.it" when every product was placed, else "No
+    listing matched" (it may be among the others). The products whose configuration the matching could not tell
+    (idealo's listing of the model as a whole, a size GSMArena does not list) close the list as one line. The
+    datasheet's only, not the catalogue's: a card shows the cheapest alone.
+    """
     skus = ph.price.skus if ph.price else ()
     groups: dict[tuple, list] = {}
     for k in skus:  # cheapest first: a group's first product is its cheapest
         groups.setdefault(_key(*k.memory) if k.memory else None, []).append(k)
-    out = []
-    for label, key in _configurations(ph):
-        out.append(_version(label, groups.pop(key, [])))
-    rest = [k for g in groups.values() for k in g]  # unplaced, or (never, Prices checks) a pair GSMArena lacks
+    configurations = _configurations(ph)
+    placed = [(label, groups.pop(key, [])) for label, key in configurations]
+    rest = sorted((k for g in groups.values() for k in g), key=lambda k: (k.amount, k.idealo_id))
+    # With listings left unplaced, an empty configuration may be among them: it is unmatched, not unsold.
+    empty = NO_LISTING_MATCHED if rest else NOT_ON_IDEALO
+    out = [_version(label, found, empty) for label, found in placed]
     if rest:
-        rest.sort(key=lambda k: (k.amount, k.idealo_id))
-        out.append(_version(OTHER_LISTINGS, rest, _listings(len(rest)) + ", configuration unknown"))
+        out.append(_version(OTHER_LISTINGS, rest, empty, _listings(len(rest)) + ", configuration unknown"))
     return out
 
 
-def _version(label: str, found: list, detail: str | None = None) -> dict:
+NOT_ON_IDEALO = "Not on idealo.it"
+NO_LISTING_MATCHED = "No listing matched"  # idealo may sell it: among the Other listings, unrecognised
+
+
+def _version(label: str, found: list, empty: str, detail: str | None = None) -> dict:
     if not found:
-        return {"label": label, "detail": "Not on idealo.it"}
+        return {"label": label, "detail": empty}
     low = found[0]
     return {
         "label": label,

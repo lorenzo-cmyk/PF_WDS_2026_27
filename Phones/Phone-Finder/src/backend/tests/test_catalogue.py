@@ -322,7 +322,7 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
             "names": ["Acme One 256GB Blue", "Acme One 256GB Red"],
             "href": "https://www.idealo.it/confronta-prezzi/2/a.html",
         },
-        {"label": "512 GB · 8 GB RAM", "detail": "Not on idealo.it"},
+        {"label": "512 GB · 8 GB RAM", "detail": "No listing matched"},  # it may be among the Other listings
         {
             "label": "1 TB · 12 GB RAM",
             "price": "€1,100",
@@ -338,7 +338,22 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
     ]
     assert C.price_group(ph)["rows"][:2] == [
         {"label": "256 GB · 8 GB RAM", "value": "from €749, 2 listings on idealo.it"},
-        {"label": "512 GB · 8 GB RAM", "value": "Not on idealo.it"},
+        {"label": "512 GB · 8 GB RAM", "value": "No listing matched"},
+    ]
+    placed = replace(ph, price=replace(ph.price, skus=skus[1:4]))  # every listing placed: an empty one is unsold
+    assert [v["detail"] for v in C.versions(placed)] == [
+        "2 listings on idealo.it",
+        "Not on idealo.it",
+        "1 listing on idealo.it",
+    ]
+    # a configuration GSMArena gives no RAM for is matched on its storage
+    feature = replace(
+        ph,
+        rec={**ph.rec, "memory": {"internal": [{"storage": {"amount": 4, "unit": "MB"}}]}},
+        price=replace(ph.price, skus=(sku("Acme 105", 20, 9, (None, 4 / 1024)),)),
+    )
+    assert C.versions(feature) == [
+        {"label": "4 MB", "price": "€20", "detail": "1 listing on idealo.it", "names": ["Acme 105"]}
     ]
     assert C.versions(replace(ph, price=None))[0]["detail"] == "Not on idealo.it"
     assert C.price_group(replace(ph, price=None, rec={**ph.rec, "memory": {}})) is None
@@ -349,3 +364,8 @@ def test_the_assistants_datasheet_has_the_prices_too(catalogue):
     got = datasheet_rows(catalogue, ph.rec["slug"], [C.PRICES_GROUP.upper()])
     assert list(got["groups"]) == [C.PRICES_GROUP] and got["available_groups"][0] == C.PRICES_GROUP
     assert list(got["groups"][C.PRICES_GROUP]) == [v["label"] for v in C.versions(ph)]
+
+
+@pytest.mark.parametrize("amount,text", [(250.5, "€251"), (249.5, "€250"), (837.9, "€838"), (1158.49, "€1,158")])
+def test_prices_round_halves_up_as_people_do(amount, text):
+    assert fmt.eur(amount) == text

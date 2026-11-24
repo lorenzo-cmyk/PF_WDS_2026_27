@@ -371,3 +371,20 @@ def test_every_request_asks_for_temperature_zero(store):
 
     Assistant(store, FunctionModel(stream_function=stream)).run_sync(Conversation(), "hi")
     assert seen == [0.0]
+
+
+@pytest.mark.parametrize(
+    "name,temperature",
+    [
+        ("anthropic/claude-sonnet-4.5", 0.0),
+        ("nvidia/nemotron-3-ultra-550b-a55b:free", 0.0),
+        ("openai/gpt-5.1", 0.0),  # reasons only when asked: takes a temperature
+        ("openai/gpt-5", None),  # always reasons: none sent, so none dropped with a warning
+        ("openai/o3", None),
+    ],
+)
+def test_temperature_zero_only_where_the_model_takes_one(name, temperature):
+    from phonefinder.agent import make_model, sampling_settings  # pylint: disable=import-outside-toplevel
+
+    assert sampling_settings(make_model(name, api_key="k")).get("temperature") == temperature
+    assert sampling_settings("test") == {"temperature": 0.0}  # a model by name: no profile to go by

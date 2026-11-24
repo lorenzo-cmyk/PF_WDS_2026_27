@@ -531,7 +531,7 @@ export interface components {
             price?: string | null;
             /**
              * Detail
-             * @description "5 listings on idealo.it", or "Not on idealo.it"
+             * @description "5 listings on idealo.it"; with no price "Not on idealo.it", or "No listing matched" when some listings' configuration is unknown
              */
             detail: string;
             /**

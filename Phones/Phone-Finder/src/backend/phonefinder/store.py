@@ -62,8 +62,10 @@ day as phones.price_eur, which is the lowest skus.price_eur of the phone.
   slug VARCHAR         the phone (phones.slug); a phone has one or more rows
   name VARCHAR         idealo's product name as written ("Apple iPhone 17 256GB Sage")
   ram_gb, storage_gb DOUBLE  which of the phone's memory configurations on GSMArena (datasheets.memory.internal) the
-                       product is (1 TB is 1024); NULL when that could not be told (idealo's listing of the model as
-                       a whole, or a size GSMArena does not list): never guess it from the name
+                       product is (1 TB is 1024; ram_gb NULL where GSMArena gives no RAM); both NULL when that could
+                       not be told (idealo's listing of the model as a whole, idealo's sizes contradicting each other
+                       or GSMArena's): never guess it from the name. So a configuration with no row may still be sold
+                       on idealo, among the rows with NULLs.
   price_eur DOUBLE     the lowest price of this product on idealo.it, EUR
   idealo_offers INTEGER  offers idealo lists for this product
 """

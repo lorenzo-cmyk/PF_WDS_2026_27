@@ -50,17 +50,18 @@ def test_every_product_of_a_phone_is_a_sku_cheapest_first(tmp_path):
     rows = [product(1, 899.0), product(2, 749.5, offers=7), product(3, 899.0, offers=1), product(4, 10.0)]
     rows[1]["url"] = "https://www.idealo.it/confronta-prezzi/2/x.html"
     rows[2]["url"] = "https://example.com/3"  # not idealo's: dropped
-    del rows[0]["name"]  # a product with no name keeps its place, with an empty one
+    del rows[0]["name"]  # a product with no name keeps its place, named by its id
     memory = {"ram_gb": 8, "storage_gb": 1024}  # the matching's: which configuration on GSMArena
-    matches = [match(1, "a-1"), match(2, "a-1", memory=memory), match(3, "a-1"), match(4, "b-2")]
+    no_ram = {"storage_gb": 0.004}  # one GSMArena gives no RAM for
+    matches = [match(1, "a-1"), match(2, "a-1", memory=memory), match(3, "a-1"), match(4, "b-2", memory=no_ram)]
     snapshot(tmp_path, "2026-11-20", rows, matches)
     got = P.load(tmp_path)
     assert got["a-1"].skus == (
         P.Sku("Phone 2", 749.5, 7, 2, "https://www.idealo.it/confronta-prezzi/2/x.html", (8, 1024)),
-        P.Sku("", 899.0, 3, 1),
+        P.Sku("idealo product 1", 899.0, 3, 1),
         P.Sku("Phone 3", 899.0, 1, 3),
     )
-    assert [k.idealo_id for k in got["b-2"].skus] == [4]
+    assert [(k.idealo_id, k.memory) for k in got["b-2"].skus] == [(4, (None, 0.004))]
 
 
 def test_products_without_offers_or_a_euro_price_or_a_match_are_ignored(tmp_path):

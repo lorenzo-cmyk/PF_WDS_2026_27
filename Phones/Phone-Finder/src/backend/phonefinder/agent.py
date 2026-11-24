@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import warnings
 import os
 import time
 import uuid
@@ -72,12 +71,7 @@ TURN_TIMEOUT_S = 90
 MAX_OUTPUT_TOKENS = 16_000
 # The assistant's sampling: the most likely answer every time, so the same question over the same data gets the same
 # answer. Set on the assistant's agent, not in make_model: Evaluation's simulated users and extractors share that one.
-# A reasoning model takes no temperature (OpenAI's gpt-5 and o-series): Pydantic AI drops it for them, which is
-# expected here, so its warning about it is not shown.
 TEMPERATURE = 0.0
-warnings.filterwarnings(
-    "ignore", message=r"Sampling parameters \['temperature'\] are not supported", category=UserWarning
-)
 # The history sent with every request: the last turns only, and never more than this much text, so a
 # long conversation keeps fitting in a turn's token budget.
 MAX_KEPT_TURNS = 8
@@ -199,6 +193,16 @@ def _ask_choice(ctx: RunContext[Deps], question: str, options: list[ui.Option], 
     return _ask(ctx, lambda: ui.choice_question(question, options, multiple, uuid.uuid4().hex[:8]))
 
 
+def sampling_settings(model: Model | str) -> dict:
+    """Temperature 0, unless the model reasons with no way to stop (OpenAI's gpt-5 and o-series, as its profile says):
+    such a model takes no temperature, and Pydantic AI would drop it with a warning on every request."""
+    profile = model.profile if isinstance(model, Model) else {}
+    reasoning = profile.get("openai_supports_reasoning") and (
+        profile.get("thinking_enabled_by_default") or not profile.get("openai_supports_reasoning_effort_none")
+    )
+    return {} if reasoning else {"temperature": TEMPERATURE}
+
+
 def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     # The two questions are output tools: calling one ends the turn, so the assistant stops
     # and waits for the user's answer (the text it wrote before is already streamed).
@@ -206,7 +210,7 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         model,
         deps_type=Deps,
         instructions=SYSTEM_PROMPT,
-        model_settings={"temperature": TEMPERATURE},
+        model_settings=sampling_settings(model),
         retries=3,
         output_type=[
             str,
@@ -250,8 +254,9 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     # ---- data tools
     @agent.tool
     def describe_schema(ctx: RunContext[Deps], table: str | None = None) -> str:
-        """Describe the queryable tables. With no argument: phones, combos and the top-level columns of
-        datasheets. With a datasheets column name (e.g. "display"): its full nested type."""
+        """Describe the queryable tables. With no argument: phones, skus (each phone's products on idealo.it, with
+        their memory configuration and price), combos and the top-level columns of datasheets. With a table name
+        ("skus") or a datasheets column name (e.g. "display"): that one."""
         return ctx.deps.store.schema(table)
 
     @agent.tool
@@ -262,8 +267,8 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
 
     @agent.tool
     def get_datasheet(ctx: RunContext[Deps], slug: str, groups: list[str] | None = None) -> dict:
-        """One phone's datasheet as the app shows it (formatted rows by group). Pass `groups` (e.g.
-        ["Battery", "Display"]) to get only those."""
+        """One phone's datasheet as the app shows it (formatted rows by group), its "Prices on idealo.it" first: the
+        lowest price of each memory configuration. Pass `groups` (e.g. ["Battery", "Display"]) to get only those."""
         return _guard(ui.datasheet_rows)(ctx.deps.cat, slug, groups)
 
     # ---- UI tools

@@ -15,9 +15,10 @@ Next to it goes that product's number of offers; both are in the datasheet's pri
 `phones` table has them as `price_eur` and `idealo_offers`. Prices' matching also says which of the phone's memory
 configurations on GSMArena (`memory.internal`) each product is, when idealo's sizes tell. Under the price, the
 datasheet's "Versions on idealo.it" has one line per configuration, in GSMArena's order ("256 GB · 8 GB RAM": the
-lowest price of its products, each colour and edition, how many they are, a link to the cheapest; "Not on idealo.it"
-when none), then "Other listings" for the products whose configuration is unknown (idealo's listing of the model as
-a whole, mostly). The first four lines show, the rest behind "N more". Every product, with its configuration, its own
+lowest price of its products, each colour and edition, how many they are, a link to the cheapest; with none, "Not on
+idealo.it", or "No listing matched" when some products' configuration is unknown, as it may be among them), then
+"Other listings" for those products (idealo's listing of the model as a whole, mostly). The first four lines show,
+the rest behind "N more", except the line the price above comes from, which always shows. Every product, with its configuration, its own
 lowest price and offers, is a row of the assistant's `skus` table (`get_datasheet` has the lines too); the catalogue
 (cards, table, filters, sort) shows the cheapest alone. (idealo's ratings are left out: too
 few phones have enough reviews for a rating to mean anything.) A phone with no valid idealo offer is **not in the catalogue at all**: not in the list, the chat, the counts or the
@@ -129,8 +130,8 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
 - The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is decided by `../Evaluation/` (its
   `PLAN.md`, phase 1), on the quality of the phone a user ends with; the regression suite (below) stays the check that it does not break the app.
 - The assistant runs at temperature 0 (`TEMPERATURE` in `agent.py`, on the assistant's agent only: Evaluation's
-  simulated users and extractors keep their own). Reasoning models that take no temperature (OpenAI's gpt-5) have it
-  dropped by Pydantic AI.
+  simulated users and extractors keep their own). A model that always reasons (OpenAI's gpt-5 and o-series, as its
+  Pydantic AI profile says) takes no temperature and is sent none (`sampling_settings`).
 
 ## Backend API
 

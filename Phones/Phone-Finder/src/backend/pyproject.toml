@@ -40,8 +40,6 @@ packages = ["phonefinder", "app"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-# pytest resets warning filters per test: the one agent.py sets for the app is repeated here.
-filterwarnings = ["ignore:Sampling parameters \\[.temperature.\\] are not supported:UserWarning"]
 
 [tool.black]
 line-length = 120

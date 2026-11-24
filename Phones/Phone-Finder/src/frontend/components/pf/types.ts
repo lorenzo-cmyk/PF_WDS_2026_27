@@ -229,7 +229,7 @@ export interface DatasheetVersion {
   label: string;
   /** The lowest price of its listings; absent when idealo.it does not sell it. */
   price?: string | null;
-  /** "5 listings on idealo.it", or "Not on idealo.it". */
+  /** "5 listings on idealo.it"; with no price "Not on idealo.it" or "No listing matched". */
   detail: string;
   /** idealo's names of its listings, cheapest first: the row's tooltip. */
   names?: string[] | null;

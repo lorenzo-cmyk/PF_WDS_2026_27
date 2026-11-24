@@ -30,9 +30,9 @@ class Sku:
     offers: int
     idealo_id: int
     url: str | None = None
-    # which of the phone's memory configurations on GSMArena it is, (RAM GB, storage GB), as the
+    # which of the phone's memory configurations on GSMArena it is, (RAM GB or None, storage GB), as the
     # matching decided (Prices' `memory`); None when it could not tell
-    memory: tuple[float, float] | None = None
+    memory: tuple[float | None, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -66,8 +66,8 @@ def _rows(path: Path):
                 yield json.loads(line)
 
 
-def _memory(doc: dict | None) -> tuple[float, float] | None:
-    return (doc["ram_gb"], doc["storage_gb"]) if doc else None
+def _memory(doc: dict | None) -> tuple[float | None, float] | None:
+    return (doc.get("ram_gb"), doc["storage_gb"]) if doc else None  # no RAM where GSMArena gives none
 
 
 def load(prices_dir: Path | None) -> dict[str, Price]:
@@ -88,7 +88,7 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
         url = p.get("url")
         skus.setdefault(slug, []).append(
             Sku(
-                p.get("name") or "",
+                p.get("name") or f"idealo product {p['id']}",  # never nameless on screen
                 price["amount"],
                 p["offers"],
                 p["id"],
