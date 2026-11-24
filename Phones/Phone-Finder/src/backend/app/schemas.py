@@ -144,6 +144,16 @@ class Meter(BaseModel):
     sentence: str
 
 
+class Version(BaseModel):
+    """One version of the phone on idealo.it (an idealo product: a memory size, a colour)."""
+
+    label: str = Field(description="What the product adds to the phone's name (\"256GB Sage\"), else idealo's name")
+    name: str = Field(description="idealo's product name as written")
+    price: str = Field(description='Lowest price of this version on idealo.it, e.g. "€838"')
+    offers: str = Field(description='e.g. "43 offers"')
+    href: str | None = Field(None, description="The product's page on idealo.it; absent when there is none")
+
+
 class Datasheet(BaseModel):
     slug: str
     brand: str
@@ -159,6 +169,7 @@ class Datasheet(BaseModel):
     priceUrl: str | None = Field(
         None, description="The page on idealo.it of the product the price comes from; absent when there is none"
     )
+    versions: list[Version] = Field(default_factory=list, description="Every version on idealo.it, cheapest first")
     glance: list[Meter]
     catalogueSize: str
     groups: list[Group]

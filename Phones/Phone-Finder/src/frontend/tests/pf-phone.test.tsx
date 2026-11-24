@@ -289,6 +289,42 @@ describe("Datasheet", () => {
     expect(a.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  it("lists every version under the price, the first few open and each linked to idealo.it", () => {
+    const versions = ["256GB Sage", "256GB White", "512GB Black", "512GB Sage", "1TB Black", "Any version"].map(
+      (label, i) => ({
+        label,
+        name: "Acme One " + label,
+        price: "€" + (800 + i),
+        offers: i ? i + " offers" : "1 offer",
+        href: i === 2 ? null : "https://www.idealo.it/confronta-prezzi/" + i + "/acme.html",
+      }),
+    );
+    render(<Datasheet brand="Acme" name="One" price="€800" versions={versions} groups={[]} />);
+    const list = screen.getByRole("region", { name: "Versions on idealo.it" });
+    expect(list.textContent).toContain("6 versions on idealo.it");
+    const first = screen.getByRole("link", { name: /256GB Sage/ });
+    expect(first.getAttribute("href")).toBe("https://www.idealo.it/confronta-prezzi/0/acme.html");
+    expect(first.getAttribute("target")).toBe("_blank");
+    expect(first.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(first.closest("li")?.getAttribute("title")).toBe("Acme One 256GB Sage");
+    expect(first.textContent).toBe("256GB Sage€8001 offer");
+    expect(screen.getByText("512GB Black").closest("a")).toBeNull(); // no page: no link
+    expect(screen.getByText("2 more versions").tagName).toBe("SUMMARY");
+    expect(screen.getByText("Any version").closest("details")).toBeTruthy();
+    expect(screen.getByText("256GB Sage").closest("details")).toBeNull();
+  });
+
+  it("says one more version in the singular, and shows no list without versions", () => {
+    const v = (label: string) => ({ label, name: label, price: "€1", offers: "1 offer" });
+    const { unmount } = render(
+      <Datasheet brand="Acme" name="One" versions={["a", "b", "c", "d", "e"].map(v)} groups={[]} />,
+    );
+    expect(screen.getByText("1 more version")).toBeTruthy();
+    unmount();
+    render(<Datasheet brand="Acme" name="One" versions={[]} groups={[]} />);
+    expect(screen.queryByRole("region", { name: "Versions on idealo.it" })).toBeNull();
+  });
+
   it("copes with no price, no glance and no groups", () => {
     render(<Datasheet brand="Acme" name="One" groups={undefined as never} />);
     expect(screen.getByText("Not listed")).toBeTruthy();

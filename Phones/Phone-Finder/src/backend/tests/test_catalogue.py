@@ -281,14 +281,33 @@ def test_the_datasheet_lists_every_sku_with_its_price_and_the_card_does_not(cata
         skus = ph.price.skus
         assert skus and skus[0].amount == ph.price.amount and skus[0].idealo_id == ph.price.idealo_id
         assert [k.amount for k in skus] == sorted(k.amount for k in skus)
-        first = C.datasheet(catalogue, ph)["groups"][0]
-        assert first["title"] == C.PRICES_GROUP and [r["label"] for r in first["rows"]] == [k.name for k in skus]
-        assert C.PRICES_GROUP not in str(ph.card) and "skus" not in ph.card
+        d = C.datasheet(catalogue, ph)
+        assert [v["name"] for v in d["versions"]] == [k.name for k in skus] and d["versions"][0]["price"] == d["price"]
+        assert all(v["label"] for v in d["versions"]) and C.PRICES_GROUP not in [g["title"] for g in d["groups"]]
+        assert [v.get("href") for v in d["versions"]] == [k.url for k in skus]
+        assert "versions" not in ph.card and "skus" not in ph.card
     ph = next(p for p in catalogue.phones if any(k.offers == 1 for k in p.price.skus))
     k = next(k for k in ph.price.skus if k.offers == 1)
-    rows = C.price_group(ph)["rows"]
-    assert {"label": k.name, "value": f"{fmt.eur(k.amount)} · 1 offer"} in rows
-    assert C.price_group(replace(ph, price=None)) is None
+    assert {"label": k.name, "value": f"{fmt.eur(k.amount)} · 1 offer"} in C.price_group(ph)["rows"]
+    assert next(v for v in C.versions(ph) if v["name"] == k.name)["offers"] == "1 offer"
+    assert C.price_group(replace(ph, price=None)) is None and C.versions(replace(ph, price=None)) == []
+
+
+@pytest.mark.parametrize(
+    "phone,product,label",
+    [
+        ("Apple iPhone 17", "Apple iPhone 17 256GB Sage", "256GB Sage"),
+        ("Apple iPhone 17", "Apple iPhone 17", C.ANY_VERSION),
+        ("Nothing Phone (3a) Pro", "Nothing Phone (3a) Pro 12GB 256GB Grey", "12GB 256GB Grey"),
+        ("Xiaomi Poco F7", "XIAOMI POCO F7 512GB Black", "512GB Black"),  # case aside
+        ("Oppo Reno12 F", "OPPO Reno12 FS 5G 256GB Olive Green", "OPPO Reno12 FS 5G 256GB Olive Green"),
+        ("Apple iPhone 17", "Apple iPhone 17e 256GB", "Apple iPhone 17e 256GB"),  # not the same phone's name
+        ("Nothing CMF Phone 1", "CMF Phone 1 128GB Black", "CMF Phone 1 128GB Black"),
+    ],
+)
+def test_a_versions_label_is_what_it_adds_to_the_phones_name(catalogue, phone, product, label):
+    ph = replace(catalogue.phones[0], rec={**catalogue.phones[0].rec, "name": phone})
+    assert C.version_label(ph, product) == label
 
 
 def test_the_assistants_datasheet_has_the_sku_prices_too(catalogue):

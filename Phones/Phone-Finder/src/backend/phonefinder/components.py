@@ -198,7 +198,9 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
     """The app's own formatted datasheet rows ('Not listed' gaps omitted), to quote values exactly."""
     ph = _phone(cat, slug)
     want = {g.lower() for g in groups or []}
-    every = [g for g in (price_group(ph),) if g] + datasheet_groups(ph.rec)  # in the datasheet's order
+    every = [g for g in (price_group(ph),) if g] + datasheet_groups(
+        ph.rec
+    )  # the prices first, as under the datasheet's price
     out = {}
     for g in every:
         if want and g["title"].lower() not in want:

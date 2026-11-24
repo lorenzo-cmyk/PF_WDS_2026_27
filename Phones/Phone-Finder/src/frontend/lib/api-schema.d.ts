@@ -313,6 +313,11 @@ export interface components {
              * @description The page on idealo.it of the product the price comes from; absent when there is none
              */
             priceUrl?: string | null;
+            /**
+             * Versions
+             * @description Every version on idealo.it, cheapest first
+             */
+            versions?: components["schemas"]["Version"][];
             /** Glance */
             glance: components["schemas"]["Meter"][];
             /** Cataloguesize */
@@ -507,6 +512,37 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Version
+         * @description One version of the phone on idealo.it (an idealo product: a memory size, a colour).
+         */
+        Version: {
+            /**
+             * Label
+             * @description What the product adds to the phone's name ("256GB Sage"), else idealo's name
+             */
+            label: string;
+            /**
+             * Name
+             * @description idealo's product name as written
+             */
+            name: string;
+            /**
+             * Price
+             * @description Lowest price of this version on idealo.it, e.g. "€838"
+             */
+            price: string;
+            /**
+             * Offers
+             * @description e.g. "43 offers"
+             */
+            offers: string;
+            /**
+             * Href
+             * @description The product's page on idealo.it; absent when there is none
+             */
+            href?: string | null;
         };
     };
     responses: never;

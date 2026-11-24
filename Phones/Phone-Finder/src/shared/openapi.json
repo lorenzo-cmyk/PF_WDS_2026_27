@@ -904,6 +904,14 @@
       "title": "Priceurl",
       "description": "The page on idealo.it of the product the price comes from; absent when there is none"
      },
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/Version"
+      },
+      "type": "array",
+      "title": "Versions",
+      "description": "Every version on idealo.it, cheapest first"
+     },
      "glance": {
       "items": {
        "$ref": "#/components/schemas/Meter"
@@ -1431,6 +1439,51 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "Version": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label",
+      "description": "What the product adds to the phone's name (\"256GB Sage\"), else idealo's name"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "idealo's product name as written"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Lowest price of this version on idealo.it, e.g. \"€838\""
+     },
+     "offers": {
+      "type": "string",
+      "title": "Offers",
+      "description": "e.g. \"43 offers\""
+     },
+     "href": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Href",
+      "description": "The product's page on idealo.it; absent when there is none"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "name",
+     "price",
+     "offers"
+    ],
+    "title": "Version",
+    "description": "One version of the phone on idealo.it (an idealo product: a memory size, a colour)."
    }
   }
  }

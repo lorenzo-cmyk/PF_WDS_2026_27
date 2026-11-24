@@ -8,6 +8,7 @@ import { Badge, Button } from "./controls";
 import type {
   Capabilities,
   DatasheetProps,
+  DatasheetVersion,
   EmptyStateProps,
   NetworkCombosProps,
   PaginationProps,
@@ -414,6 +415,61 @@ function anchor(s: string) {
   );
 }
 
+/** How many versions show before "N more versions". */
+export const VERSIONS_SHOWN = 4;
+
+function VersionRow({ v }: { v: DatasheetVersion }) {
+  const body = (
+    <>
+      <span className="pf-version-label">{v.label}</span>
+      <span className="pf-version-price">{v.price}</span>
+      <span className="pf-version-offers">{v.offers}</span>
+    </>
+  );
+  return (
+    <li title={v.name}>
+      {v.href ? (
+        <a className="pf-version" href={v.href} target="_blank" rel="noopener noreferrer">
+          {body}
+        </a>
+      ) : (
+        <div className="pf-version">{body}</div>
+      )}
+    </li>
+  );
+}
+
+/** Under the price: every version on idealo.it, cheapest first; past the first few, behind a disclosure. */
+function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
+  if (!versions || !versions.length) return null;
+  const head = versions.slice(0, VERSIONS_SHOWN);
+  const rest = versions.slice(VERSIONS_SHOWN);
+  return (
+    <section className="pf-versions" aria-label="Versions on idealo.it">
+      <div className="pf-label">
+        {versions.length} version{versions.length === 1 ? "" : "s"} on idealo.it
+      </div>
+      <ul className="pf-version-list">
+        {head.map((v, i) => (
+          <VersionRow key={i} v={v} />
+        ))}
+      </ul>
+      {rest.length ? (
+        <details className="pf-versions-more">
+          <summary>
+            {rest.length} more version{rest.length === 1 ? "" : "s"}
+          </summary>
+          <ul className="pf-version-list">
+            {rest.map((v, i) => (
+              <VersionRow key={i} v={v} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 export function Datasheet(p: DatasheetProps) {
   const groups = p.groups || [];
   const back = p.onBack ? (
@@ -490,6 +546,7 @@ export function Datasheet(p: DatasheetProps) {
                   )}
                 </div>
               ) : null}
+              <PriceVersions versions={p.versions} />
             </div>
           </div>
         </header>

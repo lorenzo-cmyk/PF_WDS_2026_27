@@ -223,10 +223,23 @@ export interface DatasheetGroup {
   rows?: DatasheetRow[];
   /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode;
 }
+/** One version of the phone on idealo.it (a memory size, a colour), with its own lowest price. */
+export interface DatasheetVersion {
+  /** What it adds to the phone's name ("256GB Sage"), else idealo's whole name. */
+  label: string;
+  /** idealo's product name as written: the row's tooltip. */
+  name: string;
+  price: string;
+  offers: string;
+  /** The product's page on idealo.it: the row links there, in a new tab. */
+  href?: string | null;
+}
 export interface DatasheetProps extends Phone {
   priceNote?: string | null;
   /** Where the price comes from (the product's page on idealo.it): the note links there, in a new tab. */
   priceHref?: string | null;
+  /** Every version on idealo.it, cheapest first, listed under the price (an app addition to the design system). */
+  versions?: DatasheetVersion[];
   loading?: boolean;
   groups: DatasheetGroup[];
   glance?: SpecMeterProps[];

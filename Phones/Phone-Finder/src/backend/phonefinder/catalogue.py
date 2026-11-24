@@ -439,11 +439,46 @@ def price_note(ph: Phone) -> str | None:
 
 
 PRICES_GROUP = "Prices on idealo.it"
+ANY_VERSION = "Any version"  # idealo's listing of the model as a whole: its name is the phone's alone
+
+
+def _key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def version_label(ph: Phone, name: str) -> str:
+    """What an idealo product adds to the phone's name ("Apple iPhone 17 256GB Sage" -> "256GB Sage"), when the name
+    starts with the phone's (spaces and punctuation aside); else idealo's whole name, which then says something the
+    phone's name does not (the Reno12 F sold as "OPPO Reno12 FS 5G")."""
+    words, want, seen = name.split(), _key(ph.rec["name"]), ""
+    for i, w in enumerate(words):
+        seen += _key(w)
+        if seen == want:
+            return " ".join(words[i + 1 :]) or ANY_VERSION
+        if len(seen) >= len(want):
+            break
+    return name
+
+
+def versions(ph: Phone) -> list[dict]:
+    """The datasheet's list under the price: every version on idealo, cheapest first, with its own lowest price,
+    offers and page on idealo.it. The datasheet's only, not the catalogue's: a card shows the cheapest alone."""
+    if ph.price is None:
+        return []
+    return [
+        {
+            "label": version_label(ph, k.name),
+            "name": k.name,
+            "price": fmt.eur(k.amount),
+            "offers": f"{k.offers} offer{'s' * (k.offers != 1)}",
+            **({"href": k.url} if k.url else {}),
+        }
+        for k in ph.price.skus
+    ]
 
 
 def price_group(ph: Phone) -> dict | None:
-    """Every version of the phone on idealo (one product each: a memory size, a colour), cheapest first, with its
-    own lowest price and offers. The datasheet's only, not the catalogue's: a card shows the cheapest alone."""
+    """The same versions as rows of idealo's full names, for the assistant's get_datasheet."""
     if ph.price is None or not ph.price.skus:
         return None
     rows = [
@@ -459,9 +494,6 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
     if caps:
         at = next((i + 1 for i, gr in enumerate(groups) if gr["title"] == "Network"), 0)
         groups.insert(at, {"title": "Network combos", "combos": caps})
-    skus = price_group(ph)
-    if skus:
-        groups.insert(0, skus)  # first, next to the price and At a glance; the dataset's groups follow in their order
     c = ph.card
     return {
         **{k: c[k] for k in ("slug", "brand", "name", "released", "announced", "status", "image", "price") if k in c},
@@ -469,6 +501,7 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
         "fullName": ph.rec["name"],
         "priceNote": price_note(ph),
         **({"priceUrl": ph.price.url} if ph.price and ph.price.url else {}),
+        "versions": versions(ph),
         "glance": glance(cat, ph),
         "catalogueSize": f"{len(cat.phones):,}",
         "groups": groups,
