@@ -246,7 +246,9 @@ month, quarter or year it gives. A capture with no release date (*Coming soon*,
 *Cancelled*, ...) or with an impossible one is not used, and one taken less than 1 month
 after the announcement is rejected without downloading it. Wayback may serve a
 neighbouring capture, so the one actually served is checked. Otherwise the page is
-downloaded from gsmarena.com. The `.json` beside each page records which rule applied
+downloaded from gsmarena.com. Either way the page must be this phone's: one whose canonical
+link names another phone (a redirect to a merged page) is refused, so it is never saved under
+the wrong slug (a capture falls back to gsmarena, a gsmarena page fails the phone). The `.json` beside each page records which rule applied
 (`source`, `snapshot`, `accepted_because` or `wayback_note`). The page is saved before
 its picture: a phone whose picture fails keeps its page and is reported as failed.
 

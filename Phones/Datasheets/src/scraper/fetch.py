@@ -22,13 +22,25 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .checks import is_phone_page, norm_brand, picture_url, to_slug, valid_file_name
+from .checks import is_phone_page, norm_brand, page_slug, picture_url, to_slug, valid_file_name
 from .config import BASE, DATA, FAILED_TSV, IMAGES_DIR, PHONES_DIR
 from .errors import LiveBlocked, Unavailable
 from .net import Net
 from .rules import SETTLE, announced_start, capture_problem, released, too_early_for_announcement
 from .store import read_failed, read_meta, read_tsv, write_atomic, write_failed, write_meta
 from .util import iso, log, sha256, text, utcnow
+
+
+def slug_of(url: str) -> str:
+    """'https://www.gsmarena.com/acme_one-1.php' -> 'acme_one-1'."""
+    return url.removeprefix(BASE).removesuffix(".php")
+
+
+def another_phone(html: str, slug: str) -> str | None:
+    """The slug of the phone a spec page says it is, when that is not `slug` (a redirect to
+    another phone's page); None when it is this phone's, or cannot tell (no canonical link)."""
+    other = page_slug(html)
+    return other if other not in (None, slug) else None
 
 
 def from_wayback(net: Net, url: str, announced: str) -> tuple[bytes | None, dict | str]:
@@ -51,7 +63,8 @@ def from_wayback(net: Net, url: str, announced: str) -> tuple[bytes | None, dict
     served = re.search(r"/web/(\d{14})id_/", final)
     if served:  # Wayback may serve a neighbouring capture: check that one
         ts = datetime.strptime(served.group(1), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-    problem = capture_problem(text(data), ts)
+    other = another_phone(text(data), slug_of(url))
+    problem = capture_problem(text(data), ts) or (other and f"the capture is the page of {other}")
     if problem:
         return None, problem
     return data, {
@@ -76,6 +89,9 @@ def fetch_page(net: Net, slug: str, announced: str) -> tuple[bytes, dict]:
     data = net.live(url, is_phone_page)
     if not is_phone_page(text(data)):
         raise Unavailable(f"{meta}; gsmarena returned something that is not a spec page")
+    other = another_phone(text(data), slug)
+    if other:  # a redirect to another phone's page: not saved as this one
+        raise Unavailable(f"{meta}; gsmarena served the page of {other}")
     return data, {"url": url, "source": "live", "snapshot": None, "wayback_note": meta}
 
 

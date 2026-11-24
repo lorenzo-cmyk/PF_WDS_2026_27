@@ -24,6 +24,16 @@ def is_phone_page(html: str) -> bool:
     return 'id="specs-list"' in html and "specs-phone-name-title" in html
 
 
+_CANONICAL_RE = re.compile(r'<link rel="canonical" href="https://www\.gsmarena\.com/([^"/]+)\.php"')
+
+
+def page_slug(html: str) -> str | None:
+    """The slug of the phone a spec page says it is (its canonical link), or None when it has
+    none (old pages) and cannot tell."""
+    m = _CANONICAL_RE.search(html)
+    return unescape(m.group(1)) if m else None
+
+
 def is_blocked(html: str) -> bool:
     """Tell whether `html` is a rate-limit / bot-gateway page.
 
