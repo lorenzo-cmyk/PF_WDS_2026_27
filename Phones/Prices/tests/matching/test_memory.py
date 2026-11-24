@@ -24,6 +24,12 @@ GB, TB = 1024, 1024 * 1024
         ("Samsung Galaxy S25 5G", (None, None)),
         ("Acme 1.5GB", (None, None)),  # not a whole size
         ("Samsung Galaxy S24 Ultra 12/1TB Black", (12 * GB, TB)),  # a RAM with no unit is in GB
+        (
+            "Nokia G22 4/64GB Grey + 256GB microSD",
+            (4 * GB, 64 * GB),
+        ),  # what is sold with it is not read
+        ("Fairphone 5 8GB 256GB 2TB", (None, None)),  # three sizes: which is the storage?
+        ("Samsung Galaxy S23+ 256GB Black", (None, 256 * GB)),  # 'S23+' is a name, not a RAM
     ],
 )
 def test_the_sizes_a_name_gives(name, sizes):

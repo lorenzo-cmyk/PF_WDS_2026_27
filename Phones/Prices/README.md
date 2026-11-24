@@ -207,10 +207,11 @@ brands GSMArena does not have; or `low_score`).
 phone's GSMArena datasheet (`memory.internal`; never the listing's single pair, which is no line
 of a datasheet), written as GSMArena's: `{"ram_gb": 8, "storage_gb": 256}` (1 TB is 1024; no
 `ram_gb` where GSMArena gives no RAM), also the `gsmarena_memory` column of `matches.csv`
-(`8/256 GB`). The sizes are idealo's description's and its name's ('OPPO Reno12 256GB Astro
+(`8/256 GB`, `4 MB` below 1 GB). The sizes are idealo's description's and its name's ('OPPO Reno12 256GB Astro
 Silver' has none in the description; '1000GB' is 1 TB, as in the descriptions; '12/1TB' is 12 GB
 and 1 TB; a single size under 32 GB in a name is RAM, unless the description gives it as the
-storage). The configuration is the one with both sizes, or the one with that storage when it is
+storage; what is sold with the phone, after ' + ', is not read, and a name with more than two
+sizes is not believed; `Galaxy S23+` is a name, not a RAM). The configuration is the one with both sizes, or the one with that storage when it is
 the only one and has no RAM to contradict. No configuration when idealo gives no storage (its
 listing of the model as a whole), when its description and name disagree ('Galaxy Z Fold6 1TB'
 described as 512 GB), when GSMArena lists the storage with several RAMs and idealo gives none, or

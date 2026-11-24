@@ -233,4 +233,8 @@ def test_missing_inputs_are_said_not_a_traceback(env):
 def test_the_tables_memory_cell():
     memory_cell = cli._memory_cell  # pylint: disable=protected-access
     assert memory_cell({"ram_gb": 8, "storage_gb": 1024}) == "8/1024 GB"
-    assert memory_cell({"storage_gb": 0.5}) == "0.5 GB" and memory_cell(None) == ""
+    assert memory_cell({"storage_gb": 0.5}) == "512 MB" and memory_cell(None) == ""
+    assert (
+        memory_cell({"storage_gb": 0.00390625}) == "4 MB"
+    )  # GSMArena's '4 MB', not '0.00390625 GB'
+    assert memory_cell({"ram_gb": 0.5, "storage_gb": 4}) == "512 MB/4 GB"

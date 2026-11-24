@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 
+from .names import model_name
 from .pool import Device
 from .score import idealo_storage_mb, size_mb
 
@@ -37,9 +38,11 @@ def _mb(amount: str, unit: str) -> int:
 
 
 def name_sizes(name: str) -> tuple[int | None, int | None]:
-    """(RAM MB, storage MB) as a product's name writes them, None for what it does not say."""
+    """(RAM MB, storage MB) as a product's name writes them, None for what it does not say. What is
+    sold with the phone ('... + 256GB microSD') is not read, and a name with more than two sizes
+    is not believed: which is the storage cannot be told."""
     sizes: list[int] = []
-    for ram, ram_unit, storage, unit, size, size_unit in SIZE.findall(name):
+    for ram, ram_unit, storage, unit, size, size_unit in SIZE.findall(model_name(name)):
         if storage:
             # a RAM written without a unit is in GB ('12/1TB' is 12 GB and 1 TB)
             sizes += [_mb(ram, ram_unit or "GB"), _mb(storage, unit)]
@@ -49,6 +52,8 @@ def name_sizes(name: str) -> tuple[int | None, int | None]:
         return None, None
     if len(sizes) == 1:
         return (None, sizes[0]) if sizes[0] >= SMALLEST_STORAGE_MB else (sizes[0], None)
+    if len(sizes) > 2:
+        return None, None
     return min(sizes), max(sizes)
 
 

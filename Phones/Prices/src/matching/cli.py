@@ -191,15 +191,23 @@ def _cell(text: str) -> str:
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
+def _size_cell(gb: float) -> str:
+    """256 -> '256 GB', 0.5 -> '512 MB', 0.00390625 -> '4 MB'."""
+    return f"{gb:g} GB" if gb >= 1 else f"{gb * 1024:g} MB"
+
+
 def _memory_cell(memory: dict | None) -> str:
-    """'8/256 GB' (RAM / storage), '0.004 GB' (storage alone)."""
+    """'8/256 GB' (RAM / storage), '512 MB/4 GB' when a size is under 1 GB, '4 MB' (storage
+    alone)."""
     if not memory:
         return ""
-    return (
-        f"{memory['ram_gb']:g}/{memory['storage_gb']:g} GB"
-        if "ram_gb" in memory
-        else f"{memory['storage_gb']:g} GB"
-    )
+    storage = memory["storage_gb"]
+    if "ram_gb" not in memory:
+        return _size_cell(storage)
+    ram = memory["ram_gb"]
+    if ram >= 1 and storage >= 1:
+        return f"{ram:g}/{storage:g} GB"
+    return f"{_size_cell(ram)}/{_size_cell(storage)}"
 
 
 def table(docs: list[dict], products: list[dict]) -> str:
@@ -261,7 +269,9 @@ def report(docs: list[dict]) -> None:
     matched = [d for d in docs if d["status"] == "matched"]
     print(
         f"memory configuration: {sum('memory' in d for d in matched)} of {len(matched)} matched "
-        "products (the others: no storage given, or not one of GSMArena's pairs)"
+        "products (the others: idealo gives no storage, its description and name disagree, the "
+        "storage comes with several RAMs, the sizes are not one of the datasheet's, or the phone "
+        "has no datasheet)"
     )
     review = Counter(d["brand"] for d in docs if d["status"] == "ambiguous")
     print(f"ambiguous: {sum(review.values())}", dict(review.most_common(6)))

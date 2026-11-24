@@ -25,7 +25,8 @@ def device(
     other_chipsets: tuple[frozenset[str], ...] = (),
     configurations: frozenset[tuple[int | None, int]] | None = None,
 ) -> Device:
-    """`configurations` (the datasheet's memory) defaults to `memory` for a phone with a datasheet."""
+    """A Device. `configurations` (the datasheet's memory) defaults to `memory` for a phone with a
+    datasheet."""
     slug = full_name.lower().replace(" ", "_") + f"-{gsmarena_id}"
     return Device(
         gsmarena_id,
