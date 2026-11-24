@@ -428,6 +428,32 @@ export interface components {
             bins: number[];
         };
         /**
+         * Listing
+         * @description One idealo product (a colour, an edition): its offers are on its page on idealo.it.
+         */
+        Listing: {
+            /**
+             * Name
+             * @description idealo's name as written
+             */
+            name: string;
+            /**
+             * Price
+             * @description Its lowest price on idealo.it, e.g. "€838"
+             */
+            price: string;
+            /**
+             * Offers
+             * @description e.g. "43 offers"
+             */
+            offers: string;
+            /**
+             * Href
+             * @description Its page on idealo.it, which lists the offers; absent when none
+             */
+            href?: string | null;
+        };
+        /**
          * Meter
          * @description One At a glance meter: where the phone sits in the whole catalogue.
          */
@@ -535,15 +561,10 @@ export interface components {
              */
             detail: string;
             /**
-             * Names
-             * @description idealo's names of the products, cheapest first
+             * Listings
+             * @description Its products on idealo.it, cheapest first
              */
-            names?: string[] | null;
-            /**
-             * Href
-             * @description The cheapest product's page on idealo.it; absent when there is none
-             */
-            href?: string | null;
+            listings?: components["schemas"]["Listing"][] | null;
         };
     };
     responses: never;

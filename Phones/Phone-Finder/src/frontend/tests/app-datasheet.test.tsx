@@ -44,7 +44,8 @@ describe("DatasheetView", () => {
     render(<DatasheetView data={datasheet()} />);
     expect(screen.getByRole("region", { name: "Versions on idealo.it" })).toBeTruthy();
     expect(screen.getByText("128 GB · 8 GB RAM")).toBeTruthy();
-    expect(screen.getByText("2 listings on idealo.it")).toBeTruthy();
+    expect(screen.getByText("1 listing on idealo.it")).toBeTruthy();
+    expect(screen.getByText("Acme One 128GB Black")).toBeTruthy();
   });
 
   it("tells the chat which phone is open, and forgets it on leaving", () => {

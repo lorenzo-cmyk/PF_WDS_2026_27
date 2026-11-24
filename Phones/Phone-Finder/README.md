@@ -15,7 +15,9 @@ Next to it goes that product's number of offers; both are in the datasheet's pri
 `phones` table has them as `price_eur` and `idealo_offers`. Prices' matching also says which of the phone's memory
 configurations on GSMArena (`memory.internal`) each product is, when idealo's sizes tell. Under the price, the
 datasheet's "Versions on idealo.it" has one line per configuration, in GSMArena's order ("256 GB · 8 GB RAM": the
-lowest price of its products, each colour and edition, how many they are, a link to the cheapest; with none, "Not on
+lowest price of its products, each colour and edition, and how many they are; tapped, it opens on those products,
+each with its own lowest price, its number of offers and a link to its page on idealo.it, which lists the offers
+themselves (the shops are not in our data: Prices reads idealo's listing pages only); with none, "Not on
 idealo.it", or "No listing matched" when some products' configuration is unknown, as it may be among them), then
 "Other listings" for those products (idealo's listing of the model as a whole, mostly). The first four lines show,
 the rest behind "N more", except the line the price above comes from, which always shows. Every product, with its configuration, its own

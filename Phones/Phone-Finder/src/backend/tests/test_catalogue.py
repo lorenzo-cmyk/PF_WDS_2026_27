@@ -284,7 +284,9 @@ def test_the_datasheet_prices_every_configuration_and_the_card_does_not(catalogu
         assert [k.amount for k in skus] == sorted(k.amount for k in skus)
         d = C.datasheet(catalogue, ph)
         vs = d["versions"]
-        assert sorted(n for v in vs for n in v.get("names", [])) == sorted(k.name for k in skus)  # each one, once
+        listed = [l for v in vs for l in v.get("listings", [])]
+        assert sorted(l["name"] for l in listed) == sorted(k.name for k in skus)  # each one, once
+        assert {l.get("href") for l in listed} == {k.url for k in skus}  # each with its own page
         assert d["price"] in {v.get("price") for v in vs}  # the phone's price is its cheapest line's
         assert [v["label"] for v in vs].count(C.OTHER_LISTINGS) <= 1 and C.PRICES_GROUP not in str(d["groups"])
         assert "versions" not in ph.card and "skus" not in ph.card
@@ -294,7 +296,11 @@ GB8, GB12 = {"amount": 8, "unit": "GB"}, {"amount": 12, "unit": "GB"}
 
 
 def sku(name: str, amount: float, i: int, memory=None, url=None) -> P.Sku:
-    return P.Sku(name, amount, 3, i, url, memory)
+    return P.Sku(name, amount, 3 if i != 3 else 1, i, url, memory)
+
+
+def listing(name: str, price: str, offers: str = "3 offers", href: str | None = None) -> dict:
+    return {"name": name, "price": price, "offers": offers, **({"href": href} if href else {})}
 
 
 def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
@@ -319,21 +325,23 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
             "label": "256 GB · 8 GB RAM",
             "price": "€749",
             "detail": "2 listings on idealo.it",
-            "names": ["Acme One 256GB Blue", "Acme One 256GB Red"],
-            "href": "https://www.idealo.it/confronta-prezzi/2/a.html",
+            "listings": [
+                listing("Acme One 256GB Blue", "€749", href="https://www.idealo.it/confronta-prezzi/2/a.html"),
+                listing("Acme One 256GB Red", "€760", "1 offer"),
+            ],
         },
         {"label": "512 GB · 8 GB RAM", "detail": "No listing matched"},  # it may be among the Other listings
         {
             "label": "1 TB · 12 GB RAM",
             "price": "€1,100",
             "detail": "1 listing on idealo.it",
-            "names": ["Acme One 1TB Black"],
+            "listings": [listing("Acme One 1TB Black", "€1,100")],
         },
         {
             "label": C.OTHER_LISTINGS,
             "price": "€700",
             "detail": "2 listings, configuration unknown",
-            "names": ["Acme One", "Acme One 64GB"],
+            "listings": [listing("Acme One", "€700"), listing("Acme One 64GB", "€1,200")],
         },
     ]
     assert C.price_group(ph)["rows"][:2] == [
@@ -353,7 +361,7 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
         price=replace(ph.price, skus=(sku("Acme 105", 20, 9, (None, 4 / 1024)),)),
     )
     assert C.versions(feature) == [
-        {"label": "4 MB", "price": "€20", "detail": "1 listing on idealo.it", "names": ["Acme 105"]}
+        {"label": "4 MB", "price": "€20", "detail": "1 listing on idealo.it", "listings": [listing("Acme 105", "€20")]}
     ]
     assert C.versions(replace(ph, price=None))[0]["detail"] == "Not on idealo.it"
     assert C.price_group(replace(ph, price=None, rec={**ph.rec, "memory": {}})) is None

@@ -463,8 +463,8 @@ def _listings(n: int) -> str:
 
 def versions(ph: Phone) -> list[dict]:
     """The datasheet's list under the price: one line per memory configuration GSMArena lists, with the lowest price
-    of the idealo products the matching found to be it (each colour, each edition), how many they are and a link to
-    the cheapest. A configuration with none has no price: "Not on idealo.it" when every product was placed, else "No
+    of the idealo products the matching found to be it (each colour, each edition), how many they are and the products
+    themselves (`listings`: price, offers, page on idealo.it). A configuration with none has no price: "Not on idealo.it" when every product was placed, else "No
     listing matched" (it may be among the others). The products whose configuration the matching could not tell
     (idealo's listing of the model as a whole, a size GSMArena does not list) close the list as one line. The
     datasheet's only, not the catalogue's: a card shows the cheapest alone.
@@ -491,13 +491,22 @@ NO_LISTING_MATCHED = "No listing matched"  # idealo may sell it: among the Other
 def _version(label: str, found: list, empty: str, detail: str | None = None) -> dict:
     if not found:
         return {"label": label, "detail": empty}
-    low = found[0]
     return {
         "label": label,
-        "price": fmt.eur(low.amount),
+        "price": fmt.eur(found[0].amount),
         "detail": detail or _listings(len(found)) + " on idealo.it",
-        "names": [k.name for k in found],
-        **({"href": low.url} if low.url else {}),
+        "listings": [_listing(k) for k in found],
+    }
+
+
+def _listing(k) -> dict:
+    """One idealo product of a configuration (a colour, an edition): its lowest price, how many offers idealo lists
+    for it and its page on idealo.it, where those offers are (the shops themselves are not in our data)."""
+    return {
+        "name": k.name,
+        "price": fmt.eur(k.amount),
+        "offers": f"{k.offers} offer{'s' * (k.offers != 1)}",
+        **({"href": k.url} if k.url else {}),
     }
 
 
