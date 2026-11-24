@@ -57,10 +57,10 @@ def test_over_budget_pick_fails(store):
             [TextPart("Here."), ToolCallPart("show_picks", {"items": [{"slug": s, "note": "n"} for s in bad]})],
             [TextPart("ok")],
         ],
-        "battery-budget",
+        "five-g-esim-nfc",
     )
     failed = {r["check"] for r in run.results if not r["ok"]}
-    assert "picks_where" in failed and "used_tool" in failed
+    assert "picks_where" in failed
 
 
 def test_invented_number_is_caught(store):

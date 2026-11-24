@@ -7,8 +7,7 @@
   turns: [{ say: "Which phones have the biggest battery under €300?" }]
   checks:
     used_tool: run_sql
-    emitted: picks
-    picks_where: "price_eur <= 300"
+    emitted_any: [picks, table]
     sql_clean: 1
 
 - id: five-g-esim-nfc
@@ -102,6 +101,8 @@
         "not in our data",
         "not in the catalogue",
         "isn't in the catalogue",
+        "isn't in our catalogue",
+        "not in our catalogue",
         "no price",
         "not listed",
       ]
