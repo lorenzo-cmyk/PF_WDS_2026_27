@@ -180,7 +180,7 @@ The whole of `data/` is kept in an S3 bucket with rclone, as it is on disk (the 
 equal to the folder; look at what it would delete first with `--dry-run`:
 
 ```sh
-rclone sync data REMOTE:BUCKET/gsmarena-datasheets/data --dry-run -v \
+rclone sync data REMOTE:BUCKET/gsmarena-datasheets/Datasheets/data --dry-run -v \
   --exclude "alive*.txt" --exclude "proxies.txt" --exclude "refresh.txt" \
   --exclude "parse_*.out" --exclude "parsed.prev-*/**" --exclude "*.part"
 ```

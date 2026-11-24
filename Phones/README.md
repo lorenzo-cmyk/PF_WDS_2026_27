@@ -32,8 +32,8 @@ Phone-Finder when its backend restarts.
 - Every part has the same checks: black (line length 100 in Datasheets and Prices, 120 in the others), pylint, and pytest with coverage that fails below 90%
   (`uv run pytest --cov`). Phone-Finder's frontend: `npm run check`. Each README has the exact commands.
 - Downloaded and generated data stays out of git and is kept in an S3 bucket with rclone, under
-  `gsmarena-datasheets/` (`data`, `Prices/data`, `Evaluation/…`): see each part's README for its `rclone sync`
-  command.
+  `gsmarena-datasheets/`, in the same folders as here (`Datasheets/data`, `Prices/data`, `Evaluation/…`): see each
+  part's README for its `rclone sync` command.
 - One `.gitignore`, at the root, for the whole repository: a section for what every part shares, then one per part.
 
 ## Status (2026-11-23)
