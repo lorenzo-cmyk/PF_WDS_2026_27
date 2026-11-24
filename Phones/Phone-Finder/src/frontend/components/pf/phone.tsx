@@ -478,13 +478,13 @@ function VersionRow({ v }: { v: DatasheetVersion }) {
 
 /** Under the price: the memory configurations, each with its lowest price on idealo.it; past the first few, behind a
  * disclosure. */
-function PriceVersions({ versions, price }: { versions?: DatasheetVersion[]; price?: string | null }) {
+function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
   if (!versions || !versions.length) return null;
   const shown = versions.length > VERSIONS_SHOWN + 1 ? VERSIONS_SHOWN : versions.length; // never "1 more"
   let head = versions.slice(0, shown);
   let rest = versions.slice(shown);
   // The line the price above comes from stays in sight, even when it is a late one ("Other listings").
-  const source = price && !head.some((v) => v.price === price) ? rest.find((v) => v.price === price) : undefined;
+  const source = rest.find((v) => v.source);
   if (source) {
     head = [...head, source];
     rest = rest.filter((v) => v !== source);
@@ -586,7 +586,7 @@ export function Datasheet(p: DatasheetProps) {
                   )}
                 </div>
               ) : null}
-              <PriceVersions versions={p.versions} price={p.price} />
+              <PriceVersions versions={p.versions} />
             </div>
           </div>
         </header>

@@ -561,6 +561,11 @@ export interface components {
              */
             detail: string;
             /**
+             * Source
+             * @description True on the line holding the phone's cheapest product: the price
+             */
+            source?: boolean | null;
+            /**
              * Listings
              * @description Its products on idealo.it, cheapest first
              */

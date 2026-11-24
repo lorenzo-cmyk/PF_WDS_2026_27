@@ -347,15 +347,22 @@ describe("Datasheet", () => {
   });
 
   it("keeps the line the price comes from in sight, even past the first few", () => {
-    const v = (label: string, price?: string) => ({ label, price, detail: price ? "1 listing" : "No listing matched" });
-    const versions = [v("a", "€749"), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700")];
-    const { unmount } = render(<Datasheet brand="Acme" name="One" price="€700" versions={versions} groups={[]} />);
-    expect(screen.getByText("Other listings").closest("details")).toBeNull();
-    expect(screen.getByText("e").closest("details")).toBeTruthy();
+    const v = (label: string, price?: string, source?: boolean) => ({
+      label,
+      price,
+      source,
+      detail: price ? "1 listing" : "No listing matched",
+    });
+    // "a" and "Other listings" both read €700; the backend marks the one the price comes from
+    const marked = [v("a", "€700"), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700", true)];
+    const { unmount } = render(<Datasheet brand="Acme" name="One" price="€700" versions={marked} groups={[]} />);
+    expect(screen.getByText("Other listings").closest(".pf-versions-more")).toBeNull();
+    expect(screen.getByText("e").closest(".pf-versions-more")).toBeTruthy();
     expect(screen.getByText("1 more").tagName).toBe("SUMMARY");
     unmount();
-    render(<Datasheet brand="Acme" name="One" price="€749" versions={versions} groups={[]} />);
-    expect(screen.getByText("Other listings").closest("details")).toBeTruthy(); // the price's line is already in sight
+    const first = [v("a", "€700", true), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700")];
+    render(<Datasheet brand="Acme" name="One" price="€700" versions={first} groups={[]} />);
+    expect(screen.getByText("Other listings").closest(".pf-versions-more")).toBeTruthy(); // the source is in sight
   });
 
   it("shows a fifth line rather than hiding it, and no list without versions", () => {

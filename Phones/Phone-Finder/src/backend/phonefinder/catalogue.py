@@ -438,7 +438,7 @@ def price_note(ph: Phone) -> str | None:
     )
 
 
-PRICES_GROUP = "Prices on idealo.it"
+PRICES_GROUP = "Versions on idealo.it"  # as the datasheet heads the list
 OTHER_LISTINGS = "Other listings"
 
 
@@ -464,37 +464,53 @@ def _listings(n: int) -> str:
 def versions(ph: Phone) -> list[dict]:
     """The datasheet's list under the price: one line per memory configuration GSMArena lists, with the lowest price
     of the idealo products the matching found to be it (each colour, each edition), how many they are and the products
-    themselves (`listings`: price, offers, page on idealo.it). A configuration with none has no price: "Not on idealo.it" when every product was placed, else "No
-    listing matched" (it may be among the others). The products whose configuration the matching could not tell
-    (idealo's listing of the model as a whole, a size GSMArena does not list) close the list as one line. The
-    datasheet's only, not the catalogue's: a card shows the cheapest alone.
+    themselves (`listings`: price, offers, page on idealo.it). A configuration with none has no price: "Not on
+    idealo.it", or "No listing matched" when some products' configuration is unknown (it may be among them). Those
+    close the list as one line, "Other listings" (idealo's listing of the model as a whole, mostly). A configuration
+    the matching found that this datasheet lacks (Prices read another parse of it) gets its own line before them. The
+    line holding the phone's cheapest product is marked `source`: the price above comes from it. The datasheet's only,
+    not the catalogue's: a card shows the cheapest alone.
     """
     skus = ph.price.skus if ph.price else ()
+    cheapest = ph.price.idealo_id if ph.price else None
     groups: dict[tuple, list] = {}
     for k in skus:  # cheapest first: a group's first product is its cheapest
         groups.setdefault(_key(*k.memory) if k.memory else None, []).append(k)
-    configurations = _configurations(ph)
-    placed = [(label, groups.pop(key, [])) for label, key in configurations]
-    rest = sorted((k for g in groups.values() for k in g), key=lambda k: (k.amount, k.idealo_id))
-    # With listings left unplaced, an empty configuration may be among them: it is unmatched, not unsold.
-    empty = NO_LISTING_MATCHED if rest else NOT_ON_IDEALO
-    out = [_version(label, found, empty) for label, found in placed]
-    if rest:
-        out.append(_version(OTHER_LISTINGS, rest, empty, _listings(len(rest)) + ", configuration unknown"))
+    unknown = groups.pop(None, [])
+    placed = [(label, groups.pop(key, [])) for label, key in _configurations(ph)]
+    placed += [(_pair_label(*key), found) for key, found in groups.items()]  # known, but not on this datasheet
+    # With listings of unknown configuration, an empty configuration may be among them: unmatched, not unsold.
+    empty = NO_LISTING_MATCHED if unknown else NOT_ON_IDEALO
+    out = [_version(label, found, empty, cheapest) for label, found in placed]
+    if unknown:
+        detail = _listings(len(unknown)) + ", configuration unknown"
+        out.append(_version(OTHER_LISTINGS, unknown, empty, cheapest, detail))
     return out
+
+
+def _size(gb: float) -> str:
+    """1024 -> '1 TB', 256 -> '256 GB', 0.5 -> '512 MB', as GSMArena writes sizes."""
+    if gb >= 1024:
+        return f"{fmt.num(gb / 1024)} TB"
+    return f"{fmt.num(gb)} GB" if gb >= 1 else f"{fmt.num(gb * 1024)} MB"
+
+
+def _pair_label(ram_gb: float | None, storage_gb: float) -> str:
+    return _size(storage_gb) + (f" · {_size(ram_gb)} RAM" if ram_gb is not None else "")
 
 
 NOT_ON_IDEALO = "Not on idealo.it"
 NO_LISTING_MATCHED = "No listing matched"  # idealo may sell it: among the Other listings, unrecognised
 
 
-def _version(label: str, found: list, empty: str, detail: str | None = None) -> dict:
+def _version(label: str, found: list, empty: str, cheapest: int | None, detail: str | None = None) -> dict:
     if not found:
         return {"label": label, "detail": empty}
     return {
         "label": label,
         "price": fmt.eur(found[0].amount),
         "detail": detail or _listings(len(found)) + " on idealo.it",
+        **({"source": True} if any(k.idealo_id == cheapest for k in found) else {}),
         "listings": [_listing(k) for k in found],
     }
 

@@ -381,6 +381,8 @@ def test_every_request_asks_for_temperature_zero(store):
         ("openai/gpt-5.1", 0.0),  # reasons only when asked: takes a temperature
         ("openai/gpt-5", None),  # always reasons: none sent, so none dropped with a warning
         ("openai/o3", None),
+        ("anthropic/claude-opus-4.7", None),  # refuses sampling settings: a request with one fails
+        ("anthropic/claude-sonnet-5.5", None),
     ],
 )
 def test_temperature_zero_only_where_the_model_takes_one(name, temperature):

@@ -82,8 +82,9 @@ DATASHEETS_DOC = """\
 datasheets: the full record per phone, nested. Use it for anything phones lacks, e.g.
   datasheets.battery.type[1].mah, datasheets.display.protection, datasheets.main_camera.modules,
   datasheets.platform.chipset[1].process_nm, datasheets.comms.*
-Prices: only phones.price_eur (euros) counts; the datasheet's own price (misc.price) is a list price in whatever
-currency GSMArena shows and is not used.
+Prices: only the euro prices from idealo.it count, phones.price_eur (a phone's lowest) and skus.price_eur (each of
+its products); the datasheet's own price (misc.price) is a list price in whatever currency GSMArena shows and is not
+used.
 DuckDB lists are 1-indexed; use unnest(), list_filter(), len(), struct.field notation.
 describe_schema("<column>") shows the full type of one column, e.g. "display" or "main_camera".
 """

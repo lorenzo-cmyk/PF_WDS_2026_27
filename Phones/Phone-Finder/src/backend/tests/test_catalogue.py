@@ -288,6 +288,7 @@ def test_the_datasheet_prices_every_configuration_and_the_card_does_not(catalogu
         assert sorted(l["name"] for l in listed) == sorted(k.name for k in skus)  # each one, once
         assert {l.get("href") for l in listed} == {k.url for k in skus}  # each with its own page
         assert d["price"] in {v.get("price") for v in vs}  # the phone's price is its cheapest line's
+        assert [v.get("price") for v in vs if v.get("source")] == [d["price"]]  # one line holds it, marked
         assert [v["label"] for v in vs].count(C.OTHER_LISTINGS) <= 1 and C.PRICES_GROUP not in str(d["groups"])
         assert "versions" not in ph.card and "skus" not in ph.card
 
@@ -319,7 +320,11 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
         sku("Acme One 64GB", 1200, 5, (4, 64)),  # (never, Prices checks) not one of GSMArena's
     )
     ph = catalogue.phones[0]
-    ph = replace(ph, rec={**ph.rec, "memory": {"internal": internal}}, price=replace(ph.price, amount=700, skus=skus))
+    ph = replace(
+        ph,
+        rec={**ph.rec, "memory": {"internal": internal}},
+        price=replace(ph.price, amount=700, idealo_id=1, skus=skus),
+    )
     assert C.versions(ph) == [
         {
             "label": "256 GB · 8 GB RAM",
@@ -338,21 +343,29 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
             "listings": [listing("Acme One 1TB Black", "€1,100")],
         },
         {
+            "label": "64 GB · 4 GB RAM",  # known to Prices, not on this datasheet: a line of its own
+            "price": "€1,200",
+            "detail": "1 listing on idealo.it",
+            "listings": [listing("Acme One 64GB", "€1,200")],
+        },
+        {
             "label": C.OTHER_LISTINGS,
             "price": "€700",
-            "detail": "2 listings, configuration unknown",
-            "listings": [listing("Acme One", "€700"), listing("Acme One 64GB", "€1,200")],
+            "detail": "1 listing, configuration unknown",
+            "source": True,  # the phone's cheapest product: the price above
+            "listings": [listing("Acme One", "€700")],
         },
     ]
     assert C.price_group(ph)["rows"][:2] == [
         {"label": "256 GB · 8 GB RAM", "value": "from €749, 2 listings on idealo.it"},
         {"label": "512 GB · 8 GB RAM", "value": "No listing matched"},
     ]
-    placed = replace(ph, price=replace(ph.price, skus=skus[1:4]))  # every listing placed: an empty one is unsold
-    assert [v["detail"] for v in C.versions(placed)] == [
-        "2 listings on idealo.it",
-        "Not on idealo.it",
-        "1 listing on idealo.it",
+    placed = replace(ph, price=replace(ph.price, idealo_id=2, skus=skus[1:]))  # every configuration known
+    assert [(v["detail"], v.get("source")) for v in C.versions(placed)] == [
+        ("2 listings on idealo.it", True),
+        ("Not on idealo.it", None),  # an empty one is unsold, even with a line not on the datasheet
+        ("1 listing on idealo.it", None),
+        ("1 listing on idealo.it", None),
     ]
     # a configuration GSMArena gives no RAM for is matched on its storage
     feature = replace(
@@ -362,6 +375,11 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
     )
     assert C.versions(feature) == [
         {"label": "4 MB", "price": "€20", "detail": "1 listing on idealo.it", "listings": [listing("Acme 105", "€20")]}
+    ]
+    assert [C._pair_label(*p) for p in ((0.5, 4), (12, 1024), (None, 0.5))] == [  # pylint: disable=protected-access
+        "4 GB · 512 MB RAM",
+        "1 TB · 12 GB RAM",
+        "512 MB",
     ]
     assert C.versions(replace(ph, price=None))[0]["detail"] == "Not on idealo.it"
     assert C.price_group(replace(ph, price=None, rec={**ph.rec, "memory": {}})) is None

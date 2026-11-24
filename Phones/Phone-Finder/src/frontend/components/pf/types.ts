@@ -240,6 +240,8 @@ export interface DatasheetVersion {
   price?: string | null;
   /** "5 listings on idealo.it"; with no price "Not on idealo.it" or "No listing matched". */
   detail: string;
+  /** True on the line holding the phone's cheapest product, the price above: it is never hidden. */
+  source?: boolean | null;
   /** Its products on idealo.it, cheapest first: tapping the line shows them. */
   listings?: DatasheetListing[] | null;
 }

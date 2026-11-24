@@ -194,13 +194,15 @@ def _ask_choice(ctx: RunContext[Deps], question: str, options: list[ui.Option], 
 
 
 def sampling_settings(model: Model | str) -> dict:
-    """Temperature 0, unless the model reasons with no way to stop (OpenAI's gpt-5 and o-series, as its profile says):
-    such a model takes no temperature, and Pydantic AI would drop it with a warning on every request."""
+    """Temperature 0, unless the model's profile says it takes none: one that reasons with no way to stop (OpenAI's
+    gpt-5 and o-series; Pydantic AI would drop it with a warning on every request), or a Claude that refuses sampling
+    settings (Opus 4.7 and the 5.5 family answer a request with one with an error)."""
     profile = model.profile if isinstance(model, Model) else {}
     reasoning = profile.get("openai_supports_reasoning") and (
         profile.get("thinking_enabled_by_default") or not profile.get("openai_supports_reasoning_effort_none")
     )
-    return {} if reasoning else {"temperature": TEMPERATURE}
+    refused = profile.get("anthropic_disallows_sampling_settings")
+    return {} if reasoning or refused else {"temperature": TEMPERATURE}
 
 
 def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
@@ -267,7 +269,7 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
 
     @agent.tool
     def get_datasheet(ctx: RunContext[Deps], slug: str, groups: list[str] | None = None) -> dict:
-        """One phone's datasheet as the app shows it (formatted rows by group), its "Prices on idealo.it" first: the
+        """One phone's datasheet as the app shows it (formatted rows by group), its "Versions on idealo.it" first: the
         lowest price of each memory configuration. Pass `groups` (e.g. ["Battery", "Display"]) to get only those."""
         return _guard(ui.datasheet_rows)(ctx.deps.cat, slug, groups)
 

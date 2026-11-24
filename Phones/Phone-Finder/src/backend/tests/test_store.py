@@ -82,6 +82,7 @@ def test_skus_are_every_version_and_their_minimum_is_the_phones_price(store, cat
 
 def test_schema(store):
     assert "price_eur" in store.schema() and "skus:" in store.schema()
+    assert "skus.price_eur" in store.schema()  # a product's price counts too, not only the phone's lowest
     assert store.schema("skus").startswith("skus:") and store.schema("phones").startswith("phones:")
     assert "STRUCT" in store.schema("display")
 
