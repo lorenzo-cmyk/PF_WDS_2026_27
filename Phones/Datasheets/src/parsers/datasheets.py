@@ -151,6 +151,8 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
             self._link = [a["href"].strip(), ""]
 
     def handle_endtag(self, tag):
+        if self._photo and tag == "div":  # the photo block closed with no image: it has none
+            self._photo = False
         if self._specs and tag == "div":
             self._depth -= 1
             if self._depth <= 0:  # the end of div#specs-list: what follows is not the table
@@ -614,6 +616,12 @@ def main() -> int:
         return 1
     docs, errors = [], []
     for f in files:  # one page that cannot be read must not stop the others
+        if f.stem not in brands:  # its brand comes from the listings: say so, not "brand required"
+            errors.append(
+                f"{f.stem}: not in {DEVICES_JSONL.relative_to(ROOT)} (no brand): "
+                "re-run src.parsers.listings, or the phone left gsmarena's listings"
+            )
+            continue
         try:
             docs.append(prune(parse_page(f, brands, stats), FLAGS))
         except Exception as e:  # pylint: disable=broad-exception-caught

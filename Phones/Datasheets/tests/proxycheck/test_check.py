@@ -54,6 +54,7 @@ def test_proxy_of_reads_a_proxy_like_the_scraper_does():
     )
     assert check.proxy_of("[::1]:1081") == Proxy("::1", 1081)
     assert check.proxy_of("proxy.test") == Proxy("proxy.test", 1080)
+    assert check.proxy_of("SOCKS5://proxy.test:2") == Proxy("proxy.test", 2)  # any case
 
 
 def test_proxy_of_a_malformed_line_is_false():

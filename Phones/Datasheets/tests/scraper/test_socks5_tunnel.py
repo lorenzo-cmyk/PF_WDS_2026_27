@@ -9,7 +9,7 @@ from urllib.request import Request
 import pytest
 
 from src.scraper import socks5
-from src.scraper.errors import ProxyDead
+from src.scraper.errors import ProxyDead, TargetUnreachable
 from src.scraper.socks5 import Proxy, ProxyPool
 
 from .fake_socks import BOUND_DOMAIN, BOUND_IPV4, BOUND_IPV6, FakeSocks5Server, http_origin
@@ -127,12 +127,28 @@ def test_a_silent_proxy_times_out_as_dead(monkeypatch):
 
 @pytest.mark.parametrize(
     ("code", "text"),
-    [(1, "SOCKS server failure"), (2, "not allowed"), (4, "host unreachable"), (5, "refused")],
+    [(1, "SOCKS server failure"), (2, "not allowed"), (7, "command not supported")],
 )
 def test_connect_refusals_name_the_reason(code, text):
     """A failed CONNECT carries the proxy's reason in words."""
     with FakeSocks5Server(connect_reply=code) as server:
         with pytest.raises(ProxyDead, match=f"CONNECT failed .*{text}"):
+            socks5.socks5_connect(server.proxy, "origin.test", 80, 5)
+
+
+@pytest.mark.parametrize(
+    ("code", "text"),
+    [
+        (3, "network unreachable"),
+        (4, "host unreachable"),
+        (5, "connection refused"),
+        (6, "TTL expired"),
+    ],
+)
+def test_a_site_the_proxy_cannot_reach_is_not_the_proxys_fault(code, text):
+    """The proxy works and says the site does not answer: TargetUnreachable, not ProxyDead."""
+    with FakeSocks5Server(connect_reply=code) as server:
+        with pytest.raises(TargetUnreachable, match=f"origin.test:80 .*CONNECT failed .*{text}"):
             socks5.socks5_connect(server.proxy, "origin.test", 80, 5)
 
 
@@ -189,6 +205,15 @@ def test_proxy_is_dead_looks_inside_urllib_errors():
     assert socks5.proxy_is_dead(URLError(ssl.SSLError("handshake")))
     assert not socks5.proxy_is_dead(URLError(ConnectionResetError()))
     assert not socks5.proxy_is_dead(TimeoutError())
+    assert not socks5.proxy_is_dead(URLError(TargetUnreachable("x")))
+
+
+def test_target_unreachable_looks_inside_urllib_errors():
+    """The site's failure, bare or wrapped in URLError; nothing else is."""
+    assert socks5.target_unreachable(TargetUnreachable("x"))
+    assert socks5.target_unreachable(URLError(TargetUnreachable("x")))
+    assert not socks5.target_unreachable(URLError(ProxyDead("x")))
+    assert not socks5.target_unreachable(TimeoutError())
 
 
 # --- urllib on top of the tunnel ---

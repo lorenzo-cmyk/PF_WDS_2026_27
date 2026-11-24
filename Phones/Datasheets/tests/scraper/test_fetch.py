@@ -566,3 +566,30 @@ def test_a_phone_with_a_page_but_no_picture_is_completed_without_counting_a_down
     serve_picture(site, SLUG)
     fetch.cmd_fetch(net, args(targets=[SLUG]))
     assert fetch.is_complete(SLUG)
+
+
+# --- the page is the phone's ---
+
+
+def test_a_capture_of_another_phones_page_is_refused_for_the_live_one(site, net):
+    """Wayback served (after a redirect) another phone's page: refused, gsmarena asked."""
+    serve_wayback(site, SLUG, phone_page(canonical="acme_two-2"))
+    serve_live(site, SLUG, phone_page(canonical=SLUG))
+    data, meta = fetch.fetch_page(net, SLUG, "2025 Feb")
+    assert meta["source"] == "live" and data == phone_page(canonical=SLUG).encode()
+    assert meta["wayback_note"] == "the capture is the page of acme_two-2"
+
+
+def test_a_live_page_of_another_phone_is_refused(site, net):
+    """gsmarena redirected to another phone's page: not saved under this slug."""
+    serve_no_capture(site, SLUG)
+    serve_live(site, SLUG, phone_page(canonical="acme_two-2"))
+    with pytest.raises(Unavailable, match="gsmarena served the page of acme_two-2"):
+        fetch.fetch_page(net, SLUG, "")
+
+
+def test_a_page_without_a_canonical_link_is_kept(site, net):
+    """An old page with no canonical link cannot be checked: it is kept, as before."""
+    serve_no_capture(site, SLUG)
+    serve_live(site, SLUG, phone_page())
+    assert fetch.fetch_page(net, SLUG, "")[1]["source"] == "live"

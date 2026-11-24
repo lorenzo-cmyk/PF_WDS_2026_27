@@ -129,3 +129,12 @@ def test_to_slug_rejects_what_is_not_a_phone_page(item):
     """Brand pages and path tricks are not phone pages."""
     with pytest.raises(ValueError):
         checks.to_slug(item)
+
+
+def test_picture_url_stops_at_the_end_of_the_photo_block():
+    """An empty photo block: an image further down the page is not the phone's picture."""
+    html = (
+        '<div class="specs-photo-main"><a href="#">More pictures</a></div>'
+        '<div id="specs-list"></div><img src="https://cdn.test/ad.jpg">'
+    )
+    assert checks.picture_url(html) is None

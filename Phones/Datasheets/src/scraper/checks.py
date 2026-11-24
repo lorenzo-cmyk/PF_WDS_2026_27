@@ -24,6 +24,16 @@ def is_phone_page(html: str) -> bool:
     return 'id="specs-list"' in html and "specs-phone-name-title" in html
 
 
+_CANONICAL_RE = re.compile(r'<link rel="canonical" href="https://www\.gsmarena\.com/([^"/]+)\.php"')
+
+
+def page_slug(html: str) -> str | None:
+    """The slug of the phone a spec page says it is (its canonical link), or None when it has
+    none (old pages) and cannot tell."""
+    m = _CANONICAL_RE.search(html)
+    return unescape(m.group(1)) if m else None
+
+
 def is_blocked(html: str) -> bool:
     """Tell whether `html` is a rate-limit / bot-gateway page.
 
@@ -54,8 +64,12 @@ def is_image(data: bytes) -> bool:
 
 
 def picture_url(html: str) -> str | None:
-    """Return the URL of the spec page's main picture, or None if the page has none."""
-    m = re.search(r'class="specs-photo-main">.*?<img[^>]*?\ssrc=["\']?([^"\'\s>]+)', html, re.S)
+    """Return the URL of the spec page's main picture, or None if the page has none. Only an
+    image inside the photo block counts (up to its </div>): one further down the page is an ad
+    or another phone's."""
+    m = re.search(
+        r'class="specs-photo-main">(?:(?!</div>).)*?<img[^>]*?\ssrc=["\']?([^"\'\s>]+)', html, re.S
+    )
     if not m:
         return None
     url = unescape(m.group(1))

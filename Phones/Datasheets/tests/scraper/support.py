@@ -161,11 +161,15 @@ def spec_page(
     status: str = "Available. Released 2025, February 07",
     picture: str | None = PIC_URL,
     name: str = "Acme One",
+    canonical: str | None = None,
 ) -> str:
-    """A tiny gsmarena spec page: title, Status cell and (optionally) the main picture."""
+    """A tiny gsmarena spec page: title, Status cell and (optionally) the main picture and the
+    canonical link of the phone whose page it is (`canonical`: its slug)."""
     photo = f'<div class="specs-photo-main"><a href="#"><img src="{picture}"></a></div>'
+    link = f'<link rel="canonical" href="https://www.gsmarena.com/{canonical}.php">'
     return (
-        f'<html><body><h1 class="specs-phone-name-title">{name}</h1>'
+        f'<html><head>{link if canonical else ""}</head><body>'
+        f'<h1 class="specs-phone-name-title">{name}</h1>'
         f'{photo if picture else ""}<div id="specs-list"><table>'
         f'<tr><td class="ttl">Status</td><td class="nfo" data-spec="status">{status}</td></tr>'
         "</table></div></body></html>"

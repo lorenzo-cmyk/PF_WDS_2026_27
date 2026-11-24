@@ -65,6 +65,8 @@ def charging_line(line: str) -> dict:
     body, scope = scoped(line)
     parts = items_of(body)
     c = {"method": "other", "scope": scope, "standards": [], "times": [], "other": []}
+    if not parts:  # only separators (','): nothing to read; p_charging keeps it as a note
+        return c
     m = CHARGE_FIRST.fullmatch(parts[0])
     if m:
         c["watts"] = n(m["w"]) if m["w"] else None

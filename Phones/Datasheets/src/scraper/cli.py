@@ -71,6 +71,17 @@ GLOBAL_FLAGS = {
 }
 
 
+def positive(value: str) -> int:
+    """An argument that must be a whole number of 1 or more (--limit 0 would mean every phone)."""
+    try:
+        number = int(value)
+    except ValueError:
+        number = 0
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be a whole number of 1 or more, not {value!r}")
+    return number
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the argument parser of the four commands."""
     ap = argparse.ArgumentParser(
@@ -113,7 +124,7 @@ def build_parser() -> argparse.ArgumentParser:
         "targets", nargs="*", help="slugs, URLs or files of them (default: data/phones.tsv)"
     )
     p.add_argument("--brand", action="append", help="only this brand (repeat for more)")
-    p.add_argument("--limit", type=int, help="work on at most this many phones")
+    p.add_argument("--limit", type=positive, help="work on at most this many phones (1 or more)")
     p.add_argument(
         "--refresh",
         action="store_true",

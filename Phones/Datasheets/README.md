@@ -71,7 +71,7 @@ They go before or after the command (`--offline discover` or `discover --offline
 
 | Option | Effect |
 |---|---|
-| `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages. |
+| `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. Useful to re-derive `phones.tsv` from the saved listing pages; a brand with a page not saved is reported as incomplete and its rows are only added to, never removed (the phones on the missing page were not seen). |
 | `--wayback-only` | `fetch` only: never contact gsmarena; pages and pictures come from the Wayback Machine only. Phones with no acceptable capture are left for later. Not allowed with `discover` (listings come from gsmarena only) or `--no-wayback`. |
 | `--no-wayback` | Never contact the Wayback Machine: pages and pictures come straight from gsmarena, with no capture-date rule. Not allowed with `--wayback-only`. |
 | `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. A lone word that is not an existing file but looks like a path or ends in `.txt` is reported as a missing file, not taken for a host name. See Proxies. `uv run python -m src.proxycheck FILE` prunes a proxy list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.gsmarena.com:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (see its `--help`: `-o/--output`, `-t/--timeout`, `--tls-timeout`, `-b/--batch`, `--target`, `--tcp-only`). |
@@ -246,7 +246,9 @@ month, quarter or year it gives. A capture with no release date (*Coming soon*,
 *Cancelled*, ...) or with an impossible one is not used, and one taken less than 1 month
 after the announcement is rejected without downloading it. Wayback may serve a
 neighbouring capture, so the one actually served is checked. Otherwise the page is
-downloaded from gsmarena.com. The `.json` beside each page records which rule applied
+downloaded from gsmarena.com. Either way the page must be this phone's: one whose canonical
+link names another phone (a redirect to a merged page) is refused, so it is never saved under
+the wrong slug (a capture falls back to gsmarena, a gsmarena page fails the phone). The `.json` beside each page records which rule applied
 (`source`, `snapshot`, `accepted_because` or `wayback_note`). The page is saved before
 its picture: a phone whose picture fails keeps its page and is reported as failed.
 
@@ -276,6 +278,10 @@ trusted, and certificate verification is never switched off); otherwise after tw
 failed requests in a row. A dropped proxy is never used again. These retries do not use
 up the request's attempts, so a run ends only when no proxy is left (status 2), never
 because several bad proxies came in a row; HTTP 5xx still use the attempts and the backoff.
+So does a proxy that answers CONNECT with "network/host unreachable", "connection refused" or
+"TTL expired": it works, the site does not, so it keeps its place and the request ends in
+"unavailable" after its attempts (the Wayback CDX index down falls back to gsmarena instead of
+burning the whole list).
 A page from gsmarena that is not the kind asked for (a listing page, a spec page) is more
 likely a proxy returning junk than what gsmarena serves, so the proxy is dropped and the
 request retried on the next one, up to 3 proxies; if the page is still wrong it is rejected

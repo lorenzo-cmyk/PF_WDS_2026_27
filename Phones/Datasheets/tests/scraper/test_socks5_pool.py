@@ -88,6 +88,14 @@ def test_load_from_a_file_with_comments_blank_lines_and_schemes(tmp_path):
     ]
 
 
+def test_a_scheme_in_capitals_is_ignored_too():
+    """'SOCKS5://' (an exported list) is a scheme like 'socks5://', not a malformed proxy."""
+    assert load_proxies("SOCKS5://b.test:2, Socks5h://u:p@c.test") == [
+        Proxy("b.test", 2),
+        Proxy("c.test", DEFAULT_PORT, "u:p"),
+    ]
+
+
 @pytest.mark.parametrize("separator", [",", " ", ", ", "\n", " ,  "])
 def test_load_from_a_list(separator):
     """A comma/space-separated list works, whatever the spacing."""

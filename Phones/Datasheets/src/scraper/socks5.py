@@ -28,7 +28,7 @@ from urllib.request import HTTPHandler, HTTPSHandler, ProxyHandler
 from urllib.request import build_opener as urllib_build_opener
 
 from .config import PROXY_TIMEOUT, SOCKS_FAILS
-from .errors import ProxyDead
+from .errors import ProxyDead, TargetUnreachable
 from .util import log
 
 DEFAULT_PORT = 1080
@@ -51,6 +51,9 @@ REPLY_TEXT = {
     7: "command not supported",
     8: "address type not supported",
 }
+# CONNECT replies that are about the target, not the proxy: network or host unreachable,
+# connection refused, TTL expired
+TARGET_REPLIES = frozenset({3, 4, 5, 6})
 
 
 # --------------------------------------------------------------------------
@@ -147,7 +150,7 @@ def load_proxies(spec: str) -> list[Proxy]:
     for line in lines:
         line = line.strip()
         if line and not line.startswith("#"):
-            proxies.append(Proxy.parse(re.sub(r"^[a-z0-9]+://", "", line)))
+            proxies.append(Proxy.parse(re.sub(r"^[a-z0-9]+://", "", line, flags=re.I)))
     if not proxies:
         raise ValueError(f"no proxy found in {spec!r}")
     return proxies
@@ -248,6 +251,10 @@ def _connect_request(sock: socket.socket, proxy: Proxy, host: str, port: int) ->
     reply = _recv(sock, 4)
     if reply[1] != 0:
         text = REPLY_TEXT.get(reply[1], f"reply {reply[1]}")
+        if reply[1] in TARGET_REPLIES:  # the proxy did its part: the site is down or refusing
+            raise TargetUnreachable(
+                f"{host}:{port} via proxy {proxy.name}: CONNECT failed ({text})"
+            )
         raise ProxyDead(f"proxy {proxy.name}: CONNECT failed ({text})")
     if reply[3] == 3:  # a domain: first a length byte
         size = _recv(sock, 1)[0]
@@ -262,7 +269,8 @@ def socks5_connect(proxy: Proxy, host: str, port: int, timeout: float) -> socket
     """Return a TCP socket to host:port through `proxy`, which resolves the host name.
 
     Reaching the proxy and the handshake are limited to PROXY_TIMEOUT seconds; after that
-    the socket uses `timeout`. Raises ProxyDead if the proxy is unreachable or refuses us.
+    the socket uses `timeout`. Raises ProxyDead if the proxy is unreachable or refuses us,
+    TargetUnreachable if it works but cannot reach host:port.
     """
     try:
         sock = socket.create_connection((proxy.host, proxy.port), timeout=PROXY_TIMEOUT)
@@ -271,7 +279,7 @@ def socks5_connect(proxy: Proxy, host: str, port: int, timeout: float) -> socket
     try:
         _authenticate(sock, proxy)
         _connect_request(sock, proxy, host, port)
-    except ProxyDead:
+    except (ProxyDead, TargetUnreachable):
         sock.close()
         raise
     except OSError as e:
@@ -279,6 +287,14 @@ def socks5_connect(proxy: Proxy, host: str, port: int, timeout: float) -> socket
         raise ProxyDead(f"proxy {proxy.name}: {e}") from e
     sock.settimeout(timeout)  # the site requests use their own timeout from here on
     return sock
+
+
+def target_unreachable(error: Exception) -> bool:
+    """Tell whether `error` says the proxy works but the site does not answer it (bare, or
+    wrapped by urllib in URLError(reason))."""
+    return isinstance(error, TargetUnreachable) or isinstance(
+        getattr(error, "reason", None), TargetUnreachable
+    )
 
 
 def proxy_is_dead(error: Exception) -> bool:

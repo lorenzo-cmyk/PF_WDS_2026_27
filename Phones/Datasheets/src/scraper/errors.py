@@ -27,3 +27,8 @@ class ProxiesExhausted(Exception):
 
 class ProxyDead(OSError):
     """A --socks5 proxy is unreachable, refuses the handshake or fails CONNECT."""
+
+
+class TargetUnreachable(OSError):
+    """A --socks5 proxy works, but the site does not answer it: CONNECT replied network or host
+    unreachable, connection refused or TTL expired. The site's failure, not the proxy's."""
