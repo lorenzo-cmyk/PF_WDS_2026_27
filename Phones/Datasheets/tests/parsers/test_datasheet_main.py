@@ -141,7 +141,11 @@ class TestFullRun:
         out = capsys.readouterr().out
         assert "datasheets 4, validation errors 3" in out
         assert "noid-x: could not be parsed:" in out
-        assert "nolaunch-5: " in out and "nobrand-7: " in out
+        assert "nolaunch-5: " in out
+        assert (
+            "nobrand-7: not in data/parsed/devices.jsonl (no brand): re-run src.parsers.listings"
+            in out
+        )
         assert "3 document(s) left out of the output" in out
         assert "written to data/parsed/datasheets.jsonl: 1 documents" in out
 
