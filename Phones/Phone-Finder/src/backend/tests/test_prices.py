@@ -14,7 +14,7 @@ def write(folder: Path, name: str, rows: list[dict]) -> None:
 
 
 def product(i: int, amount: float | None, offers: int = 3, currency: str = "EUR") -> dict:
-    p: dict = {"id": i, "offers": offers, "price": {"currency": currency}}
+    p: dict = {"id": i, "name": f"Phone {i}", "offers": offers, "price": {"currency": currency}}
     if amount is not None:
         p["price"]["amount"] = amount
     return p
@@ -37,8 +37,23 @@ def test_the_cheapest_of_many_products_is_the_phones_price(tmp_path):
         [match(1, "a-1"), match(2, "a-1"), match(3, "a-1"), match(4, "b-2")],
     )
     got = P.load(tmp_path)
-    assert got["a-1"] == P.Price(749.5, 7, 2, dt.date(2026, 11, 20))
+    assert replace(got["a-1"], skus=()) == P.Price(749.5, 7, 2, dt.date(2026, 11, 20))
     assert got["b-2"].amount == 10.0
+
+
+def test_every_product_of_a_phone_is_a_sku_cheapest_first(tmp_path):
+    rows = [product(1, 899.0), product(2, 749.5, offers=7), product(3, 899.0, offers=1), product(4, 10.0)]
+    rows[1]["url"] = "https://www.idealo.it/confronta-prezzi/2/x.html"
+    rows[2]["url"] = "https://example.com/3"  # not idealo's: dropped
+    del rows[0]["name"]  # a product with no name keeps its place, with an empty one
+    snapshot(tmp_path, "2026-11-20", rows, [match(1, "a-1"), match(2, "a-1"), match(3, "a-1"), match(4, "b-2")])
+    got = P.load(tmp_path)
+    assert got["a-1"].skus == (
+        P.Sku("Phone 2", 749.5, 7, 2, "https://www.idealo.it/confronta-prezzi/2/x.html"),
+        P.Sku("", 899.0, 3, 1),
+        P.Sku("Phone 3", 899.0, 1, 3),
+    )
+    assert [k.idealo_id for k in got["b-2"].skus] == [4]
 
 
 def test_products_without_offers_or_a_euro_price_or_a_match_are_ignored(tmp_path):
@@ -65,6 +80,7 @@ def test_products_without_offers_or_a_euro_price_or_a_match_are_ignored(tmp_path
     )
     got = P.load(tmp_path)
     assert list(got) == ["a"] and got["a"].amount == 300.0
+    assert [k.idealo_id for k in got["a"].skus] == [7]
 
 
 def test_a_tie_goes_to_the_lower_product_id(tmp_path):

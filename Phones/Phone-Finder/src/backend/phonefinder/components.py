@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import format as fmt
 from .datasheet import datasheet_groups
-from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, card_of, glance, search
+from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, card_of, glance, price_group, search
 
 RangeField = Literal["price", "battery", "screen", "weight"]
 Feature = Literal["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
@@ -198,8 +198,9 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
     """The app's own formatted datasheet rows ('Not listed' gaps omitted), to quote values exactly."""
     ph = _phone(cat, slug)
     want = {g.lower() for g in groups or []}
+    every = datasheet_groups(ph.rec) + [g for g in (price_group(ph),) if g]
     out = {}
-    for g in datasheet_groups(ph.rec):
+    for g in every:
         if want and g["title"].lower() not in want:
             continue
         out[g["title"]] = {r["label"]: r["value"] for r in g.get("rows", [])}
@@ -207,7 +208,7 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
         "slug": slug,
         "name": ph.rec["name"],
         "groups": out,
-        "available_groups": [g["title"] for g in datasheet_groups(ph.rec)],
+        "available_groups": [g["title"] for g in every],
     }
 
 

@@ -438,12 +438,30 @@ def price_note(ph: Phone) -> str | None:
     )
 
 
+PRICES_GROUP = "Prices on idealo.it"
+
+
+def price_group(ph: Phone) -> dict | None:
+    """Every version of the phone on idealo (one product each: a memory size, a colour), cheapest first, with its
+    own lowest price and offers. The datasheet's only, not the catalogue's: a card shows the cheapest alone."""
+    if ph.price is None or not ph.price.skus:
+        return None
+    rows = [
+        {"label": k.name, "value": f"{fmt.eur(k.amount)} · {k.offers} offer{'s' * (k.offers != 1)}"}
+        for k in ph.price.skus
+    ]
+    return {"title": PRICES_GROUP, "rows": rows}
+
+
 def datasheet(cat: Catalogue, ph: Phone) -> dict:
     groups = datasheet_groups(ph.rec)
     caps = cat.combos.get(ph.rec["slug"])
     if caps:
         at = next((i + 1 for i, gr in enumerate(groups) if gr["title"] == "Network"), 0)
         groups.insert(at, {"title": "Network combos", "combos": caps})
+    skus = price_group(ph)
+    if skus:
+        groups.append(skus)  # after the dataset's own groups: GSMArena's order is kept
     c = ph.card
     return {
         **{k: c[k] for k in ("slug", "brand", "name", "released", "announced", "status", "image", "price") if k in c},

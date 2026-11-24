@@ -1,6 +1,7 @@
 """The catalogue's search, facets and sort, and the datasheet text, on the real dataset."""
 
 import copy
+from dataclasses import replace
 import re
 
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from phonefinder import catalogue as C
 from phonefinder import format as fmt
 from phonefinder.datasheet import datasheet_groups
-from phonefinder.components import query_href
+from phonefinder.components import datasheet_rows, query_href
 
 
 def names(cat, res):
@@ -273,3 +274,25 @@ def test_the_catalogue_is_the_phones_with_a_price_and_the_price_is_idealos_lowes
         assert ph.cells["price"] == ph.card["price"] and C.price_note(ph)
         assert C.datasheet(catalogue, ph)["priceNote"] == C.price_note(ph)
         assert C.datasheet(catalogue, ph).get("priceUrl") == ph.price.url  # absent when idealo gives no page
+
+
+def test_the_datasheet_lists_every_sku_with_its_price_and_the_card_does_not(catalogue):
+    for ph in catalogue.phones:
+        skus = ph.price.skus
+        assert skus and skus[0].amount == ph.price.amount and skus[0].idealo_id == ph.price.idealo_id
+        assert [k.amount for k in skus] == sorted(k.amount for k in skus)
+        last = C.datasheet(catalogue, ph)["groups"][-1]
+        assert last["title"] == C.PRICES_GROUP and [r["label"] for r in last["rows"]] == [k.name for k in skus]
+        assert C.PRICES_GROUP not in str(ph.card) and "skus" not in ph.card
+    ph = next(p for p in catalogue.phones if any(k.offers == 1 for k in p.price.skus))
+    k = next(k for k in ph.price.skus if k.offers == 1)
+    rows = C.price_group(ph)["rows"]
+    assert {"label": k.name, "value": f"{fmt.eur(k.amount)} · 1 offer"} in rows
+    assert C.price_group(replace(ph, price=None)) is None
+
+
+def test_the_assistants_datasheet_has_the_sku_prices_too(catalogue):
+    ph = max(catalogue.phones, key=lambda p: len(p.price.skus))
+    got = datasheet_rows(catalogue, ph.rec["slug"], [C.PRICES_GROUP.upper()])
+    assert list(got["groups"]) == [C.PRICES_GROUP] and got["available_groups"][-1] == C.PRICES_GROUP
+    assert list(got["groups"][C.PRICES_GROUP]) == [k.name for k in ph.price.skus]

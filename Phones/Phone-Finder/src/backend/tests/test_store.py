@@ -67,8 +67,19 @@ def test_timeout(store, monkeypatch):
     assert r.error and "stopped" in r.error
 
 
+def test_skus_are_every_version_and_their_minimum_is_the_phones_price(store, catalogue):
+    r = store.query("select count(*) from skus").to_json()
+    assert r["rows"][0][0] == sum(len(p.price.skus) for p in catalogue.phones)
+    r = store.query(
+        "select count(*) from phones p join (select slug, min(price_eur) m from skus group by slug) k using (slug) "
+        "where p.price_eur = k.m"
+    ).to_json()
+    assert r["rows"][0][0] == len(catalogue.phones)
+
+
 def test_schema(store):
-    assert "price_eur" in store.schema()
+    assert "price_eur" in store.schema() and "skus:" in store.schema()
+    assert store.schema("skus").startswith("skus:") and store.schema("phones").startswith("phones:")
     assert "STRUCT" in store.schema("display")
 
 

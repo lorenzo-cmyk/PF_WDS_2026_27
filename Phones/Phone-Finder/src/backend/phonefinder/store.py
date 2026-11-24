@@ -5,6 +5,7 @@ Tables:
               and the filter panel agree on every definition)
   datasheets  the full parsed records, nested (structs and lists), as in schema/datasheet.schema.json
   combos      network capabilities of the phones in the combos list
+  skus        every version of a phone on idealo.it (a memory size, a colour), with its own lowest price
 
 The assistant may run any single SELECT. Read-only is enforced here, not in the prompt: one
 statement of type SELECT, no file or network access (switched off and locked after loading), a
@@ -42,6 +43,7 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   price_eur DOUBLE     the lowest price on idealo.it in EUR (the cheapest offer of any version of the phone, seen on one
                        day), NULL when idealo has no offer for the phone; there is no list price (MSRP) here
   idealo_offers INTEGER  offers idealo lists for the cheapest version (not necessarily as many shops); NULL with price_eur
+                       (the price of each version is in skus)
   screen_in DOUBLE     diagonal in inches
   weight_g DOUBLE
   battery_mah INTEGER  first battery listed
@@ -52,6 +54,17 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   chipset VARCHAR      vendor and name
   os VARCHAR
 NULL always means "not listed in our data": never treat it as zero or "no".
+"""
+
+SKUS_DOC = """\
+skus: one row per version of a phone on idealo.it (an idealo product: a memory size, a colour), seen on the same day
+as phones.price_eur, which is the lowest skus.price_eur of the phone.
+  slug VARCHAR         the phone (phones.slug); a phone has one or more rows
+  name VARCHAR         idealo's product name as written ("Apple iPhone 17 256GB Sage"): memory and colour are only in
+                       it, when idealo gives them; a name with neither is idealo's listing of the model as a whole
+  price_eur DOUBLE     the lowest price of this version on idealo.it, EUR
+  idealo_offers INTEGER  offers idealo lists for this version
+Technical facts come from phones and datasheets, never from these names.
 """
 
 COMBOS_DOC = """\
@@ -125,6 +138,7 @@ class DuckStore:
         # Only the phones of the catalogue (those with an idealo price): the rest of the file is left out.
         con.execute("DELETE FROM datasheets WHERE slug NOT IN (SELECT unnest(?))", [list(catalogue.by_slug)])
         self._build_phones(con)
+        self._build_skus(con)
         self._build_combos(con)
         # From here on nothing can reach files or the network, and settings cannot be changed back.
         con.execute("SET enable_external_access=false")
@@ -179,6 +193,17 @@ class DuckStore:
             )
         con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 25) + ")", rows)
 
+    def _build_skus(self, con: duckdb.DuckDBPyConnection) -> None:
+        con.execute("CREATE TABLE skus (slug VARCHAR, name VARCHAR, price_eur DOUBLE, idealo_offers INTEGER)")
+        rows = [
+            (ph.rec["slug"], k.name, k.amount, k.offers)
+            for ph in self.catalogue.phones
+            if ph.price
+            for k in ph.price.skus
+        ]
+        if rows:
+            con.executemany("INSERT INTO skus VALUES (?,?,?,?)", rows)
+
     def _build_combos(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute("""CREATE TABLE combos (slug VARCHAR, lte_ca_max INTEGER, nr_nsa VARCHAR, nr_bands INTEGER[],
             nr_ca_intra BOOLEAN, nr_ca_inter BOOLEAN, endc_combos JSON)""")
@@ -203,10 +228,11 @@ class DuckStore:
         if not table:
             cols = self._run("SELECT column_name, column_type FROM (DESCRIBE datasheets)")
             top = "\n".join(f"  {n}: {t if len(t) < 90 else t[:87] + '...'}" for n, t in cols)
-            return f"{PHONES_DOC}\n{COMBOS_DOC}\n{DATASHEETS_DOC}\nTop-level columns of datasheets:\n{top}"
+            return f"{PHONES_DOC}\n{SKUS_DOC}\n{COMBOS_DOC}\n{DATASHEETS_DOC}\nTop-level columns of datasheets:\n{top}"
         name = table.removeprefix("datasheets.")
-        if name in ("phones", "combos"):
-            return PHONES_DOC if name == "phones" else COMBOS_DOC
+        docs = {"phones": PHONES_DOC, "skus": SKUS_DOC, "combos": COMBOS_DOC}
+        if name in docs:
+            return docs[name]
         rows = self._run("SELECT column_name, column_type FROM (DESCRIBE datasheets) WHERE column_name = ?", [name])
         if not rows:
             return f"No column {name!r} in datasheets."
