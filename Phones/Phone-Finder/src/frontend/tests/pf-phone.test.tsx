@@ -289,37 +289,48 @@ describe("Datasheet", () => {
     expect(a.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
-  it("lists every version under the price, the first few open and each linked to idealo.it", () => {
-    const versions = ["256GB Sage", "256GB White", "512GB Black", "512GB Sage", "1TB Black", "Any version"].map(
-      (label, i) => ({
-        label,
-        name: "Acme One " + label,
-        price: "€" + (800 + i),
-        offers: i ? i + " offers" : "1 offer",
-        href: i === 2 ? null : "https://www.idealo.it/confronta-prezzi/" + i + "/acme.html",
-      }),
-    );
+  it("lists the configurations under the price, the first few open, priced ones linked to idealo.it", () => {
+    const versions = [
+      {
+        label: "256 GB · 8 GB RAM",
+        price: "€838",
+        detail: "5 listings on idealo.it",
+        names: ["Acme One 256GB Sage", "Acme One 256GB White"],
+        href: "https://www.idealo.it/confronta-prezzi/1/acme.html",
+      },
+      { label: "512 GB · 8 GB RAM", price: "€1,159", detail: "1 listing on idealo.it" }, // no page: no link
+      { label: "1 TB · 12 GB RAM", detail: "Not on idealo.it" },
+      { label: "1 TB · 16 GB RAM", detail: "Not on idealo.it" },
+      { label: "2 TB · 16 GB RAM", detail: "Not on idealo.it" },
+      { label: "Other listings", price: "€800", detail: "1 listing, configuration unknown", names: ["Acme One"] },
+    ];
     render(<Datasheet brand="Acme" name="One" price="€800" versions={versions} groups={[]} />);
-    const list = screen.getByRole("region", { name: "Versions on idealo.it" });
-    expect(list.textContent).toContain("6 versions on idealo.it");
-    const first = screen.getByRole("link", { name: /256GB Sage/ });
-    expect(first.getAttribute("href")).toBe("https://www.idealo.it/confronta-prezzi/0/acme.html");
+    expect(screen.getByRole("region", { name: "Versions on idealo.it" }).textContent).toContain(
+      "Versions on idealo.it",
+    );
+    const first = screen.getByRole("link", { name: /256 GB · 8 GB RAM/ });
+    expect(first.getAttribute("href")).toBe("https://www.idealo.it/confronta-prezzi/1/acme.html");
     expect(first.getAttribute("target")).toBe("_blank");
     expect(first.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(first.closest("li")?.getAttribute("title")).toBe("Acme One 256GB Sage");
-    expect(first.textContent).toBe("256GB Sage€8001 offer");
-    expect(screen.getByText("512GB Black").closest("a")).toBeNull(); // no page: no link
-    expect(screen.getByText("2 more versions").tagName).toBe("SUMMARY");
-    expect(screen.getByText("Any version").closest("details")).toBeTruthy();
-    expect(screen.getByText("256GB Sage").closest("details")).toBeNull();
+    expect(first.closest("li")?.getAttribute("title")).toBe("Acme One 256GB Sage\nAcme One 256GB White");
+    expect(first.textContent).toBe("256 GB · 8 GB RAM€8385 listings on idealo.it");
+    expect(screen.getByText("512 GB · 8 GB RAM").closest("a")).toBeNull();
+    const none = screen.getByText("1 TB · 12 GB RAM").closest(".pf-version");
+    expect(none?.className).toContain("pf-version-none");
+    expect(none?.closest("li")?.getAttribute("title")).toBeNull(); // no listings, no tooltip
+    expect(none?.textContent).toBe("1 TB · 12 GB RAMNot on idealo.it");
+    expect(screen.getByText("2 more").tagName).toBe("SUMMARY");
+    expect(screen.getByText("Other listings").closest("details")).toBeTruthy();
+    expect(screen.getByText("1 TB · 16 GB RAM").closest("details")).toBeNull();
   });
 
-  it("says one more version in the singular, and shows no list without versions", () => {
-    const v = (label: string) => ({ label, name: label, price: "€1", offers: "1 offer" });
+  it("shows a fifth line rather than hiding it, and no list without versions", () => {
+    const v = (label: string) => ({ label, detail: "Not on idealo.it" });
     const { unmount } = render(
       <Datasheet brand="Acme" name="One" versions={["a", "b", "c", "d", "e"].map(v)} groups={[]} />,
     );
-    expect(screen.getByText("1 more version")).toBeTruthy();
+    expect(screen.queryByText(/more$/)).toBeNull();
+    expect(screen.getByText("e").closest("details")).toBeNull();
     unmount();
     render(<Datasheet brand="Acme" name="One" versions={[]} groups={[]} />);
     expect(screen.queryByRole("region", { name: "Versions on idealo.it" })).toBeNull();

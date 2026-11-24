@@ -145,13 +145,14 @@ class Meter(BaseModel):
 
 
 class Version(BaseModel):
-    """One version of the phone on idealo.it (an idealo product: a memory size, a colour)."""
+    """One memory configuration of the phone on GSMArena, with its price on idealo.it; or the products whose
+    configuration could not be told ("Other listings")."""
 
-    label: str = Field(description="What the product adds to the phone's name (\"256GB Sage\"), else idealo's name")
-    name: str = Field(description="idealo's product name as written")
-    price: str = Field(description='Lowest price of this version on idealo.it, e.g. "€838"')
-    offers: str = Field(description='e.g. "43 offers"')
-    href: str | None = Field(None, description="The product's page on idealo.it; absent when there is none")
+    label: str = Field(description='"256 GB · 8 GB RAM", or "Other listings"')
+    price: str | None = Field(None, description='Lowest price on idealo.it, e.g. "€838"; absent when not sold there')
+    detail: str = Field(description='"5 listings on idealo.it", or "Not on idealo.it"')
+    names: list[str] | None = Field(None, description="idealo's names of the products, cheapest first")
+    href: str | None = Field(None, description="The cheapest product's page on idealo.it; absent when there is none")
 
 
 class Datasheet(BaseModel):
@@ -169,7 +170,9 @@ class Datasheet(BaseModel):
     priceUrl: str | None = Field(
         None, description="The page on idealo.it of the product the price comes from; absent when there is none"
     )
-    versions: list[Version] = Field(default_factory=list, description="Every version on idealo.it, cheapest first")
+    versions: list[Version] = Field(
+        default_factory=list, description="The phone's memory configurations, priced on idealo.it"
+    )
     glance: list[Meter]
     catalogueSize: str
     groups: list[Group]

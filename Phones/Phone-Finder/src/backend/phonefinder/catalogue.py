@@ -439,53 +439,68 @@ def price_note(ph: Phone) -> str | None:
 
 
 PRICES_GROUP = "Prices on idealo.it"
-ANY_VERSION = "Any version"  # idealo's listing of the model as a whole: its name is the phone's alone
+OTHER_LISTINGS = "Other listings"
 
 
-def _key(text: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", text.lower())
+def _key(ram_gb: float | None, storage_gb: float | None) -> tuple:
+    return (None if ram_gb is None else round(ram_gb, 3), None if storage_gb is None else round(storage_gb, 3))
 
 
-def version_label(ph: Phone, name: str) -> str:
-    """What an idealo product adds to the phone's name ("Apple iPhone 17 256GB Sage" -> "256GB Sage"), when the name
-    starts with the phone's (spaces and punctuation aside); else idealo's whole name, which then says something the
-    phone's name does not (the Reno12 F sold as "OPPO Reno12 FS 5G")."""
-    words, want, seen = name.split(), _key(ph.rec["name"]), ""
-    for i, w in enumerate(words):
-        seen += _key(w)
-        if seen == want:
-            return " ".join(words[i + 1 :]) or ANY_VERSION
-        if len(seen) >= len(want):
-            break
-    return name
+def _configurations(ph: Phone) -> list[tuple[str, tuple]]:
+    """The phone's memory configurations on GSMArena, in its order: (label, key), "256 GB · 8 GB RAM"."""
+    out: dict[tuple, str] = {}
+    for m in fmt.g(ph.rec, "memory", "internal") or []:
+        if not m.get("storage"):
+            continue
+        label = fmt.size_text(m["storage"]) + (" · " + fmt.size_text(m["ram"]) + " RAM" if m.get("ram") else "")
+        out.setdefault(_key(fmt.size_gb(m.get("ram")), fmt.size_gb(m["storage"])), label)
+    return [(label, key) for key, label in out.items()]
+
+
+def _listings(n: int) -> str:
+    return f"{n} listing{'s' * (n != 1)}"
 
 
 def versions(ph: Phone) -> list[dict]:
-    """The datasheet's list under the price: every version on idealo, cheapest first, with its own lowest price,
-    offers and page on idealo.it. The datasheet's only, not the catalogue's: a card shows the cheapest alone."""
-    if ph.price is None:
-        return []
-    return [
-        {
-            "label": version_label(ph, k.name),
-            "name": k.name,
-            "price": fmt.eur(k.amount),
-            "offers": f"{k.offers} offer{'s' * (k.offers != 1)}",
-            **({"href": k.url} if k.url else {}),
-        }
-        for k in ph.price.skus
-    ]
+    """The datasheet's list under the price: one line per memory configuration GSMArena lists, with the lowest price
+    of the idealo products the matching found to be it (each colour, each edition), how many they are and a link to
+    the cheapest; a configuration idealo does not sell has no price. The products whose configuration the matching
+    could not tell (idealo's listing of the model as a whole, a size GSMArena does not list) close the list as one
+    line. The datasheet's only, not the catalogue's: a card shows the cheapest alone."""
+    skus = ph.price.skus if ph.price else ()
+    groups: dict[tuple, list] = {}
+    for k in skus:  # cheapest first: a group's first product is its cheapest
+        groups.setdefault(_key(*k.memory) if k.memory else None, []).append(k)
+    out = []
+    for label, key in _configurations(ph):
+        out.append(_version(label, groups.pop(key, [])))
+    rest = [k for g in groups.values() for k in g]  # unplaced, or (never, Prices checks) a pair GSMArena lacks
+    if rest:
+        rest.sort(key=lambda k: (k.amount, k.idealo_id))
+        out.append(_version(OTHER_LISTINGS, rest, _listings(len(rest)) + ", configuration unknown"))
+    return out
+
+
+def _version(label: str, found: list, detail: str | None = None) -> dict:
+    if not found:
+        return {"label": label, "detail": "Not on idealo.it"}
+    low = found[0]
+    return {
+        "label": label,
+        "price": fmt.eur(low.amount),
+        "detail": detail or _listings(len(found)) + " on idealo.it",
+        "names": [k.name for k in found],
+        **({"href": low.url} if low.url else {}),
+    }
 
 
 def price_group(ph: Phone) -> dict | None:
-    """The same versions as rows of idealo's full names, for the assistant's get_datasheet."""
-    if ph.price is None or not ph.price.skus:
-        return None
+    """The same lines as rows, for the assistant's get_datasheet."""
     rows = [
-        {"label": k.name, "value": f"{fmt.eur(k.amount)} · {k.offers} offer{'s' * (k.offers != 1)}"}
-        for k in ph.price.skus
+        {"label": v["label"], "value": f"from {v['price']}, {v['detail']}" if "price" in v else v["detail"]}
+        for v in versions(ph)
     ]
-    return {"title": PRICES_GROUP, "rows": rows}
+    return {"title": PRICES_GROUP, "rows": rows} if rows else None
 
 
 def datasheet(cat: Catalogue, ph: Phone) -> dict:

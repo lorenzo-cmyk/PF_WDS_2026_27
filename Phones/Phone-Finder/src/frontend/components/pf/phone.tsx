@@ -415,55 +415,52 @@ function anchor(s: string) {
   );
 }
 
-/** How many versions show before "N more versions". */
+/** How many versions show before "N more". */
 export const VERSIONS_SHOWN = 4;
 
 function VersionRow({ v }: { v: DatasheetVersion }) {
   const body = (
     <>
       <span className="pf-version-label">{v.label}</span>
-      <span className="pf-version-price">{v.price}</span>
-      <span className="pf-version-offers">{v.offers}</span>
+      {v.price ? <span className="pf-version-price">{v.price}</span> : null}
+      <span className="pf-version-detail">{v.detail}</span>
     </>
   );
   return (
-    <li title={v.name}>
+    <li title={v.names?.join("\n") || undefined}>
       {v.href ? (
         <a className="pf-version" href={v.href} target="_blank" rel="noopener noreferrer">
           {body}
         </a>
       ) : (
-        <div className="pf-version">{body}</div>
+        <div className={cx("pf-version", !v.price && "pf-version-none")}>{body}</div>
       )}
     </li>
   );
 }
 
-/** Under the price: every version on idealo.it, cheapest first; past the first few, behind a disclosure. */
+/** Under the price: the memory configurations, each with its lowest price on idealo.it; past the first few, behind a
+ * disclosure. */
 function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
   if (!versions || !versions.length) return null;
-  const head = versions.slice(0, VERSIONS_SHOWN);
-  const rest = versions.slice(VERSIONS_SHOWN);
+  const shown = versions.length > VERSIONS_SHOWN + 1 ? VERSIONS_SHOWN : versions.length; // never "1 more"
+  const head = versions.slice(0, shown);
+  const rest = versions.slice(shown);
+  const list = (items: DatasheetVersion[]) => (
+    <ul className="pf-version-list">
+      {items.map((v, i) => (
+        <VersionRow key={i} v={v} />
+      ))}
+    </ul>
+  );
   return (
     <section className="pf-versions" aria-label="Versions on idealo.it">
-      <div className="pf-label">
-        {versions.length} version{versions.length === 1 ? "" : "s"} on idealo.it
-      </div>
-      <ul className="pf-version-list">
-        {head.map((v, i) => (
-          <VersionRow key={i} v={v} />
-        ))}
-      </ul>
+      <div className="pf-label">Versions on idealo.it</div>
+      {list(head)}
       {rest.length ? (
         <details className="pf-versions-more">
-          <summary>
-            {rest.length} more version{rest.length === 1 ? "" : "s"}
-          </summary>
-          <ul className="pf-version-list">
-            {rest.map((v, i) => (
-              <VersionRow key={i} v={v} />
-            ))}
-          </ul>
+          <summary>{rest.length} more</summary>
+          {list(rest)}
         </details>
       ) : null}
     </section>

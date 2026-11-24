@@ -5,7 +5,7 @@ Tables:
               and the filter panel agree on every definition)
   datasheets  the full parsed records, nested (structs and lists), as in schema/datasheet.schema.json
   combos      network capabilities of the phones in the combos list
-  skus        every version of a phone on idealo.it (a memory size, a colour), with its own lowest price
+  skus        every idealo.it product of a phone, with its GSMArena memory configuration and its own lowest price
 
 The assistant may run any single SELECT. Read-only is enforced here, not in the prompt: one
 statement of type SELECT, no file or network access (switched off and locked after loading), a
@@ -57,14 +57,15 @@ NULL always means "not listed in our data": never treat it as zero or "no".
 """
 
 SKUS_DOC = """\
-skus: one row per version of a phone on idealo.it (an idealo product: a memory size, a colour), seen on the same day
-as phones.price_eur, which is the lowest skus.price_eur of the phone.
+skus: one row per idealo.it product of a phone (a memory configuration in a colour or an edition), seen on the same
+day as phones.price_eur, which is the lowest skus.price_eur of the phone.
   slug VARCHAR         the phone (phones.slug); a phone has one or more rows
-  name VARCHAR         idealo's product name as written ("Apple iPhone 17 256GB Sage"): memory and colour are only in
-                       it, when idealo gives them; a name with neither is idealo's listing of the model as a whole
-  price_eur DOUBLE     the lowest price of this version on idealo.it, EUR
-  idealo_offers INTEGER  offers idealo lists for this version
-Technical facts come from phones and datasheets, never from these names.
+  name VARCHAR         idealo's product name as written ("Apple iPhone 17 256GB Sage")
+  ram_gb, storage_gb DOUBLE  which of the phone's memory configurations on GSMArena (datasheets.memory.internal) the
+                       product is (1 TB is 1024); NULL when that could not be told (idealo's listing of the model as
+                       a whole, or a size GSMArena does not list): never guess it from the name
+  price_eur DOUBLE     the lowest price of this product on idealo.it, EUR
+  idealo_offers INTEGER  offers idealo lists for this product
 """
 
 COMBOS_DOC = """\
@@ -194,15 +195,18 @@ class DuckStore:
         con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 25) + ")", rows)
 
     def _build_skus(self, con: duckdb.DuckDBPyConnection) -> None:
-        con.execute("CREATE TABLE skus (slug VARCHAR, name VARCHAR, price_eur DOUBLE, idealo_offers INTEGER)")
+        con.execute(
+            "CREATE TABLE skus (slug VARCHAR, name VARCHAR, ram_gb DOUBLE, storage_gb DOUBLE, price_eur DOUBLE, "
+            "idealo_offers INTEGER)"
+        )
         rows = [
-            (ph.rec["slug"], k.name, k.amount, k.offers)
+            (ph.rec["slug"], k.name, *(k.memory or (None, None)), k.amount, k.offers)
             for ph in self.catalogue.phones
             if ph.price
             for k in ph.price.skus
         ]
         if rows:
-            con.executemany("INSERT INTO skus VALUES (?,?,?,?)", rows)
+            con.executemany("INSERT INTO skus VALUES (?,?,?,?,?,?)", rows)
 
     def _build_combos(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute("""CREATE TABLE combos (slug VARCHAR, lte_ca_max INTEGER, nr_nsa VARCHAR, nr_bands INTEGER[],

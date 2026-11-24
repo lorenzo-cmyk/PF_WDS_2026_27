@@ -6,8 +6,8 @@ datasheet stays GSMArena's alone and only the price and the number of offers are
 
 One datasheet has many idealo products (a colour, a memory size: many SKUs): the cheapest of them is the
 phone's price and its offers are the phone's offers; every one of them, with its own lowest price and offers, is
-kept in `skus` (for the datasheet and the assistant, never the catalogue). A product with no offer is ignored, and
-so is one the matching did not place on a phone.
+kept in `skus` (for the datasheet and the assistant, never the catalogue), with the GSMArena memory configuration the
+matching found it to be. A product with no offer is ignored, and so is one the matching did not place on a phone.
 """
 
 from __future__ import annotations
@@ -30,6 +30,9 @@ class Sku:
     offers: int
     idealo_id: int
     url: str | None = None
+    # which of the phone's memory configurations on GSMArena it is, (RAM GB, storage GB), as the
+    # matching decided (Prices' `memory`); None when it could not tell
+    memory: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,10 @@ def _rows(path: Path):
                 yield json.loads(line)
 
 
+def _memory(doc: dict | None) -> tuple[float, float] | None:
+    return (doc["ram_gb"], doc["storage_gb"]) if doc else None
+
+
 def load(prices_dir: Path | None) -> dict[str, Price]:
     """Slug -> the cheapest idealo price of the products matched to that phone, with every one of them in `skus`.
     Empty when there is no snapshot."""
@@ -70,10 +77,11 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
     if snap is None:
         return {}
     day = dt.date.fromisoformat(snap.name)
-    slugs = {m["idealo_id"]: m["slug"] for m in _rows(snap / "matches.jsonl") if m.get("status") == "matched"}
+    matched = {m["idealo_id"]: m for m in _rows(snap / "matches.jsonl") if m.get("status") == "matched"}
     skus: dict[str, list[Sku]] = {}
     for p in _rows(snap / "products.jsonl"):
-        slug = slugs.get(p["id"])
+        match = matched.get(p["id"])
+        slug = match["slug"] if match else None
         price = p.get("price") or {}
         if slug is None or not p.get("offers") or price.get("currency") != CURRENCY or not price.get("amount"):
             continue
@@ -85,6 +93,7 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
                 p["offers"],
                 p["id"],
                 url if isinstance(url, str) and url.startswith(IDEALO) else None,
+                _memory(match.get("memory")),
             )
         )
     out: dict[str, Price] = {}

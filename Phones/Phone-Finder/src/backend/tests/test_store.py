@@ -75,6 +75,9 @@ def test_skus_are_every_version_and_their_minimum_is_the_phones_price(store, cat
         "where p.price_eur = k.m"
     ).to_json()
     assert r["rows"][0][0] == len(catalogue.phones)
+    known = sum(1 for p in catalogue.phones for k in p.price.skus if k.memory)
+    r = store.query("select count(*), count(ram_gb), count(storage_gb) from skus").to_json()["rows"][0]
+    assert r[1] == r[2] == known and 0 < known < r[0]
 
 
 def test_schema(store):

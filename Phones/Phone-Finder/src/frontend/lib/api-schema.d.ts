@@ -315,7 +315,7 @@ export interface components {
             priceUrl?: string | null;
             /**
              * Versions
-             * @description Every version on idealo.it, cheapest first
+             * @description The phone's memory configurations, priced on idealo.it
              */
             versions?: components["schemas"]["Version"][];
             /** Glance */
@@ -515,32 +515,33 @@ export interface components {
         };
         /**
          * Version
-         * @description One version of the phone on idealo.it (an idealo product: a memory size, a colour).
+         * @description One memory configuration of the phone on GSMArena, with its price on idealo.it; or the products whose
+         *     configuration could not be told ("Other listings").
          */
         Version: {
             /**
              * Label
-             * @description What the product adds to the phone's name ("256GB Sage"), else idealo's name
+             * @description "256 GB · 8 GB RAM", or "Other listings"
              */
             label: string;
             /**
-             * Name
-             * @description idealo's product name as written
-             */
-            name: string;
-            /**
              * Price
-             * @description Lowest price of this version on idealo.it, e.g. "€838"
+             * @description Lowest price on idealo.it, e.g. "€838"; absent when not sold there
              */
-            price: string;
+            price?: string | null;
             /**
-             * Offers
-             * @description e.g. "43 offers"
+             * Detail
+             * @description "5 listings on idealo.it", or "Not on idealo.it"
              */
-            offers: string;
+            detail: string;
+            /**
+             * Names
+             * @description idealo's names of the products, cheapest first
+             */
+            names?: string[] | null;
             /**
              * Href
-             * @description The product's page on idealo.it; absent when there is none
+             * @description The cheapest product's page on idealo.it; absent when there is none
              */
             href?: string | null;
         };

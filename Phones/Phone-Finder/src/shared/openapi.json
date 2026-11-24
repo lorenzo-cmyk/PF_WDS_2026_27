@@ -910,7 +910,7 @@
       },
       "type": "array",
       "title": "Versions",
-      "description": "Every version on idealo.it, cheapest first"
+      "description": "The phone's memory configurations, priced on idealo.it"
      },
      "glance": {
       "items": {
@@ -1445,22 +1445,39 @@
      "label": {
       "type": "string",
       "title": "Label",
-      "description": "What the product adds to the phone's name (\"256GB Sage\"), else idealo's name"
-     },
-     "name": {
-      "type": "string",
-      "title": "Name",
-      "description": "idealo's product name as written"
+      "description": "\"256 GB · 8 GB RAM\", or \"Other listings\""
      },
      "price": {
-      "type": "string",
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Price",
-      "description": "Lowest price of this version on idealo.it, e.g. \"€838\""
+      "description": "Lowest price on idealo.it, e.g. \"€838\"; absent when not sold there"
      },
-     "offers": {
+     "detail": {
       "type": "string",
-      "title": "Offers",
-      "description": "e.g. \"43 offers\""
+      "title": "Detail",
+      "description": "\"5 listings on idealo.it\", or \"Not on idealo.it\""
+     },
+     "names": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Names",
+      "description": "idealo's names of the products, cheapest first"
      },
      "href": {
       "anyOf": [
@@ -1472,18 +1489,16 @@
        }
       ],
       "title": "Href",
-      "description": "The product's page on idealo.it; absent when there is none"
+      "description": "The cheapest product's page on idealo.it; absent when there is none"
      }
     },
     "type": "object",
     "required": [
      "label",
-     "name",
-     "price",
-     "offers"
+     "detail"
     ],
     "title": "Version",
-    "description": "One version of the phone on idealo.it (an idealo product: a memory size, a colour)."
+    "description": "One memory configuration of the phone on GSMArena, with its price on idealo.it; or the products whose\nconfiguration could not be told (\"Other listings\")."
    }
   }
  }

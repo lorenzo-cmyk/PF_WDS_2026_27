@@ -20,8 +20,13 @@ def product(i: int, amount: float | None, offers: int = 3, currency: str = "EUR"
     return p
 
 
-def match(i: int, slug: str | None, status: str = "matched") -> dict:
-    return {"idealo_id": i, "status": status, **({"slug": slug} if slug else {})}
+def match(i: int, slug: str | None, status: str = "matched", memory: dict | None = None) -> dict:
+    return {
+        "idealo_id": i,
+        "status": status,
+        **({"slug": slug} if slug else {}),
+        **({"memory": memory} if memory else {}),
+    }
 
 
 def snapshot(root: Path, day: str, products: list[dict], matches: list[dict]) -> None:
@@ -46,10 +51,12 @@ def test_every_product_of_a_phone_is_a_sku_cheapest_first(tmp_path):
     rows[1]["url"] = "https://www.idealo.it/confronta-prezzi/2/x.html"
     rows[2]["url"] = "https://example.com/3"  # not idealo's: dropped
     del rows[0]["name"]  # a product with no name keeps its place, with an empty one
-    snapshot(tmp_path, "2026-11-20", rows, [match(1, "a-1"), match(2, "a-1"), match(3, "a-1"), match(4, "b-2")])
+    memory = {"ram_gb": 8, "storage_gb": 1024}  # the matching's: which configuration on GSMArena
+    matches = [match(1, "a-1"), match(2, "a-1", memory=memory), match(3, "a-1"), match(4, "b-2")]
+    snapshot(tmp_path, "2026-11-20", rows, matches)
     got = P.load(tmp_path)
     assert got["a-1"].skus == (
-        P.Sku("Phone 2", 749.5, 7, 2, "https://www.idealo.it/confronta-prezzi/2/x.html"),
+        P.Sku("Phone 2", 749.5, 7, 2, "https://www.idealo.it/confronta-prezzi/2/x.html", (8, 1024)),
         P.Sku("", 899.0, 3, 1),
         P.Sku("Phone 3", 899.0, 1, 3),
     )

@@ -43,8 +43,8 @@ describe("DatasheetView", () => {
   it("lists the versions on idealo.it under the price", () => {
     render(<DatasheetView data={datasheet()} />);
     expect(screen.getByRole("region", { name: "Versions on idealo.it" })).toBeTruthy();
-    expect(screen.getByText("1 version on idealo.it")).toBeTruthy();
-    expect(screen.getByText("128GB Black")).toBeTruthy();
+    expect(screen.getByText("128 GB · 8 GB RAM")).toBeTruthy();
+    expect(screen.getByText("2 listings on idealo.it")).toBeTruthy();
   });
 
   it("tells the chat which phone is open, and forgets it on leaving", () => {

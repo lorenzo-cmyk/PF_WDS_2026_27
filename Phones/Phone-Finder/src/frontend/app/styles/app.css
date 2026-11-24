@@ -246,7 +246,10 @@ a.pf-version:hover .pf-version-label {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.pf-version-offers {
+.pf-version-none .pf-version-label {
+  color: var(--ink-muted);
+}
+.pf-version-detail {
   grid-column: 1 / -1;
   font-size: var(--type-label-size);
   line-height: var(--type-label-line);

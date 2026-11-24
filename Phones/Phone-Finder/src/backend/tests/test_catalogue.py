@@ -8,6 +8,7 @@ import pytest
 
 from phonefinder import catalogue as C
 from phonefinder import format as fmt
+from phonefinder import prices as P
 from phonefinder.datasheet import datasheet_groups
 from phonefinder.components import datasheet_rows, query_href
 
@@ -276,42 +277,75 @@ def test_the_catalogue_is_the_phones_with_a_price_and_the_price_is_idealos_lowes
         assert C.datasheet(catalogue, ph).get("priceUrl") == ph.price.url  # absent when idealo gives no page
 
 
-def test_the_datasheet_lists_every_sku_with_its_price_and_the_card_does_not(catalogue):
+def test_the_datasheet_prices_every_configuration_and_the_card_does_not(catalogue):
     for ph in catalogue.phones:
         skus = ph.price.skus
         assert skus and skus[0].amount == ph.price.amount and skus[0].idealo_id == ph.price.idealo_id
         assert [k.amount for k in skus] == sorted(k.amount for k in skus)
         d = C.datasheet(catalogue, ph)
-        assert [v["name"] for v in d["versions"]] == [k.name for k in skus] and d["versions"][0]["price"] == d["price"]
-        assert all(v["label"] for v in d["versions"]) and C.PRICES_GROUP not in [g["title"] for g in d["groups"]]
-        assert [v.get("href") for v in d["versions"]] == [k.url for k in skus]
+        vs = d["versions"]
+        assert sorted(n for v in vs for n in v.get("names", [])) == sorted(k.name for k in skus)  # each one, once
+        assert d["price"] in {v.get("price") for v in vs}  # the phone's price is its cheapest line's
+        assert [v["label"] for v in vs].count(C.OTHER_LISTINGS) <= 1 and C.PRICES_GROUP not in str(d["groups"])
         assert "versions" not in ph.card and "skus" not in ph.card
-    ph = next(p for p in catalogue.phones if any(k.offers == 1 for k in p.price.skus))
-    k = next(k for k in ph.price.skus if k.offers == 1)
-    assert {"label": k.name, "value": f"{fmt.eur(k.amount)} · 1 offer"} in C.price_group(ph)["rows"]
-    assert next(v for v in C.versions(ph) if v["name"] == k.name)["offers"] == "1 offer"
-    assert C.price_group(replace(ph, price=None)) is None and C.versions(replace(ph, price=None)) == []
 
 
-@pytest.mark.parametrize(
-    "phone,product,label",
-    [
-        ("Apple iPhone 17", "Apple iPhone 17 256GB Sage", "256GB Sage"),
-        ("Apple iPhone 17", "Apple iPhone 17", C.ANY_VERSION),
-        ("Nothing Phone (3a) Pro", "Nothing Phone (3a) Pro 12GB 256GB Grey", "12GB 256GB Grey"),
-        ("Xiaomi Poco F7", "XIAOMI POCO F7 512GB Black", "512GB Black"),  # case aside
-        ("Oppo Reno12 F", "OPPO Reno12 FS 5G 256GB Olive Green", "OPPO Reno12 FS 5G 256GB Olive Green"),
-        ("Apple iPhone 17", "Apple iPhone 17e 256GB", "Apple iPhone 17e 256GB"),  # not the same phone's name
-        ("Nothing CMF Phone 1", "CMF Phone 1 128GB Black", "CMF Phone 1 128GB Black"),
-    ],
-)
-def test_a_versions_label_is_what_it_adds_to_the_phones_name(catalogue, phone, product, label):
-    ph = replace(catalogue.phones[0], rec={**catalogue.phones[0].rec, "name": phone})
-    assert C.version_label(ph, product) == label
+GB8, GB12 = {"amount": 8, "unit": "GB"}, {"amount": 12, "unit": "GB"}
 
 
-def test_the_assistants_datasheet_has_the_sku_prices_too(catalogue):
+def sku(name: str, amount: float, i: int, memory=None, url=None) -> P.Sku:
+    return P.Sku(name, amount, 3, i, url, memory)
+
+
+def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
+    internal = [
+        {"storage": {"amount": 256, "unit": "GB"}, "ram": GB8},
+        {"storage": {"amount": 512, "unit": "GB"}, "ram": GB8},
+        {"storage": {"amount": 1, "unit": "TB"}, "ram": GB12},
+        {"storage": {"amount": 256, "unit": "GB"}, "ram": GB8},  # listed twice: one line
+        {"ram": GB12},  # no storage: not a configuration
+    ]
+    skus = (
+        sku("Acme One", 700, 1),  # idealo's listing of the model as a whole
+        sku("Acme One 256GB Blue", 749, 2, (8, 256), "https://www.idealo.it/confronta-prezzi/2/a.html"),
+        sku("Acme One 256GB Red", 760, 3, (8, 256)),
+        sku("Acme One 1TB Black", 1100, 4, (12, 1024)),
+        sku("Acme One 64GB", 1200, 5, (4, 64)),  # (never, Prices checks) not one of GSMArena's
+    )
+    ph = catalogue.phones[0]
+    ph = replace(ph, rec={**ph.rec, "memory": {"internal": internal}}, price=replace(ph.price, amount=700, skus=skus))
+    assert C.versions(ph) == [
+        {
+            "label": "256 GB · 8 GB RAM",
+            "price": "€749",
+            "detail": "2 listings on idealo.it",
+            "names": ["Acme One 256GB Blue", "Acme One 256GB Red"],
+            "href": "https://www.idealo.it/confronta-prezzi/2/a.html",
+        },
+        {"label": "512 GB · 8 GB RAM", "detail": "Not on idealo.it"},
+        {
+            "label": "1 TB · 12 GB RAM",
+            "price": "€1,100",
+            "detail": "1 listing on idealo.it",
+            "names": ["Acme One 1TB Black"],
+        },
+        {
+            "label": C.OTHER_LISTINGS,
+            "price": "€700",
+            "detail": "2 listings, configuration unknown",
+            "names": ["Acme One", "Acme One 64GB"],
+        },
+    ]
+    assert C.price_group(ph)["rows"][:2] == [
+        {"label": "256 GB · 8 GB RAM", "value": "from €749, 2 listings on idealo.it"},
+        {"label": "512 GB · 8 GB RAM", "value": "Not on idealo.it"},
+    ]
+    assert C.versions(replace(ph, price=None))[0]["detail"] == "Not on idealo.it"
+    assert C.price_group(replace(ph, price=None, rec={**ph.rec, "memory": {}})) is None
+
+
+def test_the_assistants_datasheet_has_the_prices_too(catalogue):
     ph = max(catalogue.phones, key=lambda p: len(p.price.skus))
     got = datasheet_rows(catalogue, ph.rec["slug"], [C.PRICES_GROUP.upper()])
     assert list(got["groups"]) == [C.PRICES_GROUP] and got["available_groups"][0] == C.PRICES_GROUP
-    assert list(got["groups"][C.PRICES_GROUP]) == [k.name for k in ph.price.skus]
+    assert list(got["groups"][C.PRICES_GROUP]) == [v["label"] for v in C.versions(ph)]
