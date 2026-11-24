@@ -150,7 +150,7 @@ def load_proxies(spec: str) -> list[Proxy]:
     for line in lines:
         line = line.strip()
         if line and not line.startswith("#"):
-            proxies.append(Proxy.parse(re.sub(r"^[a-z0-9]+://", "", line)))
+            proxies.append(Proxy.parse(re.sub(r"^[a-z0-9]+://", "", line, flags=re.I)))
     if not proxies:
         raise ValueError(f"no proxy found in {spec!r}")
     return proxies

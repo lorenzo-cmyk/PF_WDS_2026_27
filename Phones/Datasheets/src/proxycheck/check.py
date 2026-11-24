@@ -25,7 +25,7 @@ def proxy_of(line: str) -> Proxy | None | bool:
     if not line or line.startswith("#"):
         return None
     try:  # the scraper's own reading of a line, so that both agree on what a proxy is
-        return Proxy.parse(re.sub(r"^[a-z0-9]+://", "", line))
+        return Proxy.parse(re.sub(r"^[a-z0-9]+://", "", line, flags=re.I))
     except ValueError:
         return False
 
