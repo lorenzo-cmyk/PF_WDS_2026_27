@@ -461,7 +461,7 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
         groups.insert(at, {"title": "Network combos", "combos": caps})
     skus = price_group(ph)
     if skus:
-        groups.append(skus)  # after the dataset's own groups: GSMArena's order is kept
+        groups.insert(0, skus)  # first, next to the price and At a glance; the dataset's groups follow in their order
     c = ph.card
     return {
         **{k: c[k] for k in ("slug", "brand", "name", "released", "announced", "status", "image", "price") if k in c},

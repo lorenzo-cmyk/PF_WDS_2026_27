@@ -281,8 +281,8 @@ def test_the_datasheet_lists_every_sku_with_its_price_and_the_card_does_not(cata
         skus = ph.price.skus
         assert skus and skus[0].amount == ph.price.amount and skus[0].idealo_id == ph.price.idealo_id
         assert [k.amount for k in skus] == sorted(k.amount for k in skus)
-        last = C.datasheet(catalogue, ph)["groups"][-1]
-        assert last["title"] == C.PRICES_GROUP and [r["label"] for r in last["rows"]] == [k.name for k in skus]
+        first = C.datasheet(catalogue, ph)["groups"][0]
+        assert first["title"] == C.PRICES_GROUP and [r["label"] for r in first["rows"]] == [k.name for k in skus]
         assert C.PRICES_GROUP not in str(ph.card) and "skus" not in ph.card
     ph = next(p for p in catalogue.phones if any(k.offers == 1 for k in p.price.skus))
     k = next(k for k in ph.price.skus if k.offers == 1)
@@ -294,5 +294,5 @@ def test_the_datasheet_lists_every_sku_with_its_price_and_the_card_does_not(cata
 def test_the_assistants_datasheet_has_the_sku_prices_too(catalogue):
     ph = max(catalogue.phones, key=lambda p: len(p.price.skus))
     got = datasheet_rows(catalogue, ph.rec["slug"], [C.PRICES_GROUP.upper()])
-    assert list(got["groups"]) == [C.PRICES_GROUP] and got["available_groups"][-1] == C.PRICES_GROUP
+    assert list(got["groups"]) == [C.PRICES_GROUP] and got["available_groups"][0] == C.PRICES_GROUP
     assert list(got["groups"][C.PRICES_GROUP]) == [k.name for k in ph.price.skus]
