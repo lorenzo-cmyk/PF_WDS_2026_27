@@ -1,15 +1,15 @@
-"""The benchmark's command line (python -m phonefinder.bench), offline."""
+"""The regression suite's command line (python -m phonefinder.regression), offline."""
 
 import runpy
 import sys
 
 import pytest
 
-from phonefinder.bench import __main__ as cli
+from phonefinder.regression import __main__ as cli
 
 
 def run_cli(monkeypatch, *args):
-    monkeypatch.setattr(sys, "argv", ["bench", *args])
+    monkeypatch.setattr(sys, "argv", ["regression", *args])
     cli.main()
 
 
@@ -60,8 +60,8 @@ def test_a_real_model_gets_an_assistant_on_the_same_store(monkeypatch, capsys, t
         seen.update(models=models, make=make, n=n)
         return []
 
-    monkeypatch.setattr("phonefinder.bench.runner.run_matrix", fake_matrix)
-    monkeypatch.setattr("phonefinder.bench.runner.summarize", lambda runs: "summary")
+    monkeypatch.setattr("phonefinder.regression.runner.run_matrix", fake_matrix)
+    monkeypatch.setattr("phonefinder.regression.runner.summarize", lambda runs: "summary")
     run_cli(monkeypatch, "run", "-m", "a/b,c/d", "--only", "battery-budget", "-n", "2", "-o", str(tmp_path))
     assert seen == {"models": ["a/b", "c/d"], "make": None, "n": 2}
     assert "summary" in capsys.readouterr().out
@@ -76,7 +76,7 @@ def test_the_offline_factory_builds_a_test_assistant_for_test_only(monkeypatch, 
         made["other"] = make("x/y")
         return []
 
-    monkeypatch.setattr("phonefinder.bench.runner.run_matrix", fake_matrix)
+    monkeypatch.setattr("phonefinder.regression.runner.run_matrix", fake_matrix)
     run_cli(monkeypatch, "run", "-m", "test,x/y", "--only", "battery-budget", "-o", str(tmp_path))
     assert made["test"].model_name == "test" and made["other"].model_name == "x/y"
 
@@ -92,6 +92,6 @@ def test_store_loads_the_default_dataset(catalogue):
 
 @pytest.mark.filterwarnings("ignore:.*found in sys.modules")
 def test_running_the_module_calls_main(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["bench", "list"])
-    runpy.run_module("phonefinder.bench.__main__", run_name="__main__")
+    monkeypatch.setattr(sys, "argv", ["regression", "list"])
+    runpy.run_module("phonefinder.regression.__main__", run_name="__main__")
     assert "battery-budget" in capsys.readouterr().out

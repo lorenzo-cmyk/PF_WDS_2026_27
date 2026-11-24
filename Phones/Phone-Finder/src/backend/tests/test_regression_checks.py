@@ -1,11 +1,11 @@
-"""The benchmark's checks, on hand-made runs."""
+"""The regression suite's checks, on hand-made runs."""
 
 from types import SimpleNamespace
 
 import pytest
 
-from phonefinder.bench import checks as K
-from phonefinder.bench.runner import _user_text
+from phonefinder.regression import checks as K
+from phonefinder.regression.runner import _user_text
 from phonefinder.agent import Conversation
 
 

@@ -34,7 +34,7 @@ node_modules/
 /Prices/data/
 
 # --- Phone-Finder -------------------------------------------------------------------------------
-# Benchmark traces
+# Regression suite traces
 /Phone-Finder/src/backend/runs/
 # Next.js build and test coverage
 /Phone-Finder/src/frontend/.next/

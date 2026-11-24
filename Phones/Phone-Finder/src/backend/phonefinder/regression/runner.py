@@ -61,7 +61,7 @@ class ScenarioRun:
 
 
 def load_scenarios(path: str | Path | None = None, only: list[str] | None = None) -> list[Scenario]:
-    import yaml  # the [bench] extra
+    import yaml  # the regression dependency group
 
     p = Path(path) if path else SCENARIO_DIR
     files = [p] if p.is_file() else sorted(p.glob("*.yaml"))

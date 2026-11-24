@@ -1,5 +1,5 @@
 """The assistant: an LLM with read-only data tools and UI-component tools, as an async stream of
-chat events. Used by the web API and by scripts (benchmarks) alike.
+chat events. Used by the web API and by scripts (the regression suite, Evaluation) alike.
 
     agent = Assistant(store, model_name="anthropic/claude-sonnet-4.5", api_key=...)
     conv = Conversation()
