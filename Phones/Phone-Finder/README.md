@@ -124,6 +124,9 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
   two" with a question) are the model's choices and are left alone.
 - The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is decided by `../Evaluation/` (its
   `PLAN.md`, phase 1), on the quality of the phone a user ends with; the regression suite (below) stays the check that it does not break the app.
+- The assistant runs at temperature 0 (`TEMPERATURE` in `agent.py`, on the assistant's agent only: Evaluation's
+  simulated users and extractors keep their own). Reasoning models that take no temperature (OpenAI's gpt-5) have it
+  dropped by Pydantic AI.
 
 ## Backend API
 

@@ -360,3 +360,14 @@ def test_a_turn_the_client_left_is_logged_as_such(store, caplog):
     asyncio.run(leave_early())
     line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("turn "))
     assert line.endswith("error=ClientGone")
+
+
+def test_every_request_asks_for_temperature_zero(store):
+    seen = []
+
+    async def stream(messages, info):
+        seen.append((info.model_settings or {}).get("temperature"))
+        yield "Hello."
+
+    Assistant(store, FunctionModel(stream_function=stream)).run_sync(Conversation(), "hi")
+    assert seen == [0.0]

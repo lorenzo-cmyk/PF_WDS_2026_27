@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import warnings
 import os
 import time
 import uuid
@@ -69,6 +70,14 @@ TURN_TIMEOUT_S = 90
 # the key's credit while it runs: without a cap that is the model's whole output window (65,536 tokens for some), and
 # a key with a few dollars left refuses every request.
 MAX_OUTPUT_TOKENS = 16_000
+# The assistant's sampling: the most likely answer every time, so the same question over the same data gets the same
+# answer. Set on the assistant's agent, not in make_model: Evaluation's simulated users and extractors share that one.
+# A reasoning model takes no temperature (OpenAI's gpt-5 and o-series): Pydantic AI drops it for them, which is
+# expected here, so its warning about it is not shown.
+TEMPERATURE = 0.0
+warnings.filterwarnings(
+    "ignore", message=r"Sampling parameters \['temperature'\] are not supported", category=UserWarning
+)
 # The history sent with every request: the last turns only, and never more than this much text, so a
 # long conversation keeps fitting in a turn's token budget.
 MAX_KEPT_TURNS = 8
@@ -197,6 +206,7 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         model,
         deps_type=Deps,
         instructions=SYSTEM_PROMPT,
+        model_settings={"temperature": TEMPERATURE},
         retries=3,
         output_type=[
             str,
