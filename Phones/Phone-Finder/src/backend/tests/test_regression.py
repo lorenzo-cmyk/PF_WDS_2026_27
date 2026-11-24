@@ -3,7 +3,7 @@ import asyncio
 from pydantic_ai.messages import TextPart, ToolCallPart
 
 from phonefinder.agent import Assistant
-from phonefinder.bench import load_scenarios, run_matrix, run_scenario, summarize
+from phonefinder.regression import load_scenarios, run_matrix, run_scenario, summarize
 
 from .test_agent import scripted
 
@@ -102,7 +102,7 @@ def test_matrix_and_summary(store, tmp_path):
 
 
 def test_phrases_match_whole_words():
-    from phonefinder.bench.checks import _has
+    from phonefinder.regression.checks import _has
 
     assert _has("i can only read the data", "read") and not _has("it is already there", "read")
     assert _has("that isn't in our data.", "isn't in our data") and _has("it has 3,349 mah", "3,349")
@@ -128,7 +128,7 @@ def test_scenarios_name_phones_that_exist(catalogue):
 
 
 def test_summary_reports_cost_per_run():
-    from phonefinder.bench.runner import ScenarioRun
+    from phonefinder.regression.runner import ScenarioRun
 
     def run(model, cost):
         usage = {"input_tokens": 10, "output_tokens": 2, "cache_read_tokens": 8 if cost else 0, "cost": cost}

@@ -17,7 +17,7 @@ few phones have enough reviews for a rating to mean anything.) A phone with no v
 assistant's tables, and `/phone/<slug>` is a 404 (the backend refuses to start without a Prices snapshot).
 
 ```
-src/backend    phonefinder/: the library (catalogue, DuckDB store, assistant, benchmarks), no web code;
+src/backend    phonefinder/: the library (catalogue, DuckDB store, assistant, regression suite), no web code;
                app/: FastAPI on top of it: search, datasheets, pictures, chat stream
 src/frontend   Next.js (App Router, TypeScript): the three surfaces, built from the design system
 src/shared     scales.json: slider stops, steps and "at least" thresholds, read by both
@@ -101,7 +101,7 @@ cd src/frontend && npm run check
 
 `npm run format` rewrites the files; `npm run lint`, `npm run typecheck` and `npm test` run on their own. `design/` (the design
 system's sources) and the generated files are left alone. Prettier also formats this README, the system
-prompt, the benchmark scenarios and `src/shared`. Where a rule is switched off for one line, the comment says why.
+prompt, the regression scenarios and `src/shared`. Where a rule is switched off for one line, the comment says why.
 
 The defaults for the data folder and `PHONE_FINDER_SCALES` (the scales file) point into this repository's tree: an
 installed copy (a container) sets both. Nothing in the dataset is copied or modified.
@@ -120,7 +120,7 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
   limits how many questions it asks. Its quirks (repeating a sentence after `show_picks`, answering "compare the top
   two" with a question) are the model's choices and are left alone.
 - The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is decided by `../Evaluation/` (its
-  `PLAN.md`, phase 1), on the quality of the phone a user ends with; the benchmark (below) stays the regression check.
+  `PLAN.md`, phase 1), on the quality of the phone a user ends with; the regression suite (below) stays the check that it does not break the app.
 
 ## Backend API
 
@@ -160,7 +160,7 @@ says how many.
 
 ## The assistant
 
-`src/backend/phonefinder/` is a plain Python library; the API, a benchmark script or a notebook all
+`src/backend/phonefinder/` is a plain Python library; the API, the regression suite, Evaluation or a notebook all
 import the same `Assistant`. The loop, tool schemas, retries, streaming and usage accounting come from
 [Pydantic AI](https://pydantic.dev/docs/ai/); the model is reached through OpenRouter.
 
@@ -174,7 +174,7 @@ phonefinder/components.py  the UI the assistant can produce: validated builders,
 phonefinder/turn.py        the chat request (Turn), validated: the one way in for the API and scripts
 phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md is the system prompt
 phonefinder/stub.py        the scripted demo (no key): same events
-phonefinder/bench/         scenarios, checks, runner, CLI
+phonefinder/regression/    scenarios, checks, runner, CLI
 app/                       FastAPI routes, sessions (in memory, 2 h), request limits
 ```
 
@@ -264,7 +264,8 @@ Pydantic AI marks them only where the model takes them (Claude through OpenRoute
 such as OpenAI's, get no marks. The largest saving is inside a turn: each of its up to 25 requests starts with the
 whole of the one before. Past 8 turns, dropping the oldest one changes the prefix and the cache is written again once.
 
-**Benchmarks.** `phonefinder/bench/scenarios/*.yaml` hold scripted conversations (user lines, answers to the
+**Regression suite.** It checks that the assistant's answers are right, not how good a phone they lead to (that is
+`../Evaluation/`). `phonefinder/regression/scenarios/*.yaml` hold scripted conversations (user lines, answers to the
 assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
 appears in what the assistant read or is worked out from it (a rounding within 2%, or a difference, sum, ratio or
@@ -275,11 +276,11 @@ and cost per run (USD, as OpenRouter reports it; "-" for
 an offline model) per scenario and model, and what each model cost in all.
 
 ```bash
-cd src/backend && uv run python -m phonefinder.bench run -m anthropic/claude-sonnet-4.5,openai/gpt-5 -n 3
+cd src/backend && uv run python -m phonefinder.regression run -m anthropic/claude-sonnet-4.5,openai/gpt-5 -n 3
 ```
 
 `-m test` runs the plumbing offline with a stand-in model (its scenarios fail, as they should).
-`python -m phonefinder.bench list` shows the scenarios; `--only a,b` picks some; `-s file.yaml` uses your own.
+`python -m phonefinder.regression list` shows the scenarios; `--only a,b` picks some; `-s file.yaml` uses your own.
 
 ## Frontend structure
 

@@ -1,5 +1,5 @@
 # Each scenario: scripted user turns (`say`, or `answer_range` / `answer_choice` for a question the
-# assistant asked), optional page `context`, and checks (see phonefinder/bench/checks.py).
+# assistant asked), optional page `context`, and checks (see phonefinder/regression/checks.py).
 # Always on: no_error, no_emoji, slugs_exist, numbers_grounded, data_intact.
 
 - id: battery-budget

@@ -1,7 +1,7 @@
 [project]
 name = "phonefinder"
 version = "0.1.0"
-description = "Phone Finder: catalogue, read-only query store and LLM assistant, shared by the web API and benchmark scripts"
+description = "Phone Finder: catalogue, read-only query store and LLM assistant, shared by the web API, the regression suite and scripts"
 requires-python = ">=3.12"
 dependencies = [
     "python-dotenv>=1",
@@ -12,7 +12,7 @@ dependencies = [
 
 [dependency-groups]
 api = ["fastapi>=0.115", "uvicorn[standard]>=0.30"]
-bench = ["pyyaml>=6"]
+regression = ["pyyaml>=6"]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
@@ -23,8 +23,8 @@ dev = [
 ]
 
 [tool.uv]
-# `uv sync` installs the web API, the benchmark and the dev tools: this is an application.
-default-groups = ["api", "bench", "dev"]
+# `uv sync` installs the web API, the regression suite and the dev tools: this is an application.
+default-groups = ["api", "regression", "dev"]
 
 [project.scripts]
 phonefinder-api = "app.serve:main"
@@ -67,7 +67,7 @@ disable = [
     "too-many-return-statements",
     "too-many-instance-attributes",
     "invalid-name",
-    "import-outside-toplevel",  # optional extras (yaml, OpenRouter) and the benchmark load lazily on purpose
+    "import-outside-toplevel",  # optional extras (yaml, OpenRouter) and the regression suite load lazily on purpose
     "redefined-outer-name",   # pytest fixtures
     "unused-argument",        # tool functions take ctx
 ]

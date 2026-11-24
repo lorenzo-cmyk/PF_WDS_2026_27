@@ -1,4 +1,4 @@
-"""python -m phonefinder.bench run|list ..."""
+"""python -m phonefinder.regression run|list ..."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def _store(data_dir: str | None):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="python -m phonefinder.bench", description=__doc__)
+    ap = argparse.ArgumentParser(prog="python -m phonefinder.regression", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="run scenarios on one or more models")
     run.add_argument(
