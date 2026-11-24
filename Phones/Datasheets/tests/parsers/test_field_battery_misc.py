@@ -146,6 +146,12 @@ class TestCharging:
         assert out["notes"] == ["Compatible with a charging cradle"]
         assert out["bypass_charging"] is False
 
+    def test_a_line_of_separators_is_a_note_not_a_crash(self):
+        """A stray ',' line between the others: kept as a note, the other methods are read."""
+        out = run(M.p_charging, ("80W wired", ",", "15W wireless"))
+        assert [c["method"] for c in out["charging"]] == ["wired", "wireless"]
+        assert out["notes"] == [","]
+
     def test_bypass_charging_is_a_flag(self):
         """'Bypass charging' is the flag; a longer line is also kept as a note."""
         out = run(M.p_charging, ("Bypass charging", "Bypass charging 2.0 (up to 20W)"))
