@@ -90,9 +90,10 @@
     },
     "Memory": {
       "additionalProperties": false,
-      "description": "One of the RAM / storage pairs GSMArena lists for the phone (memory.internal).",
+      "description": "One of the memory configurations of the phone's GSMArena datasheet (memory.internal).",
       "properties": {
         "ram_gb": {
+          "description": "absent where GSMArena gives no RAM",
           "exclusiveMinimum": 0,
           "type": "number"
         },
@@ -103,7 +104,6 @@
         }
       },
       "required": [
-        "ram_gb",
         "storage_gb"
       ],
       "title": "Memory",

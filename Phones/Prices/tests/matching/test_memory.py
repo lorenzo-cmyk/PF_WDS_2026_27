@@ -23,6 +23,7 @@ GB, TB = 1024, 1024 * 1024
         ("Nokia 110 2G (2023) Charcoal", (None, None)),
         ("Samsung Galaxy S25 5G", (None, None)),
         ("Acme 1.5GB", (None, None)),  # not a whole size
+        ("Samsung Galaxy S24 Ultra 12/1TB Black", (12 * GB, TB)),  # a RAM with no unit is in GB
     ],
 )
 def test_the_sizes_a_name_gives(name, sizes):
@@ -54,6 +55,7 @@ G8, G256, G512, T1 = (
         (product("Acme Phone 1"), None),  # idealo's listing of the model as a whole
         (product("Acme Phone 1 512GB Blue", storage=G256), None),  # name and description disagree
         (product("Acme Phone 1 16GB 512GB", ram=G8), None),  # ... on the RAM
+        (product("Acme Phone 1 12/1TB Blue"), (12 * GB, TB)),
     ],
 )
 def test_the_configuration_a_product_is(item, pair):
@@ -64,7 +66,39 @@ def test_no_configuration_without_gsmarenas_list():
     assert configuration(product("Acme Phone 1 256GB"), device(memory=frozenset())) is None
 
 
+def test_only_the_datasheets_configurations_are_chosen_from():
+    # the listing's pair, which the scoring may use, is not a line of any datasheet
+    listing_only = device(memory=frozenset({(8 * GB, 256 * GB)}), has_datasheet=False)
+    assert configuration(product("Acme Phone 1 256GB", ram=G8), listing_only) is None
+
+
+def test_a_configuration_gsmarena_gives_no_ram_for():
+    phone = device(memory=frozenset(), configurations=frozenset({(None, 4), (None, 128 * GB)}))
+    assert configuration(product("Acme Phone 1 128GB"), phone) == (None, 128 * GB)
+    assert configuration(product("Acme Phone 1 8GB 128GB"), phone) == (
+        None,
+        128 * GB,
+    )  # nothing contradicts
+    both = device(
+        memory=frozenset({(8 * GB, 128 * GB)}),
+        configurations=frozenset({(None, 128 * GB), (8 * GB, 128 * GB)}),
+    )
+    assert configuration(product("Acme Phone 1 8GB 128GB"), both) == (8 * GB, 128 * GB)
+    assert configuration(product("Acme Phone 1 128GB"), both) is None  # two with that storage
+
+
+def test_a_small_storage_the_description_gives_is_not_ram():
+    phone = device(memory=frozenset({(2 * GB, 16 * GB)}))
+    j5 = product(
+        "Acme Phone 1 16GB Gold",
+        ram={"amount": 2, "unit": "GB"},
+        storage={"amount": 16, "unit": "GB"},
+    )
+    assert configuration(j5, phone) == (2 * GB, 16 * GB)
+
+
 def test_the_document_writes_gigabytes():
     assert as_doc((8 * GB, TB)) == {"ram_gb": 8, "storage_gb": 1024}
     assert as_doc((512, 32 * GB)) == {"ram_gb": 0.5, "storage_gb": 32}
+    assert as_doc((None, 4)) == {"storage_gb": 0.00390625}
     assert as_doc(None) is None

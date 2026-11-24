@@ -29,9 +29,9 @@ class Fact(Model):
 
 
 class Memory(Model):
-    """One of the RAM / storage pairs GSMArena lists for the phone (memory.internal)."""
+    """One of the memory configurations of the phone's GSMArena datasheet (memory.internal)."""
 
-    ram_gb: PosNumber
+    ram_gb: PosNumber | None = Field(None, description="absent where GSMArena gives no RAM")
     storage_gb: PosNumber = Field(description="1 TB is 1024")
 
 

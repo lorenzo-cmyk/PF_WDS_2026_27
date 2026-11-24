@@ -203,17 +203,20 @@ only memory, generation or a known colour), `ambiguous` (a close call: the best 
 brands GSMArena does not have; or `low_score`).
 
 **`memory`: which version of its phone a product is** (`memory.py`). Once a product is matched
-(by the algorithm or an override), its sizes choose one of the RAM / storage pairs GSMArena
-lists for the phone (`memory.internal`), written as GSMArena's: `{"ram_gb": 8, "storage_gb": 256}`
-(1 TB is 1024), also the `gsmarena_memory` column of `matches.csv` (`8/256 GB`). The sizes are
-idealo's description's and its name's ('OPPO Reno12 256GB Astro Silver' has none in the
-description; '1000GB' is 1 TB, as in the descriptions; a single size under 32 GB in a name is
-RAM). The pair is the one with both sizes, or with the storage alone when GSMArena lists only
-one with it. No pair when idealo gives no storage (its listing of the model as a whole), when
-its description and name disagree ('Galaxy Z Fold6 1TB' described as 512 GB), when GSMArena lists
-the storage with several RAMs and idealo gives none, or when the sizes are not one of GSMArena's
-pairs (GSMArena lists them only partly, and idealo is sometimes wrong). The match itself does not
-depend on it. On the 2026-11-23 snapshot: 2,463 of the 2,959 matched products.
+(by the algorithm or an override), its sizes choose one of the memory configurations of the
+phone's GSMArena datasheet (`memory.internal`; never the listing's single pair, which is no line
+of a datasheet), written as GSMArena's: `{"ram_gb": 8, "storage_gb": 256}` (1 TB is 1024; no
+`ram_gb` where GSMArena gives no RAM), also the `gsmarena_memory` column of `matches.csv`
+(`8/256 GB`). The sizes are idealo's description's and its name's ('OPPO Reno12 256GB Astro
+Silver' has none in the description; '1000GB' is 1 TB, as in the descriptions; '12/1TB' is 12 GB
+and 1 TB; a single size under 32 GB in a name is RAM, unless the description gives it as the
+storage). The configuration is the one with both sizes, or the one with that storage when it is
+the only one and has no RAM to contradict. No configuration when idealo gives no storage (its
+listing of the model as a whole), when its description and name disagree ('Galaxy Z Fold6 1TB'
+described as 512 GB), when GSMArena lists the storage with several RAMs and idealo gives none, or
+when the sizes are not one of GSMArena's (GSMArena lists them only partly, and idealo is
+sometimes wrong). The match itself does not depend on it. On the 2026-11-23 snapshot: 2,453 of
+the 2,959 matched products.
 
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`, `gsmarena_id` or
 `none`, a note. It always wins, and keeps the answer across snapshots. Work through `review.tsv`

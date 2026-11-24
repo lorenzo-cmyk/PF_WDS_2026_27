@@ -192,8 +192,14 @@ def _cell(text: str) -> str:
 
 
 def _memory_cell(memory: dict | None) -> str:
-    """'8/256 GB' (RAM / storage)."""
-    return f"{memory['ram_gb']:g}/{memory['storage_gb']:g} GB" if memory else ""
+    """'8/256 GB' (RAM / storage), '0.004 GB' (storage alone)."""
+    if not memory:
+        return ""
+    return (
+        f"{memory['ram_gb']:g}/{memory['storage_gb']:g} GB"
+        if "ram_gb" in memory
+        else f"{memory['storage_gb']:g} GB"
+    )
 
 
 def table(docs: list[dict], products: list[dict]) -> str:

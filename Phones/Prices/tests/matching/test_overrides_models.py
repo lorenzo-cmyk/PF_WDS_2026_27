@@ -59,6 +59,11 @@ def test_a_bad_overrides_file_says_where(tmp_path, line, complaint):
 
 def test_a_valid_match_document():
     assert Match.model_validate(MATCH).model_dump(by_alias=True, exclude_none=True) == MATCH
+    storage_only = {**MATCH, "memory": {"storage_gb": 0.00390625}}  # GSMArena gives no RAM
+    assert (
+        Match.model_validate(storage_only).model_dump(by_alias=True, exclude_none=True)
+        == storage_only
+    )
 
 
 def change(*drop, **changes):
@@ -82,7 +87,7 @@ NO_PHONE = ("gsmarena_id", "slug", "gsmarena_name", "confidence", "memory")
         change(*NO_PHONE, status="unmatched"),  # an unmatched product says why
         change("gsmarena_id", "slug", status="ambiguous"),  # a confidence without a match
         change("gsmarena_id", "slug", "confidence", status="ambiguous"),  # a memory without one
-        change(memory={"ram_gb": 8}),  # half a configuration
+        change(memory={"ram_gb": 8}),  # no storage
         change(memory={"ram_gb": 0, "storage_gb": 256}),
         change(extra=1),
         change(method="robot"),

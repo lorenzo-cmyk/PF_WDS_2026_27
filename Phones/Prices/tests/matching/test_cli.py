@@ -40,11 +40,16 @@ def env_fixture(monkeypatch, tmp_path):
     write_jsonl(
         sheets / "devices.jsonl",
         [
-            listing(1, "Acme Phone 1", ram=GB8, storage=GB256, **SPECS),
+            listing(1, "Acme Phone 1", **SPECS),
             listing(2, "Acme Zed One", **SPECS),
             listing(3, "Acme Zed Two", **SPECS),
             listing(4, "Acme Phone 6", **SPECS),
         ],
+    )
+    # the memory configurations come from the datasheet alone
+    write_jsonl(
+        sheets / "datasheets.jsonl",
+        [{"slug": "acme_phone_1-1", "memory": {"internal": [{"ram": GB8, "storage": GB256}]}}],
     )
     monkeypatch.setattr(cli, "PARSED_DIR", tmp_path / "parsed")
     monkeypatch.setattr(cli, "ROOT", tmp_path)
@@ -223,3 +228,9 @@ def test_missing_inputs_are_said_not_a_traceback(env):
         run(env, "--snapshot", "2000-01-01")
     with pytest.raises(SystemExit, match="no devices.jsonl"):
         cli.main(["--datasheets", str(env / "nowhere"), "--overrides", str(env / "o.tsv")])
+
+
+def test_the_tables_memory_cell():
+    memory_cell = cli._memory_cell  # pylint: disable=protected-access
+    assert memory_cell({"ram_gb": 8, "storage_gb": 1024}) == "8/1024 GB"
+    assert memory_cell({"storage_gb": 0.5}) == "0.5 GB" and memory_cell(None) == ""

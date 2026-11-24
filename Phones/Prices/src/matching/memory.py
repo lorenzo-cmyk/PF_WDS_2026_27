@@ -1,15 +1,18 @@
 """
-Which of its phone's memory configurations a matched product is: one of the RAM / storage pairs
-GSMArena lists for the phone (memory.internal), or none.
+Which of its phone's memory configurations a matched product is: one of the configurations of the
+phone's GSMArena datasheet (memory.internal: a storage, and a RAM unless GSMArena gives none), or
+none. Only the datasheet's: the listing's single pair, which the scoring falls back to, is not a
+line of any datasheet.
 
 The product's sizes are idealo's own: its description (specs.ram, specs.storage) and its name
 ('OPPO Reno12 256GB Astro Silver' has no storage in the description); where the two disagree,
 neither. They only choose among GSMArena's pairs; the pair written in the match is GSMArena's. So:
 
-- RAM and storage both given: the pair GSMArena lists with both, or none (a RAM GSMArena does
-  not list for that storage is another version, or idealo's mistake: either way not one of these);
-- storage alone: the one pair with that storage, or none when GSMArena lists several (RAM
-  undecided) or none;
+- RAM and storage both given: the configuration with both; else the one configuration with that
+  storage if GSMArena gives it no RAM; else none (a RAM GSMArena does not list for that storage is
+  another version, or idealo's mistake: either way not one of these);
+- storage alone: the one configuration with that storage, or none when GSMArena lists several
+  (RAM undecided) or none;
 - no storage (idealo's listing of the model as a whole, or a phone GSMArena lists no memory
   for): none.
 """
@@ -38,7 +41,8 @@ def name_sizes(name: str) -> tuple[int | None, int | None]:
     sizes: list[int] = []
     for ram, ram_unit, storage, unit, size, size_unit in SIZE.findall(name):
         if storage:
-            sizes += [_mb(ram, ram_unit or unit), _mb(storage, unit)]
+            # a RAM written without a unit is in GB ('12/1TB' is 12 GB and 1 TB)
+            sizes += [_mb(ram, ram_unit or "GB"), _mb(storage, unit)]
         else:
             sizes.append(_mb(size, size_unit))
     if not sizes:
@@ -57,27 +61,33 @@ def product_sizes(product: dict) -> tuple[int | None, int | None]:
     specs = product.get("specs", {})
     described = size_mb(specs.get("ram")), idealo_storage_mb(specs.get("storage"))
     named = name_sizes(product["name"])
+    if named[1] is None and named[0] is not None and named[0] == described[1]:
+        named = None, named[0]  # a small storage, as the description says ('Galaxy J5 16GB')
     return tuple(  # type: ignore[return-value]
         CONFLICT if d and n and d != n else d or n for d, n in zip(described, named)
     )
 
 
-def configuration(product: dict, device: Device) -> tuple[int, int] | None:
-    """The (RAM MB, storage MB) pair of `device` that `product` is, or None (rules above)."""
+def configuration(product: dict, device: Device) -> tuple[int | None, int] | None:
+    """The (RAM MB or None, storage MB) configuration of `device` that `product` is, or None
+    (rules above)."""
     ram, storage = product_sizes(product)
-    if storage in (None, CONFLICT) or ram == CONFLICT or not device.memory:
+    if storage in (None, CONFLICT) or ram == CONFLICT:
         return None
-    if ram is not None:
-        return (ram, storage) if (ram, storage) in device.memory else None
-    same = [pair for pair in device.memory if pair[1] == storage]
-    return same[0] if len(same) == 1 else None
+    same = [pair for pair in device.configurations if pair[1] == storage]
+    if ram is not None and (ram, storage) in same:
+        return ram, storage
+    if len(same) == 1 and (ram is None or same[0][0] is None):
+        return same[0]
+    return None
 
 
-def as_doc(pair: tuple[int, int] | None) -> dict | None:
-    """{'ram_gb': 8, 'storage_gb': 256} (1 TB is 1024 GB), as the match document writes it."""
+def as_doc(pair: tuple[int | None, int] | None) -> dict | None:
+    """{'ram_gb': 8, 'storage_gb': 256} (1 TB is 1024 GB), as the match document writes it; no
+    ram_gb where GSMArena gives none."""
     if pair is None:
         return None
-    return {"ram_gb": _gb(pair[0]), "storage_gb": _gb(pair[1])}
+    return {**({"ram_gb": _gb(pair[0])} if pair[0] else {}), "storage_gb": _gb(pair[1])}
 
 
 def _gb(megabytes: int) -> int | float:
