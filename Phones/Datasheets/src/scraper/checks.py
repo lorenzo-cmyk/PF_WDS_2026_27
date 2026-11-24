@@ -64,8 +64,12 @@ def is_image(data: bytes) -> bool:
 
 
 def picture_url(html: str) -> str | None:
-    """Return the URL of the spec page's main picture, or None if the page has none."""
-    m = re.search(r'class="specs-photo-main">.*?<img[^>]*?\ssrc=["\']?([^"\'\s>]+)', html, re.S)
+    """Return the URL of the spec page's main picture, or None if the page has none. Only an
+    image inside the photo block counts (up to its </div>): one further down the page is an ad
+    or another phone's."""
+    m = re.search(
+        r'class="specs-photo-main">(?:(?!</div>).)*?<img[^>]*?\ssrc=["\']?([^"\'\s>]+)', html, re.S
+    )
     if not m:
         return None
     url = unescape(m.group(1))

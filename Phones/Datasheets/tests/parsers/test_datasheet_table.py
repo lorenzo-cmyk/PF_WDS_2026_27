@@ -68,6 +68,19 @@ class TestPageHeader:
         tp = parse(spec_page(outside=extra))
         assert tp.picture["url"] == PICTURE_URL
 
+    def test_an_image_after_an_empty_photo_block_is_not_the_picture(self):
+        """The photo block has a link and no image: an image further down (an ad, a related
+        phone) is not the phone's picture."""
+        extra = '<img src="https://example.com/ad.jpg">'
+        tp = parse(
+            spec_page(picture_src=None, outside=extra).replace(
+                '<div class="center-stage">',
+                '<div class="center-stage"><div class="specs-photo-main">'
+                '<a href="acme_one-pictures-1234.php">More pictures</a></div>',
+            )
+        )
+        assert "url" not in tp.picture and tp.picture["page"] == "acme_one-pictures-1234.php"
+
     def test_comment_lines(self):
         """The note above the table: one entry per line break."""
         tp = parse(spec_page(comment="Versions: A1 (International)<br>Previously rumored as X"))
