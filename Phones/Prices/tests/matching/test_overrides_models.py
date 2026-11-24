@@ -22,6 +22,7 @@ MATCH = {
     "slug": "acme_phone_1-1",
     "gsmarena_name": "Acme Phone 1",
     "confidence": "high",
+    "memory": {"ram_gb": 8, "storage_gb": 256},
     "score": 11.5,
 }
 
@@ -69,7 +70,7 @@ def change(*drop, **changes):
     return doc
 
 
-NO_PHONE = ("gsmarena_id", "slug", "gsmarena_name", "confidence")
+NO_PHONE = ("gsmarena_id", "slug", "gsmarena_name", "confidence", "memory")
 
 
 @pytest.mark.parametrize(
@@ -80,6 +81,9 @@ NO_PHONE = ("gsmarena_id", "slug", "gsmarena_name", "confidence")
         change(status="ambiguous"),  # a phone without being matched
         change(*NO_PHONE, status="unmatched"),  # an unmatched product says why
         change("gsmarena_id", "slug", status="ambiguous"),  # a confidence without a match
+        change("gsmarena_id", "slug", "confidence", status="ambiguous"),  # a memory without one
+        change(memory={"ram_gb": 8}),  # half a configuration
+        change(memory={"ram_gb": 0, "storage_gb": 256}),
         change(extra=1),
         change(method="robot"),
         change(facts=[{"name": "colour", "gsmarena": 1, "agrees": True}]),
@@ -92,7 +96,7 @@ def test_an_inconsistent_match_document(doc):
 
 def test_an_unmatched_product_by_override_needs_no_reason():
     doc = copy.deepcopy(MATCH)
-    for key in ("gsmarena_id", "slug", "gsmarena_name", "confidence", "score"):
+    for key in ("gsmarena_id", "slug", "gsmarena_name", "confidence", "memory", "score"):
         del doc[key]
     doc.update(status="unmatched", method="override", note="not on GSMArena")
     assert Match.model_validate(doc).note == "not on GSMArena"
