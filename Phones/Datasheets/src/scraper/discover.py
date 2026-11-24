@@ -306,9 +306,11 @@ def discover_brand(
     if any(p["kind"] == "phone" and p["type"] == "phone" for p in kept):
         if not mark_smartwatches(net, brand, devices, refresh):
             issues["incomplete"].append(f'{brand["name"]}: smartwatch filter page missing offline')
-    # The brand was read in full: its rows are replaced, so devices that left the
-    # listing or the year range don't linger.
-    rows = {k: v for k, v in rows.items() if v["brand"] != brand["brand"]}
+    # Read in full, the brand's rows are replaced, so devices that left the listing or the
+    # year range don't linger. With a page missing (offline), the devices on it were not seen,
+    # not removed: the brand's rows are only added to.
+    if not missing:
+        rows = {k: v for k, v in rows.items() if v["brand"] != brand["brand"]}
     rows.update({p["slug"]: {**p, "brand": brand["brand"]} for p in kept})
     write_tsv(rows, PHONES_TSV)
     if not missing and refresh:  # all of the brand's pages were downloaded in this pass

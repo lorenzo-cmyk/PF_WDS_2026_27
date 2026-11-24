@@ -10,7 +10,7 @@ from src.scraper.config import BASE
 from src.scraper.discover import Scope
 from src.scraper.errors import Offline, Unavailable
 from src.scraper.net import Net
-from src.scraper.store import read_tsv
+from src.scraper.store import read_tsv, write_tsv
 
 from .support import FakeTransport, brand_index, device, http_error, listing_page
 
@@ -508,3 +508,20 @@ def test_new_reads_every_page_when_each_has_new_devices(site, net, capsys):
     serve_brand(site, "acme", 1, [[device("new-1", "New")]])
     discover.cmd_discover(net, args(new=True))
     assert "pages read: 1 of 1" in capsys.readouterr().err
+
+
+def test_offline_with_a_page_missing_keeps_the_brands_other_rows(data, capsys):
+    """phones.tsv already lists the brand from an online run; offline, page 2 is not saved.
+    The phones only on page 2 are not seen, but stay: the brand was not read in full."""
+    write_tsv(
+        {
+            "a-1": {"slug": "a-1", "brand": "acme", "kind": "phone", "announced": "2025-03"},
+            "b-2": {"slug": "b-2", "brand": "acme", "kind": "phone", "announced": "2024-01"},
+        },
+        data.phones_tsv,
+    )
+    save(data, "makers", brand_index(("acme", 1, "Acme", 2)))
+    save(data, "acme-p1", listing_page([device("a-1", "A", "phone")], 2, "acme", 1))
+    discover.cmd_discover(offline_net(), args())
+    assert set(rows(data)) == {"a-1", "b-2"}
+    assert "INCOMPLETE, not saved locally: " + page_url("acme", 1, 2) in capsys.readouterr().err
