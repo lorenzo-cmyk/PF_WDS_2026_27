@@ -389,6 +389,48 @@
       h('p', { className: 'pf-combo-note' }, 'Figures are minimums: the phone may support more.'));
   }
 
+  // How many versions show before "N more".
+  var VERSIONS_SHOWN = 4;
+
+  // One configuration's products: each one's lowest price and offers, linked to its page on idealo.it.
+  function Listings(p) {
+    return h('ul', { className: 'pf-listing-list' }, p.items.map(function (l, i) {
+      var body = [h('span', { key: 'n', className: 'pf-listing-name' }, l.name), h('span', { key: 'p', className: 'pf-listing-price' }, l.price), h('span', { key: 'o', className: 'pf-listing-offers' }, l.offers)];
+      return h('li', { key: i }, l.href ? h('a', { className: 'pf-listing', href: l.href, target: '_blank', rel: 'noopener noreferrer' }, body) : h('div', { className: 'pf-listing' }, body));
+    }));
+  }
+  // A configuration: its lowest price; tapped, its products open below it.
+  function VersionRow(p) {
+    var v = p.v;
+    var body = [h('span', { key: 'l', className: 'pf-version-label' }, v.label), v.price ? h('span', { key: 'p', className: 'pf-version-price' }, v.price) : null, h('span', { key: 'd', className: 'pf-version-detail' }, v.detail)];
+    if (!v.listings || !v.listings.length) return h('li', null, h('div', { className: cx('pf-version', !v.price && 'pf-version-none') }, body));
+    return h('li', null, h('details', { className: 'pf-version-item' },
+      h('summary', { className: 'pf-version' }, body, h('span', { className: 'pf-version-chevron' }, icons.down())),
+      h(Listings, { items: v.listings })));
+  }
+  function PriceVersions(p) {
+    var versions = p.versions;
+    if (!versions || !versions.length) return null;
+    var head = versions.slice(0, VERSIONS_SHOWN), rest = versions.slice(VERSIONS_SHOWN);
+    // The line the price above comes from stays in sight, even when it is a late one ("Other listings").
+    var source = rest.filter(function (v) { return v.source; })[0];
+    if (source) { head = head.concat([source]); rest = rest.filter(function (v) { return v !== source; }); }
+    // Never "1 more": a single hidden line is shown instead, all of them in their order.
+    if (rest.length === 1) { head = versions; rest = []; }
+    var list = function (items) { return h('ul', { className: 'pf-version-list' }, items.map(function (v, i) { return h(VersionRow, { key: i, v: v }); })); };
+    return h('section', { className: cx('pf-versions', p.className), 'aria-label': 'Versions on idealo.it' },
+      h('div', { className: 'pf-label' }, 'Versions on idealo.it'),
+      list(head),
+      rest.length ? h('details', { className: 'pf-versions-more' }, h('summary', null, rest.length + ' more'), list(rest)) : null);
+  }
+  // The same list in the chat, on a card of its own; the phone's name opens its datasheet.
+  function VersionsCard(p) {
+    var name = p.brand + ' ' + p.name;
+    return h('div', { className: cx('pf-versions-card', p.className) },
+      h('p', { className: 'pf-versions-card-name' }, p.href ? h('a', { href: p.href, onClick: p.onOpen }, name) : name),
+      h(PriceVersions, { versions: p.versions }));
+  }
+
   function anchor(s) { return 'pf-g-' + String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
   function Datasheet(p) {
     var groups = p.groups || [];
@@ -410,7 +452,8 @@
             h('div', { className: 'pf-card-brand' }, p.brand),
             h('h1', { className: 'pf-sheet-name' }, p.name),
             h('div', { className: 'pf-card-meta' }, h('span', null, dateLine(p)), p.new ? h(Badge, { tone: 'new' }, 'New') : null, p.status ? h(Badge, { tone: 'warn' }, p.status) : null),
-            h('div', { className: 'pf-sheet-price' }, h('div', { className: 'pf-label' }, 'Price'), h('div', { className: 'pf-sheet-amount' }, p.price || 'Not listed'), p.priceNote ? h('div', { className: 'pf-sheet-pnote' }, p.priceHref ? h('a', { href: p.priceHref, target: '_blank', rel: 'noopener noreferrer', title: 'Opens idealo.it in a new tab' }, p.priceNote) : p.priceNote) : null))),
+            h('div', { className: 'pf-sheet-price' }, h('div', { className: 'pf-label' }, 'Price'), h('div', { className: 'pf-sheet-amount' }, p.price || 'Not listed'), p.priceNote ? h('div', { className: 'pf-sheet-pnote' }, p.priceHref ? h('a', { href: p.priceHref, target: '_blank', rel: 'noopener noreferrer', title: 'Opens idealo.it in a new tab' }, p.priceNote) : p.priceNote) : null,
+              h(PriceVersions, { versions: p.versions })))),
         h('div', { className: 'pf-sheet-body' },
           p.glance && p.glance.length ? h('section', { className: 'pf-glance', 'aria-label': 'At a glance' }, h('h2', { className: 'pf-glance-title' }, 'At a glance', h('span', null, 'against all ' + (p.catalogueSize || '') + ' phones in the catalogue')),
             h('div', { className: 'pf-glance-grid' }, p.glance.map(function (m) { return h(SpecMeter, Object.assign({ key: m.label }, m)); }))) : null,
@@ -545,6 +588,6 @@
 
   window.PhoneFinder = Object.assign(window.PhoneFinder || {}, {
     Button: Button, Badge: Badge, SearchField: SearchField, Select: Select, Chip: Chip, RangeSlider: RangeSlider, CheckboxList: CheckboxList, Switch: Switch, SegmentedControl: SegmentedControl, FilterSection: FilterSection, FilterField: FilterField, FilterPanel: FilterPanel, ActiveFilters: ActiveFilters, FilterSheet: FilterSheet, PhoneCard: PhoneCard, Pagination: Pagination, EmptyState: EmptyState,
-    Datasheet: Datasheet, NetworkCombos: NetworkCombos, ChatWelcome: ChatWelcome, ChatLauncher: ChatLauncher, ChatPanel: ChatPanel, ChatMessage: ChatMessage, ChatQuestion: ChatQuestion, CompareTable: CompareTable, BarChart: BarChart, ChatComposer: ChatComposer, PhoneTable: PhoneTable, SpecMeter: SpecMeter
+    Datasheet: Datasheet, PriceVersions: PriceVersions, VersionsCard: VersionsCard, NetworkCombos: NetworkCombos, ChatWelcome: ChatWelcome, ChatLauncher: ChatLauncher, ChatPanel: ChatPanel, ChatMessage: ChatMessage, ChatQuestion: ChatQuestion, CompareTable: CompareTable, BarChart: BarChart, ChatComposer: ChatComposer, PhoneTable: PhoneTable, SpecMeter: SpecMeter
   });
 })();

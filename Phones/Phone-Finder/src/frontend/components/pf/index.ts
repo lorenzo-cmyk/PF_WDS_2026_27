@@ -24,6 +24,7 @@ export {
   SpecMeter,
   NetworkCombos,
   PriceVersions,
+  VersionsCard,
   Datasheet,
   Plate,
   dateLine,

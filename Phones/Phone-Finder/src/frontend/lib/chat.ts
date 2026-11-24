@@ -1,7 +1,7 @@
 // The chat protocol. The assistant runs in the backend and streams one structured message per thing
 // the UI renders, as Server-Sent Events; the request goes to /api/chat on the page's own origin, through
 // the Next.js proxy like every other call.
-import type { BarChartBar, Capabilities, CompareRow, DatasheetVersion } from "@/components/pf";
+import type { BarChartBar, Capabilities, CompareRow, PhoneVersion } from "@/components/pf";
 import type { CardData } from "@/lib/api";
 
 export interface ChatRequest {
@@ -56,7 +56,7 @@ export type ChatEvent =
       sentence: string;
     }
   | { type: "combos"; slug: string; brand: string; name: string; capabilities: Capabilities }
-  | { type: "versions"; slug: string; brand: string; name: string; href: string; versions: DatasheetVersion[] }
+  | { type: "versions"; slug: string; brand: string; name: string; href: string; versions: PhoneVersion[] }
   | { type: "chart"; title: string; bars: BarChartBar[]; note?: string }
   | { type: "notice"; message: string }
   | { type: "error"; message: string }

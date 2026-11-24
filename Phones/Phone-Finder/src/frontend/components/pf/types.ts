@@ -224,7 +224,7 @@ export interface DatasheetGroup {
   /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode;
 }
 /** One idealo product of a configuration (a colour, an edition); its offers are on its page on idealo.it. */
-export interface DatasheetListing {
+export interface VersionListing {
   name: string;
   price: string;
   /** "43 offers" */
@@ -233,7 +233,7 @@ export interface DatasheetListing {
   href?: string | null;
 }
 /** One memory configuration of the phone, priced on idealo.it; or the listings whose configuration is unknown. */
-export interface DatasheetVersion {
+export interface PhoneVersion {
   /** "256 GB · 8 GB RAM", or "Other listings". */
   label: string;
   /** The lowest price of its listings; absent when idealo.it does not sell it. */
@@ -243,14 +243,24 @@ export interface DatasheetVersion {
   /** True on the line holding the phone's cheapest product, the price above: it is never hidden. */
   source?: boolean | null;
   /** Its products on idealo.it, cheapest first: tapping the line shows them. */
-  listings?: DatasheetListing[] | null;
+  listings?: VersionListing[] | null;
+}
+export interface VersionsCardProps {
+  brand: string;
+  name: string;
+  /** The phone's datasheet: makes the name a link. */
+  href?: string;
+  /** Client-side routing; modified clicks fall through to the browser. */
+  onOpen?: (e: React.MouseEvent) => void;
+  versions?: PhoneVersion[];
+  className?: string;
 }
 export interface DatasheetProps extends Phone {
   priceNote?: string | null;
   /** Where the price comes from (the product's page on idealo.it): the note links there, in a new tab. */
   priceHref?: string | null;
-  /** The memory configurations priced on idealo.it, listed under the price (an app addition to the design system). */
-  versions?: DatasheetVersion[];
+  /** The memory configurations priced on idealo.it, listed under the price. */
+  versions?: PhoneVersion[];
   loading?: boolean;
   groups: DatasheetGroup[];
   glance?: SpecMeterProps[];
