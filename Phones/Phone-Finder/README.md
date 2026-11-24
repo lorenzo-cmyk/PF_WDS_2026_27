@@ -9,10 +9,22 @@ missing value reads "Not listed".
 
 **Two sources, each for what it is good at.** Every technical fact comes from the GSMArena datasheets. The
 price comes from idealo.it (`../Prices/`), which is a good source for commercial facts and a poor one for
-technical ones (its specs are often wrong): from idealo the app takes the **lowest price** and its number of offers, and nothing else. A
-datasheet matches many idealo products (one per colour and memory size); the cheapest of them is its price, and
-the others are not shown. Next to it goes that product's number of offers; both are in the datasheet's price
-note, and the assistant's `phones` table has them as `price_eur` and `idealo_offers`. (idealo's ratings are left out: too
+technical ones (its specs are often wrong): from idealo the app takes **prices** and their numbers of offers, and nothing else. A
+datasheet matches many idealo products (one per colour and memory size: the SKUs); the cheapest of them is its price.
+Next to it goes that product's number of offers; both are in the datasheet's price note, and the assistant's
+`phones` table has them as `price_eur` and `idealo_offers`. Prices' matching also says which of the phone's memory
+configurations on GSMArena (`memory.internal`) each product is, when idealo's sizes tell. Under the price, the
+datasheet's "Versions on idealo.it" has one line per configuration, in GSMArena's order ("256 GB · 8 GB RAM": the
+lowest price of its products, each colour and edition, and how many they are; tapped, it opens on those products,
+each with its own lowest price, its number of offers and a link to its page on idealo.it, which lists the offers
+themselves (the shops are not in our data: Prices reads idealo's listing pages only); with none, "Not on
+idealo.it", or "No listing matched" when some products' configuration is unknown, as it may be among them), then
+"Other listings" for those products (idealo's listing of the model as a whole, mostly); a configuration Prices found
+that this datasheet lacks (another parse of it) would get a line of its own before them. The first four lines show,
+the rest behind "N more", except the line the price above comes from (the backend marks it, `source`), which always
+shows. Every product, with its configuration, its own
+lowest price and offers, is a row of the assistant's `skus` table (`get_datasheet` has the lines too); the catalogue
+(cards, table, filters, sort) shows the cheapest alone. (idealo's ratings are left out: too
 few phones have enough reviews for a rating to mean anything.) A phone with no valid idealo offer is **not in the catalogue at all**: not in the list, the chat, the counts or the
 assistant's tables, and `/phone/<slug>` is a 404 (the backend refuses to start without a Prices snapshot).
 
@@ -32,19 +44,21 @@ the backend stays on `[::1]:8085` (`127.0.0.1` on a machine without IPv6). The d
 **1. Settings.** Copy `.env.example` to `.env` here (`Phone-Finder/.env`, untracked): the backend and the
 frontend both read it.
 
-| Variable                       | What                                                                                                                                                                 | Default                                                                  |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `OPENROUTER_API_KEY`           | Turns the LLM assistant on. Without it the scripted demo answers.                                                                                                    | unset                                                                    |
-| `OPENROUTER_BASE_URL`          | The server the assistant talks to: OpenRouter, or any server with the same API.                                                                                      | `https://openrouter.ai/api/v1`                                           |
-| `PHONE_FINDER_MODEL`           | The model id (it must support tool calling).                                                                                                                         | `anthropic/claude-sonnet-4.5`                                            |
-| `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.                                               | `deny`                                                                   |
-| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.                                                          | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
-| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                                                                           | `8080`                                                                   |
-| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                                                                             | `::1` (`127.0.0.1` without IPv6)                                         |
-| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                                                                  | `8085`                                                                   |
-| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                                                          | `../Datasheets/data` here                                                |
-| `PHONE_FINDER_PRICES_DIR`      | Prices' `data/parsed/` folder: the newest `<date>/` in it (`products.jsonl`, `matches.jsonl`) gives the prices and says which phones are in the catalogue. Required. | `../Prices/data/parsed` here                                             |
-| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                                                                          | `http://localhost:` plus the API port                                    |
+| Variable                       | What                                                                                                                                                                                                         | Default                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `OPENROUTER_API_KEY`           | Turns the LLM assistant on. Without it (and without an Ollama model) the scripted demo answers.                                                                                                              | unset                                                                    |
+| `OPENROUTER_BASE_URL`          | The server the assistant talks to: OpenRouter, or any server with the same API.                                                                                                                              | `https://openrouter.ai/api/v1`                                           |
+| `PHONE_FINDER_MODEL`           | The model id (it must support tool calling). `ollama:<name>` (e.g. `ollama:qwen3.5:0.8b`) runs a local Ollama model instead: no key, and the OpenRouter settings don't apply.                                | `anthropic/claude-sonnet-4.5`                                            |
+| `OLLAMA_BASE_URL`              | Ollama's OpenAI-compatible API, for an `ollama:` model. Ollama gives a model 4,096 tokens of context by default, too few for the assistant's prompt: raise it on the server (`OLLAMA_CONTEXT_LENGTH=32768`). | `http://127.0.0.1:11434/v1`                                              |
+| `PHONE_FINDER_TURN_TIMEOUT`    | The most a chat turn may take, in seconds: a slow local model needs more (e.g. 300).                                                                                                                         | `90`                                                                     |
+| `PHONE_FINDER_DATA_COLLECTION` | `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.                                                                                       | `deny`                                                                   |
+| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.                                                                                                  | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
+| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                                                                                                                   | `8080`                                                                   |
+| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                                                                                                                     | `::1` (`127.0.0.1` without IPv6)                                         |
+| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                                                                                                          | `8085`                                                                   |
+| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                                                                                                  | `../Datasheets/data` here                                                |
+| `PHONE_FINDER_PRICES_DIR`      | Prices' `data/parsed/` folder: the newest `<date>/` in it (`products.jsonl`, `matches.jsonl`) gives the prices and says which phones are in the catalogue. Required.                                         | `../Prices/data/parsed` here                                             |
+| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                                                                                                                  | `http://localhost:` plus the API port                                    |
 
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
@@ -121,6 +135,11 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
   two" with a question) are the model's choices and are left alone.
 - The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is decided by `../Evaluation/` (its
   `PLAN.md`, phase 1), on the quality of the phone a user ends with; the regression suite (below) stays the check that it does not break the app.
+- The assistant runs at temperature 0 (`TEMPERATURE` in `agent.py`, on the assistant's agent only: Evaluation's
+  simulated users and extractors keep their own). A model whose Pydantic AI profile says it takes no temperature is
+  sent none (`sampling_settings`): one that always reasons (OpenAI's gpt-5 and o-series), or a Claude that refuses
+  sampling settings (Opus 4.7, the 5.5 family). A model given by name is built first, so its profile decides too, and
+  a temperature it was built with (`settings`) is kept.
 
 ## Backend API
 
@@ -138,7 +157,7 @@ The chat's events (below) are not part of the OpenAPI schema; `src/frontend/lib/
 | Endpoint                   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/phones`          | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `year`, `screen`, `weight` (at most), `battery`, `refresh`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every _other_ filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so), `hiddenBySort` and `didYouMean`. |
-| `GET /api/phones/{slug}`   | The datasheet: header fields, At a glance (four SpecMeters), every group with the design system's row labels, and "Network combos" from the `capabilities` block of `combos.jsonl` only. 404 when the slug isn't in the catalogue.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `GET /api/phones/{slug}`   | The datasheet: header fields, At a glance (four SpecMeters), every group with the design system's row labels, "Network combos" from the `capabilities` block of `combos.jsonl` only, and `versions` (the memory configurations priced on idealo.it, for the list under the price). 404 when the slug isn't in the catalogue.                                                                                                                                                                                                                                                                                                                                                                                              |
 | `GET /api/cards?slugs=a,b` | Card props for the chat's picks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `GET /api/chat/info`       | `{"mode": "stub"}` while the scripted demo answers (the welcome says so), else `{"mode": "llm", "model": ...}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /api/chat`           | The chat turn as Server-Sent Events. 400 when the body isn't JSON, 413 when it is over 16 KB, 422 when it isn't a valid turn.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -169,7 +188,8 @@ phonefinder/catalogue.py   the catalogue in memory: filters, facets, histograms,
 phonefinder/format.py      the small formatters (numbers, dates, cards, table cells)
 phonefinder/datasheet.py   a record as the datasheet's groups of rows
 phonefinder/store.py       DuckDB, in memory: tables phones (flat facts, same definitions as the filters),
-                           datasheets (full nested records), combos. Read-only enforced in code.
+                           skus (idealo products: configuration, price), datasheets (full nested records),
+                           combos. Read-only enforced in code.
 phonefinder/components.py  the UI the assistant can produce: validated builders, one chat event each
 phonefinder/turn.py        the chat request (Turn), validated: the one way in for the API and scripts
 phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md is the system prompt
@@ -200,6 +220,7 @@ to quote. Unknown slugs, out-of-range counts and a query of the wrong shape go b
 | `show_table` (≤10 phones)                                               | `table`            | `PhoneTable`            |
 | `show_meter` (price, battery, screen, weight)                           | `meter`            | `SpecMeter`             |
 | `show_combos`                                                           | `combos`           | `NetworkCombos`         |
+| `show_versions` (one phone; optionally `storage_gb`, `ram_gb`)          | `versions`         | `PriceVersions` (app)   |
 | `show_chart` (a SELECT: label, value; 2–12 rows)                        | `chart`            | `BarChart`              |
 | `ask_range`, `ask_choice` (ends the turn)                               | `question`         | `ChatQuestion`          |
 | `suggest_followups`                                                     | `done.suggestions` | `ChatComposer` chips    |
@@ -215,6 +236,7 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 {"type": "table", "items": [card props + "cells"]}
 {"type": "meter", "slug", "brand", "name", "label", "value", "at", "min", "max", "bins", "sentence"}
 {"type": "combos", "slug", "brand", "name", "capabilities": {...}}
+{"type": "versions", "slug", "brand", "name", "href", "versions": [{"label", "price", "detail", "source", "listings": [{"name", "price", "offers", "href"}]}]}
 {"type": "chart", "title", "bars": [{"label", "value", "display"}], "note"}
 {"type": "notice", "message"}
 {"type": "error", "message"}
@@ -270,7 +292,8 @@ assistant's questions, page context) and checks computed against the data: picks
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
 appears in what the assistant read or is worked out from it (a rounding within 2%, or a difference, sum, ratio or
 percentage of two read numbers that the same answer states), no SQL errors, a chart's bars
-equal to a query's rows, "that isn't in our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
+equal to a query's rows, a version's widget and price equal to the lowest in `skus` for it (halves rounded up, as the
+app does), "that isn't in our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
 tool call) and prints pass rate, time, tokens, the share of input tokens read from the prompt cache, tool calls
 and cost per run (USD, as OpenRouter reports it; "-" for
 an offline model) per scenario and model, and what each model cost in all.
@@ -306,5 +329,10 @@ was copied from it on 2026-11-15 (commit `49f0fae`) and last updated from it on 
 byte the artifact's, and `BRAND.md` is its `README.md`. That version took over what had been this app's departures (a
 `new` flag on `Phone` for phones released in the last 90 days, with its badge on cards and datasheets; a `priceHref` on
 `Datasheet` that makes the price note a link to idealo.it) and refreshed every preview from the current catalogue, so
-the app now follows the design system with no departures. The datasheet's own "Price" row (Misc) stays GSMArena's list
+the app then followed the design system with no departures. The datasheet's own "Price" row (Misc) stays GSMArena's list
 price.
+
+One departure since: `Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
+(`PriceVersions` in `components/pf/phone.tsx`, styled in `app/styles/app.css` with tokens only); the chat shows the
+same list for the assistant's `show_versions`, on a card (`.app-chat-versions`). Take it into the design system before
+the next update from it, or it will have to be carried over by hand.

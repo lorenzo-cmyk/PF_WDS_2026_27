@@ -49,7 +49,7 @@ from pydantic_ai.messages import (
     TextPartDelta,
     UserPromptPart,
 )
-from pydantic_ai.models import Model
+from pydantic_ai.models import Model, infer_model
 from pydantic_ai.usage import UsageLimits
 
 from . import components as ui
@@ -64,11 +64,14 @@ SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(enco
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
 NO_CREDIT = "The assistant is out of credit for now. Search and filters still work."
 LIMITS = {"request_limit": 25, "total_tokens_limit": 120_000}
-TURN_TIMEOUT_S = 90
+TURN_TIMEOUT_S = config.TURN_TIMEOUT_S
 # The most a single model response may write, thinking included. OpenRouter holds a request's worst case against
 # the key's credit while it runs: without a cap that is the model's whole output window (65,536 tokens for some), and
 # a key with a few dollars left refuses every request.
 MAX_OUTPUT_TOKENS = 16_000
+# The assistant's sampling: the most likely answer every time, so the same question over the same data gets the same
+# answer. Set on the assistant's agent, not in make_model: Evaluation's simulated users and extractors share that one.
+TEMPERATURE = 0.0
 # The history sent with every request: the last turns only, and never more than this much text, so a
 # long conversation keeps fitting in a turn's token budget.
 MAX_KEPT_TURNS = 8
@@ -190,13 +193,30 @@ def _ask_choice(ctx: RunContext[Deps], question: str, options: list[ui.Option], 
     return _ask(ctx, lambda: ui.choice_question(question, options, multiple, uuid.uuid4().hex[:8]))
 
 
+def sampling_settings(model: Model) -> dict:
+    """Temperature 0, unless the model's profile says it takes none: one that reasons with no way to stop (OpenAI's
+    gpt-5 and o-series; Pydantic AI would drop it with a warning on every request), or a Claude that refuses sampling
+    settings (Opus 4.7 and the 5.5 family answer a request with one with an error). A temperature the model was built
+    with (make_model's `settings`) is left to it: the agent's would override it."""
+    profile = model.profile
+    reasoning = profile.get("openai_supports_reasoning") and (
+        profile.get("thinking_enabled_by_default") or not profile.get("openai_supports_reasoning_effort_none")
+    )
+    refused = profile.get("anthropic_disallows_sampling_settings")
+    own = "temperature" in (model.settings or {})
+    return {} if reasoning or refused or own else {"temperature": TEMPERATURE}
+
+
 def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
+    # A model by name ("test", "openai:gpt-5") is built here, as the agent would: its profile decides the temperature.
+    model = infer_model(model) if isinstance(model, str) else model
     # The two questions are output tools: calling one ends the turn, so the assistant stops
     # and waits for the user's answer (the text it wrote before is already streamed).
     agent: Agent[Deps, str | dict] = Agent(
         model,
         deps_type=Deps,
         instructions=SYSTEM_PROMPT,
+        model_settings=sampling_settings(model),
         retries=3,
         output_type=[
             str,
@@ -240,8 +260,9 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     # ---- data tools
     @agent.tool
     def describe_schema(ctx: RunContext[Deps], table: str | None = None) -> str:
-        """Describe the queryable tables. With no argument: phones, combos and the top-level columns of
-        datasheets. With a datasheets column name (e.g. "display"): its full nested type."""
+        """Describe the queryable tables. With no argument: phones, skus (each phone's products on idealo.it, with
+        their memory configuration and price), combos and the top-level columns of datasheets. With a table name
+        ("skus") or a datasheets column name (e.g. "display"): that one."""
         return ctx.deps.store.schema(table)
 
     @agent.tool
@@ -252,8 +273,8 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
 
     @agent.tool
     def get_datasheet(ctx: RunContext[Deps], slug: str, groups: list[str] | None = None) -> dict:
-        """One phone's datasheet as the app shows it (formatted rows by group). Pass `groups` (e.g.
-        ["Battery", "Display"]) to get only those."""
+        """One phone's datasheet as the app shows it (formatted rows by group), its "Versions on idealo.it" first: the
+        lowest price of each memory configuration. Pass `groups` (e.g. ["Battery", "Display"]) to get only those."""
         return _guard(ui.datasheet_rows)(ctx.deps.cat, slug, groups)
 
     # ---- UI tools
@@ -306,6 +327,24 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         return "Shown to the user: " + "; ".join(f"{b['label']}: {b['display']}" for b in drawn)
 
     @agent.tool
+    def show_versions(
+        ctx: RunContext[Deps], slug: str, storage_gb: float | None = None, ram_gb: float | None = None
+    ) -> str:
+        """Show one phone's versions on idealo.it, as under its datasheet's price: each memory configuration with its
+        lowest price, and its products (colours, editions), each with its own price, offers and a link to its page on
+        idealo.it. Pass `storage_gb` (1 TB is 1024), and `ram_gb` if the user named it, to show only that
+        configuration; leave both out for all of them. What was shown comes back to you, to quote."""
+        shown: list[dict] = []
+
+        def build() -> dict:
+            ev = ui.versions_event(ctx.deps.cat, slug, storage_gb, ram_gb)
+            shown.append(ev)
+            return ev
+
+        ctx.deps.ui(build)
+        return ui.versions_summary(shown[0])
+
+    @agent.tool
     def suggest_followups(ctx: RunContext[Deps], suggestions: list[str]) -> str:
         """Two or three short things the user may want next, shown as quick replies."""
         ctx.deps.followups = [s.strip()[:80] for s in suggestions if s.strip()][:3]
@@ -320,6 +359,17 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
 def make_model(model_name: str | None = None, api_key: str | None = None, settings: dict | None = None) -> Model:
     from pydantic_ai.models.openrouter import OpenRouterModel
     from pydantic_ai.providers.openrouter import OpenRouterProvider
+
+    name = model_name or MODEL
+    if config.uses_ollama(name):  # an Ollama model, e.g. ollama:qwen3.5:0.8b: no key, none of OpenRouter's settings
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.ollama import OllamaProvider
+
+        return OpenAIChatModel(
+            name.removeprefix("ollama:"),
+            provider=OllamaProvider(base_url=config.OLLAMA_BASE_URL),
+            settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
+        )
 
     key = api_key or config.openrouter_api_key()
     if not key:
@@ -338,7 +388,7 @@ def make_model(model_name: str | None = None, api_key: str | None = None, settin
         **(settings or {}),
     }
     return OpenRouterModel(
-        model_name or MODEL,
+        name,
         provider=OpenRouterProvider(api_key=key, base_url=config.OPENROUTER_BASE_URL, app_title="Phone Finder"),
         settings=s,
     )

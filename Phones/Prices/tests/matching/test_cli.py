@@ -18,6 +18,7 @@ SPECS = {
     "chipset": CHIPSET,
     "primary_camera": {"mp": 50},
 }
+GB8, GB256 = {"amount": 8, "unit": "GB"}, {"amount": 256, "unit": "GB"}
 PRODUCTS = [
     product("Acme Phone 1 256GB", pid=100),
     product("Acme Phone 1", pid=101),
@@ -45,6 +46,11 @@ def env_fixture(monkeypatch, tmp_path):
             listing(4, "Acme Phone 6", **SPECS),
         ],
     )
+    # the memory configurations come from the datasheet alone
+    write_jsonl(
+        sheets / "datasheets.jsonl",
+        [{"slug": "acme_phone_1-1", "memory": {"internal": [{"ram": GB8, "storage": GB256}]}}],
+    )
     monkeypatch.setattr(cli, "PARSED_DIR", tmp_path / "parsed")
     monkeypatch.setattr(cli, "ROOT", tmp_path)
     return tmp_path
@@ -68,6 +74,9 @@ def test_every_product_gets_a_document(env, capsys):
     assert (found[100]["status"], found[100]["gsmarena_id"]) == ("matched", 1)
     assert found[100]["slug"] == "acme_phone_1-1" and found[100]["method"] == "algorithm"
     assert {f["name"] for f in found[100]["facts"]} >= {"inches", "battery_mah", "chipset"}
+    # its name says 256GB, and GSMArena lists one configuration with it
+    assert found[100]["memory"] == {"ram_gb": 8, "storage_gb": 256}
+    assert "memory" not in found[101]  # no size: idealo's listing of the model as a whole
     assert found[102]["status"] == "unmatched" and found[102]["reason"] == "low_score"
     assert found[103] == {
         "_schema": "idealo.match/1",
@@ -81,6 +90,7 @@ def test_every_product_gets_a_document(env, capsys):
     }
     out = capsys.readouterr().out
     assert "written to parsed/2026-11-20/" in out and "no phone of the brand on GSMArena: 1" in out
+    assert "memory configuration: 1 of 2 matched products" in out
 
 
 def test_the_review_list_holds_close_calls_not_hopeless_ones(env):
@@ -187,6 +197,7 @@ def test_the_table_has_the_product_next_to_its_phone(env):
     first = rows[0]
     assert first["idealo_name"] == "Acme Phone 1 256GB" and first["status"] == "matched"
     assert first["gsmarena_id"] == "1" and first["gsmarena_name"] == "Acme Phone 1"
+    assert first["gsmarena_memory"] == "8/256 GB" and rows[1]["gsmarena_memory"] == ""
     assert first["gsmarena_url"] == "https://www.gsmarena.com/acme_phone_1-1.php"
     assert first["price_eur"] and first["idealo_url"] == ""  # the fixture product has no link
     other = rows[3]
@@ -217,3 +228,13 @@ def test_missing_inputs_are_said_not_a_traceback(env):
         run(env, "--snapshot", "2000-01-01")
     with pytest.raises(SystemExit, match="no devices.jsonl"):
         cli.main(["--datasheets", str(env / "nowhere"), "--overrides", str(env / "o.tsv")])
+
+
+def test_the_tables_memory_cell():
+    memory_cell = cli._memory_cell  # pylint: disable=protected-access
+    assert memory_cell({"ram_gb": 8, "storage_gb": 1024}) == "8/1024 GB"
+    assert memory_cell({"storage_gb": 0.5}) == "512 MB" and memory_cell(None) == ""
+    assert (
+        memory_cell({"storage_gb": 0.00390625}) == "4 MB"
+    )  # GSMArena's '4 MB', not '0.00390625 GB'
+    assert memory_cell({"ram_gb": 0.5, "storage_gb": 4}) == "512 MB/4 GB"

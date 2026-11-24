@@ -904,6 +904,14 @@
       "title": "Priceurl",
       "description": "The page on idealo.it of the product the price comes from; absent when there is none"
      },
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/Version"
+      },
+      "type": "array",
+      "title": "Versions",
+      "description": "The phone's memory configurations, priced on idealo.it"
+     },
      "glance": {
       "items": {
        "$ref": "#/components/schemas/Meter"
@@ -1179,6 +1187,45 @@
     ],
     "title": "Histogram"
    },
+   "Listing": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "idealo's name as written"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Its lowest price on idealo.it, e.g. \"€838\""
+     },
+     "offers": {
+      "type": "string",
+      "title": "Offers",
+      "description": "e.g. \"43 offers\""
+     },
+     "href": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Href",
+      "description": "Its page on idealo.it, which lists the offers; absent when none"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "price",
+     "offers"
+    ],
+    "title": "Listing",
+    "description": "One idealo product (a colour, an edition): its offers are on its page on idealo.it."
+   },
    "Meter": {
     "properties": {
      "label": {
@@ -1431,6 +1478,66 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "Version": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label",
+      "description": "\"256 GB · 8 GB RAM\", or \"Other listings\""
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price",
+      "description": "Lowest price on idealo.it, e.g. \"€838\"; absent when not sold there"
+     },
+     "detail": {
+      "type": "string",
+      "title": "Detail",
+      "description": "\"5 listings on idealo.it\"; with no price \"Not on idealo.it\", or \"No listing matched\" when some listings' configuration is unknown"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source",
+      "description": "True on the line holding the phone's cheapest product: the price"
+     },
+     "listings": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Listing"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Listings",
+      "description": "Its products on idealo.it, cheapest first"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "detail"
+    ],
+    "title": "Version",
+    "description": "One memory configuration of the phone on GSMArena, with its price on idealo.it; or the products whose\nconfiguration could not be told (\"Other listings\")."
    }
   }
  }

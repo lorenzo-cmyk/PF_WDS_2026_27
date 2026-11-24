@@ -62,6 +62,14 @@ export function datasheet(over: Partial<DatasheetData> = {}): DatasheetData {
     released: "1 May 2025",
     price: "€299",
     priceNote: "Lowest price on idealo.it, 20 Nov 2026",
+    versions: [
+      {
+        label: "128 GB · 8 GB RAM",
+        price: "€299",
+        detail: "1 listing on idealo.it",
+        listings: [{ name: "Acme One 128GB Black", price: "€299", offers: "12 offers" }],
+      },
+    ],
     new: true,
     glance: [
       { label: "Price", value: "€299", at: 0.3, min: 0, max: 1500, bins: [1, 2, 3], sentence: "Cheaper than most." },

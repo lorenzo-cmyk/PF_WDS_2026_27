@@ -223,10 +223,34 @@ export interface DatasheetGroup {
   rows?: DatasheetRow[];
   /** Custom body instead of rows, e.g. NetworkCombos */ content?: React.ReactNode;
 }
+/** One idealo product of a configuration (a colour, an edition); its offers are on its page on idealo.it. */
+export interface DatasheetListing {
+  name: string;
+  price: string;
+  /** "43 offers" */
+  offers: string;
+  /** Its page on idealo.it, listing the offers: the line links there, in a new tab. */
+  href?: string | null;
+}
+/** One memory configuration of the phone, priced on idealo.it; or the listings whose configuration is unknown. */
+export interface DatasheetVersion {
+  /** "256 GB · 8 GB RAM", or "Other listings". */
+  label: string;
+  /** The lowest price of its listings; absent when idealo.it does not sell it. */
+  price?: string | null;
+  /** "5 listings on idealo.it"; with no price "Not on idealo.it" or "No listing matched". */
+  detail: string;
+  /** True on the line holding the phone's cheapest product, the price above: it is never hidden. */
+  source?: boolean | null;
+  /** Its products on idealo.it, cheapest first: tapping the line shows them. */
+  listings?: DatasheetListing[] | null;
+}
 export interface DatasheetProps extends Phone {
   priceNote?: string | null;
   /** Where the price comes from (the product's page on idealo.it): the note links there, in a new tab. */
   priceHref?: string | null;
+  /** The memory configurations priced on idealo.it, listed under the price (an app addition to the design system). */
+  versions?: DatasheetVersion[];
   loading?: boolean;
   groups: DatasheetGroup[];
   glance?: SpecMeterProps[];

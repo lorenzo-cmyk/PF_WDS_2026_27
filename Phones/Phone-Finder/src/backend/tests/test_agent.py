@@ -360,3 +360,82 @@ def test_a_turn_the_client_left_is_logged_as_such(store, caplog):
     asyncio.run(leave_early())
     line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("turn "))
     assert line.endswith("error=ClientGone")
+
+
+def test_every_request_asks_for_temperature_zero(store):
+    seen = []
+
+    async def stream(messages, info):
+        seen.append((info.model_settings or {}).get("temperature"))
+        yield "Hello."
+
+    Assistant(store, FunctionModel(stream_function=stream)).run_sync(Conversation(), "hi")
+    assert seen == [0.0]
+
+
+@pytest.mark.parametrize(
+    "name,temperature",
+    [
+        ("anthropic/claude-sonnet-4.5", 0.0),
+        ("nvidia/nemotron-3-ultra-550b-a55b:free", 0.0),
+        ("openai/gpt-5.1", 0.0),  # reasons only when asked: takes a temperature
+        ("openai/gpt-5", None),  # always reasons: none sent, so none dropped with a warning
+        ("openai/o3", None),
+        ("anthropic/claude-opus-4.7", None),  # refuses sampling settings: a request with one fails
+        ("anthropic/claude-sonnet-5.5", None),
+    ],
+)
+def test_temperature_zero_only_where_the_model_takes_one(name, temperature):
+    from phonefinder.agent import make_model, sampling_settings  # pylint: disable=import-outside-toplevel
+
+    assert sampling_settings(make_model(name, api_key="k")).get("temperature") == temperature
+
+
+def test_a_model_by_name_is_built_first_and_a_set_temperature_is_kept(monkeypatch):
+    from phonefinder.agent import (
+        build_pydantic_agent,
+        make_model,
+        sampling_settings,
+    )  # pylint: disable=import-outside-toplevel
+
+    # by name, its profile still decides: an always-reasoning model gets none, as when built by make_model
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    assert build_pydantic_agent("openrouter:openai/gpt-5").model_settings == {}
+    assert build_pydantic_agent("test").model_settings == {"temperature": 0.0}
+    # a temperature the model was built with is left to it: the agent's would override it
+    assert (
+        sampling_settings(make_model("anthropic/claude-sonnet-4.5", api_key="k", settings={"temperature": 0.7})) == {}
+    )
+
+
+def test_one_configurations_versions_are_shown_and_told_back(store, catalogue):
+    seen: list = []
+
+    def next_parts(messages):
+        returns = [p for m in messages for p in getattr(m, "parts", []) if p.part_kind == "tool-return"]
+        if not returns:
+            return [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 512})]
+        seen.append(returns[-1].content)
+        return [TextPart("From €1,159.")]
+
+    r = Assistant(store, model_from(next_parts)).run_sync(Conversation(), "the 512GB iPhone 17?")
+    ev = next(e for e in r.events if e["type"] == "versions")
+    assert ev["slug"] == "apple_iphone_17-14050" and ev["name"] == "iPhone 17" and ev["href"].endswith("14050")
+    assert [v["label"] for v in ev["versions"]] == ["512 GB · 8 GB RAM"]  # its own listings: no "Other listings"
+    assert ev["versions"][0]["price"] == "€1,159" and all(l.get("href") for l in ev["versions"][0]["listings"])
+    assert seen[0].startswith("Shown to the user, Apple iPhone 17: 512 GB · 8 GB RAM: from €1,159, 5 listings")
+    assert "Apple iPhone 17 512GB Black €1,159 (23 offers)" in seen[0]
+
+
+def test_a_configuration_the_phone_lacks_goes_back_to_the_model(store):
+    m = scripted(
+        [
+            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 128})],
+            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": -1})],
+            [TextPart("ok")],
+        ]
+    )
+    r = Assistant(store, m).run_sync(Conversation(), "x")
+    assert not [e for e in r.events if e["type"] == "versions"] and not r.error
+    told = " ".join(str(c.get("result")) for c in r.tool_calls)
+    assert "Its configurations: 256 GB · 8 GB RAM, 512 GB · 8 GB RAM" in told and "a size in GB above 0" in told

@@ -438,6 +438,139 @@ def price_note(ph: Phone) -> str | None:
     )
 
 
+PRICES_GROUP = "Versions on idealo.it"  # as the datasheet heads the list
+OTHER_LISTINGS = "Other listings"
+
+
+def _mb(gb: float | None) -> int | None:
+    """A size as Prices compares it: whole MB (its size_mb), so that both sides build the same key."""
+    return None if gb is None else round(gb * 1024)
+
+
+def _key(ram_gb: float | None, storage_gb: float | None) -> tuple[int | None, int | None]:
+    """(RAM MB, storage MB). A RAM of 0 MB (under 512 KB) is none: Prices writes no ram_gb for it."""
+    ram = _mb(ram_gb)
+    return (ram or None, _mb(storage_gb))
+
+
+def _configurations(ph: Phone) -> list[tuple[str, tuple]]:
+    """The phone's memory configurations on GSMArena, in its order: (label, key), "256 GB · 8 GB RAM"."""
+    out: dict[tuple, str] = {}
+    for m in fmt.g(ph.rec, "memory", "internal") or []:
+        if not m.get("storage"):
+            continue
+        label = fmt.size_text(m["storage"]) + (" · " + fmt.size_text(m["ram"]) + " RAM" if m.get("ram") else "")
+        out.setdefault(_key(fmt.size_gb(m.get("ram")), fmt.size_gb(m["storage"])), label)
+    return [(label, key) for key, label in out.items()]
+
+
+def _listings(n: int) -> str:
+    return f"{n} listing{'s' * (n != 1)}"
+
+
+def versions(ph: Phone, storage_gb: float | None = None, ram_gb: float | None = None) -> list[dict]:
+    """The datasheet's list under the price: one line per memory configuration GSMArena lists, with the lowest price
+    of the idealo products the matching found to be it (each colour, each edition), how many they are and the products
+    themselves (`listings`: price, offers, page on idealo.it). A configuration with none has no price: "Not on
+    idealo.it", or "No listing matched" when some products' configuration is unknown (it may be among them). Those
+    close the list as one line, "Other listings" (idealo's listing of the model as a whole, mostly). A configuration
+    the matching found that this datasheet lacks (Prices read another parse of it) gets its own line before them. The
+    line holding the phone's cheapest product is marked `source`: the price above comes from it. The datasheet's only,
+    not the catalogue's: a card shows the cheapest alone.
+
+    `storage_gb` (and `ram_gb`) keep the configurations with that storage (and RAM), and "Other listings" only when one
+    of them has no listing of its own, as it may be among those (the assistant's show_versions). `UiError` lists the
+    phone's configurations when none fits.
+    """
+    skus = ph.price.skus if ph.price else ()
+    cheapest = ph.price.idealo_id if ph.price else None
+    groups: dict[tuple, list] = {}
+    for k in skus:  # cheapest first: a group's first product is its cheapest
+        groups.setdefault(_key(*k.memory) if k.memory else None, []).append(k)
+    unknown = groups.pop(None, [])
+    placed = [(label, key, groups.pop(key, [])) for label, key in _configurations(ph)]
+    placed += [(_pair_label(*key), key, found) for key, found in groups.items()]  # known, but not on this datasheet
+    if storage_gb is not None or ram_gb is not None:
+        kept = [p for p in placed if _fits(p[1], storage_gb, ram_gb)]
+        if not kept:
+            have = ", ".join(label for label, _, _ in placed) or "none listed"
+            raise UiError(f"{ph.rec['name']} has no configuration with that memory. Its configurations: {have}.")
+        placed = kept
+        if all(found for _, _, found in placed):
+            unknown = []  # what was asked for has its own listings: the unplaced ones are another matter
+    # With listings of unknown configuration, an empty configuration may be among them: unmatched, not unsold.
+    empty = NO_LISTING_MATCHED if unknown else NOT_ON_IDEALO
+    out = [_version(label, found, empty, cheapest) for label, _, found in placed]
+    if unknown:
+        detail = _listings(len(unknown)) + ", configuration unknown"
+        out.append(_version(OTHER_LISTINGS, unknown, empty, cheapest, detail))
+    return out
+
+
+class UiError(ValueError):
+    """Bad arguments from the assistant: the message goes back to it so it can correct the call (components.py,
+    agent.py). Defined here, as versions() raises it too."""
+
+
+def _fits(key: tuple, storage_gb: float | None, ram_gb: float | None) -> bool:
+    """Whether a configuration (RAM MB, storage MB) has the storage and RAM asked for (in GB); what is not asked
+    fits."""
+
+    def same(have: int | None, want: float | None) -> bool:
+        return want is None or (have is not None and have == _mb(want))
+
+    ram, storage = key
+    return same(storage, storage_gb) and same(ram, ram_gb)
+
+
+def _size(mb: int) -> str:
+    """1048576 -> '1 TB', 262144 -> '256 GB', 512 -> '512 MB', 4 -> '4 MB', as GSMArena writes sizes."""
+    if mb >= 1024 * 1024:
+        return f"{fmt.num(mb / 1024 / 1024)} TB"
+    return f"{fmt.num(mb / 1024)} GB" if mb >= 1024 else f"{fmt.num(mb)} MB"
+
+
+def _pair_label(ram_mb: int | None, storage_mb: int) -> str:
+    """The label of a key (RAM MB, storage MB): its sizes are whole MB, so '4 MB', never '4.096 MB'."""
+    return _size(storage_mb) + (f" · {_size(ram_mb)} RAM" if ram_mb is not None else "")
+
+
+NOT_ON_IDEALO = "Not on idealo.it"
+NO_LISTING_MATCHED = "No listing matched"  # idealo may sell it: among the Other listings, unrecognised
+
+
+def _version(label: str, found: list, empty: str, cheapest: int | None, detail: str | None = None) -> dict:
+    if not found:
+        return {"label": label, "detail": empty}
+    return {
+        "label": label,
+        "price": fmt.eur(found[0].amount),
+        "detail": detail or _listings(len(found)) + " on idealo.it",
+        **({"source": True} if any(k.idealo_id == cheapest for k in found) else {}),
+        "listings": [_listing(k) for k in found],
+    }
+
+
+def _listing(k) -> dict:
+    """One idealo product of a configuration (a colour, an edition): its lowest price, how many offers idealo lists
+    for it and its page on idealo.it, where those offers are (the shops themselves are not in our data)."""
+    return {
+        "name": k.name,
+        "price": fmt.eur(k.amount),
+        "offers": f"{k.offers} offer{'s' * (k.offers != 1)}",
+        **({"href": k.url} if k.url else {}),
+    }
+
+
+def price_group(ph: Phone) -> dict | None:
+    """The same lines as rows, for the assistant's get_datasheet."""
+    rows = [
+        {"label": v["label"], "value": f"from {v['price']}, {v['detail']}" if "price" in v else v["detail"]}
+        for v in versions(ph)
+    ]
+    return {"title": PRICES_GROUP, "rows": rows} if rows else None
+
+
 def datasheet(cat: Catalogue, ph: Phone) -> dict:
     groups = datasheet_groups(ph.rec)
     caps = cat.combos.get(ph.rec["slug"])
@@ -451,6 +584,7 @@ def datasheet(cat: Catalogue, ph: Phone) -> dict:
         "fullName": ph.rec["name"],
         "priceNote": price_note(ph),
         **({"priceUrl": ph.price.url} if ph.price and ph.price.url else {}),
+        "versions": versions(ph),
         "glance": glance(cat, ph),
         "catalogueSize": f"{len(cat.phones):,}",
         "groups": groups,

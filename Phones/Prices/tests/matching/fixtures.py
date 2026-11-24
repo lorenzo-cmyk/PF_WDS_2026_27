@@ -23,7 +23,10 @@ def device(
     has_5g: bool | None = True,
     has_datasheet: bool = True,
     other_chipsets: tuple[frozenset[str], ...] = (),
+    configurations: frozenset[tuple[int | None, int]] | None = None,
 ) -> Device:
+    """A Device. `configurations` (the datasheet's memory) defaults to `memory` for a phone with a
+    datasheet."""
     slug = full_name.lower().replace(" ", "_") + f"-{gsmarena_id}"
     return Device(
         gsmarena_id,
@@ -40,6 +43,7 @@ def device(
         memory,
         has_5g,
         other_chipsets,
+        memory if configurations is None and has_datasheet else configurations or frozenset(),
     )
 
 

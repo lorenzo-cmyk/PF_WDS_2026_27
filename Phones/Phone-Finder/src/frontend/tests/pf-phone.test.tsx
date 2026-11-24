@@ -289,6 +289,110 @@ describe("Datasheet", () => {
     expect(a.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  it("lists the configurations under the price; tapping one shows its listings, each linked to idealo.it", () => {
+    const versions = [
+      {
+        label: "256 GB · 8 GB RAM",
+        price: "€838",
+        detail: "2 listings on idealo.it",
+        listings: [
+          {
+            name: "Acme One 256GB Sage",
+            price: "€838",
+            offers: "43 offers",
+            href: "https://www.idealo.it/confronta-prezzi/1/sage.html",
+          },
+          { name: "Acme One 256GB White", price: "€847", offers: "1 offer" }, // no page: no link
+        ],
+      },
+      { label: "1 TB · 12 GB RAM", detail: "Not on idealo.it" },
+      { label: "1 TB · 16 GB RAM", detail: "Not on idealo.it" },
+      { label: "2 TB · 16 GB RAM", detail: "Not on idealo.it" },
+      { label: "4 TB · 16 GB RAM", detail: "Not on idealo.it" },
+      {
+        label: "Other listings",
+        price: "€900",
+        detail: "1 listing, configuration unknown",
+        listings: [{ name: "Acme One", price: "€900", offers: "2 offers" }],
+      },
+    ];
+    render(<Datasheet brand="Acme" name="One" price="€838" versions={versions} groups={[]} />);
+    expect(screen.getByRole("region", { name: "Versions on idealo.it" }).textContent).toContain(
+      "Versions on idealo.it",
+    );
+    // a configuration with listings is a disclosure: its line is the summary, its listings inside
+    const line = screen.getByText("256 GB · 8 GB RAM").closest("summary");
+    expect(line?.className).toContain("pf-version");
+    expect(line?.textContent).toBe("256 GB · 8 GB RAM€8382 listings on idealo.it");
+    const item = line?.closest("details");
+    expect(item?.className).toBe("pf-version-item");
+    expect(item?.open).toBe(false);
+    fireEvent.click(line as HTMLElement);
+    expect(item?.open).toBe(true);
+    const sage = screen.getByRole("link", { name: /Acme One 256GB Sage/ });
+    expect(sage.getAttribute("href")).toBe("https://www.idealo.it/confronta-prezzi/1/sage.html");
+    expect(sage.getAttribute("target")).toBe("_blank");
+    expect(sage.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(sage.textContent).toBe("Acme One 256GB Sage€83843 offers");
+    expect(screen.getByText("Acme One 256GB White").closest("a")).toBeNull();
+    expect(screen.getByText("1 offer")).toBeTruthy();
+    // with none, a plain greyed line
+    const none = screen.getByText("1 TB · 12 GB RAM").closest(".pf-version");
+    expect(none?.tagName).toBe("DIV");
+    expect(none?.className).toContain("pf-version-none");
+    expect(none?.textContent).toBe("1 TB · 12 GB RAMNot on idealo.it");
+    expect(screen.getByText("2 more").tagName).toBe("SUMMARY");
+    expect(screen.getByText("Other listings").closest(".pf-versions-more")).toBeTruthy();
+    expect(screen.getByText("1 TB · 16 GB RAM").closest(".pf-versions-more")).toBeNull();
+  });
+
+  it("keeps the line the price comes from in sight, even past the first few", () => {
+    const v = (label: string, price?: string, source?: boolean) => ({
+      label,
+      price,
+      source,
+      detail: price ? "1 listing" : "No listing matched",
+    });
+    // "a" and "Other listings" both read €700; the backend marks the one the price comes from
+    const marked = [v("a", "€700"), v("b"), v("c"), v("d"), v("e"), v("f"), v("Other listings", "€700", true)];
+    const { unmount } = render(<Datasheet brand="Acme" name="One" price="€700" versions={marked} groups={[]} />);
+    expect(screen.getByText("Other listings").closest(".pf-versions-more")).toBeNull();
+    expect(screen.getByText("e").closest(".pf-versions-more")).toBeTruthy();
+    expect(screen.getByText("2 more").tagName).toBe("SUMMARY");
+    unmount();
+    const first = [v("a", "€700", true), v("b"), v("c"), v("d"), v("e"), v("f"), v("Other listings", "€700")];
+    render(<Datasheet brand="Acme" name="One" price="€700" versions={first} groups={[]} />);
+    expect(screen.getByText("Other listings").closest(".pf-versions-more")).toBeTruthy(); // the source is in sight
+  });
+
+  it("never hides a single line, even once the price's line is pulled into sight", () => {
+    const v = (label: string, price?: string, source?: boolean) => ({
+      label,
+      price,
+      source,
+      detail: price ? "1 listing" : "No listing matched",
+    });
+    // 4 shown, the 6th pulled up as the source: one line ("e") would be left hidden
+    const six = [v("a", "€749"), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700", true)];
+    render(<Datasheet brand="Acme" name="One" price="€700" versions={six} groups={[]} />);
+    expect(screen.queryByText(/more$/)).toBeNull();
+    expect(screen.getByText("e").closest(".pf-versions-more")).toBeNull();
+    const labels = Array.from(document.querySelectorAll(".pf-version-label")).map((e) => e.textContent);
+    expect(labels).toEqual(["a", "b", "c", "d", "e", "Other listings"]); // in their order
+  });
+
+  it("shows a fifth line rather than hiding it, and no list without versions", () => {
+    const v = (label: string) => ({ label, detail: "Not on idealo.it" });
+    const { unmount } = render(
+      <Datasheet brand="Acme" name="One" versions={["a", "b", "c", "d", "e"].map(v)} groups={[]} />,
+    );
+    expect(screen.queryByText(/more$/)).toBeNull();
+    expect(screen.getByText("e").closest("details")).toBeNull();
+    unmount();
+    render(<Datasheet brand="Acme" name="One" versions={[]} groups={[]} />);
+    expect(screen.queryByRole("region", { name: "Versions on idealo.it" })).toBeNull();
+  });
+
   it("copes with no price, no glance and no groups", () => {
     render(<Datasheet brand="Acme" name="One" groups={undefined as never} />);
     expect(screen.getByText("Not listed")).toBeTruthy();

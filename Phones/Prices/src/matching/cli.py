@@ -32,6 +32,7 @@ from ..common.documents import prune, report_validation, validate as validate_do
 from ..common.files import newest_folder, write_all
 from ..common.paths import PARSED_DIR, ROOT
 from .match import Decision, Matcher
+from .memory import as_doc, configuration
 from .models import DOCUMENTS
 from .overrides import Override, OverridesError, load_overrides
 from .pool import Device, load_pool
@@ -86,7 +87,7 @@ def match_doc(snapshot: str, product: dict, decision: Decision) -> dict:
         doc.update(_about(best))
         doc["margin"] = None if decision.margin is None else round(decision.margin, 3)
     if decision.status == "matched":
-        doc.update(_identity(best.device))
+        doc.update(_identity(best.device, product))
         doc["confidence"] = decision.confidence
         doc["candidates"] = [_summary(c) for c in decision.others]
     else:
@@ -97,11 +98,12 @@ def match_doc(snapshot: str, product: dict, decision: Decision) -> dict:
     return doc
 
 
-def _identity(device: Device) -> dict:
+def _identity(device: Device, product: dict) -> dict:
     return {
         "gsmarena_id": device.gsmarena_id,
         "slug": device.slug,
         "gsmarena_name": device.full_name,
+        "memory": as_doc(configuration(product, device)),
     }
 
 
@@ -124,7 +126,7 @@ def override_doc(
         "note": override.note or None,
     }
     if device and scored:
-        doc.update(_identity(device))
+        doc.update(_identity(device, product))
         doc.update(_about(scored))
     return doc
 
@@ -179,13 +181,33 @@ def review_rows(docs: list[dict]) -> list[str]:
 
 CSV_COLUMNS = [
     "idealo_id", "idealo_name", "idealo_brand", "idealo_url", "price_eur", "status", "method",
-    "confidence", "score", "gsmarena_id", "gsmarena_name", "gsmarena_url", "reason", "note",
+    "confidence", "score", "gsmarena_id", "gsmarena_name", "gsmarena_memory", "gsmarena_url",
+    "reason", "note",
 ]  # fmt: skip
 
 
 def _cell(text: str) -> str:
     """A text cell a spreadsheet will not take for a formula ('=', '+', '-', '@' open one)."""
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def _size_cell(gb: float) -> str:
+    """256 -> '256 GB', 0.5 -> '512 MB', 0.00390625 -> '4 MB'."""
+    return f"{gb:g} GB" if gb >= 1 else f"{gb * 1024:g} MB"
+
+
+def _memory_cell(memory: dict | None) -> str:
+    """'8/256 GB' (RAM / storage), '512 MB/4 GB' when a size is under 1 GB, '4 MB' (storage
+    alone)."""
+    if not memory:
+        return ""
+    storage = memory["storage_gb"]
+    if "ram_gb" not in memory:
+        return _size_cell(storage)
+    ram = memory["ram_gb"]
+    if ram >= 1 and storage >= 1:
+        return f"{ram:g}/{storage:g} GB"
+    return f"{_size_cell(ram)}/{_size_cell(storage)}"
 
 
 def table(docs: list[dict], products: list[dict]) -> str:
@@ -210,6 +232,7 @@ def table(docs: list[dict], products: list[dict]) -> str:
                 "score": doc.get("score", ""),
                 "gsmarena_id": doc.get("gsmarena_id", ""),
                 "gsmarena_name": _cell(doc.get("gsmarena_name", "")),
+                "gsmarena_memory": _memory_cell(doc.get("memory")),
                 "gsmarena_url": f"https://www.gsmarena.com/{slug}.php" if slug else "",
                 "reason": doc.get("reason", ""),
                 "note": _cell(doc.get("note", "")),
@@ -242,6 +265,13 @@ def report(docs: list[dict]) -> None:
     print(
         f"no phone of the brand on GSMArena: {sum(absent.values())} products,",
         ", ".join(f"{b} {n}" for b, n in absent.most_common(8)),
+    )
+    matched = [d for d in docs if d["status"] == "matched"]
+    print(
+        f"memory configuration: {sum('memory' in d for d in matched)} of {len(matched)} matched "
+        "products (the others: idealo gives no storage, its description and name disagree, the "
+        "storage comes with several RAMs, the sizes are not one of the datasheet's, or the phone "
+        "has no datasheet)"
     )
     review = Counter(d["brand"] for d in docs if d["status"] == "ambiguous")
     print(f"ambiguous: {sum(review.values())}", dict(review.most_common(6)))

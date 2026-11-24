@@ -313,6 +313,11 @@ export interface components {
              * @description The page on idealo.it of the product the price comes from; absent when there is none
              */
             priceUrl?: string | null;
+            /**
+             * Versions
+             * @description The phone's memory configurations, priced on idealo.it
+             */
+            versions?: components["schemas"]["Version"][];
             /** Glance */
             glance: components["schemas"]["Meter"][];
             /** Cataloguesize */
@@ -423,6 +428,32 @@ export interface components {
             bins: number[];
         };
         /**
+         * Listing
+         * @description One idealo product (a colour, an edition): its offers are on its page on idealo.it.
+         */
+        Listing: {
+            /**
+             * Name
+             * @description idealo's name as written
+             */
+            name: string;
+            /**
+             * Price
+             * @description Its lowest price on idealo.it, e.g. "€838"
+             */
+            price: string;
+            /**
+             * Offers
+             * @description e.g. "43 offers"
+             */
+            offers: string;
+            /**
+             * Href
+             * @description Its page on idealo.it, which lists the offers; absent when none
+             */
+            href?: string | null;
+        };
+        /**
          * Meter
          * @description One At a glance meter: where the phone sits in the whole catalogue.
          */
@@ -507,6 +538,38 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Version
+         * @description One memory configuration of the phone on GSMArena, with its price on idealo.it; or the products whose
+         *     configuration could not be told ("Other listings").
+         */
+        Version: {
+            /**
+             * Label
+             * @description "256 GB · 8 GB RAM", or "Other listings"
+             */
+            label: string;
+            /**
+             * Price
+             * @description Lowest price on idealo.it, e.g. "€838"; absent when not sold there
+             */
+            price?: string | null;
+            /**
+             * Detail
+             * @description "5 listings on idealo.it"; with no price "Not on idealo.it", or "No listing matched" when some listings' configuration is unknown
+             */
+            detail: string;
+            /**
+             * Source
+             * @description True on the line holding the phone's cheapest product: the price
+             */
+            source?: boolean | null;
+            /**
+             * Listings
+             * @description Its products on idealo.it, cheapest first
+             */
+            listings?: components["schemas"]["Listing"][] | null;
         };
     };
     responses: never;

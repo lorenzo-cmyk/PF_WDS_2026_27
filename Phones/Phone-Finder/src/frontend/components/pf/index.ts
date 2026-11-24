@@ -23,6 +23,7 @@ export {
   EmptyState,
   SpecMeter,
   NetworkCombos,
+  PriceVersions,
   Datasheet,
   Plate,
   dateLine,

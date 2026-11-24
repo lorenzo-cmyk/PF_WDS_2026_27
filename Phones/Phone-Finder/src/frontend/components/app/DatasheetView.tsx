@@ -49,6 +49,7 @@ export function DatasheetView({ data }: { data: DatasheetData }) {
       price={data.price}
       priceNote={data.priceNote}
       priceHref={data.priceUrl}
+      versions={data.versions}
       glance={data.glance}
       catalogueSize={data.catalogueSize}
       groups={groups}

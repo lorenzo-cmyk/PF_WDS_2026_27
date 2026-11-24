@@ -40,6 +40,14 @@ describe("DatasheetView", () => {
     expect(screen.getByRole("link", { name: /Lowest price on idealo\.it/ }).getAttribute("href")).toBe(url);
   });
 
+  it("lists the versions on idealo.it under the price", () => {
+    render(<DatasheetView data={datasheet()} />);
+    expect(screen.getByRole("region", { name: "Versions on idealo.it" })).toBeTruthy();
+    expect(screen.getByText("128 GB · 8 GB RAM")).toBeTruthy();
+    expect(screen.getByText("1 listing on idealo.it")).toBeTruthy();
+    expect(screen.getByText("Acme One 128GB Black")).toBeTruthy();
+  });
+
   it("tells the chat which phone is open, and forgets it on leaving", () => {
     const { unmount } = render(<DatasheetView data={datasheet()} />);
     expect(chat.setPage).toHaveBeenCalledWith({ slug: "acme-one-1", name: "One" });

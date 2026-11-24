@@ -17,6 +17,7 @@ import {
   NetworkCombos,
   PhoneCard,
   PhoneTable,
+  PriceVersions,
   SpecMeter,
   useNarrow,
   type Starter,
@@ -152,6 +153,20 @@ function Item({ it, openPhone }: { it: ThreadItem; openPhone: (href: string, e?:
       <div>
         <p className="app-count">{it.data.brand + " " + it.data.name}</p>
         <NetworkCombos capabilities={it.data.capabilities} />
+      </div>
+    );
+  }
+  if (it.kind === "versions") {
+    // A phone's versions on idealo.it, as under its datasheet's price; the name opens the datasheet.
+    const d = it.data;
+    return (
+      <div className="app-chat-versions">
+        <p className="app-count">
+          <a href={d.href} onClick={(e) => openPhone(d.href, e)}>
+            {d.brand + " " + d.name}
+          </a>
+        </p>
+        <PriceVersions versions={d.versions} />
       </div>
     );
   }

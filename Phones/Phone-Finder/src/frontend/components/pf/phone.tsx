@@ -7,7 +7,9 @@ import { cx, icons, linkProps } from "./base";
 import { Badge, Button } from "./controls";
 import type {
   Capabilities,
+  DatasheetListing,
   DatasheetProps,
+  DatasheetVersion,
   EmptyStateProps,
   NetworkCombosProps,
   PaginationProps,
@@ -414,6 +416,104 @@ function anchor(s: string) {
   );
 }
 
+/** How many versions show before "N more". */
+export const VERSIONS_SHOWN = 4;
+
+/** A configuration's products: each one's lowest price and offers, linked to its page on idealo.it (in a new tab). */
+function Listings({ items }: { items: DatasheetListing[] }) {
+  return (
+    <ul className="pf-listing-list">
+      {items.map((l, i) => {
+        const body = (
+          <>
+            <span className="pf-listing-name">{l.name}</span>
+            <span className="pf-listing-price">{l.price}</span>
+            <span className="pf-listing-offers">{l.offers}</span>
+          </>
+        );
+        return (
+          <li key={i}>
+            {l.href ? (
+              <a className="pf-listing" href={l.href} target="_blank" rel="noopener noreferrer">
+                {body}
+              </a>
+            ) : (
+              <div className="pf-listing">{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A configuration: its lowest price; tapped, its products open below it. */
+function VersionRow({ v }: { v: DatasheetVersion }) {
+  const body = (
+    <>
+      <span className="pf-version-label">{v.label}</span>
+      {v.price ? <span className="pf-version-price">{v.price}</span> : null}
+      <span className="pf-version-detail">{v.detail}</span>
+    </>
+  );
+  if (!v.listings?.length) {
+    return (
+      <li>
+        <div className={cx("pf-version", !v.price && "pf-version-none")}>{body}</div>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <details className="pf-version-item">
+        <summary className="pf-version">
+          {body}
+          <span className="pf-version-chevron">{icons.down()}</span>
+        </summary>
+        <Listings items={v.listings} />
+      </details>
+    </li>
+  );
+}
+
+/** Under the price: the memory configurations, each with its lowest price on idealo.it; past the first few, behind a
+ * disclosure. */
+export function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
+  if (!versions || !versions.length) return null;
+  let head = versions.slice(0, VERSIONS_SHOWN);
+  let rest = versions.slice(VERSIONS_SHOWN);
+  // The line the price above comes from stays in sight, even when it is a late one ("Other listings").
+  const source = rest.find((v) => v.source);
+  if (source) {
+    head = [...head, source];
+    rest = rest.filter((v) => v !== source);
+  }
+  // Never "1 more": a single hidden line is shown instead, all of them in their order.
+  if (rest.length === 1) {
+    head = versions;
+    rest = [];
+  }
+  const list = (items: DatasheetVersion[]) => (
+    <ul className="pf-version-list">
+      {items.map((v, i) => (
+        <VersionRow key={i} v={v} />
+      ))}
+    </ul>
+  );
+  return (
+    <section className="pf-versions" aria-label="Versions on idealo.it">
+      <div className="pf-label">Versions on idealo.it</div>
+      {list(head)}
+      {rest.length ? (
+        <details className="pf-versions-more">
+          <summary>{rest.length} more</summary>
+          {list(rest)}
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 export function Datasheet(p: DatasheetProps) {
   const groups = p.groups || [];
   const back = p.onBack ? (
@@ -490,6 +590,7 @@ export function Datasheet(p: DatasheetProps) {
                   )}
                 </div>
               ) : null}
+              <PriceVersions versions={p.versions} />
             </div>
           </div>
         </header>

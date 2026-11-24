@@ -16,6 +16,7 @@ import {
   type PickItem,
   type QuestionEvent,
   type TableEvent,
+  type VersionsEvent,
 } from "@/lib/chat";
 
 export type ThreadItem =
@@ -36,6 +37,7 @@ export type ThreadItem =
   | { kind: "table"; id: string; turn: string; data: TableEvent }
   | { kind: "meter"; id: string; turn: string; data: MeterEvent }
   | { kind: "combos"; id: string; turn: string; data: CombosEvent }
+  | { kind: "versions"; id: string; turn: string; data: VersionsEvent }
   | { kind: "chart"; id: string; turn: string; data: ChartEvent };
 
 interface ChatState {
@@ -228,6 +230,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         case "table":
         case "meter":
         case "combos":
+        case "versions":
         case "chart": {
           const item: ThreadItem =
             e.type === "question"
@@ -240,7 +243,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                     ? { kind: "meter", id: uid(), turn, data: e }
                     : e.type === "chart"
                       ? { kind: "chart", id: uid(), turn, data: e }
-                      : { kind: "combos", id: uid(), turn, data: e };
+                      : e.type === "versions"
+                        ? { kind: "versions", id: uid(), turn, data: e }
+                        : { kind: "combos", id: uid(), turn, data: e };
           setItems((list) => [...dropEmpty(list), item]);
           current = null; // later text starts a new message below
           break;

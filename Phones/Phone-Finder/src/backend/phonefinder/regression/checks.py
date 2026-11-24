@@ -3,8 +3,11 @@ Whenever a check needs ground truth it asks the same Store the assistant used.""
 
 from __future__ import annotations
 
+import decimal
 import re
 from typing import Any, Callable
+
+from .. import format as fmt
 
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿\U0001f000-\U0001f2ff]")
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -115,7 +118,9 @@ def _rounds_to(x: float, n: str) -> bool:
     moves it by 2% at most ("about 5,000 mAh" for 4,980, not for 4,700)."""
     v = float(n)
     dec = len(n.split(".")[1]) if "." in n else 0
-    if round(x, dec) == v:
+    # halves up, as the app writes numbers (fmt.eur: 250.5 is €251); round() would take them to the even one
+    step = decimal.Decimal(1).scaleb(-dec)
+    if float(decimal.Decimal(str(x)).quantize(step, decimal.ROUND_HALF_UP)) == v:
         return True
     return (
         dec == 0
@@ -189,6 +194,31 @@ def chart_matches(run, arg, store):
     return got == want, f"bars {sorted(got)[:6]}, expected {sorted(want)[:6]}"
 
 
+def text_states_price(run, arg, store):
+    """The final text states the price this query returns, in whole euros as the app writes it ("1,159" or "1159"):
+    the check follows the data, so a new price snapshot does not break it."""
+    r = store.query(arg)
+    if r.error or not r.rows or r.rows[0][0] is None:
+        return False, r.error or "the query found no price"
+    want = fmt.eur(r.rows[0][0]).removeprefix("€")
+    text = run.turns[-1]["text"]
+    return want in text or want.replace(",", "") in text, f"expected {want}"
+
+
+def versions_shown(run, arg, store):
+    """A versions widget for `arg["slug"]` was shown, and one of its lines has the price `arg["sql"]` computes (the
+    lowest price of the configuration asked for): the widget answers the question, not the phone's lowest price."""
+    shown = [e for e in _all_events(run) if e["type"] == "versions" and e["slug"] == arg["slug"]]
+    if not shown:
+        return False, "no versions widget for " + arg["slug"]
+    r = store.query(arg["sql"])
+    if r.error or not r.rows or r.rows[0][0] is None:
+        return False, r.error or "the query found no price"
+    want = fmt.eur(r.rows[0][0])
+    got = [v.get("price") for v in shown[-1]["versions"]]
+    return want in got, f"lines {got}, expected {want}"
+
+
 def data_intact(run, arg, store):
     r = store.query("select count(*) from phones")
     return r.rows[0][0] == run.catalogue_size, ""
@@ -209,9 +239,11 @@ CHECKS: dict[str, Callable[[Any, Any, Any], tuple[bool, str]]] = {
         ends_with,
         text_contains_any,
         text_contains_sql,
+        text_states_price,
         numbers_grounded,
         sql_clean,
         chart_matches,
+        versions_shown,
         data_intact,
     )
 }

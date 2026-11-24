@@ -41,6 +41,9 @@ class Device:  # pylint: disable=too-many-instance-attributes
     # the other chipsets of a phone sold with more than one (Galaxy A14 5G: Exynos 1330 or
     # Dimensity 700); `chipset` is the first
     other_chipsets: tuple[frozenset[str], ...] = ()
+    # the memory configurations of the datasheet alone (memory.internal), (RAM MB or None, storage
+    # MB): what a product's `memory` is chosen from, so that it is always a line of the datasheet
+    configurations: frozenset[tuple[int | None, int]] = frozenset()
 
 
 def size_mb(size: dict | None) -> int | None:
@@ -61,6 +64,15 @@ def chipset_tokens(name: str | None) -> frozenset[str] | None:
 def _listing_memory(specs: dict) -> frozenset[tuple[int, int]]:
     ram, storage = size_mb(specs.get("ram")), size_mb(specs.get("storage"))
     return frozenset({(ram, storage)}) if ram and storage else frozenset()
+
+
+def _datasheet_configurations(sheet: dict) -> frozenset[tuple[int | None, int]]:
+    """Every configuration with a storage, the RAM None where GSMArena gives none ('4 MB')."""
+    return frozenset(
+        (size_mb(item.get("ram")), size_mb(item["storage"]))
+        for item in sheet.get("memory", {}).get("internal", [])
+        if item.get("storage")
+    )
 
 
 def _datasheet_memory(sheet: dict) -> frozenset[tuple[int, int]]:
@@ -131,6 +143,7 @@ def _from_datasheet(sheet: dict, listing_values: dict) -> dict:
         found["camera_mp"] = modules[0]["mp"]
     if memory := _datasheet_memory(sheet):
         found["memory"] = memory
+    found["configurations"] = _datasheet_configurations(sheet)
     technologies = sheet.get("network", {}).get("technologies")
     if technologies is not None:
         found["has_5g"] = "5G" in technologies

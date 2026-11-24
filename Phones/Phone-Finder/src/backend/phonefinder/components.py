@@ -18,16 +18,13 @@ from pydantic import BaseModel, Field
 
 from . import format as fmt
 from .datasheet import datasheet_groups
-from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, card_of, glance, search
+from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, UiError, card_of, glance, price_group, search
+from .catalogue import versions as phone_versions
 
 RangeField = Literal["price", "battery", "screen", "weight"]
 Feature = Literal["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
 SortKey = Literal["released", "price", "battery", "screen", "weight", "ram", "storage", "charging", "refresh"]
 ChartUnit = Literal["eur", "mAh", "g", "inches", "W", "Hz", "GB", "MP", "percent", "count"]
-
-
-class UiError(ValueError):
-    """Bad arguments from the model; the message goes back to it so it can correct itself."""
 
 
 class Filters(BaseModel):
@@ -194,12 +191,46 @@ def combos_event(cat: Catalogue, slug: str) -> dict:
     return {"type": "combos", "slug": slug, "brand": ph.card["brand"], "name": ph.card["name"], "capabilities": caps}
 
 
+def versions_event(cat: Catalogue, slug: str, storage_gb: float | None = None, ram_gb: float | None = None) -> dict:
+    """One phone's versions on idealo.it, as under the datasheet's price: every configuration, or the ones with the
+    memory asked for (and "Other listings", where it may be). Values from the catalogue, never from the model."""
+    ph = _phone(cat, slug)
+    for name, size in (("storage_gb", storage_gb), ("ram_gb", ram_gb)):
+        if size is not None and not (math.isfinite(size) and size > 0):
+            raise UiError(f"`{name}` must be a size in GB above 0 (1 TB is 1024).")
+    lines = phone_versions(ph, storage_gb, ram_gb)
+    if not lines:
+        raise UiError(f"{ph.rec['name']} has no memory configuration listed and no listing on idealo.it.")
+    c = card_of(ph)
+    return {
+        "type": "versions",
+        "slug": slug,
+        "brand": c["brand"],
+        "name": c["name"],
+        "href": c["href"],
+        "versions": lines,
+    }
+
+
+def versions_summary(ev: dict) -> str:
+    """What the user was shown, for the model to quote: each line's price and each listing's."""
+    parts = []
+    for v in ev["versions"]:
+        head = f"{v['label']}: " + (f"from {v['price']}, {v['detail']}" if "price" in v else v["detail"])
+        items = "; ".join(f"{l['name']} {l['price']} ({l['offers']})" for l in v.get("listings") or [])
+        parts.append(head + (f" [{items}]" if items else ""))
+    return "Shown to the user, " + ev["brand"] + " " + ev["name"] + ": " + " | ".join(parts)
+
+
 def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -> dict:
     """The app's own formatted datasheet rows ('Not listed' gaps omitted), to quote values exactly."""
     ph = _phone(cat, slug)
     want = {g.lower() for g in groups or []}
+    every = [g for g in (price_group(ph),) if g] + datasheet_groups(
+        ph.rec
+    )  # the prices first, as under the datasheet's price
     out = {}
-    for g in datasheet_groups(ph.rec):
+    for g in every:
         if want and g["title"].lower() not in want:
             continue
         out[g["title"]] = {r["label"]: r["value"] for r in g.get("rows", [])}
@@ -207,7 +238,7 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
         "slug": slug,
         "name": ph.rec["name"],
         "groups": out,
-        "available_groups": [g["title"] for g in datasheet_groups(ph.rec)],
+        "available_groups": [g["title"] for g in every],
     }
 
 

@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
-from ..common.base_models import Model, PosInt, SnapshotDate, Text
+from ..common.base_models import Model, PosInt, PosNumber, SnapshotDate, Text
 
 FactName = Literal[
     "inches", "battery_mah", "chipset", "memory", "camera_mp", "generation", "year", "region"
@@ -26,6 +26,13 @@ class Fact(Model):
     idealo: Annotated[str | int | float, Field(description="what idealo says")] | None = None
     gsmarena: Annotated[str | int | float, Field(description="what GSMArena says")]
     agrees: bool
+
+
+class Memory(Model):
+    """One of the memory configurations of the phone's GSMArena datasheet (memory.internal)."""
+
+    ram_gb: PosNumber | None = Field(None, description="absent where GSMArena gives no RAM")
+    storage_gb: PosNumber = Field(description="1 TB is 1024")
 
 
 class Candidate(Model):
@@ -52,6 +59,11 @@ class Match(Model):
     gsmarena_id: PosInt | None = Field(None, description="the phone, when matched")
     slug: Text | None = None
     gsmarena_name: Text | None = Field(None, description="the phone's name on GSMArena")
+    memory: Memory | None = Field(
+        None,
+        description="which of the phone's memory configurations on GSMArena the product is, when "
+        "idealo's sizes (description, else name) single one out",
+    )
     confidence: Literal["high", "medium"] | None = Field(
         None,
         description="high: the phone's whole name is in the product's, the score is high and "
@@ -85,6 +97,8 @@ class Match(Model):
             raise ValueError("an unmatched product says why")
         if self.confidence and not matched:
             raise ValueError("only a match has a confidence")
+        if self.memory and not matched:
+            raise ValueError("only a match has a memory configuration")
         return self
 
 

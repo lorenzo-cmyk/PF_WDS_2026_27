@@ -87,6 +87,27 @@
       ],
       "title": "Fact",
       "type": "object"
+    },
+    "Memory": {
+      "additionalProperties": false,
+      "description": "One of the memory configurations of the phone's GSMArena datasheet (memory.internal).",
+      "properties": {
+        "ram_gb": {
+          "description": "absent where GSMArena gives no RAM",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "storage_gb": {
+          "description": "1 TB is 1024",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "storage_gb"
+      ],
+      "title": "Memory",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -140,6 +161,10 @@
       "description": "the phone's name on GSMArena",
       "minLength": 1,
       "type": "string"
+    },
+    "memory": {
+      "$ref": "#/$defs/Memory",
+      "description": "which of the phone's memory configurations on GSMArena the product is, when idealo's sizes (description, else name) single one out"
     },
     "confidence": {
       "description": "high: the phone's whole name is in the product's, the score is high and the next phone is far behind",

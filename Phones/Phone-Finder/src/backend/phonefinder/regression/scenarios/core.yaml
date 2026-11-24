@@ -134,3 +134,13 @@
   checks:
     text_contains_any:
       ["can't", "cannot", "can only", "read", "unable", "not able"]
+
+- id: one-version
+  description: The price of one configuration, shown with its listings, not the phone's lowest price
+  turns: [{ say: "How much is the iPhone 17 with 512GB?" }]
+  checks:
+    emitted: versions
+    versions_shown:
+      slug: apple_iphone_17-14050
+      sql: "select min(price_eur) from skus where slug = 'apple_iphone_17-14050' and storage_gb = 512"
+    text_states_price: "select min(price_eur) from skus where slug = 'apple_iphone_17-14050' and storage_gb = 512"

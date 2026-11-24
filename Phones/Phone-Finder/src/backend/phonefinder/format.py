@@ -8,6 +8,7 @@ PhoneTable and Datasheet guidelines.
 from __future__ import annotations
 
 import datetime as dt
+import decimal
 import re
 from typing import Any, Iterable
 
@@ -55,7 +56,8 @@ def num(x: float | int | None, decimals: int | None = None) -> str:
 
 
 def eur(x: float) -> str:
-    return "€" + num(round(x))
+    """Whole euros, halves up as people round (250.5 is €251; Python's round() would give €250)."""
+    return "€" + num(int(decimal.Decimal(str(x)).quantize(decimal.Decimal(1), decimal.ROUND_HALF_UP)))
 
 
 def size_gb(s: dict | None) -> float | None:
