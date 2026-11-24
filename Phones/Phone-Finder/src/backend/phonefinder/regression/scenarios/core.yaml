@@ -143,4 +143,4 @@
     versions_shown:
       slug: apple_iphone_17-14050
       sql: "select min(price_eur) from skus where slug = 'apple_iphone_17-14050' and storage_gb = 512"
-    text_contains_any: ["1,159", "1159"]
+    text_states_price: "select min(price_eur) from skus where slug = 'apple_iphone_17-14050' and storage_gb = 512"

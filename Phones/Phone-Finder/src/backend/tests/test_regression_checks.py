@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from phonefinder import format as fmt
 from phonefinder.regression import checks as K
 from phonefinder.regression.runner import _user_text
 from phonefinder.agent import Conversation
@@ -73,6 +74,24 @@ def test_scripted_turns_say_or_answer():
     assert _user_text({"answer_choice": ["a"]}, conv)
     with pytest.raises(ValueError):
         _user_text({}, conv)
+
+
+def test_a_price_is_rounded_halves_up_as_the_app_does():
+    ok, detail = K.numbers_grounded(grounded_run("From €251.", {"rows": [[250.5]]}), None, None)
+    assert ok, detail
+    assert K._rounds_to(249.5, "250") and K._rounds_to(6.25, "6.3")  # pylint: disable=protected-access
+    assert not K._rounds_to(250.4, "251")  # pylint: disable=protected-access
+
+
+def test_text_states_price_follows_the_data(store):
+    slug = "apple_iphone_17-14050"
+    sql = f"select min(price_eur) from skus where slug = '{slug}' and storage_gb = 512"
+    want = fmt.eur(store.query(sql).rows[0][0]).removeprefix("€")
+    assert K.text_states_price(make_run(text=f"It starts at €{want}."), sql, store)[0]
+    assert K.text_states_price(make_run(text=f"It starts at {want.replace(',', '')} euros."), sql, store)[0]
+    assert not K.text_states_price(make_run(text="It starts at €1."), sql, store)[0]
+    none = f"select min(price_eur) from skus where slug = '{slug}' and storage_gb = 64"
+    assert K.text_states_price(make_run(text="x"), none, store) == (False, "the query found no price")
 
 
 def grounded_run(text, result):

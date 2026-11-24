@@ -136,7 +136,8 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
 - The assistant runs at temperature 0 (`TEMPERATURE` in `agent.py`, on the assistant's agent only: Evaluation's
   simulated users and extractors keep their own). A model whose Pydantic AI profile says it takes no temperature is
   sent none (`sampling_settings`): one that always reasons (OpenAI's gpt-5 and o-series), or a Claude that refuses
-  sampling settings (Opus 4.7, the 5.5 family).
+  sampling settings (Opus 4.7, the 5.5 family). A model given by name is built first, so its profile decides too, and
+  a temperature it was built with (`settings`) is kept.
 
 ## Backend API
 
@@ -289,7 +290,8 @@ assistant's questions, page context) and checks computed against the data: picks
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text
 appears in what the assistant read or is worked out from it (a rounding within 2%, or a difference, sum, ratio or
 percentage of two read numbers that the same answer states), no SQL errors, a chart's bars
-equal to a query's rows, "that isn't in our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
+equal to a query's rows, a version's widget and price equal to the lowest in `skus` for it (halves rounded up, as the
+app does), "that isn't in our data" when asked for reviews or deals, no emoji. A run writes one JSON trace per run (every event and
 tool call) and prints pass rate, time, tokens, the share of input tokens read from the prompt cache, tool calls
 and cost per run (USD, as OpenRouter reports it; "-" for
 an offline model) per scenario and model, and what each model cost in all.

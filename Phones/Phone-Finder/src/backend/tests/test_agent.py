@@ -389,7 +389,23 @@ def test_temperature_zero_only_where_the_model_takes_one(name, temperature):
     from phonefinder.agent import make_model, sampling_settings  # pylint: disable=import-outside-toplevel
 
     assert sampling_settings(make_model(name, api_key="k")).get("temperature") == temperature
-    assert sampling_settings("test") == {"temperature": 0.0}  # a model by name: no profile to go by
+
+
+def test_a_model_by_name_is_built_first_and_a_set_temperature_is_kept(monkeypatch):
+    from phonefinder.agent import (
+        build_pydantic_agent,
+        make_model,
+        sampling_settings,
+    )  # pylint: disable=import-outside-toplevel
+
+    # by name, its profile still decides: an always-reasoning model gets none, as when built by make_model
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    assert build_pydantic_agent("openrouter:openai/gpt-5").model_settings == {}
+    assert build_pydantic_agent("test").model_settings == {"temperature": 0.0}
+    # a temperature the model was built with is left to it: the agent's would override it
+    assert (
+        sampling_settings(make_model("anthropic/claude-sonnet-4.5", api_key="k", settings={"temperature": 0.7})) == {}
+    )
 
 
 def test_one_configurations_versions_are_shown_and_told_back(store, catalogue):

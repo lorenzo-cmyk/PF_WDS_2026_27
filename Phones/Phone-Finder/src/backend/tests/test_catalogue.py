@@ -376,11 +376,23 @@ def test_a_configuration_is_priced_by_its_cheapest_listing(catalogue):
     assert C.versions(feature) == [
         {"label": "4 MB", "price": "€20", "detail": "1 listing on idealo.it", "listings": [listing("Acme 105", "€20")]}
     ]
-    assert [C._pair_label(*p) for p in ((0.5, 4), (12, 1024), (None, 0.5))] == [  # pylint: disable=protected-access
+    pair_label = C._pair_label  # pylint: disable=protected-access
+    assert [pair_label(*p) for p in ((512, 4096), (12288, 1048576), (None, 512), (None, 4))] == [
         "4 GB · 512 MB RAM",
         "1 TB · 12 GB RAM",
         "512 MB",
+        "4 MB",  # whole MB: never "4.096 MB"
     ]
+    # Prices compares whole MB and writes no ram_gb for a RAM under 512 KB: the keys meet the same way here
+    tiny = replace(
+        ph,
+        rec={
+            **ph.rec,
+            "memory": {"internal": [{"storage": {"amount": 4, "unit": "MB"}, "ram": {"amount": 256, "unit": "KB"}}]},
+        },
+        price=replace(ph.price, idealo_id=9, skus=(sku("Acme 105", 20, 9, (None, 4 / 1024)),)),
+    )
+    assert [(v["label"], v.get("price")) for v in C.versions(tiny)] == [("4 MB · 256 KB RAM", "€20")]
     assert C.versions(replace(ph, price=None))[0]["detail"] == "Not on idealo.it"
     assert C.price_group(replace(ph, price=None, rec={**ph.rec, "memory": {}})) is None
 

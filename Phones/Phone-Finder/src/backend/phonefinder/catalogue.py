@@ -442,8 +442,15 @@ PRICES_GROUP = "Versions on idealo.it"  # as the datasheet heads the list
 OTHER_LISTINGS = "Other listings"
 
 
-def _key(ram_gb: float | None, storage_gb: float | None) -> tuple:
-    return (None if ram_gb is None else round(ram_gb, 3), None if storage_gb is None else round(storage_gb, 3))
+def _mb(gb: float | None) -> int | None:
+    """A size as Prices compares it: whole MB (its size_mb), so that both sides build the same key."""
+    return None if gb is None else round(gb * 1024)
+
+
+def _key(ram_gb: float | None, storage_gb: float | None) -> tuple[int | None, int | None]:
+    """(RAM MB, storage MB). A RAM of 0 MB (under 512 KB) is none: Prices writes no ram_gb for it."""
+    ram = _mb(ram_gb)
+    return (ram or None, _mb(storage_gb))
 
 
 def _configurations(ph: Phone) -> list[tuple[str, tuple]]:
@@ -506,24 +513,26 @@ class UiError(ValueError):
 
 
 def _fits(key: tuple, storage_gb: float | None, ram_gb: float | None) -> bool:
-    """Whether a configuration (RAM, storage) has the storage and RAM asked for; what is not asked fits."""
+    """Whether a configuration (RAM MB, storage MB) has the storage and RAM asked for (in GB); what is not asked
+    fits."""
 
-    def same(have: float | None, want: float | None) -> bool:
-        return want is None or (have is not None and abs(have - want) < 0.01)
+    def same(have: int | None, want: float | None) -> bool:
+        return want is None or (have is not None and have == _mb(want))
 
     ram, storage = key
     return same(storage, storage_gb) and same(ram, ram_gb)
 
 
-def _size(gb: float) -> str:
-    """1024 -> '1 TB', 256 -> '256 GB', 0.5 -> '512 MB', as GSMArena writes sizes."""
-    if gb >= 1024:
-        return f"{fmt.num(gb / 1024)} TB"
-    return f"{fmt.num(gb)} GB" if gb >= 1 else f"{fmt.num(gb * 1024)} MB"
+def _size(mb: int) -> str:
+    """1048576 -> '1 TB', 262144 -> '256 GB', 512 -> '512 MB', 4 -> '4 MB', as GSMArena writes sizes."""
+    if mb >= 1024 * 1024:
+        return f"{fmt.num(mb / 1024 / 1024)} TB"
+    return f"{fmt.num(mb / 1024)} GB" if mb >= 1024 else f"{fmt.num(mb)} MB"
 
 
-def _pair_label(ram_gb: float | None, storage_gb: float) -> str:
-    return _size(storage_gb) + (f" · {_size(ram_gb)} RAM" if ram_gb is not None else "")
+def _pair_label(ram_mb: int | None, storage_mb: int) -> str:
+    """The label of a key (RAM MB, storage MB): its sizes are whole MB, so '4 MB', never '4.096 MB'."""
+    return _size(storage_mb) + (f" · {_size(ram_mb)} RAM" if ram_mb is not None else "")
 
 
 NOT_ON_IDEALO = "Not on idealo.it"

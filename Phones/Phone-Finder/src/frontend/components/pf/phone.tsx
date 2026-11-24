@@ -480,14 +480,18 @@ function VersionRow({ v }: { v: DatasheetVersion }) {
  * disclosure. */
 export function PriceVersions({ versions }: { versions?: DatasheetVersion[] }) {
   if (!versions || !versions.length) return null;
-  const shown = versions.length > VERSIONS_SHOWN + 1 ? VERSIONS_SHOWN : versions.length; // never "1 more"
-  let head = versions.slice(0, shown);
-  let rest = versions.slice(shown);
+  let head = versions.slice(0, VERSIONS_SHOWN);
+  let rest = versions.slice(VERSIONS_SHOWN);
   // The line the price above comes from stays in sight, even when it is a late one ("Other listings").
   const source = rest.find((v) => v.source);
   if (source) {
     head = [...head, source];
     rest = rest.filter((v) => v !== source);
+  }
+  // Never "1 more": a single hidden line is shown instead, all of them in their order.
+  if (rest.length === 1) {
+    head = versions;
+    rest = [];
   }
   const list = (items: DatasheetVersion[]) => (
     <ul className="pf-version-list">

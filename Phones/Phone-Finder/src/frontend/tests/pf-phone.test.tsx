@@ -354,15 +354,31 @@ describe("Datasheet", () => {
       detail: price ? "1 listing" : "No listing matched",
     });
     // "a" and "Other listings" both read €700; the backend marks the one the price comes from
-    const marked = [v("a", "€700"), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700", true)];
+    const marked = [v("a", "€700"), v("b"), v("c"), v("d"), v("e"), v("f"), v("Other listings", "€700", true)];
     const { unmount } = render(<Datasheet brand="Acme" name="One" price="€700" versions={marked} groups={[]} />);
     expect(screen.getByText("Other listings").closest(".pf-versions-more")).toBeNull();
     expect(screen.getByText("e").closest(".pf-versions-more")).toBeTruthy();
-    expect(screen.getByText("1 more").tagName).toBe("SUMMARY");
+    expect(screen.getByText("2 more").tagName).toBe("SUMMARY");
     unmount();
-    const first = [v("a", "€700", true), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700")];
+    const first = [v("a", "€700", true), v("b"), v("c"), v("d"), v("e"), v("f"), v("Other listings", "€700")];
     render(<Datasheet brand="Acme" name="One" price="€700" versions={first} groups={[]} />);
     expect(screen.getByText("Other listings").closest(".pf-versions-more")).toBeTruthy(); // the source is in sight
+  });
+
+  it("never hides a single line, even once the price's line is pulled into sight", () => {
+    const v = (label: string, price?: string, source?: boolean) => ({
+      label,
+      price,
+      source,
+      detail: price ? "1 listing" : "No listing matched",
+    });
+    // 4 shown, the 6th pulled up as the source: one line ("e") would be left hidden
+    const six = [v("a", "€749"), v("b"), v("c"), v("d"), v("e"), v("Other listings", "€700", true)];
+    render(<Datasheet brand="Acme" name="One" price="€700" versions={six} groups={[]} />);
+    expect(screen.queryByText(/more$/)).toBeNull();
+    expect(screen.getByText("e").closest(".pf-versions-more")).toBeNull();
+    const labels = Array.from(document.querySelectorAll(".pf-version-label")).map((e) => e.textContent);
+    expect(labels).toEqual(["a", "b", "c", "d", "e", "Other listings"]); // in their order
   });
 
   it("shows a fifth line rather than hiding it, and no list without versions", () => {

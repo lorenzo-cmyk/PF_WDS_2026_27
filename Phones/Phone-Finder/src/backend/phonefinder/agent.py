@@ -49,7 +49,7 @@ from pydantic_ai.messages import (
     TextPartDelta,
     UserPromptPart,
 )
-from pydantic_ai.models import Model
+from pydantic_ai.models import Model, infer_model
 from pydantic_ai.usage import UsageLimits
 
 from . import components as ui
@@ -193,19 +193,23 @@ def _ask_choice(ctx: RunContext[Deps], question: str, options: list[ui.Option], 
     return _ask(ctx, lambda: ui.choice_question(question, options, multiple, uuid.uuid4().hex[:8]))
 
 
-def sampling_settings(model: Model | str) -> dict:
+def sampling_settings(model: Model) -> dict:
     """Temperature 0, unless the model's profile says it takes none: one that reasons with no way to stop (OpenAI's
     gpt-5 and o-series; Pydantic AI would drop it with a warning on every request), or a Claude that refuses sampling
-    settings (Opus 4.7 and the 5.5 family answer a request with one with an error)."""
-    profile = model.profile if isinstance(model, Model) else {}
+    settings (Opus 4.7 and the 5.5 family answer a request with one with an error). A temperature the model was built
+    with (make_model's `settings`) is left to it: the agent's would override it."""
+    profile = model.profile
     reasoning = profile.get("openai_supports_reasoning") and (
         profile.get("thinking_enabled_by_default") or not profile.get("openai_supports_reasoning_effort_none")
     )
     refused = profile.get("anthropic_disallows_sampling_settings")
-    return {} if reasoning or refused else {"temperature": TEMPERATURE}
+    own = "temperature" in (model.settings or {})
+    return {} if reasoning or refused or own else {"temperature": TEMPERATURE}
 
 
 def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
+    # A model by name ("test", "openai:gpt-5") is built here, as the agent would: its profile decides the temperature.
+    model = infer_model(model) if isinstance(model, str) else model
     # The two questions are output tools: calling one ends the turn, so the assistant stops
     # and waits for the user's answer (the text it wrote before is already streamed).
     agent: Agent[Deps, str | dict] = Agent(
