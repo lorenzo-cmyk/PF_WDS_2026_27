@@ -2,13 +2,13 @@
 
 import argparse
 import logging
-import sys
 from contextlib import AbstractContextManager
 from datetime import date
 from pathlib import Path
 from typing import Callable, Sequence
 
 from ..common.files import newest_folder
+from ..common.logs import configure_logging
 from ..common.paths import SNAPSHOTS_DIR
 from . import config
 from .browser import open_chrome
@@ -17,7 +17,7 @@ from .errors import Blocked, ScraperError
 from .fetch import Fetcher, fetch_catalog
 from .store import Snapshot, read_plan
 
-log = logging.getLogger("prices")
+logger = logging.getLogger(__name__)
 
 EXIT_OK, EXIT_ERROR, EXIT_STOPPED = 0, 1, 2
 
@@ -84,7 +84,7 @@ def cmd_fetch(args: argparse.Namespace, browser: BrowserFactory, root: Path) -> 
     """`fetch`: save the catalogue slices."""
     name = args.snapshot or date.today().isoformat()
     directory = root / name
-    log.info("snapshot %s", directory)
+    logger.info("snapshot %s", directory)
     only = [key for key in (args.only or "").split(",") if key] or None
     with browser(chrome=args.chrome, headless=args.headless, cdp_url=args.cdp_url) as fetcher:
         try:
@@ -97,17 +97,17 @@ def cmd_fetch(args: argparse.Namespace, browser: BrowserFactory, root: Path) -> 
                 delay=args.delay,
             )
         except Blocked as error:
-            log.error("%s", error)
-            log.error("stopped; run the same command again to resume")
+            logger.error("%s", error, exc_info=logger.isEnabledFor(logging.DEBUG))
+            logger.error("stopped; run the same command again to resume")
             return EXIT_STOPPED
-    log.info(
+    logger.info(
         "done: %d slices, %d pages fetched, %d already saved",
         summary.slices,
         summary.fetched,
         summary.skipped,
     )
     if summary.truncated:
-        log.warning(
+        logger.warning(
             "%d slices are cut off at 14 pages: %s",
             len(summary.truncated),
             ", ".join(summary.truncated),
@@ -155,17 +155,13 @@ def main(
     root: Path = SNAPSHOTS_DIR,
 ) -> int:
     """Run the command line; returns the exit status."""
-    logging.basicConfig(
-        level=logging.INFO,
-        stream=sys.stderr,
-        format="%(asctime)s %(levelname)s %(message)s",
-        datefmt="%H:%M:%S",
-    )
+    configure_logging()
     args = build_parser().parse_args(argv)
+    logger.debug("command %s, snapshots in %s", args.command, root)
     try:
         if args.command == "fetch":
             return cmd_fetch(args, browser, root)
         return cmd_status(args, root)
     except ScraperError as error:
-        log.error("%s", error)
+        logger.error("%s", error, exc_info=logger.isEnabledFor(logging.DEBUG))
         return EXIT_ERROR

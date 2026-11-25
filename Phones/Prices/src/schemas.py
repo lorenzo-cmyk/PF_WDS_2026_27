@@ -60,12 +60,12 @@ def schema_files() -> dict[Path, str]:
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Write schema/ from the models, or with --check verify it is up to date."""
     stale = 0
     for path, content in schema_files().items():
         current = path.read_text(encoding="utf-8") if path.exists() else None
-        if "--check" in sys.argv:
+        if "--check" in (sys.argv[1:] if argv is None else argv):
             if current != content:
                 stale += 1
                 print(f"{path.relative_to(ROOT)} is out of date: run python -m src.schemas")

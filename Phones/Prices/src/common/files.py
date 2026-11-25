@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 def write_all(files: dict[Path, str | bytes]) -> None:
@@ -23,6 +26,9 @@ def write_all(files: dict[Path, str | bytes]) -> None:
             tmp.replace(path)
             replaced.append(path)
     except BaseException:
+        logger.error(
+            "writing %d files failed: restoring %d already replaced", len(files), len(replaced)
+        )
         for path in replaced:
             if path in originals:
                 path.write_bytes(originals[path])

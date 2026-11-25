@@ -29,6 +29,8 @@ Prices/
     paths.py        where the files are
     files.py        writing files all or nothing, the newest snapshot folder
     documents.py    pruning, validating with the model, reporting
+    logs.py         the logging setup the command lines call (stderr, once)
+    errors.py       InputError: a missing input, turned into an exit by the command lines
     base_models.py  shared base model and field types
   src/schemas.py    writes schema/ from every model (--check: fail if out of date)
   src/matching/

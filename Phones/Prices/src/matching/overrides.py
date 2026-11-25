@@ -10,8 +10,11 @@ leaves the review list); a gsmarena_id fixes a wrong or an ambiguous match. Line
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,7 @@ class OverridesError(ValueError):
 def load_overrides(path: Path) -> dict[int, Override]:
     """idealo id -> Override; an absent file is no overrides."""
     if not path.is_file():
+        logger.debug("no overrides file at %s", path)
         return {}
     found: dict[int, Override] = {}
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -45,4 +49,5 @@ def load_overrides(path: Path) -> dict[int, Override]:
             raise OverridesError(f"{path.name}:{number}: {idealo_id} is there twice")
         note = parts[2].strip() if len(parts) > 2 else ""
         found[idealo_id] = Override(None if target == "none" else int(target), note)
+    logger.debug("%d overrides read from %s", len(found), path)
     return found

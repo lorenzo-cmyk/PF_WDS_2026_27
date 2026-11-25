@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from src.common.errors import InputError
 from src.parsers import products
 from tests.parsers.fixtures import (
     build_snapshot,
@@ -76,8 +77,10 @@ def test_the_latest_snapshot_is_the_default_and_a_named_one_can_be_chosen(snapsh
 
 
 def test_no_snapshot_to_parse(snapshots):
-    with pytest.raises(SystemExit, match="no snapshot"):
+    with pytest.raises(InputError, match="no snapshot"):
         products.latest_snapshot()
+    with pytest.raises(SystemExit, match="no snapshot"):
+        products.main([])
     (snapshots / "snapshots" / "2026-11-20").mkdir(parents=True)
     with pytest.raises(SystemExit, match="no plan.json"):
         products.main(["--snapshot", "2026-11-20"])

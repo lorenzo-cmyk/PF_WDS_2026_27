@@ -100,3 +100,12 @@ def test_valid_badges():
         by_alias=True, exclude_none=True
     )
     assert dumped["badges"] == badges
+
+
+def test_schemas_main_takes_its_arguments(monkeypatch, tmp_path):
+    monkeypatch.setattr(schemas, "SCHEMA_DIR", tmp_path / "schema")
+    monkeypatch.setattr(schemas, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["schemas"])  # not what is checked
+    assert schemas.main(["--check"]) == 1
+    assert schemas.main([]) == 0
+    assert schemas.main(["--check"]) == 0

@@ -27,17 +27,22 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import re
 import sys
 from collections import Counter
 from pathlib import Path
 
 from ..common.documents import prune, report_validation, validate as validate_documents
+from ..common.errors import InputError
 from ..common.files import newest_folder, write_all
+from ..common.logs import configure_logging
 from ..common.paths import PARSED_DIR, ROOT, SNAPSHOTS_DIR
 from ..scraper.store import read_plan
 from .models import DOCUMENTS
 from .tiles import page_product_ids, parse_tile, split_tiles
+
+logger = logging.getLogger(__name__)
 
 OUT_DIR = PARSED_DIR
 SCHEMA_VERSION = {
@@ -81,6 +86,7 @@ def parse_page(
     try:
         raw = (directory / entry["file"]).read_bytes()
     except FileNotFoundError:
+        logger.warning("%s: listed in the manifest, not on disk", file)
         return None, [f"{file}: the manifest lists it, the file is not there"]
     problems = []
     if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
@@ -91,6 +97,7 @@ def parse_page(
         try:
             tiles.append((position, parse_tile(text)))
         except ValueError as error:
+            logger.warning("%s: tile %d could not be parsed: %s", file, position, error)
             problems.append(f"{file}: tile {position}: {error}")
     if len(tiles) != entry["items"]:
         problems.append(f"{file}: {len(tiles)} tiles, the manifest says {entry['items']}")
@@ -183,16 +190,20 @@ def parse_snapshot(directory: Path) -> tuple[dict[str, list[dict]], list[str]]:
     """Every slice of a snapshot folder -> ({'slices', 'pages', 'products'} documents, problems)."""
     plan = read_plan(directory)
     if plan is None:
-        raise SystemExit(f"{directory}: no plan.json, is it a snapshot?")
+        raise InputError(f"{directory}: no plan.json, is it a snapshot?")
     out: dict[str, list[dict]] = {"slices": [], "pages": [], "products": []}
     problems: list[str] = []
     products: list[dict] = []
     for one in plan.slices:
         folder = directory / one.key
         if not (folder / "manifest.json").is_file():
+            logger.warning("slice %s: not fetched", one.key)
             problems.append(f"{one.key}: not fetched")
             continue
         slice_doc, pages, tiles, more = parse_slice(folder, directory.name, one)
+        logger.debug(
+            "slice %s: %d pages, %d tiles, %d problems", one.key, len(pages), len(tiles), len(more)
+        )
         out["slices"].append(slice_doc)
         out["pages"] += pages
         products += tiles
@@ -253,7 +264,7 @@ def latest_snapshot() -> Path:
     """The newest dated folder of data/snapshots/ that has a plan."""
     found = newest_folder(SNAPSHOTS_DIR, "plan.json")
     if not found:
-        raise SystemExit(f"no snapshot with a plan.json in {SNAPSHOTS_DIR}")
+        raise InputError(f"no snapshot with a plan.json in {SNAPSHOTS_DIR}")
     return found
 
 
@@ -262,15 +273,31 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", maxsplit=1)[0])
     parser.add_argument("--snapshot", help="folder name in data/snapshots/ (default: the latest)")
     args = parser.parse_args(argv)
-    directory = SNAPSHOTS_DIR / args.snapshot if args.snapshot else latest_snapshot()
-    out, problems = parse_snapshot(directory)
+    configure_logging()
+    try:
+        directory = SNAPSHOTS_DIR / args.snapshot if args.snapshot else latest_snapshot()
+        logger.info("parsing snapshot %s", directory)
+        out, problems = parse_snapshot(directory)
+    except InputError as error:
+        raise SystemExit(str(error)) from error
+    logger.info(
+        "parsed %d slices, %d pages, %d products, %d problems",
+        len(out["slices"]),
+        len(out["pages"]),
+        len(out["products"]),
+        len(problems),
+    )
     for problem in problems:
         print("problem:", problem)
     out, errors = validate(out)
     if report_validation(errors, "Pydantic models"):
+        logger.error("%d documents failed validation: nothing written", len(errors))
         return 1
     target = OUT_DIR / directory.name
     write(out, target)
+    logger.info("wrote %s", target)
+    if problems:
+        logger.warning("%d problems reported: the exit status is 1", len(problems))
     print(f"written to {target.relative_to(ROOT)}/")
     report(out)
     return 1 if problems else 0

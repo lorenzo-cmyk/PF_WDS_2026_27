@@ -2,12 +2,28 @@
 
 import hashlib
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ..common.files import write_all
+from .errors import ScraperError
 from .catalog import Selection, count_items, page_filename, page_url, pages_for
 from .plan import Plan, Slice
+
+logger = logging.getLogger(__name__)
+
+
+def _read_json(path: Path) -> dict:
+    """The JSON object in `path`; ScraperError when the file is not one (a half-written or
+    hand-edited manifest or plan)."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:  # JSONDecodeError and UnicodeDecodeError
+        raise ScraperError(f"{path}: not valid JSON ({error})") from error
+    if not isinstance(raw, dict):
+        raise ScraperError(f"{path}: expected a JSON object")
+    return raw
 
 
 class Snapshot:
@@ -22,7 +38,7 @@ class Snapshot:
         self.ended = False  # the site itself confirmed that the listing stops at last_page
         self.pages: dict[int, dict] = {}
         if self.manifest_path.exists():
-            raw = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            raw = _read_json(self.manifest_path)
             self.last_page = raw.get("last_page")
             self.selection = Selection(tuple(raw.get("ids", ())), raw.get("options", ""))
             self.total = raw.get("total")
@@ -49,6 +65,7 @@ class Snapshot:
             "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         self.pages[number] = entry
+        logger.debug("saved %s (%d bytes, %d tiles)", entry["file"], len(body), entry["items"])
         if last_page is not None and last_page > (self.last_page or 0):
             self.last_page = last_page
             self.ended = False
@@ -59,6 +76,7 @@ class Snapshot:
 
     def set_last_page(self, number: int) -> None:
         """Record where the site says the listing ends (the pagination bar may promise more)."""
+        logger.debug("%s: the listing ends at page %d", self.directory.name, number)
         self.last_page = number
         self.ended = True
         self._write_manifest()
@@ -77,6 +95,7 @@ class Snapshot:
 
     def reset(self) -> None:
         """Forget every saved page and delete the files: they came from another filter."""
+        logger.debug("%s: deleting %d saved pages", self.directory.name, len(self.pages))
         for entry in self.pages.values():
             (self.directory / entry["file"]).unlink(missing_ok=True)
         self.pages.clear()
@@ -110,6 +129,7 @@ def write_plan(directory: Path, plan: Plan) -> None:
             for s in plan.slices
         ],
     }
+    logger.debug("writing the plan of %s: %d slices", directory.name, len(plan.slices))
     write_all({directory / "plan.json": json.dumps(raw, indent=2) + "\n"})
 
 
@@ -118,6 +138,9 @@ def read_plan(directory: Path) -> Plan | None:
     path = directory / "plan.json"
     if not path.exists():
         return None
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    slices = [Slice(s["key"], s["label"], tuple(s["ids"]), s["count"]) for s in raw["slices"]]
-    return Plan(raw["options"], slices, raw.get("total"))
+    raw = _read_json(path)
+    try:
+        slices = [Slice(s["key"], s["label"], tuple(s["ids"]), s["count"]) for s in raw["slices"]]
+        return Plan(raw["options"], slices, raw.get("total"))
+    except (KeyError, TypeError) as error:
+        raise ScraperError(f"{path}: not a plan ({error!r})") from error

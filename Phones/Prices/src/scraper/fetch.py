@@ -13,7 +13,7 @@ from .errors import Blocked, EarlyEnd, ListingEnded, PageRejected, ScraperError
 from .plan import Discovery, Plan, build_plan, check_years
 from .store import Snapshot, read_plan, write_plan
 
-log = logging.getLogger("prices")
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 Sleep = Callable[[float], None]
@@ -55,6 +55,14 @@ class Summary:
 
 def check(page: Page, number: int) -> None:
     """Raise PageRejected unless `page` is catalogue page `number`, products on it, used hidden."""
+    logger.debug(
+        "checking page %d: HTTP %s, current %s, last %s, total %s",
+        number,
+        page.status,
+        page.current,
+        page.last,
+        page.total,
+    )
     if page.status != 200:
         raise PageRejected(f"HTTP {page.status}")
     if count_items(page.body) == 0:
@@ -74,7 +82,7 @@ def _retry(action: Callable[[], T], what: str, sleep: Sleep) -> T:
     failure = PageRejected("never tried")
     for wait in (0, *config.RETRY_WAITS):
         if wait:
-            log.warning("%s: %s; retrying in %ds", what, failure, wait)
+            logger.warning("%s: %s; retrying in %ds", what, failure, wait)
             sleep(wait)
         try:
             return action()
@@ -117,7 +125,7 @@ def _get_valid(fetcher: Fetcher, url: str, number: int, sleep: Sleep) -> Page:
         if isinstance(blocked.__cause__, EarlyEnd):
             # Asked again and again, the site keeps saying the listing stops here: believe it
             # (the announced count can overstate), but say so.
-            log.warning("%s", blocked)
+            logger.warning("%s", blocked)
             raise ListingEnded(str(blocked.__cause__)) from blocked
         raise
 
@@ -144,7 +152,7 @@ def fetch_slice(  # pylint: disable=too-many-arguments
                 f"{snapshot.directory.name} was fetched with other filters "
                 f"({snapshot.selection}, now {selection}): use --refresh or another --snapshot"
             )
-        log.warning("filters changed: discarding the %d pages saved", len(snapshot.pages))
+        logger.warning("filters changed: discarding the %d pages saved", len(snapshot.pages))
         snapshot.reset()
     snapshot.selection = selection
     if refresh:
@@ -157,19 +165,20 @@ def fetch_slice(  # pylint: disable=too-many-arguments
     number = 1
     while (last is None or number <= last) and (max_pages is None or number <= max_pages):
         if snapshot.has(number) and not refresh:
+            logger.debug("page %d already saved", number)
             skipped += 1
         else:
             pace()
             try:
                 page = _get_valid(fetcher, page_url(number, selection), number, sleep)
             except ListingEnded as ended:
-                log.info("%s: the listing ends at page %d", ended, number - 1)
+                logger.info("%s: the listing ends at page %d", ended, number - 1)
                 snapshot.set_last_page(number - 1)
                 break
             last = max(last or 0, page.last or number, pages_for(page.total))
             snapshot.save(number, page.body, last, page.total)
             fetched += 1
-            log.info("  page %d/%d saved (%d bytes)", number, last, len(page.body))
+            logger.info("  page %d/%d saved (%d bytes)", number, last, len(page.body))
         number += 1
     return fetched, skipped
 
@@ -178,6 +187,7 @@ def load_plan(fetcher: Fetcher, directory: Path, options: str, sleep: Sleep) -> 
     """The snapshot's plan: the saved one, or one built from the ids found on the site."""
     saved = read_plan(directory)
     if saved:
+        logger.debug("using the saved plan: %d slices", len(saved.slices))
         if saved.options != options:
             raise ScraperError(
                 f"{directory.name}: plan made with options {saved.options!r}, now {options!r}"
@@ -187,10 +197,10 @@ def load_plan(fetcher: Fetcher, directory: Path, options: str, sleep: Sleep) -> 
     check_years(discovery.years)
     plan = Plan(options, build_plan(discovery), discovery.total)
     write_plan(directory, plan)
-    log.info("plan: %d brands in %d slices", len(discovery.brands), len(plan.slices))
+    logger.info("plan: %d brands in %d slices", len(discovery.brands), len(plan.slices))
     known = sum(brand.count for brand in discovery.brands)
     if discovery.total and known != discovery.total:
-        log.warning(
+        logger.warning(
             "the brands add up to %d products, the catalogue announces %d: %d are in no brand",
             known,
             discovery.total,
@@ -213,6 +223,7 @@ def fetch_catalog(  # pylint: disable=too-many-arguments,too-many-locals
 
     `only` limits the run to the slices whose key starts with one of its prefixes.
     """
+    logger.info("fetching into %s (refresh=%s, max_pages=%s)", directory, refresh, max_pages)
     options = _retry(fetcher.prepare, "session setup", sleep)
     slices = load_plan(fetcher, directory, options, sleep).slices
     if only:
@@ -222,7 +233,7 @@ def fetch_catalog(  # pylint: disable=too-many-arguments,too-many-locals
     pace = Pacer(delay, sleep)
     summary = Summary()
     for index, one in enumerate(slices, 1):
-        log.info("[%d/%d] %s (%s products)", index, len(slices), one.label, one.count or "?")
+        logger.info("[%d/%d] %s (%s products)", index, len(slices), one.label, one.count or "?")
         snapshot = Snapshot(directory / one.key)
         fetched, skipped = fetch_slice(
             fetcher,
@@ -237,7 +248,7 @@ def fetch_catalog(  # pylint: disable=too-many-arguments,too-many-locals
         summary.skipped += skipped
         summary.slices += 1
         if not fits(snapshot.total):
-            log.warning(
+            logger.warning(
                 "%s holds %d products: more than %d, the end is cut off",
                 one.label,
                 snapshot.total,

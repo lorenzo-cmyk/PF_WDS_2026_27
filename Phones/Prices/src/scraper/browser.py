@@ -25,7 +25,7 @@ from .errors import BrowserError, PageRejected
 from .fetch import Page
 from .plan import Brand, Discovery
 
-log = logging.getLogger("prices")
+logger = logging.getLogger(__name__)
 
 # What the loaded listing says about itself: the pagination bar (the current page is the element
 # marked aria-current, the others are links labelled with their number; "pagina successiva" is not
@@ -134,7 +134,7 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
         options = selection_of(self._tab.url).options
         if not options:
             raise PageRejected(f"no filter in the address after the switch: {self._tab.url}")
-        log.info("cookies accepted, used products hidden (options %s)", options)
+        logger.info("cookies accepted, used products hidden (options %s)", options)
         return options
 
     def discover(self, options: str) -> Discovery:
@@ -157,21 +157,25 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
         with_years = self._tab.url
         self._wait_for_years_in_title()
         total = self._tab.evaluate(_LISTING_JS)["total"]
-        log.info("years: %s (%s products)", years, total)
+        logger.info("years: %s (%s products)", years, total)
         options_list = self._filter_script(config.BRAND_FILTER, "", -1, "list")
         if not options_list:
             raise PageRejected(f"no {config.BRAND_FILTER!r} filter on the page")
         brands: list[Brand] = []
         for index, entry in enumerate(options_list):
             if index:
-                time.sleep(random.uniform(config.DISCOVERY_PAUSE, config.DISCOVERY_PAUSE * 1.5))
+                time.sleep(
+                    random.uniform(
+                        config.DISCOVERY_PAUSE, config.DISCOVERY_PAUSE * config.DELAY_JITTER
+                    )
+                )
                 self._load(with_years)
             ids, clicked = self._click_filter(config.BRAND_FILTER, index=index)
             if clicked != entry["name"]:  # the list moved under us: the id would be another brand's
                 raise PageRejected(f"clicked {clicked!r} where {entry['name']!r} was expected")
             brand_id = _the_new_id(ids, known, f"brand {entry['name']}")
             brands.append(Brand(entry["name"], entry["count"], brand_id))
-            log.info(
+            logger.info(
                 "  brand %d/%d: %s (%d) = %d",
                 index + 1,
                 len(options_list),
@@ -231,7 +235,7 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
         try:
             button.wait_for(state="visible", timeout=config.COOKIE_BANNER_TIMEOUT_MS)
         except PlaywrightError:
-            log.info("no cookie banner")
+            logger.info("no cookie banner")
             return
         try:
             button.click(timeout=10_000)
@@ -241,6 +245,7 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
 
     def get(self, url: str) -> Page:
         """Navigate to `url`; return the server's HTML and what the listing says about itself."""
+        logger.debug("GET %s", url)
         try:
             response = self._tab.goto(url, wait_until="load", timeout=config.NAVIGATION_TIMEOUT_MS)
             if response is None:
@@ -258,6 +263,9 @@ class ChromeFetcher:  # pylint: disable=too-few-public-methods
                 if _is_closed(error):
                     raise
                 numbers = {"current": None, "last": None, "total": None}
+            logger.debug(
+                "%s: HTTP %s, %d bytes, listing %s", url, response.status, len(body), numbers
+            )
             return Page(
                 response.status, body, numbers["current"], numbers["last"], numbers["total"]
             )
@@ -284,8 +292,8 @@ def _close(target) -> None:
     """Close a tab or context; it may already be gone if Chrome was closed by hand."""
     try:
         target.close()
-    except PlaywrightError:
-        pass
+    except PlaywrightError as error:
+        logger.debug("closing failed, probably already closed: %s", error)
 
 
 @contextmanager
@@ -306,6 +314,7 @@ def open_chrome(
     try:
         with sync_playwright() as playwright:
             if cdp_url:
+                logger.info("attaching to Chrome at %s", cdp_url)
                 browser = playwright.chromium.connect_over_cdp(cdp_url)
                 context = browser.contexts[0] if browser.contexts else browser.new_context()
                 tab = context.new_page()
@@ -315,6 +324,7 @@ def open_chrome(
                     _close(tab)
                 return
             profile_dir.mkdir(parents=True, exist_ok=True)
+            logger.info("launching Chrome (headless=%s, profile %s)", headless, profile_dir)
             context = playwright.chromium.launch_persistent_context(
                 str(profile_dir),
                 executable_path=find_chrome(chrome),
@@ -329,4 +339,5 @@ def open_chrome(
             finally:
                 _close(context)
     except PlaywrightError as error:
+        logger.debug("Chrome could not be started or reached", exc_info=True)
         raise BrowserError(f"could not start or reach Chrome: {error}") from error

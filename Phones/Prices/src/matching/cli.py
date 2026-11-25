@@ -24,12 +24,15 @@ import argparse
 import csv
 import io
 import json
+import logging
 import sys
 from collections import Counter
 from pathlib import Path
 
 from ..common.documents import prune, report_validation, validate as validate_documents
+from ..common.errors import InputError
 from ..common.files import newest_folder, write_all
+from ..common.logs import configure_logging
 from ..common.paths import PARSED_DIR, ROOT
 from .match import Decision, Matcher
 from .memory import as_doc, configuration
@@ -37,6 +40,8 @@ from .models import DOCUMENTS
 from .overrides import Override, OverridesError, load_overrides
 from .pool import Device, load_pool
 from .score import Candidate
+
+logger = logging.getLogger(__name__)
 
 DATASHEETS_DIR = ROOT.parent / "Datasheets" / "data" / "parsed"
 OVERRIDES_FILE = ROOT / "overrides.tsv"
@@ -132,9 +137,9 @@ def override_doc(
 
 
 def build(
-    snapshot: str, products: list[dict], matcher: Matcher, pool: dict[int, Device], overrides: dict
+    snapshot: str, products: list[dict], matcher: Matcher, by_id: dict[int, Device], overrides: dict
 ) -> tuple[list[dict], list[str]]:
-    """-> (documents, problems)."""
+    """`by_id`: the pool's phones by GSMArena id. -> (documents, problems)."""
     docs, problems = [], []
     for product in products:
         decision = matcher.decide(product)
@@ -143,14 +148,17 @@ def build(
             docs.append(match_doc(snapshot, product, decision))
         elif override.gsmarena_id is None:
             docs.append(override_doc(snapshot, product, override, None, None))
-        elif override.gsmarena_id in pool:
-            device = pool[override.gsmarena_id]
+        elif override.gsmarena_id in by_id:
+            device = by_id[override.gsmarena_id]
             docs.append(
                 override_doc(
                     snapshot, product, override, device, matcher.score_one(product, device)
                 )
             )
         else:
+            logger.warning(
+                "override %s: GSMArena has no phone %s", product["id"], override.gsmarena_id
+            )
             problems.append(
                 f"override {product['id']}: GSMArena has no phone {override.gsmarena_id}"
             )
@@ -262,9 +270,10 @@ def report(docs: list[dict]) -> None:
     )
     print("method:", dict(Counter(d["method"] for d in docs)))
     absent = Counter(d["brand"] for d in docs if d.get("reason") == "no_candidate")
+    listed = ", ".join(f"{b} {n}" for b, n in absent.most_common(8))
     print(
-        f"no phone of the brand on GSMArena: {sum(absent.values())} products,",
-        ", ".join(f"{b} {n}" for b, n in absent.most_common(8)),
+        f"no phone of the brand on GSMArena: {sum(absent.values())} products"
+        + (f", {listed}" if listed else "")
     )
     matched = [d for d in docs if d["status"] == "matched"]
     print(
@@ -281,7 +290,7 @@ def latest_snapshot() -> Path:
     """The newest folder of data/parsed/ that has products.jsonl."""
     found = newest_folder(PARSED_DIR, "products.jsonl")
     if not found:
-        raise SystemExit(f"no parsed snapshot in {PARSED_DIR}: run src.parsers.products first")
+        raise InputError(f"no parsed snapshot in {PARSED_DIR}: run src.parsers.products first")
     return found
 
 
@@ -294,7 +303,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--overrides", type=Path, default=OVERRIDES_FILE)
     args = parser.parse_args(argv)
-    directory = PARSED_DIR / args.snapshot if args.snapshot else latest_snapshot()
+    configure_logging()
+    try:
+        directory = PARSED_DIR / args.snapshot if args.snapshot else latest_snapshot()
+    except InputError as error:
+        raise SystemExit(str(error)) from error
     if not (directory / "products.jsonl").is_file():
         raise SystemExit(f"{directory}: no products.jsonl, run src.parsers.products first")
     if not (args.datasheets / "devices.jsonl").is_file():
@@ -303,14 +316,18 @@ def main(argv: list[str] | None = None) -> int:
         json.loads(line)
         for line in (directory / "products.jsonl").read_text(encoding="utf-8").splitlines()
     ]
+    logger.info("matching %d products of %s", len(products), directory.name)
     pool = load_pool(args.datasheets)
+    logger.info("%d GSMArena phones loaded from %s", len(pool), args.datasheets)
     try:
         overrides = load_overrides(args.overrides)
     except OverridesError as error:
         raise SystemExit(str(error)) from error
     for unknown in sorted(set(overrides) - {p["id"] for p in products}):
         print(f"note: override {unknown} is for a product not in {directory.name}")
+        logger.warning("override %s is for a product not in %s", unknown, directory.name)
     matcher = Matcher(pool, products)
+    logger.debug("matcher ready, %d overrides", len(overrides))
     docs, problems = build(
         directory.name, products, matcher, {d.gsmarena_id: d for d in pool}, overrides
     )
@@ -318,9 +335,11 @@ def main(argv: list[str] | None = None) -> int:
         print("problem:", problem)
     docs, errors = validate(docs)
     if report_validation(errors, "Pydantic model"):
+        logger.error("%d documents failed validation: nothing written", len(errors))
         return 1
     write(docs, review_rows(docs), directory, table(docs, products))
     print(f"written to {directory.relative_to(ROOT)}/")
+    logger.info("wrote %d match documents to %s", len(docs), directory)
     report(docs)
     return 1 if problems else 0
 

@@ -5,7 +5,10 @@
 import hashlib
 import json
 
+import pytest
+
 from src.scraper.catalog import Selection
+from src.scraper.errors import ScraperError
 from src.scraper.plan import Plan, Slice
 from src.scraper.store import Snapshot, read_plan, write_plan
 
@@ -116,3 +119,21 @@ def test_forget_end_and_reset_clear_what_is_known_about_the_length(tmp_path):
     snapshot.set_last_page(3)
     snapshot.reset()
     assert snapshot.total is None and not snapshot.ended
+
+
+def test_a_corrupt_manifest_is_a_scraper_error(tmp_path):
+    (tmp_path / "manifest.json").write_text("{", encoding="utf-8")
+    with pytest.raises(ScraperError, match="not valid JSON"):
+        Snapshot(tmp_path)
+
+
+def test_a_corrupt_or_foreign_plan_is_a_scraper_error(tmp_path):
+    (tmp_path / "plan.json").write_text("{", encoding="utf-8")
+    with pytest.raises(ScraperError, match="not valid JSON"):
+        read_plan(tmp_path)
+    (tmp_path / "plan.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(ScraperError, match="JSON object"):
+        read_plan(tmp_path)
+    (tmp_path / "plan.json").write_text('{"options": ""}', encoding="utf-8")
+    with pytest.raises(ScraperError, match="not a plan"):
+        read_plan(tmp_path)
