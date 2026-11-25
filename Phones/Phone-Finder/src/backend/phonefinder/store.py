@@ -40,7 +40,8 @@ MAX_QUERIES = 2  # running at once: a slow query takes one slot, not the whole s
 PHONES_DOC = """\
 phones: one row per phone (the catalogue). Prefer it for anything on the list below.
   slug VARCHAR         key; also the datasheets.slug and combos.slug
-  brand, name          name includes the brand ("Motorola Edge 60 Fusion")
+  brand, name          name includes the brand ("Motorola Edge 60 Fusion"); brand is spelled as GSMArena does, and
+                       "vivo" is lowercase: match brands with lower(brand) = 'vivo'
   year INTEGER         year announced
   announced DATE, released DATE   release date may be NULL; month-only dates fall on the 1st
   status VARCHAR       NULL when available; else coming_soon, discontinued, cancelled, rumored

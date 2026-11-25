@@ -87,6 +87,71 @@ def test_picks_text_and_followups(store):
     assert r.usage["requests"] == 3 and not r.error
 
 
+def shown(store, steps) -> str:
+    """The text a scripted run puts on the screen (and in the result: they are one)."""
+    r = Assistant(store, scripted(steps)).run_sync(Conversation(), "x")
+    on_screen = "".join(e["delta"] for e in r.events if e["type"] == "text")
+    assert r.text == on_screen and not r.error
+    return on_screen
+
+
+def test_narration_between_data_tools_is_not_shown(store):
+    assert (
+        shown(
+            store,
+            [
+                [TextPart("I'll check."), ToolCallPart("describe_schema", {})],
+                [TextPart("Let me search again."), ToolCallPart("run_sql", {"sql": "select 1"})],
+                [TextPart("There are 655.")],
+            ],
+        )
+        == "There are 655."
+    )
+
+
+def test_a_card_keeps_its_sentence_and_what_follows_it_is_dropped(store):
+    slugs = first_slugs(store)
+    picks = ToolCallPart("show_picks", {"items": [{"slug": s, "note": "n"} for s in slugs]})
+    steps = [
+        [TextPart("Looking."), ToolCallPart("run_sql", {"sql": "select 1"})],
+        [TextPart("Here are three."), picks, ToolCallPart("suggest_followups", {"suggestions": ["More"]})],
+        [TextPart("Those three are shown above.")],
+    ]
+    assert shown(store, steps) == "Here are three."
+
+
+def test_the_answer_after_a_card_with_no_sentence_is_kept(store):
+    slug = first_slugs(store, 1)[0]
+    steps = [
+        [ToolCallPart("show_meter", {"slug": slug, "field": "battery"})],
+        [TextPart("It lasts long.")],
+    ]
+    assert shown(store, steps) == "It lasts long."
+
+
+def test_what_the_versions_hand_back_is_said_after_them_not_before(store):
+    steps = [
+        [TextPart("I'll show the prices."), ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050"})],
+        [TextPart("From €838.")],
+    ]
+    assert shown(store, steps) == "From €838."
+
+
+def test_each_sentence_is_a_paragraph_and_a_repeat_is_said_once(store):
+    slug = first_slugs(store, 1)[0]
+
+    def meter(field):
+        return ToolCallPart("show_meter", {"slug": slug, "field": field})
+
+    steps = [
+        [TextPart("First card."), meter("price")],
+        [TextPart("Second card."), meter("battery")],
+        [TextPart("Second card."), meter("weight")],
+        [TextPart("Done.")],
+    ]
+    assert shown(store, steps) == "First card.\n\nSecond card."
+
+
 def test_unknown_slug_is_sent_back_to_the_model(store):
     good = first_slugs(store, 1)[0]
     m = scripted(

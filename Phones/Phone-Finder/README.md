@@ -263,6 +263,10 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 {"type": "done", "suggestions": [...]}
 ```
 
+The model's text is held until its response is complete, then kept or dropped by what the step called (`Voice` in
+`agent.py`): the "I'll check the catalogue" between data tools and the filler after a card never reach the stream, and
+the text that does arrives in one piece per step, not token by token.
+
 While a turn waits for the model (it may think for a while before its first token), the stream carries a
 `: keep-alive` comment line every 10 s, which the browser ignores: a proxy that drops idle connections keeps this one
 open. Next.js's proxy does so after 30 s by default; `next.config.ts` raises it to 30 s above `PHONE_FINDER_TURN_TIMEOUT` (120 s for the default 90 s), so the proxy never cuts a turn the backend still allows.
