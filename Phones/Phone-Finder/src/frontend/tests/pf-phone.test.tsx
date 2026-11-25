@@ -346,6 +346,71 @@ describe("Datasheet", () => {
     expect(screen.getByText("1 TB · 16 GB RAM").closest(".pf-versions-more")).toBeNull();
   });
 
+  it("shows Amazon.it beside idealo on a configuration's line, and each shop's listings under its name", () => {
+    const amazon = {
+      price: "€949",
+      detail: "2 listings on Amazon.it",
+      listings: [
+        {
+          name: "Acme One 256 GB: display 6,3 con ProMotion, chip A19, fotocamera frontale, Nero",
+          price: "€949",
+          seen: "24 Nov 2026",
+          href: "https://www.amazon.it/dp/B000000001",
+        },
+        { name: "Acme One 256GB Blu", price: "€959", seen: "23 Nov 2026", href: "https://www.amazon.it/dp/B000000002" },
+      ],
+    };
+    const versions = [
+      {
+        label: "256 GB · 8 GB RAM",
+        price: "€838",
+        detail: "1 listing on idealo.it",
+        listings: [{ name: "Acme One 256GB Sage", price: "€838", offers: "43 offers" }],
+        amazon,
+      },
+      {
+        label: "1 TB · 12 GB RAM",
+        detail: "No listing matched",
+        amazon: { ...amazon, listings: [amazon.listings[0]] },
+      },
+      { label: "2 TB · 16 GB RAM", detail: "Not on idealo.it" },
+    ];
+    render(<Datasheet brand="Acme" name="One" price="€838" versions={versions} groups={[]} />);
+    // the heading names both shops, as soon as one line has Amazon.it
+    expect(screen.getByRole("region", { name: "Versions on idealo.it and Amazon.it" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Versions on idealo.it" })).toBeNull();
+    const line = screen.getByText("256 GB · 8 GB RAM").closest("summary");
+    // idealo's price and count as before, then Amazon.it's count and price on a line of their own
+    expect(line?.textContent).toBe("256 GB · 8 GB RAM€8381 listing on idealo.it2 listings on Amazon.it€949");
+    expect(line?.querySelector(".pf-version-amazon")?.textContent).toBe("2 listings on Amazon.it");
+    expect(line?.querySelector(".pf-version-amazon-price")?.textContent).toBe("€949");
+    fireEvent.click(line as HTMLElement);
+    const item = line?.closest("details") as HTMLElement;
+    const sources = Array.from(item.querySelectorAll(".pf-listing-source")).map((e) => e.textContent);
+    expect(sources).toEqual(["idealo.it", "Amazon.it"]);
+    const lists = item.querySelectorAll(".pf-listing-list");
+    expect(lists[0].className).toBe("pf-listing-list"); // idealo's lines are as they were
+    expect(lists[1].className).toContain("pf-listing-list-amazon");
+    // an Amazon.it line says the day it was scraped where idealo's says its offers, and links to amazon.it
+    const first = within(item).getByRole("link", { name: /Acme One 256 GB: display/ });
+    expect(first.getAttribute("href")).toBe("https://www.amazon.it/dp/B000000001");
+    expect(first.getAttribute("target")).toBe("_blank");
+    expect(first.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(first.querySelector(".pf-listing-offers")?.textContent).toBe("24 Nov 2026");
+    expect(first.querySelector(".pf-listing-name")?.getAttribute("title")).toBe(amazon.listings[0].name); // all of it
+    expect(screen.getByText("Acme One 256GB Sage").getAttribute("title")).toBeNull(); // idealo's are not clamped
+    // sold on Amazon.it only: no idealo price, but not greyed out as sold nowhere; opened, its own shop alone
+    const only = screen.getByText("1 TB · 12 GB RAM").closest("summary");
+    expect(only?.textContent).toBe("1 TB · 12 GB RAMNo listing matched2 listings on Amazon.it€949");
+    fireEvent.click(only as HTMLElement);
+    const alone = only?.closest("details") as HTMLElement;
+    expect(Array.from(alone.querySelectorAll(".pf-listing-source")).map((e) => e.textContent)).toEqual(["Amazon.it"]);
+    expect(alone.querySelectorAll("a.pf-listing").length).toBe(1);
+    // with neither, as before
+    const none = screen.getByText("2 TB · 16 GB RAM").closest(".pf-version");
+    expect(none?.className).toContain("pf-version-none");
+  });
+
   it("keeps the line the price comes from in sight, even past the first few", () => {
     const v = (label: string, price?: string, source?: boolean) => ({
       label,

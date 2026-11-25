@@ -155,6 +155,23 @@ class Listing(BaseModel):
     href: str | None = Field(None, description="Its page on idealo.it, which lists the offers; absent when none")
 
 
+class AmazonListing(BaseModel):
+    """One Amazon.it listing of a configuration, as the seller titles it: its page is on amazon.it."""
+
+    name: str = Field(description="The listing's title as the seller wrote it")
+    price: str = Field(description='Its price on Amazon.it, e.g. "€849"')
+    seen: str = Field(description='The day it was scraped, e.g. "24 Nov 2026"')
+    href: str = Field(description="Its page on amazon.it")
+
+
+class AmazonVersion(BaseModel):
+    """The Amazon.it listings of a configuration: an extra beside idealo's, never the phone's price."""
+
+    price: str = Field(description='Lowest price on Amazon.it, e.g. "€849"')
+    detail: str = Field(description='"2 listings on Amazon.it"')
+    listings: list[AmazonListing] = Field(description="Its listings on Amazon.it, cheapest first")
+
+
 class Version(BaseModel):
     """One memory configuration of the phone on GSMArena, with its price on idealo.it; or the products whose
     configuration could not be told ("Other listings")."""
@@ -167,6 +184,9 @@ class Version(BaseModel):
     )
     source: bool | None = Field(None, description="True on the line holding the phone's cheapest product: the price")
     listings: list[Listing] | None = Field(None, description="Its products on idealo.it, cheapest first")
+    amazon: AmazonVersion | None = Field(
+        None, description="Its listings on Amazon.it, when it has any; the lines say nothing of Amazon.it otherwise"
+    )
 
 
 class Datasheet(BaseModel):
@@ -185,7 +205,8 @@ class Datasheet(BaseModel):
         None, description="The page on idealo.it of the product the price comes from; absent when there is none"
     )
     versions: list[Version] = Field(
-        default_factory=list, description="The phone's memory configurations, priced on idealo.it"
+        default_factory=list,
+        description="The phone's memory configurations, priced on idealo.it and, where it has listings, Amazon.it",
     )
     glance: list[Meter]
     catalogueSize: str

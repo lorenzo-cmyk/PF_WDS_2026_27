@@ -37,6 +37,11 @@ DATA_DIR = Path(env("PHONE_FINDER_DATA_DIR", str(DEFAULT_DATA_DIR))).expanduser(
 DEFAULT_PRICES_DIR = ROOT.parent / "Prices" / "data" / "parsed"
 PRICES_DIR = Path(env("PHONE_FINDER_PRICES_DIR", str(DEFAULT_PRICES_DIR))).expanduser()
 
+# Amazon.it prices, an extra beside idealo's: Prices' data/extra/amazon/parsed (products.jsonl and matches.jsonl, no
+# dated folders). Optional: without it the datasheets show idealo's prices alone.
+DEFAULT_AMAZON_DIR = ROOT.parent / "Prices" / "data" / "extra" / "amazon" / "parsed"
+AMAZON_DIR = Path(env("PHONE_FINDER_AMAZON_DIR", str(DEFAULT_AMAZON_DIR))).expanduser()
+
 PER_PAGE = 24
 
 # Filter scales shared with the frontend (src/shared/scales.json).

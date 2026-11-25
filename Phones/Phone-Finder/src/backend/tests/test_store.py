@@ -143,3 +143,32 @@ def test_idealo_offers_come_with_the_price(store, catalogue):
 def test_the_datasheets_table_holds_only_the_catalogues_phones(store, catalogue):
     assert store.query("select count(*) from datasheets").to_json()["rows"][0] == [len(catalogue.phones)]
     assert store.query("select count(*) from phones").to_json()["rows"][0] == [len(catalogue.phones)]
+
+
+def test_amazon_listings_are_a_table_of_their_own(amazon_store, amazon_catalogue):
+    rows = amazon_store.query(
+        "select slug, name, ram_gb, storage_gb, price_eur, seen, url from amazon_skus order by price_eur"
+    ).to_json()["rows"]
+    assert [r[0] for r in rows] == ["apple_iphone_17-14050"] * 2
+    assert rows[0][1:] == ["Apple iPhone 17 Nero", None, None, 899, "2026-11-24", "https://www.amazon.it/dp/B000000002"]
+    assert rows[1][2:5] == [8, 256, 949] or rows[1][2:5] == [8, 256, 949.0]
+    # the phone's price, and every sku's, stay idealo's: Amazon.it's 899 is in neither
+    low = amazon_store.query("select price_eur from phones where slug = 'apple_iphone_17-14050'").rows[0][0]
+    assert low == amazon_catalogue.by_slug["apple_iphone_17-14050"].price.amount != 899
+    assert (
+        amazon_store.query(
+            "select count(*) from skus where slug = 'apple_iphone_17-14050' and price_eur in (899, 949)"
+        ).rows[0][0]
+        == 0
+    )
+
+
+def test_the_schema_tells_the_assistant_about_amazon(store):
+    whole = store.schema()
+    assert "amazon_skus" in whole and "an extra beside idealo's" in whole
+    one = store.schema("amazon_skus")
+    assert "never phones.price_eur or skus.price_eur" in one and "seen DATE" in one and "no number of offers" in one
+
+
+def test_without_the_extra_the_table_is_there_and_empty(store):
+    assert store.query("select count(*) from amazon_skus").rows == [[0]]

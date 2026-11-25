@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:idealo-prices:amazon.product:1",
+  "$defs": {
+    "Display": {
+      "additionalProperties": false,
+      "description": "'6,3 pollici', 'Full HD', '120 Hz': the three display items of the description.",
+      "properties": {
+        "inches": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "resolution": {
+          "description": "as written: 'HD', 'Full HD', 'Quad HD', '4K'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "hz": {
+          "description": "refresh rate",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "title": "Display",
+      "type": "object"
+    },
+    "Price": {
+      "additionalProperties": false,
+      "description": "The price the scraper saw.",
+      "properties": {
+        "amount": {
+          "description": "euro",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "currency": {
+          "const": "EUR",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "title": "Price",
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "description": "'RAM 8 GB' / '256 GB' / '1 TB'.",
+      "properties": {
+        "amount": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "MB",
+            "GB",
+            "TB"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "unit"
+      ],
+      "title": "Size",
+      "type": "object"
+    },
+    "Specs": {
+      "additionalProperties": false,
+      "description": "What the title says about the phone. Sellers write these, and they are sometimes wrong.",
+      "properties": {
+        "display": {
+          "$ref": "#/$defs/Display",
+          "description": "the size only: '6,7\"' -> 6.7"
+        },
+        "ram": {
+          "$ref": "#/$defs/Size"
+        },
+        "storage": {
+          "$ref": "#/$defs/Size",
+          "description": "the title's, else the scraper's when the title gives none"
+        },
+        "battery_mah": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "title": "Specs",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One Amazon.it listing of the scraped catalogue.",
+  "properties": {
+    "_schema": {
+      "const": "amazon.product/1",
+      "type": "string"
+    },
+    "asin": {
+      "description": "Amazon's product id",
+      "pattern": "^[A-Z0-9]{10}$",
+      "type": "string"
+    },
+    "url": {
+      "pattern": "^https://www\\.amazon\\.it/dp/[A-Z0-9]{10}$",
+      "type": "string"
+    },
+    "title": {
+      "description": "the listing's title as the seller wrote it",
+      "minLength": 1,
+      "type": "string"
+    },
+    "brand": {
+      "description": "as the scraper read it, which is often not the maker: the title's first word ('Redmi', 'POCO', 'Note', 'Smartphone')",
+      "minLength": 1,
+      "type": "string"
+    },
+    "model": {
+      "description": "as the scraper read it",
+      "minLength": 1,
+      "type": "string"
+    },
+    "name": {
+      "description": "the phone's name as the title opens with it, without the description, the memory, the colour and the manufacturer's model code: what the matching compares",
+      "minLength": 1,
+      "type": "string"
+    },
+    "specs": {
+      "$ref": "#/$defs/Specs"
+    },
+    "price": {
+      "$ref": "#/$defs/Price"
+    },
+    "scraped_at": {
+      "description": "to the second",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|\\+00:00)$",
+      "type": "string"
+    },
+    "first_available": {
+      "description": "'Disponibile su Amazon.it a partire dal', when the scraper found it",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "discovery_query": {
+      "description": "the search that found the listing",
+      "minLength": 1,
+      "type": "string"
+    },
+    "dedup_key": {
+      "description": "the scraper's key: one listing per brand, model and storage",
+      "minLength": 1,
+      "type": "string"
+    },
+    "warnings": {
+      "description": "parser diagnostics (a field not read, figures that disagree)",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_schema",
+    "asin",
+    "url",
+    "title",
+    "brand",
+    "price",
+    "scraped_at",
+    "discovery_query",
+    "dedup_key"
+  ],
+  "title": "amazon.product/1",
+  "type": "object"
+}

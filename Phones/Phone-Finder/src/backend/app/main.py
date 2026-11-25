@@ -20,7 +20,7 @@ from pydantic import ValidationError
 from phonefinder import catalogue as C
 from phonefinder import config
 from phonefinder.agent import Assistant
-from phonefinder.config import DATA_DIR, PRICES_DIR
+from phonefinder.config import AMAZON_DIR, DATA_DIR, PRICES_DIR
 from phonefinder.store import DuckStore
 from phonefinder.stub import Script
 from phonefinder.turn import Turn
@@ -56,7 +56,7 @@ FORGOTTEN = (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    state["cat"] = C.load(DATA_DIR, PRICES_DIR)
+    state["cat"] = C.load(DATA_DIR, PRICES_DIR, AMAZON_DIR)
     state["assistant"] = None
     state["sessions"] = Sessions()
     state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)

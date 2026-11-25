@@ -31,7 +31,13 @@ def validate(docs: list[dict], model: type[BaseModel], label: str) -> tuple[list
     messages. -> (the documents as the model dumps them, in field order; error messages)."""
     valid, errors = [], []
     for doc in docs:
-        key = doc.get("id") or doc.get("idealo_id") or doc.get("file") or doc.get("key")
+        key = (
+            doc.get("id")
+            or doc.get("idealo_id")
+            or doc.get("asin")
+            or doc.get("file")
+            or doc.get("key")
+        )
         try:
             dumped = model.model_validate(doc).model_dump(by_alias=True, exclude_none=True)
         except ValidationError as error:

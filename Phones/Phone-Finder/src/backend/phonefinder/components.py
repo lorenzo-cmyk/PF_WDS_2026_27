@@ -18,7 +18,21 @@ from pydantic import BaseModel, Field
 
 from . import format as fmt
 from .datasheet import datasheet_groups
-from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, UiError, card_of, glance, price_group, search
+from .catalogue import (
+    PRICES_GROUP,
+    PRICES_GROUP_BOTH,
+    SCALES,
+    SORTS,
+    SWITCHES,
+    Catalogue,
+    Phone,
+    Query,
+    UiError,
+    card_of,
+    glance,
+    price_group,
+    search,
+)
 from .catalogue import versions as phone_versions
 
 RangeField = Literal["price", "battery", "screen", "weight"]
@@ -201,8 +215,9 @@ def combos_event(cat: Catalogue, slug: str) -> dict:
 
 
 def versions_event(cat: Catalogue, slug: str, storage_gb: float | None = None, ram_gb: float | None = None) -> dict:
-    """One phone's versions on idealo.it, as under the datasheet's price: every configuration, or the ones with the
-    memory asked for (and "Other listings", where it may be). Values from the catalogue, never from the model."""
+    """One phone's versions on idealo.it, and on Amazon.it where it has listings, as under the datasheet's price: every
+    configuration, or the ones with the memory asked for (and "Other listings", where it may be). Values from the
+    catalogue, never from the model."""
     ph = _phone(cat, slug)
     for name, size in (("storage_gb", storage_gb), ("ram_gb", ram_gb)):
         if size is not None and not (math.isfinite(size) and size > 0):
@@ -222,12 +237,16 @@ def versions_event(cat: Catalogue, slug: str, storage_gb: float | None = None, r
 
 
 def versions_summary(ev: dict) -> str:
-    """What the user was shown, for the model to quote: each line's price and each listing's."""
+    """What the user was shown, for the model to quote: each line's price and each listing's, in both shops."""
     parts = []
     for v in ev["versions"]:
         head = f"{v['label']}: " + (f"from {v['price']}, {v['detail']}" if "price" in v else v["detail"])
         items = "; ".join(f"{l['name']} {l['price']} ({l['offers']})" for l in v.get("listings") or [])
-        parts.append(head + (f" [{items}]" if items else ""))
+        text = head + (f" [{items}]" if items else "")
+        if "amazon" in v:
+            shops = "; ".join(f"{l['name']} {l['price']} ({l['seen']})" for l in v["amazon"]["listings"])
+            text += f" | Amazon.it: from {v['amazon']['price']}, {v['amazon']['detail']} [{shops}]"
+        parts.append(text)
     return "Shown to the user, " + ev["brand"] + " " + ev["name"] + ": " + " | ".join(parts)
 
 
@@ -240,7 +259,9 @@ def datasheet_rows(cat: Catalogue, slug: str, groups: list[str] | None = None) -
     )  # the prices first, as under the datasheet's price
     out = {}
     for g in every:
-        if want and g["title"].lower() not in want:
+        # the price group is asked for by either of its titles, whichever the phone's is
+        asked = g["title"].lower() in want or (g["title"] == PRICES_GROUP_BOTH and PRICES_GROUP.lower() in want)
+        if want and not asked:
             continue
         out[g["title"]] = {r["label"]: r["value"] for r in g.get("rows", [])}
     return {

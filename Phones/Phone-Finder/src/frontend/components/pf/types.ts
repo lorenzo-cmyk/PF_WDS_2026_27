@@ -232,6 +232,28 @@ export interface VersionListing {
   /** Its page on idealo.it, listing the offers: the line links there, in a new tab. */
   href?: string | null;
 }
+/**
+ * One Amazon.it listing of a configuration, as the seller titles it. An extra beside idealo's, which the design system
+ * does not have (the app's departure, see the README): the line shows the day it was scraped where idealo's shows offers.
+ */
+export interface AmazonListing {
+  /** The title as the seller wrote it: long, the line shows its first lines. */
+  name: string;
+  price: string;
+  /** "24 Nov 2026": the day it was scraped. */
+  seen: string;
+  /** Its page on amazon.it: the line links there, in a new tab. */
+  href: string;
+}
+/** The Amazon.it listings of a configuration. */
+export interface AmazonVersion {
+  /** The lowest price of its listings. */
+  price: string;
+  /** "2 listings on Amazon.it". */
+  detail: string;
+  /** Cheapest first: tapping the line shows them. */
+  listings: AmazonListing[];
+}
 /** One memory configuration of the phone, priced on idealo.it; or the listings whose configuration is unknown. */
 export interface PhoneVersion {
   /** "256 GB · 8 GB RAM", or "Other listings". */
@@ -244,6 +266,8 @@ export interface PhoneVersion {
   source?: boolean | null;
   /** Its products on idealo.it, cheapest first: tapping the line shows them. */
   listings?: VersionListing[] | null;
+  /** Its listings on Amazon.it, when the phone has any: a second price on the line, never the one above. */
+  amazon?: AmazonVersion | null;
 }
 export interface VersionsCardProps {
   brand: string;

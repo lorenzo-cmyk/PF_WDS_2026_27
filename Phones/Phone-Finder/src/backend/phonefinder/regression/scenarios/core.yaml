@@ -171,3 +171,14 @@
       slug: apple_iphone_17-14050
       sql: "select min(price_eur) from skus where slug = 'apple_iphone_17-14050' and storage_gb = 512"
     text_states_price: "select min(price_eur) from skus where slug = 'apple_iphone_17-14050' and storage_gb = 512"
+
+- id: amazon-version-price
+  description: Another shop's price of a configuration is told as that shop's, from the versions list, beside idealo's
+  turns: [{ say: "Is the iPhone 17 256GB cheaper on Amazon than on idealo?" }]
+  checks:
+    emitted: versions
+    versions_shown:
+      slug: apple_iphone_17-14050
+      sql: "select min(price_eur) from skus where slug = 'apple_iphone_17-14050' and storage_gb = 256"
+    text_contains_any: ["Amazon"]
+    text_states_price: "select min(price_eur) from amazon_skus where slug = 'apple_iphone_17-14050' and storage_gb = 256"
