@@ -123,8 +123,6 @@ export const SORTS = [
   { value: "released:desc", label: "Newest" },
   { value: "price:asc", label: "Price low to high" },
   { value: "price:desc", label: "Price high to low" },
-  { value: "battery:desc", label: "Battery" },
-  { value: "screen:desc", label: "Screen size" },
 ];
 
 function parseRange(s: string | null, d: Range): Range {
