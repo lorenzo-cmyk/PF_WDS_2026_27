@@ -29,7 +29,7 @@ _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
 SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery", "screen", "weight")}
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
-SWITCHES = ["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
+SWITCHES = ["5g", "nfc", "esim", "wireless", "jack", "card", "ip68", "oled"]
 NEW_DAYS = 90  # a phone is "new" for 90 days after its release
 
 
@@ -76,6 +76,7 @@ class Catalogue:
     by_slug: dict[str, Phone] = field(default_factory=dict)
     combos: dict[str, dict] = field(default_factory=dict)
     brands: list[str] = field(default_factory=list)
+    vendors: list[str] = field(default_factory=list)  # chipset vendors
     vocabulary: list[str] = field(default_factory=list)  # every word of brand and model names
 
 
@@ -102,6 +103,7 @@ def _facts(rec: dict, price: Price | None) -> dict:
     ratings = [r for i in g(rec, "body", "ingress") or [] for r in i["ratings"]]
     return {
         "brand": rec["brand"],
+        "vendor": fmt.VENDOR.get(v, v) if (v := g(rec, "platform", "chipset", 0, "vendor")) else None,
         "price": price.amount if price else None,
         "year": g(rec, "launch", "announced", "date", "year"),
         "screen": g(rec, "display", "size", "inches"),
@@ -120,6 +122,8 @@ def _facts(rec: dict, price: Price | None) -> dict:
         "card": any(c.get("present") is True for c in g(rec, "memory", "card_slot") or []),
         # IP68 or better: dust tight (6) and immersion (8 or 9).
         "ip68": any(len(r) >= 4 and r[2] == "6" and r[3] in "89" for r in ratings),
+        # OLED of any kind: AMOLED, Super AMOLED, LTPO OLED...
+        "oled": "OLED" in (g(rec, "display", "type", "technology") or "").upper(),
     }
 
 
@@ -162,6 +166,7 @@ def load(data_dir: Path, prices_dir: Path) -> Catalogue:
                 if slug in cat.by_slug and caps and slug not in cat.combos:
                     cat.combos[slug] = caps
     cat.brands = sorted({p.facts["brand"] for p in cat.phones}, key=str.lower)
+    cat.vendors = sorted({p.facts["vendor"] for p in cat.phones if p.facts["vendor"]}, key=str.lower)
     cat.vocabulary = sorted({w for p in cat.phones for w in re.findall(r"[a-z0-9+]+", p.search)})
     logger.info(
         "catalogue loaded from %s: %d phones with a price (of %d priced), %d brands, %d with network combos",
@@ -182,11 +187,13 @@ class Query:
     q: str = ""
     price: tuple[float | None, float | None] = (None, None)
     brand: list[str] = field(default_factory=list)
+    vendor: list[str] = field(default_factory=list)  # chipset vendor
     year: tuple[float | None, float | None] = (None, None)
     screen: tuple[float | None, float | None] = (None, None)
     weight: float | None = None  # at most
     battery: tuple[float | None, float | None] = (None, None)
     refresh: int | None = None
+    charging: int | None = None  # W, wired, at least
     ram: int | None = None
     storage: int | None = None
     features: list[str] = field(default_factory=list)
@@ -222,6 +229,9 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
     if q.brand:
         bs = set(q.brand)
         p["brand"] = lambda f: f["brand"] in bs
+    if q.vendor:
+        vs = set(q.vendor)
+        p["vendor"] = lambda f: f["vendor"] in vs
     if q.year != (None, None):
         p["year"] = lambda f, r=q.year: _in(f["year"], r)
     if q.screen != (None, None):
@@ -232,6 +242,8 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
         p["battery"] = lambda f, r=q.battery: _in(f["battery"], r)
     if q.refresh:
         p["refresh"] = lambda f, t=q.refresh: (f["refresh"] or 0) >= t
+    if q.charging:
+        p["charging"] = lambda f, t=q.charging: (f["charging"] or 0) >= t
     if q.ram:
         p["ram"] = lambda f, t=q.ram: (f["ram"] or 0) >= t
     if q.storage:
@@ -340,6 +352,14 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
         counts[p.facts["brand"]] += 1
     facets["brand"] = sorted(
         ({"value": b, "label": b, "count": c} for b, c in counts.items()),
+        key=lambda o: (-o["count"], o["label"].lower()),
+    )
+    counts_v: dict[str, int] = {v: 0 for v in cat.vendors}
+    for p in base("vendor"):
+        if p.facts["vendor"]:
+            counts_v[p.facts["vendor"]] += 1
+    facets["vendor"] = sorted(
+        ({"value": v, "label": v, "count": c} for v, c in counts_v.items()),
         key=lambda o: (-o["count"], o["label"].lower()),
     )
     for key, steps in THRESHOLDS.items():

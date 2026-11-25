@@ -360,6 +360,11 @@ export interface components {
             /** Brand */
             brand: components["schemas"]["FacetOption"][];
             /**
+             * Vendor
+             * @description Chipset vendors
+             */
+            vendor: components["schemas"]["FacetOption"][];
+            /**
              * Ram
              * @description Phones with at least this much, by threshold ("8": 1200)
              */
@@ -372,6 +377,10 @@ export interface components {
             };
             /** Refresh */
             refresh: {
+                [key: string]: number;
+            };
+            /** Charging */
+            charging: {
                 [key: string]: number;
             };
             /**
@@ -606,11 +615,13 @@ export interface operations {
                 q?: string;
                 price?: string | null;
                 brand?: string | null;
+                chip?: string | null;
                 year?: string | null;
                 screen?: string | null;
                 weight?: string | null;
                 battery?: string | null;
                 refresh?: string | null;
+                charging?: string | null;
                 ram?: string | null;
                 storage?: string | null;
                 f?: string | null;

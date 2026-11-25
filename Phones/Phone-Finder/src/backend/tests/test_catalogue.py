@@ -3,6 +3,7 @@
 import copy
 from dataclasses import replace
 import re
+from urllib.parse import unquote
 
 import pytest
 
@@ -34,6 +35,24 @@ def test_filters_narrow_the_results(catalogue):
         if 100 <= (p.facts["price"] or -1) <= 300 and p.facts["5g"] and (p.facts["battery"] or 0) >= 5000
     ]
     assert r["total"] == len(want) > 0
+
+
+def test_charging_chipset_and_oled_filters(catalogue):
+    r = C.search(catalogue, C.Query(charging=65), with_items=False)
+    assert r["total"] == sum(1 for p in catalogue.phones if (p.facts["charging"] or 0) >= 65) > 0
+    # Each threshold counts the phones with at least that many watts, on the other filters in force.
+    assert r["facets"]["charging"] == {
+        str(t): sum(1 for p in catalogue.phones if (p.facts["charging"] or 0) >= t) for t in C.THRESHOLDS["charging"]
+    }
+    vendor = catalogue.vendors[0]
+    r = C.search(catalogue, C.Query(vendor=[vendor]), with_items=False)
+    assert r["total"] == sum(1 for p in catalogue.phones if p.facts["vendor"] == vendor) > 0
+    counts = {o["value"]: o["count"] for o in r["facets"]["vendor"]}
+    assert counts[vendor] == r["total"] and sum(counts.values()) <= len(catalogue.phones)
+    r = C.search(catalogue, C.Query(features=["oled"]), with_items=False)
+    assert r["total"] == sum(1 for p in catalogue.phones if p.facts["oled"]) > 0
+    assert r["facets"]["features"]["oled"] == r["total"]
+    assert all("OLED" in (p.rec["display"]["type"]["technology"]).upper() for p in catalogue.phones if p.facts["oled"])
 
 
 def test_facets_ignore_their_own_filter(catalogue):
@@ -133,18 +152,25 @@ def test_query_href_keeps_every_filter(catalogue):
         ram=8,
         storage=256,
         refresh=120,
-        features=["5g"],
+        charging=45,
+        vendor=["Qualcomm", "MediaTek"],
+        features=["5g", "oled"],
         battery=(4000, None),
     )
     href = query_href(q)
-    assert href == ("/?q=galaxy&brand=Samsung&year=2025-&battery=4000-&refresh=120&ram=8&storage=256&f=5g")
-    params = dict(x.split("=", 1) for x in href[2:].split("&"))
+    assert href == (
+        "/?q=galaxy&brand=Samsung&year=2025-&battery=4000-&chip=Qualcomm%2CMediaTek"
+        "&refresh=120&charging=45&ram=8&storage=256&f=5g%2Coled"
+    )
+    params = {k: unquote(v) for k, v in (x.split("=", 1) for x in href[2:].split("&"))}
     back = C.Query(
         q=params["q"],
         brand=params["brand"].split(","),
         year=C.parse_range(params["year"]),
         battery=C.parse_range(params["battery"]),
         refresh=int(params["refresh"]),
+        charging=int(params["charging"]),
+        vendor=params["chip"].split(","),
         ram=int(params["ram"]),
         storage=int(params["storage"]),
         features=params["f"].split(","),

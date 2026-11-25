@@ -15,11 +15,13 @@ export function facets(over: Partial<Facets> = {}): Facets {
       label: b,
       count: 40 - i,
     })),
+    vendor: ["Qualcomm", "MediaTek", "Unisoc"].map((v, i) => ({ value: v, label: v, count: 30 - i })),
+    charging: { "30": 70, "65": 20 },
     ram: { "4": 100, "8": 80 },
     storage: { "128": 90 },
     refresh: { "90": 50, "120": 30 },
     features: { wireless: 10, nfc: 40, "5g": 60 },
-    missing: { price: 3, year: 1, screen: 2, weight: 2, refresh: 1, battery: 1, ram: 1, storage: 1 },
+    missing: { price: 3, year: 1, screen: 2, weight: 2, refresh: 1, charging: 1, battery: 1, ram: 1, storage: 1 },
     ...over,
   };
 }

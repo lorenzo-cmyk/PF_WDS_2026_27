@@ -72,6 +72,22 @@
       }
      },
      {
+      "name": "chip",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Chip"
+      }
+     },
+     {
       "name": "year",
       "in": "query",
       "required": false,
@@ -149,6 +165,22 @@
         }
        ],
        "title": "Refresh"
+      }
+     },
+     {
+      "name": "charging",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Charging"
       }
      },
      {
@@ -1032,6 +1064,14 @@
       "type": "array",
       "title": "Brand"
      },
+     "vendor": {
+      "items": {
+       "$ref": "#/components/schemas/FacetOption"
+      },
+      "type": "array",
+      "title": "Vendor",
+      "description": "Chipset vendors"
+     },
      "ram": {
       "additionalProperties": {
        "type": "integer"
@@ -1053,6 +1093,13 @@
       },
       "type": "object",
       "title": "Refresh"
+     },
+     "charging": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Charging"
      },
      "features": {
       "additionalProperties": {
@@ -1078,9 +1125,11 @@
      "screen",
      "weight",
      "brand",
+     "vendor",
      "ram",
      "storage",
      "refresh",
+     "charging",
      "features",
      "missing"
     ],

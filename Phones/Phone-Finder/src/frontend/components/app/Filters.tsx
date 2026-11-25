@@ -1,6 +1,6 @@
 "use client";
 // All catalogue filters as a structured panel, sections in the fixed order of the brand book:
-// Price, Brand, Announced, Size and display, Battery, Memory, Features. Counts and histograms
+// Price, Brand, Announced, Size and display, Battery, Memory, Chipset, Features. Counts and histograms
 // come from the backend, computed on the catalogue with every other filter in force.
 import {
   CheckboxList,
@@ -121,7 +121,7 @@ export function FilterBody({ value: f, facets, onChange, compact, title }: Props
       <FilterSection
         title="Battery"
         summary={s.battery}
-        onReset={() => set({ battery: DEFAULTS.battery, f: f.f.filter((x) => x !== "wireless") })}
+        onReset={() => set({ battery: DEFAULTS.battery, charging: "any", f: f.f.filter((x) => x !== "wireless") })}
         defaultOpen={open}
       >
         <FilterField note={batterySet ? hidden(miss?.battery, "a listed battery", "a battery range is set") : null}>
@@ -130,6 +130,17 @@ export function FilterBody({ value: f, facets, onChange, compact, title }: Props
             value={f.battery}
             onChange={(battery) => set({ battery })}
             histogram={facets?.battery.bins}
+          />
+        </FilterField>
+        <FilterField
+          label="Wired charging, at least"
+          note={f.charging !== "any" ? hidden(miss?.charging, "a listed charging speed", "a minimum is set") : null}
+        >
+          <SegmentedControl
+            label="Wired charging"
+            value={f.charging}
+            onChange={(charging) => set({ charging })}
+            options={seg("Charging", facets?.charging, "W")}
           />
         </FilterField>
         <Switch
@@ -172,6 +183,9 @@ export function FilterBody({ value: f, facets, onChange, compact, title }: Props
             options={seg("Storage", facets?.storage, "GB")}
           />
         </FilterField>
+      </FilterSection>
+      <FilterSection title="Chipset" summary={s.chip} onReset={() => set({ chip: [] })} defaultOpen={open}>
+        <CheckboxList options={facets?.vendor || []} value={f.chip} onChange={(chip) => set({ chip })} />
       </FilterSection>
       <FilterSection
         title="Features"

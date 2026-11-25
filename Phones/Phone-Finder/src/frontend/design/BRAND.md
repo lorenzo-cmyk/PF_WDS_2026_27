@@ -64,7 +64,7 @@ Filters are structured controls, never chips. Each spec gets the control that fi
 - **Thresholds** (`SegmentedControl`, "at least"): RAM, storage, refresh rate.
 - **Yes/don't care** (`Switch`): 5G, NFC, eSIM, wireless charging, 3.5 mm jack, memory card slot, IP68.
 
-They live in `FilterSection`s in a fixed order: Price, Brand, Announced, Size and display, Battery, Memory, Features. Each section header shows what is set ("€200–€400"), so collapsed sections hide nothing. Every count and histogram is computed from the dataset and reflects the other filters in force. Sort: Newest, Price low to high, Price high to low, Battery, Screen size; phones without the sorted value go last. Search matches brand and model name.
+They live in `FilterSection`s in a fixed order: Price, Brand, Announced, Size and display, Battery (capacity, wired charging at least 30 / 45 / 65 / 100 W, wireless charging), Memory, Chipset (the maker: Qualcomm, MediaTek, Unisoc…), Features (5G, NFC, eSIM, headphone jack, card slot, IP68 or better, OLED display). Each section header shows what is set ("€200–€400"), so collapsed sections hide nothing. Every count and histogram is computed from the dataset and reflects the other filters in force. Sort: Newest, Price low to high, Price high to low, Battery, Screen size; phones without the sorted value go last. Search matches brand and model name.
 
 ## Keyboard and focus
 

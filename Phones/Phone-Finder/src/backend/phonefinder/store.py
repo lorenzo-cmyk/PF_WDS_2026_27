@@ -54,7 +54,7 @@ phones: one row per phone (the catalogue). Prefer it for anything on the list be
   charging_w DOUBLE    wired charging, watts
   ram_gb, storage_gb   the largest configuration the phone comes in, not the one a price is for (skus has each
                        product's)
-  has_5g, nfc, esim, wireless_charging, headphone_jack, card_slot, ip68  BOOLEAN
+  has_5g, nfc, esim, wireless_charging, headphone_jack, card_slot, ip68, oled  BOOLEAN (oled: any OLED display)
   chipset VARCHAR      vendor and name
   os VARCHAR
 NULL always means "not listed in our data": never treat it as zero or "no".
@@ -164,7 +164,7 @@ class DuckStore:
             status VARCHAR, price_eur DOUBLE, idealo_offers INTEGER, screen_in DOUBLE, weight_g DOUBLE, battery_mah INTEGER,
             refresh_hz INTEGER, charging_w DOUBLE, ram_gb INTEGER, storage_gb INTEGER,
             has_5g BOOLEAN, nfc BOOLEAN, esim BOOLEAN, wireless_charging BOOLEAN,
-            headphone_jack BOOLEAN, card_slot BOOLEAN, ip68 BOOLEAN, chipset VARCHAR, os VARCHAR)""")
+            headphone_jack BOOLEAN, card_slot BOOLEAN, ip68 BOOLEAN, oled BOOLEAN, chipset VARCHAR, os VARCHAR)""")
         rows = []
         for ph in self.catalogue.phones:
             r, f = ph.rec, ph.facts
@@ -196,11 +196,12 @@ class DuckStore:
                     f["jack"],
                     f["card"],
                     f["ip68"],
+                    f["oled"],
                     chip,
                     " ".join(x for x in (os_.get("name"), os_.get("version")) if x) if os_ else None,
                 )
             )
-        con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 25) + ")", rows)
+        con.executemany("INSERT INTO phones VALUES (" + ",".join("?" * 26) + ")", rows)
 
     def _build_skus(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute(
