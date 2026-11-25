@@ -10,16 +10,8 @@ import pytest
 
 from src.common.errors import InputError
 from src.matching import cli
-from tests.matching.fixtures import listing, product, write_jsonl
+from tests.matching.fixtures import product, write_acme_datasheets, write_jsonl
 
-CHIPSET = {"name": "Alpha 1"}
-SPECS = {
-    "display": {"inches": 6.5},
-    "battery": {"mah": 5000},
-    "chipset": CHIPSET,
-    "primary_camera": {"mp": 50},
-}
-GB8, GB256 = {"amount": 8, "unit": "GB"}, {"amount": 256, "unit": "GB"}
 PRODUCTS = [
     product("Acme Phone 1 256GB", pid=100),
     product("Acme Phone 1", pid=101),
@@ -36,22 +28,7 @@ def env_fixture(monkeypatch, tmp_path):
     parsed = tmp_path / "parsed" / "2026-11-20"
     parsed.mkdir(parents=True)
     write_jsonl(parsed / "products.jsonl", PRODUCTS)
-    sheets = tmp_path / "Datasheets"
-    sheets.mkdir()
-    write_jsonl(
-        sheets / "devices.jsonl",
-        [
-            listing(1, "Acme Phone 1", **SPECS),
-            listing(2, "Acme Zed One", **SPECS),
-            listing(3, "Acme Zed Two", **SPECS),
-            listing(4, "Acme Phone 6", **SPECS),
-        ],
-    )
-    # the memory configurations come from the datasheet alone
-    write_jsonl(
-        sheets / "datasheets.jsonl",
-        [{"slug": "acme_phone_1-1", "memory": {"internal": [{"ram": GB8, "storage": GB256}]}}],
-    )
+    write_acme_datasheets(tmp_path / "Datasheets")
     monkeypatch.setattr(cli, "PARSED_DIR", tmp_path / "parsed")
     monkeypatch.setattr(cli, "ROOT", tmp_path)
     return tmp_path
@@ -231,16 +208,6 @@ def test_missing_inputs_are_said_not_a_traceback(env):
         run(env, "--snapshot", "2000-01-01")
     with pytest.raises(SystemExit, match="no devices.jsonl"):
         cli.main(["--datasheets", str(env / "nowhere"), "--overrides", str(env / "o.tsv")])
-
-
-def test_the_tables_memory_cell():
-    memory_cell = cli._memory_cell  # pylint: disable=protected-access
-    assert memory_cell({"ram_gb": 8, "storage_gb": 1024}) == "8/1024 GB"
-    assert memory_cell({"storage_gb": 0.5}) == "512 MB" and memory_cell(None) == ""
-    assert (
-        memory_cell({"storage_gb": 0.00390625}) == "4 MB"
-    )  # GSMArena's '4 MB', not '0.00390625 GB'
-    assert memory_cell({"ram_gb": 0.5, "storage_gb": 4}) == "512 MB/4 GB"
 
 
 def test_report_has_no_trailing_separator_without_absent_brands(capsys):

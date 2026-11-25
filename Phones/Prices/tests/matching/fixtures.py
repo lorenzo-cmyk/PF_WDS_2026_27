@@ -94,3 +94,32 @@ def listing(
 
 def write_jsonl(path: Path, docs: list[dict]) -> None:
     path.write_text("".join(json.dumps(d) + "\n" for d in docs), encoding="utf-8")
+
+
+CHIPSET = {"name": "Alpha 1"}
+SPECS = {
+    "display": {"inches": 6.5},
+    "battery": {"mah": 5000},
+    "chipset": CHIPSET,
+    "primary_camera": {"mp": 50},
+}
+GB8, GB256 = {"amount": 8, "unit": "GB"}, {"amount": 256, "unit": "GB"}
+
+
+def write_acme_datasheets(directory: Path) -> None:
+    """A Datasheets folder of four Acme phones, only the first with a datasheet (8/256 GB)."""
+    directory.mkdir()
+    write_jsonl(
+        directory / "devices.jsonl",
+        [
+            listing(1, "Acme Phone 1", **SPECS),
+            listing(2, "Acme Zed One", **SPECS),
+            listing(3, "Acme Zed Two", **SPECS),
+            listing(4, "Acme Phone 6", **SPECS),
+        ],
+    )
+    # the memory configurations come from the datasheet alone
+    write_jsonl(
+        directory / "datasheets.jsonl",
+        [{"slug": "acme_phone_1-1", "memory": {"internal": [{"ram": GB8, "storage": GB256}]}}],
+    )

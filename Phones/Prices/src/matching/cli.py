@@ -21,8 +21,6 @@ written). Products that are ambiguous or unmatched do not change it: that is the
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import json
 import logging
 import sys
@@ -31,11 +29,12 @@ from pathlib import Path
 
 from ..common.documents import prune, report_validation, validate as validate_documents
 from ..common.errors import InputError
-from ..common.files import newest_folder, write_all
+from ..common.files import jsonl, newest_folder, write_all
 from ..common.logs import configure_logging
-from ..common.paths import PARSED_DIR, ROOT
+from ..common.paths import DATASHEETS_DIR, PARSED_DIR, ROOT
+from ..common.tables import as_csv, cell
+from .documents import about, decided, identity, phone_columns
 from .match import Decision, Matcher
-from .memory import as_doc, configuration
 from .models import DOCUMENTS
 from .overrides import Override, OverridesError, load_overrides
 from .pool import Device, load_pool
@@ -43,37 +42,10 @@ from .score import Candidate
 
 logger = logging.getLogger(__name__)
 
-DATASHEETS_DIR = ROOT.parent / "Datasheets" / "data" / "parsed"
 OVERRIDES_FILE = ROOT / "overrides.tsv"
 SCHEMA = "idealo.match/1"
+SIDE = "idealo"  # the key of what the product says in a fact
 REVIEW_FROM = 1.0  # an unmatched product is reviewed when its best phone scored at least this
-
-
-def _facts(candidate: Candidate) -> list[dict]:
-    return [
-        {"name": f.name, "idealo": f.idealo, "gsmarena": f.gsmarena, "agrees": f.agrees}
-        for f in candidate.facts
-    ]
-
-
-def _summary(candidate: Candidate) -> dict:
-    device = candidate.device
-    return {
-        "gsmarena_id": device.gsmarena_id,
-        "slug": device.slug,
-        "name": device.full_name,
-        "score": candidate.score,
-    }
-
-
-def _about(candidate: Candidate) -> dict:
-    """The figures of the candidate a decision rests on."""
-    return {
-        "score": candidate.score,
-        "left_over": candidate.left_over,
-        "missing": candidate.missing,
-        "facts": _facts(candidate),
-    }
 
 
 def match_doc(snapshot: str, product: dict, decision: Decision) -> dict:
@@ -87,29 +59,8 @@ def match_doc(snapshot: str, product: dict, decision: Decision) -> dict:
         "status": decision.status,
         "method": "algorithm",
     }
-    best = decision.best
-    if best:
-        doc.update(_about(best))
-        doc["margin"] = None if decision.margin is None else round(decision.margin, 3)
-    if decision.status == "matched":
-        doc.update(_identity(best.device, product))
-        doc["confidence"] = decision.confidence
-        doc["candidates"] = [_summary(c) for c in decision.others]
-    else:
-        everyone = ([best] if best else []) + decision.others
-        doc["candidates"] = [_summary(c) for c in everyone]
-        if decision.status == "unmatched":
-            doc["reason"] = "low_score" if everyone else "no_candidate"
+    doc.update(decided(decision, product, SIDE))
     return doc
-
-
-def _identity(device: Device, product: dict) -> dict:
-    return {
-        "gsmarena_id": device.gsmarena_id,
-        "slug": device.slug,
-        "gsmarena_name": device.full_name,
-        "memory": as_doc(configuration(product, device)),
-    }
 
 
 def override_doc(
@@ -131,8 +82,8 @@ def override_doc(
         "note": override.note or None,
     }
     if device and scored:
-        doc.update(_identity(device, product))
-        doc.update(_about(scored))
+        doc.update(identity(device, product))
+        doc.update(about(scored, SIDE))
     return doc
 
 
@@ -194,59 +145,24 @@ CSV_COLUMNS = [
 ]  # fmt: skip
 
 
-def _cell(text: str) -> str:
-    """A text cell a spreadsheet will not take for a formula ('=', '+', '-', '@' open one)."""
-    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
-
-
-def _size_cell(gb: float) -> str:
-    """256 -> '256 GB', 0.5 -> '512 MB', 0.00390625 -> '4 MB'."""
-    return f"{gb:g} GB" if gb >= 1 else f"{gb * 1024:g} MB"
-
-
-def _memory_cell(memory: dict | None) -> str:
-    """'8/256 GB' (RAM / storage), '512 MB/4 GB' when a size is under 1 GB, '4 MB' (storage
-    alone)."""
-    if not memory:
-        return ""
-    storage = memory["storage_gb"]
-    if "ram_gb" not in memory:
-        return _size_cell(storage)
-    ram = memory["ram_gb"]
-    if ram >= 1 and storage >= 1:
-        return f"{ram:g}/{storage:g} GB"
-    return f"{_size_cell(ram)}/{_size_cell(storage)}"
-
-
 def table(docs: list[dict], products: list[dict]) -> str:
     """matches.csv: one row per product, the idealo side next to the phone it was matched to."""
     by_id = {p["id"]: p for p in products}
-    out = io.StringIO()
-    writer = csv.DictWriter(out, CSV_COLUMNS, lineterminator="\n")
-    writer.writeheader()
-    for doc in docs:
-        product = by_id[doc["idealo_id"]]
-        slug = doc.get("slug")
-        writer.writerow(
-            {
-                "idealo_id": doc["idealo_id"],
-                "idealo_name": _cell(doc["name"]),
-                "idealo_brand": _cell(doc["brand"]),
-                "idealo_url": product.get("url", ""),
-                "price_eur": product["price"]["amount"],
-                "status": doc["status"],
-                "method": doc["method"],
-                "confidence": doc.get("confidence", ""),
-                "score": doc.get("score", ""),
-                "gsmarena_id": doc.get("gsmarena_id", ""),
-                "gsmarena_name": _cell(doc.get("gsmarena_name", "")),
-                "gsmarena_memory": _memory_cell(doc.get("memory")),
-                "gsmarena_url": f"https://www.gsmarena.com/{slug}.php" if slug else "",
-                "reason": doc.get("reason", ""),
-                "note": _cell(doc.get("note", "")),
-            }
-        )
-    return out.getvalue()
+    return as_csv(CSV_COLUMNS, (_row(doc, by_id[doc["idealo_id"]]) for doc in docs))
+
+
+def _row(doc: dict, product: dict) -> dict:
+    return {
+        "idealo_id": doc["idealo_id"],
+        "idealo_name": cell(doc["name"]),
+        "idealo_brand": cell(doc["brand"]),
+        "idealo_url": product.get("url", ""),
+        "price_eur": product["price"]["amount"],
+        "status": doc["status"],
+        "method": doc["method"],
+        "note": cell(doc.get("note", "")),
+        **phone_columns(doc),
+    }
 
 
 def write(docs: list[dict], review: list[str], directory: Path, csv_text: str = "") -> None:
@@ -254,8 +170,7 @@ def write(docs: list[dict], review: list[str], directory: Path, csv_text: str = 
     directory.mkdir(parents=True, exist_ok=True)
     write_all(
         {
-            directory
-            / "matches.jsonl": "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in docs),
+            directory / "matches.jsonl": jsonl(docs),
             directory / "review.tsv": "\n".join(review) + "\n",
             directory / "matches.csv": csv_text,
         }

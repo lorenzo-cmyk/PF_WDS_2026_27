@@ -7,8 +7,9 @@ import copy
 import pytest
 from pydantic import ValidationError
 
-from src.matching.models import DOCUMENTS as MATCH_DOCUMENTS
 from src import schemas
+from src.amazon.models import DOCUMENTS as AMAZON_DOCUMENTS
+from src.matching.models import DOCUMENTS as MATCH_DOCUMENTS
 from src.parsers.models import DOCUMENTS, Product
 
 PRODUCT = {
@@ -71,7 +72,8 @@ def test_an_invalid_product(changes):
 def test_every_document_has_a_schema_file_that_is_up_to_date():
     files = schemas.schema_files()
     assert {path.name for path in files} == {
-        f"{name}.schema.json" for name, _ in (*DOCUMENTS.values(), *MATCH_DOCUMENTS.values())
+        f"{name}.schema.json"
+        for name, _ in (*DOCUMENTS.values(), *MATCH_DOCUMENTS.values(), *AMAZON_DOCUMENTS.values())
     }
     for path, content in files.items():
         assert path.read_text(encoding="utf-8") == content, f"{path.name}: run src.schemas"
@@ -85,7 +87,7 @@ def test_schemas_main_check_and_write(monkeypatch, tmp_path, capsys):
     assert "out of date" in capsys.readouterr().out
     monkeypatch.setattr("sys.argv", ["schemas"])
     assert schemas.main() == 0
-    assert len(list((tmp_path / "schema").glob("*.json"))) == 4
+    assert len(list((tmp_path / "schema").glob("*.json"))) == 6
     monkeypatch.setattr("sys.argv", ["schemas", "--check"])
     assert schemas.main() == 0
 
