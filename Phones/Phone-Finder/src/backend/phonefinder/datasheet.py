@@ -4,7 +4,7 @@ The small formatters it builds on (numbers, dates, scopes) are in format.py."""
 
 from __future__ import annotations
 
-from .format import CORES, STATUS, cap, chipset_long, date_long, g, item, items, lines, num, scoped, size_text
+from .format import CORES, STATUS, cap, chipset_long, date_long, item, items, lines, num, scoped, size_text
 
 
 def _bandset(b: dict, sep: str) -> str:
@@ -112,17 +112,6 @@ def _presence(p: dict | None) -> str | None:
     if p.get("detail"):
         s += f" ({p['detail']})"
     return s
-
-
-def _euros(amounts: list[dict] | None) -> str | None:
-    """The EUR amounts only: prices in other currencies are not shown (the catalogue is priced in euros)."""
-    out = []
-    for m in amounts or []:
-        if m["currency"] != "EUR":
-            continue
-        amount = num(m["amount"], 2) if not float(m["amount"]).is_integer() else num(m["amount"])
-        out.append(f"About €{amount}" if m.get("approximate") else f"€{amount}")
-    return " / ".join(out) or None
 
 
 def _sar(s: dict | None) -> str | None:
@@ -582,7 +571,6 @@ def datasheet_groups(rec: dict) -> list[dict]:
             ("Models", ", ".join(mi["models"]) if mi.get("models") else None),
             ("SAR (US)", _sar(mi.get("sar_us"))),
             ("SAR (EU)", _sar(mi.get("sar_eu"))),
-            ("Price", _euros(g(mi, "price", "amounts"))),
         ],
     )
 

@@ -414,57 +414,44 @@ def _share(values: list[float], v: float, below: bool) -> int:
     return round(100 * n / len(values)) if values else 0
 
 
-def glance(cat: Catalogue, ph: Phone) -> list[dict]:
-    """At a glance: price, battery, screen, weight placed against the whole catalogue."""
-    out = []
+# Track ends of the meters whose spec has no slider scale of its own.
+METER_RANGES = {"charging": (0, 120), "ram": (0, 16)}
+# At a glance, in order: three meters, or six when the phone has the values for them, never a row of four or five.
+GLANCE = (
+    # fact, label, words for "below, above", what a phone needs to be counted
+    ("price", "Price", ("Cheaper than", "More expensive than"), "a € price"),
+    ("battery", "Battery", ("Smaller battery than", "Bigger battery than"), "a listed battery"),
+    ("screen", "Screen", ("Smaller screen than", "Bigger screen than"), "a listed screen"),
+    ("weight", "Weight", ("Lighter than", "Heavier than"), "a listed weight"),
+    ("charging", "Charging", ("Slower wired charging than", "Faster wired charging than"), "a listed charging speed"),
+    ("ram", "RAM", ("Less RAM than", "More RAM than"), "listed RAM"),
+)
 
-    def meter(key: str, label: str, value: str, words: tuple[str, str], population: str):
+
+def glance(cat: Catalogue, ph: Phone) -> list[dict]:
+    """At a glance: the phone's price, battery, screen, weight, wired charging and RAM placed against the whole
+    catalogue. Three meters, or six when the phone has all six values (the page lays them out three to a row);
+    with fewer than three values there is no glance."""
+    out = []
+    for key, label, words, need in GLANCE:
         v = ph.facts[key]
-        if v is None:
-            return
+        if not v:
+            continue
         vals = [p.facts[key] for p in cat.phones if p.facts[key] is not None]
-        stops = SCALES[key]
-        lo, hi = stops[0], stops[-1]
+        lo, hi = METER_RANGES.get(key) or (SCALES[key][0], SCALES[key][-1])
         nb = 24
         bins = [0] * nb
         for x in vals:
             bins[min(nb - 1, max(0, int((min(max(x, lo), hi) - lo) / (hi - lo) * nb)))] += 1
         less, more = _share(vals, v, True), _share(vals, v, False)
+        population = (
+            "phones" if len(vals) == len(cat.phones) and key != "price" else f"the {len(vals):,} phones with {need}"
+        )
         # State the larger share, in the direction that reads as a fact.
         sentence = f"{words[0]} {more}% of {population}" if more >= less else f"{words[1]} {less}% of {population}"
-        out.append({"label": label, "value": value, "at": v, "min": lo, "max": hi, "bins": bins, "sentence": sentence})
-
-    priced = sum(1 for p in cat.phones if p.facts["price"] is not None)
-    weighed = sum(1 for p in cat.phones if p.facts["weight"] is not None)
-    with_bat = sum(1 for p in cat.phones if p.facts["battery"] is not None)
-    f = ph.facts
-    if f["price"] is not None:
-        meter(
-            "price",
-            "Price",
-            fmt.eur(f["price"]),
-            ("Cheaper than", "More expensive than"),
-            f"the {priced:,} phones with a € price",
-        )
-    if f["battery"]:
-        meter(
-            "battery",
-            "Battery",
-            f"{fmt.num(f['battery'])} mAh",
-            ("Smaller battery than", "Bigger battery than"),
-            "phones" if with_bat == len(cat.phones) else f"the {with_bat:,} phones with a listed battery",
-        )
-    if f["screen"]:
-        meter("screen", "Screen", f'{fmt.num(f["screen"])}"', ("Smaller screen than", "Bigger screen than"), "phones")
-    if f["weight"]:
-        meter(
-            "weight",
-            "Weight",
-            f"{fmt.num(f['weight'])} g",
-            ("Lighter than", "Heavier than"),
-            "phones" if weighed == len(cat.phones) else f"the {weighed:,} phones with a listed weight",
-        )
-    return out
+        text = fmt.eur(v) if key == "price" else ph.cells[key]
+        out.append({"label": label, "value": text, "at": v, "min": lo, "max": hi, "bins": bins, "sentence": sentence})
+    return out[:6] if len(out) >= 6 else out[:3] if len(out) >= 3 else []
 
 
 def price_note(ph: Phone) -> str | None:

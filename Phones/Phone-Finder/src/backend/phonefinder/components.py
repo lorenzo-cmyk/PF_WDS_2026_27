@@ -36,7 +36,9 @@ class Filters(BaseModel):
     brands: list[str] | None = None
     chipset_vendors: list[str] | None = Field(
         None,
-        description="Chipset makers: Qualcomm, MediaTek, Unisoc, Google Tensor, Samsung Exynos, Apple Silicon, Huawei Kirin",
+        description=(
+            "Chipset makers: Qualcomm, MediaTek, Unisoc, Google Tensor, Samsung Exynos, Apple Silicon, " "Huawei Kirin"
+        ),
     )
     year_min: int | None = None
     year_max: int | None = None
