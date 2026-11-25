@@ -30,6 +30,8 @@ SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery"
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
 SWITCHES = ["5g", "nfc", "esim", "wireless", "jack", "card", "ip68", "oled"]
+# The chipset filter's names for the datasheets' chipset vendors (the others, Qualcomm, MediaTek, Unisoc, stay).
+CHIP_MAKERS = {"Google": "Google Tensor", "Exynos": "Samsung Exynos", "Apple": "Apple Silicon", "Kirin": "Huawei Kirin"}
 NEW_DAYS = 90  # a phone is "new" for 90 days after its release
 
 
@@ -94,6 +96,13 @@ def matches(ph: "Phone", words: list[str]) -> bool:
     )
 
 
+def _chip_maker(rec: dict) -> str | None:
+    """The chipset filter's name for the phone's chipset vendor: "Qualcomm", "Samsung Exynos", "Apple Silicon"..."""
+    v = fmt.g(rec, "platform", "chipset", 0, "vendor")
+    v = fmt.VENDOR.get(v, v)
+    return CHIP_MAKERS.get(v, v) if v else None
+
+
 def _facts(rec: dict, price: Price | None) -> dict:
     g = fmt.g
     internal = g(rec, "memory", "internal") or []
@@ -103,7 +112,7 @@ def _facts(rec: dict, price: Price | None) -> dict:
     ratings = [r for i in g(rec, "body", "ingress") or [] for r in i["ratings"]]
     return {
         "brand": rec["brand"],
-        "vendor": fmt.VENDOR.get(v, v) if (v := g(rec, "platform", "chipset", 0, "vendor")) else None,
+        "vendor": _chip_maker(rec),
         "price": price.amount if price else None,
         "year": g(rec, "launch", "announced", "date", "year"),
         "screen": g(rec, "display", "size", "inches"),

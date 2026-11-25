@@ -49,6 +49,17 @@ def test_charging_chipset_and_oled_filters(catalogue):
     assert r["total"] == sum(1 for p in catalogue.phones if p.facts["vendor"] == vendor) > 0
     counts = {o["value"]: o["count"] for o in r["facets"]["vendor"]}
     assert counts[vendor] == r["total"] and sum(counts.values()) <= len(catalogue.phones)
+    # Names as a buyer knows them: Samsung Exynos, not Exynos.
+    assert set(catalogue.vendors) <= {
+        "Qualcomm",
+        "MediaTek",
+        "Unisoc",
+        "Google Tensor",
+        "Samsung Exynos",
+        "Apple Silicon",
+        "Huawei Kirin",
+    }
+    assert {"Google Tensor", "Samsung Exynos", "Apple Silicon", "Huawei Kirin"} <= set(catalogue.vendors)
     r = C.search(catalogue, C.Query(features=["oled"]), with_items=False)
     assert r["total"] == sum(1 for p in catalogue.phones if p.facts["oled"]) > 0
     assert r["facets"]["features"]["oled"] == r["total"]

@@ -34,7 +34,10 @@ class Filters(BaseModel):
     price_min: float | None = None
     price_max: float | None = Field(None, description="EUR")
     brands: list[str] | None = None
-    chipset_vendors: list[str] | None = Field(None, description="Chipset makers, e.g. Qualcomm, MediaTek, Apple")
+    chipset_vendors: list[str] | None = Field(
+        None,
+        description="Chipset makers: Qualcomm, MediaTek, Unisoc, Google Tensor, Samsung Exynos, Apple Silicon, Huawei Kirin",
+    )
     year_min: int | None = None
     year_max: int | None = None
     screen_min: float | None = Field(None, description="inches")
