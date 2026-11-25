@@ -175,3 +175,10 @@ def test_the_default_output_is_shown_relative_to_the_project(monkeypatch, tmp_pa
     assert products.main(["--input", str(catalogue), "--output", str(tmp_path / "out")]) == 0
     assert "written to out/" in capsys.readouterr().out
     assert json.loads((tmp_path / "out" / "products.jsonl").read_text())["asin"] == "B000000001"
+
+
+def test_a_listing_with_no_title_is_said_not_a_traceback(env, capsys):
+    write_json(env[0], [scraped("B000000001"), {**scraped("B000000002"), "amazon_title": None}])
+    assert run(env) == 1
+    assert "listing B000000002: cannot be read (AttributeError" in capsys.readouterr().out
+    assert not (env[1] / "products.jsonl").exists()

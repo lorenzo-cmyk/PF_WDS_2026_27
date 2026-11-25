@@ -112,7 +112,7 @@ def _specs(title: str, scraped_storage: str | None, warnings: list[str]) -> dict
 
 
 def parse_listing(raw: dict) -> dict:
-    """The product document of one scraped listing. Raises KeyError or ValueError for a listing
+    """The product document of one scraped listing. Raises KeyError, TypeError, AttributeError or ValueError for a listing
     that lacks a field or has one the parse cannot read."""
     title = squash(raw["amazon_title"])
     warnings = [f"field not read: {key}" for key in sorted(set(raw) - KNOWN_FIELDS)]
@@ -145,7 +145,7 @@ def build(listings: list[dict]) -> tuple[list[dict], list[str]]:
     for number, raw in enumerate(listings, 1):
         try:
             docs.append(parse_listing(raw))
-        except (KeyError, TypeError, ValueError) as error:
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
             key = raw.get("asin", f"#{number}")
             logger.debug("listing %s cannot be read: %r", key, error)
             errors.append(f"listing {key}: cannot be read ({error.__class__.__name__}: {error})")
