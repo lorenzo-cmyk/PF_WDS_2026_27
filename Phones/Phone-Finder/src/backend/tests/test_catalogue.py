@@ -3,6 +3,7 @@
 import copy
 from dataclasses import replace
 import re
+from urllib.parse import unquote
 
 import pytest
 
@@ -34,6 +35,38 @@ def test_filters_narrow_the_results(catalogue):
         if 100 <= (p.facts["price"] or -1) <= 300 and p.facts["5g"] and (p.facts["battery"] or 0) >= 5000
     ]
     assert r["total"] == len(want) > 0
+
+
+def test_charging_chipset_and_oled_filters(catalogue):
+    r = C.search(catalogue, C.Query(charging=65), with_items=False)
+    assert r["total"] == sum(1 for p in catalogue.phones if (p.facts["charging"] or 0) >= 65) > 0
+    # Each threshold counts the phones with at least that many watts, on the other filters in force.
+    assert r["facets"]["charging"] == {
+        str(t): sum(1 for p in catalogue.phones if (p.facts["charging"] or 0) >= t) for t in C.THRESHOLDS["charging"]
+    }
+    vendor = catalogue.vendors[0]
+    r = C.search(catalogue, C.Query(vendor=[vendor]), with_items=False)
+    assert r["total"] == sum(1 for p in catalogue.phones if p.facts["vendor"] == vendor) > 0
+    counts = {o["value"]: o["count"] for o in r["facets"]["vendor"]}
+    assert counts[vendor] == r["total"] and sum(counts.values()) <= len(catalogue.phones)
+    # Names as a buyer knows them: Samsung Exynos, not Exynos.
+    assert set(catalogue.vendors) <= {
+        "Qualcomm",
+        "MediaTek",
+        "Unisoc",
+        "Google Tensor",
+        "Samsung Exynos",
+        "Apple Silicon",
+        "Huawei Kirin",
+    }
+    assert {"Google Tensor", "Samsung Exynos", "Apple Silicon", "Huawei Kirin"} <= set(catalogue.vendors)
+    # The empty state names the control as the frontend does ("chip"), so its "Reset" button can clear it.
+    r = C.search(catalogue, C.Query(vendor=["Apple Silicon"], features=["jack"]), with_items=False)
+    assert r["total"] == 0 and {"chip", "jack"} <= set(r["relax"]) and "vendor" not in r["relax"]
+    r = C.search(catalogue, C.Query(features=["oled"]), with_items=False)
+    assert r["total"] == sum(1 for p in catalogue.phones if p.facts["oled"]) > 0
+    assert r["facets"]["features"]["oled"] == r["total"]
+    assert all("OLED" in (p.rec["display"]["type"]["technology"]).upper() for p in catalogue.phones if p.facts["oled"])
 
 
 def test_facets_ignore_their_own_filter(catalogue):
@@ -133,18 +166,25 @@ def test_query_href_keeps_every_filter(catalogue):
         ram=8,
         storage=256,
         refresh=120,
-        features=["5g"],
+        charging=45,
+        vendor=["Qualcomm", "MediaTek"],
+        features=["5g", "oled"],
         battery=(4000, None),
     )
     href = query_href(q)
-    assert href == ("/?q=galaxy&brand=Samsung&year=2025-&battery=4000-&refresh=120&ram=8&storage=256&f=5g")
-    params = dict(x.split("=", 1) for x in href[2:].split("&"))
+    assert href == (
+        "/?q=galaxy&brand=Samsung&year=2025-&battery=4000-&chip=Qualcomm%2CMediaTek"
+        "&refresh=120&charging=45&ram=8&storage=256&f=5g%2Coled"
+    )
+    params = {k: unquote(v) for k, v in (x.split("=", 1) for x in href[2:].split("&"))}
     back = C.Query(
         q=params["q"],
         brand=params["brand"].split(","),
         year=C.parse_range(params["year"]),
         battery=C.parse_range(params["battery"]),
         refresh=int(params["refresh"]),
+        charging=int(params["charging"]),
+        vendor=params["chip"].split(","),
         ram=int(params["ram"]),
         storage=int(params["storage"]),
         features=params["f"].split(","),
@@ -153,14 +193,24 @@ def test_query_href_keeps_every_filter(catalogue):
 
 
 def test_datasheet_has_glance_and_groups(catalogue):
-    ph = next(
-        p
-        for p in catalogue.phones
-        if p.facts["price"] and p.facts["battery"] and p.facts["screen"] and p.facts["weight"]
-    )
+    keys = ("price", "battery", "screen", "weight", "charging", "ram")
+    ph = next(p for p in catalogue.phones if all(p.facts[k] for k in keys))
     d = C.datasheet(catalogue, ph)
-    assert [g["label"] for g in d["glance"]] == ["Price", "Battery", "Screen", "Weight"]
+    assert [g["label"] for g in d["glance"]] == ["Price", "Battery", "Screen", "Weight", "Charging", "RAM"]
     assert d["groups"] and d["fullName"] == ph.rec["name"] and d["priceNote"].startswith("Lowest price on idealo.it")
+
+
+def test_glance_is_three_meters_or_six(catalogue):
+    """The page lays the meters out three to a row: a phone gets three, six, or none (fewer than three values)."""
+    sizes = {len(C.glance(catalogue, p)) for p in catalogue.phones}
+    assert sizes <= {0, 3, 6} and {3, 6} <= sizes
+    for p in catalogue.phones:
+        have = sum(1 for k in ("price", "battery", "screen", "weight", "charging", "ram") if p.facts[k])
+        assert len(C.glance(catalogue, p)) == (6 if have >= 6 else 3 if have >= 3 else 0), p.rec["slug"]
+    bare = copy.deepcopy(catalogue.phones[0])
+    for k in ("battery", "screen", "weight", "charging", "ram"):
+        bare.facts[k] = None
+    assert C.glance(catalogue, bare) == []
 
 
 # Odd strings the formatter must never produce, checked on every datasheet of the catalogue.
@@ -192,25 +242,11 @@ def test_scoped(text, scope, want):
     assert fmt.scoped(text, scope) == want
 
 
-def test_the_datasheet_shows_euro_prices_only(catalogue):
-    """Misc -> Price lists the EUR amounts only; a phone with none reads "not listed"."""
-    shown = no_price = 0
+def test_the_datasheet_has_no_price_row_of_its_own(catalogue):
+    """The only price on a datasheet is idealo's (the header and Versions): GSMArena's would contradict it."""
     for ph in catalogue.phones:
-        rows = {r["label"]: r["value"] for g in datasheet_groups(ph.rec) for r in g.get("rows", [])}
-        value = rows.get("Price")
-        eur_amounts = [
-            a for a in (ph.rec.get("misc") or {}).get("price", {}).get("amounts", []) if a["currency"] == "EUR"
-        ]
-        if eur_amounts:
-            shown += 1
-            assert value and "€" in value and not any(sym in value for sym in "$£₹") and "CAD" not in value, (
-                ph.rec["slug"],
-                value,
-            )
-        else:
-            no_price += 1
-            assert value is None, (ph.rec["slug"], value)
-    assert shown > 300 and no_price > 30
+        labels = {r["label"] for g in datasheet_groups(ph.rec) for r in g.get("rows", [])}
+        assert "Price" not in labels, ph.rec["slug"]
 
 
 def test_new_means_released_in_the_last_three_months(catalogue):

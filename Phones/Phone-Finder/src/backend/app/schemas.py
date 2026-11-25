@@ -78,9 +78,11 @@ class Facets(BaseModel):
     screen: Histogram
     weight: Histogram
     brand: list[FacetOption]
+    vendor: list[FacetOption] = Field(description="Chipset vendors")
     ram: dict[str, int] = Field(description='Phones with at least this much, by threshold ("8": 1200)')
     storage: dict[str, int]
     refresh: dict[str, int]
+    charging: dict[str, int]
     features: dict[str, int] = Field(description="Phones with the feature, by switch key")
     missing: dict[str, int] = Field(description="Phones matching every other filter but lacking this spec's value")
 

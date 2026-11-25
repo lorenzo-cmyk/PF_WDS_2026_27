@@ -9,14 +9,16 @@ export interface Filters {
   q: string;
   price: Range;
   brand: string[];
+  chip: string[]; // chipset vendors
   year: Range;
   screen: Range;
   weight: number; // at most; the scale's end means no limit
   battery: Range;
   refresh: string; // "any" or a threshold
+  charging: string; // wired watts, "any" or a threshold
   ram: string;
   storage: string;
-  f: string[]; // switches: 5g nfc esim wireless jack card ip68
+  f: string[]; // switches: 5g nfc esim wireless jack card ip68 oled
   sort: string;
   dir: "asc" | "desc";
 }
@@ -38,11 +40,13 @@ export const DEFAULTS: Filters = {
   q: "",
   price: end(STOPS.price),
   brand: [],
+  chip: [],
   year: [scales.year.min, scales.year.max],
   screen: end(STOPS.screen),
   weight: top(STOPS.weight),
   battery: end(STOPS.battery),
   refresh: "any",
+  charging: "any",
   ram: "any",
   storage: "any",
   f: [],
@@ -112,14 +116,13 @@ export const FEATURES: { key: string; label: string; tag: string; hint?: string 
   { key: "jack", label: "3.5 mm headphone jack", tag: "3.5 mm jack" },
   { key: "card", label: "Memory card slot", tag: "Card slot" },
   { key: "ip68", label: "IP68 or better", tag: "IP68", hint: "Dust tight, survives immersion" },
+  { key: "oled", label: "OLED display", tag: "OLED", hint: "AMOLED, LTPO, Super AMOLED and other OLEDs" },
 ];
 
 export const SORTS = [
   { value: "released:desc", label: "Newest" },
   { value: "price:asc", label: "Price low to high" },
   { value: "price:desc", label: "Price high to low" },
-  { value: "battery:desc", label: "Battery" },
-  { value: "screen:desc", label: "Screen size" },
 ];
 
 function parseRange(s: string | null, d: Range): Range {
@@ -137,11 +140,13 @@ export function parse(sp: URLSearchParams): Filters {
     q: sp.get("q") || "",
     price: parseRange(sp.get("price"), DEFAULTS.price),
     brand: list(sp.get("brand")),
+    chip: list(sp.get("chip")),
     year: parseRange(sp.get("year"), DEFAULTS.year),
     screen: parseRange(sp.get("screen"), DEFAULTS.screen),
     weight: sp.get("weight") ? Number(sp.get("weight")) : DEFAULTS.weight,
     battery: parseRange(sp.get("battery"), DEFAULTS.battery),
     refresh: sp.get("refresh") || "any",
+    charging: sp.get("charging") || "any",
     ram: sp.get("ram") || "any",
     storage: sp.get("storage") || "any",
     f: list(sp.get("f")),
@@ -165,11 +170,13 @@ export function serialize(f: Filters, page = 1): string {
   };
   r("price", f.price, DEFAULTS.price);
   if (f.brand.length) p.set("brand", f.brand.join(","));
+  if (f.chip.length) p.set("chip", f.chip.join(","));
   if (f.year[0] !== DEFAULTS.year[0] || f.year[1] !== DEFAULTS.year[1]) p.set("year", f.year[0] + "-" + f.year[1]);
   r("screen", f.screen, DEFAULTS.screen);
   if (f.weight < DEFAULTS.weight) p.set("weight", String(f.weight));
   r("battery", f.battery, DEFAULTS.battery);
   if (f.refresh !== "any") p.set("refresh", f.refresh);
+  if (f.charging !== "any") p.set("charging", f.charging);
   if (f.ram !== "any") p.set("ram", f.ram);
   if (f.storage !== "any") p.set("storage", f.storage);
   if (f.f.length) p.set("f", f.f.join(","));
@@ -201,6 +208,7 @@ export const summaries = (f: Filters) => {
   return {
     price: rangeText(f.price, DEFAULTS.price, eur),
     brand: f.brand.length ? f.brand.join(", ") : null,
+    chip: f.chip.length ? f.chip.join(", ") : null,
     year: yearText(f.year),
     size:
       [
@@ -211,7 +219,11 @@ export const summaries = (f: Filters) => {
         .filter(Boolean)
         .join(", ") || null,
     battery:
-      [rangeText(f.battery, DEFAULTS.battery, mah), f.f.includes("wireless") ? "Wireless charging" : null]
+      [
+        rangeText(f.battery, DEFAULTS.battery, mah),
+        f.charging !== "any" ? f.charging + "+ W charging" : null,
+        f.f.includes("wireless") ? "Wireless charging" : null,
+      ]
         .filter(Boolean)
         .join(", ") || null,
     memory:
@@ -234,6 +246,7 @@ export function activeItems(f: Filters): ActiveItem[] {
   const s = summaries(f);
   if (s.price) out.push({ key: "price", label: s.price });
   if (s.brand) out.push({ key: "brand", label: s.brand });
+  if (s.chip) out.push({ key: "chip", label: s.chip });
   if (s.year) out.push({ key: "year", label: "Announced " + s.year });
   const sc = rangeText(f.screen, DEFAULTS.screen, inch);
   if (sc) out.push({ key: "screen", label: sc });
@@ -241,6 +254,7 @@ export function activeItems(f: Filters): ActiveItem[] {
   if (f.refresh !== "any") out.push({ key: "refresh", label: f.refresh + "+ Hz" });
   const b = rangeText(f.battery, DEFAULTS.battery, mah);
   if (b) out.push({ key: "battery", label: b });
+  if (f.charging !== "any") out.push({ key: "charging", label: f.charging + "+ W charging" });
   if (f.f.includes("wireless")) out.push({ key: "f:wireless", label: "Wireless charging" });
   if (f.ram !== "any") out.push({ key: "ram", label: f.ram + "+ GB RAM" });
   if (f.storage !== "any") out.push({ key: "storage", label: f.storage + "+ GB storage" });
@@ -253,7 +267,7 @@ export function without(f: Filters, key: string): Filters {
   if (key.startsWith("f:")) return { ...f, f: f.f.filter((x) => x !== key.slice(2)) };
   if (key === "q") return { ...f, q: "" };
   if (key === "weight") return { ...f, weight: DEFAULTS.weight };
-  if (["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"].includes(key))
+  if (["5g", "nfc", "esim", "wireless", "jack", "card", "ip68", "oled"].includes(key))
     return { ...f, f: f.f.filter((x) => x !== key) };
   return { ...f, [key]: (DEFAULTS as unknown as Record<string, unknown>)[key] } as Filters;
 }
@@ -269,11 +283,13 @@ export function relaxWords(key: string): { verb: string; button: string } {
     q: "search",
     price: "price",
     brand: "brand",
+    chip: "chipset maker",
     year: "announced years",
     screen: "screen size",
     weight: "weight",
     battery: "battery",
     refresh: "refresh rate",
+    charging: "charging speed",
     ram: "RAM",
     storage: "storage",
   };

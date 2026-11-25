@@ -17,6 +17,32 @@
     emitted: picks
     picks_where: "has_5g and esim and nfc and price_eur <= 400"
 
+- id: fast-charging-oled
+  description: Wired charging speed and an OLED screen at once
+  turns:
+    [
+      {
+        say: "Suggest three phones that charge at 65 W or faster and have an OLED screen",
+      },
+    ]
+  checks:
+    emitted: picks
+    picks_where: "charging_w >= 65 and oled"
+
+- id: chip-maker
+  description: A chipset maker named as a buyer does ("Samsung Exynos")
+  turns: [{ say: "Suggest three phones with a Samsung Exynos chip" }]
+  checks:
+    emitted: picks
+    picks_where: "chipset like 'Exynos%'"
+
+- id: count-chip-maker
+  description: A count by chipset maker the assistant must get exactly right
+  turns: [{ say: "How many phones in the catalogue have an Apple chip?" }]
+  checks:
+    used_tool: run_sql
+    text_contains_sql: "select count(*) from phones where chipset like 'Apple%'"
+
 - id: small-light
   description: Vague size wish
   turns: [{ say: "I'd like something small and light" }]

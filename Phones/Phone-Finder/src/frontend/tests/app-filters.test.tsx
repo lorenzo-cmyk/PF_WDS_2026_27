@@ -13,10 +13,12 @@ const touched: Filters = {
   q: "pixel",
   price: [100, 400],
   brand: ["Apple"],
+  chip: ["Qualcomm"],
   year: [2024, 2025],
   screen: [5.5, 7],
   weight: 200,
   refresh: "120",
+  charging: "65",
   battery: [3000, 6000],
   f: ["wireless", "nfc"],
   ram: "8",
@@ -58,7 +60,8 @@ describe("FilterBody controls", () => {
     await user.click(screen.getByRole("button", { name: "Show all 8" }));
     expect(screen.getByRole("checkbox", { name: /Oppo/ })).toBeTruthy();
     await user.type(screen.getByRole("searchbox", { name: "Find a brand" }), "son");
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByRole("checkbox", { name: /Sony/ })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Oppo/ })).toBeNull();
   });
 
   it("lists the checked brands first", () => {
@@ -92,6 +95,17 @@ describe("FilterBody controls", () => {
     await user.click(screen.getByRole("radio", { name: "120 Hz" }));
     expect(last(onChange).refresh).toBe("120");
   });
+
+  it("chooses a wired charging speed and chipset makers, and turns OLED on", async () => {
+    const user = userEvent.setup();
+    const onChange = setup();
+    await user.click(screen.getByRole("radio", { name: "65 W" }));
+    expect(last(onChange).charging).toBe("65");
+    await user.click(screen.getByRole("checkbox", { name: /MediaTek/ }));
+    expect(last(onChange).chip).toEqual(["MediaTek"]);
+    await user.click(screen.getByRole("switch", { name: /OLED display/ }));
+    expect(last(onChange).f).toEqual(["oled"]);
+  });
 });
 
 describe("FilterBody resets", () => {
@@ -115,9 +129,10 @@ describe("FilterBody resets", () => {
     const size = await reset("Reset size and display");
     expect([size.screen, size.weight, size.refresh]).toEqual([DEFAULTS.screen, DEFAULTS.weight, "any"]);
     const battery = await reset("Reset battery");
-    expect([battery.battery, battery.f]).toEqual([DEFAULTS.battery, ["nfc"]]);
+    expect([battery.battery, battery.charging, battery.f]).toEqual([DEFAULTS.battery, "any", ["nfc"]]);
     const memory = await reset("Reset memory");
     expect([memory.ram, memory.storage]).toEqual(["any", "any"]);
+    expect((await reset("Reset chipset")).chip).toEqual([]);
     expect((await reset("Reset features")).f).toEqual(["wireless"]);
   });
 });

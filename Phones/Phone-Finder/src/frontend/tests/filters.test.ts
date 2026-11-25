@@ -27,14 +27,16 @@ describe("parse and serialize", () => {
       q: "pixel",
       price: [200, 400],
       brand: ["Google", "Apple"],
+      chip: ["Qualcomm", "MediaTek"],
       year: [2022, 2024],
       screen: [DEFAULTS.screen[0], 6.5],
       weight: 200,
       battery: [4000, DEFAULTS.battery[1]],
       refresh: "120",
+      charging: "45",
       ram: "8",
       storage: "256",
-      f: ["5g", "nfc"],
+      f: ["5g", "nfc", "oled"],
       sort: "price",
       dir: "asc",
     };
@@ -89,6 +91,17 @@ describe("words", () => {
     expect(relaxWords("q")).toEqual({ verb: "Clear the search", button: "Clear search" });
     expect(relaxWords("nfc").button).toBe("Turn off NFC");
     expect(relaxWords("wireless").button).toBe("Turn off wireless charging");
+    expect(relaxWords("oled").button).toBe("Turn off OLED");
+    expect(relaxWords("chip").button).toBe("Reset chipset maker");
+    expect(relaxWords("charging").button).toBe("Reset charging speed");
+  });
+
+  it("clears the new filters by the backend's names", () => {
+    const f: Filters = { ...DEFAULTS, chip: ["Qualcomm"], charging: "65", f: ["oled", "nfc"] };
+    expect(without(f, "chip").chip).toEqual([]);
+    expect(without(f, "charging").charging).toBe("any");
+    expect(without(f, "oled").f).toEqual(["nfc"]);
+    expect(activeItems(f).map((i) => i.key)).toEqual(["chip", "charging", "f:nfc", "f:oled"]);
   });
 });
 

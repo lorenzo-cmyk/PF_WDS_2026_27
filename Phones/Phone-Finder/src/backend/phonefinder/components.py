@@ -22,7 +22,7 @@ from .catalogue import SCALES, SORTS, SWITCHES, Catalogue, Phone, Query, UiError
 from .catalogue import versions as phone_versions
 
 RangeField = Literal["price", "battery", "screen", "weight"]
-Feature = Literal["5g", "nfc", "esim", "wireless", "jack", "card", "ip68"]
+Feature = Literal["5g", "nfc", "esim", "wireless", "jack", "card", "ip68", "oled"]
 SortKey = Literal["released", "price", "battery", "screen", "weight", "ram", "storage", "charging", "refresh"]
 ChartUnit = Literal["eur", "mAh", "g", "inches", "W", "Hz", "GB", "MP", "percent", "count"]
 
@@ -34,6 +34,12 @@ class Filters(BaseModel):
     price_min: float | None = None
     price_max: float | None = Field(None, description="EUR")
     brands: list[str] | None = None
+    chipset_vendors: list[str] | None = Field(
+        None,
+        description=(
+            "Chipset makers: Qualcomm, MediaTek, Unisoc, Google Tensor, Samsung Exynos, Apple Silicon, " "Huawei Kirin"
+        ),
+    )
     year_min: int | None = None
     year_max: int | None = None
     screen_min: float | None = Field(None, description="inches")
@@ -42,6 +48,7 @@ class Filters(BaseModel):
     battery_min: float | None = Field(None, description="mAh")
     battery_max: float | None = None
     refresh_min: int | None = Field(None, description="Hz, at least")
+    charging_min: int | None = Field(None, description="W, wired charging, at least")
     ram_min: int | None = Field(None, description="GB, at least")
     storage_min: int | None = Field(None, description="GB, at least")
     features: list[Feature] | None = None
@@ -53,11 +60,13 @@ class Filters(BaseModel):
             q=self.q or "",
             price=(self.price_min, self.price_max),
             brand=self.brands or [],
+            vendor=self.chipset_vendors or [],
             year=(self.year_min, self.year_max),
             screen=(self.screen_min, self.screen_max),
             weight=self.weight_max,
             battery=(self.battery_min, self.battery_max),
             refresh=self.refresh_min,
+            charging=self.charging_min,
             ram=self.ram_min,
             storage=self.storage_min,
             features=[f for f in (self.features or []) if f in SWITCHES],
@@ -266,7 +275,9 @@ def query_href(q: Query) -> str:
         p["weight"] = fmt.num(q.weight).replace(",", "")
     if q.battery != (None, None):
         p["battery"] = rng(q.battery)
-    for key in ("refresh", "ram", "storage"):
+    if q.vendor:
+        p["chip"] = ",".join(q.vendor)
+    for key in ("refresh", "charging", "ram", "storage"):
         if getattr(q, key) is not None:
             p[key] = str(getattr(q, key))
     if q.features:
