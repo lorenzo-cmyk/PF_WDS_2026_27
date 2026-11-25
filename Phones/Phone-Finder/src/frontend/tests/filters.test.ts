@@ -91,6 +91,17 @@ describe("words", () => {
     expect(relaxWords("q")).toEqual({ verb: "Clear the search", button: "Clear search" });
     expect(relaxWords("nfc").button).toBe("Turn off NFC");
     expect(relaxWords("wireless").button).toBe("Turn off wireless charging");
+    expect(relaxWords("oled").button).toBe("Turn off OLED");
+    expect(relaxWords("chip").button).toBe("Reset chipset maker");
+    expect(relaxWords("charging").button).toBe("Reset charging speed");
+  });
+
+  it("clears the new filters by the backend's names", () => {
+    const f: Filters = { ...DEFAULTS, chip: ["Qualcomm"], charging: "65", f: ["oled", "nfc"] };
+    expect(without(f, "chip").chip).toEqual([]);
+    expect(without(f, "charging").charging).toBe("any");
+    expect(without(f, "oled").f).toEqual(["nfc"]);
+    expect(activeItems(f).map((i) => i.key)).toEqual(["chip", "charging", "f:nfc", "f:oled"]);
   });
 });
 

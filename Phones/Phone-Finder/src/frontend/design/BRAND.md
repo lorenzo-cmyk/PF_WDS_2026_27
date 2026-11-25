@@ -60,9 +60,9 @@ Phone Finder is a web app, on phones and laptops, for choosing a phone from our 
 Filters are structured controls, never chips. Each spec gets the control that fits its data:
 
 - **Ranges** (`RangeSlider`, with the catalogue's distribution drawn above): price €0–€1,500+, battery 2,000–10,000+ mAh, screen 4–7.5", weight "at most" (one thumb), all on **non-linear scales** whose stops follow the data, so the crowded middle gets the room and the long tail is compressed; announced 2023–2026 is linear. A thumb at either end means no limit.
-- **Lists** (`CheckboxList`, counts, searchable): brand, every one in the catalogue.
-- **Thresholds** (`SegmentedControl`, "at least"): RAM, storage, refresh rate.
-- **Yes/don't care** (`Switch`): 5G, NFC, eSIM, wireless charging, 3.5 mm jack, memory card slot, IP68.
+- **Lists** (`CheckboxList`, counts): brand, every one in the catalogue (searchable); chipset maker (Qualcomm, MediaTek, Unisoc, Google Tensor, Samsung Exynos, Apple Silicon, Huawei Kirin), named as a buyer knows it, not as the datasheet's vendor field has it.
+- **Thresholds** (`SegmentedControl`, "at least"): RAM, storage, refresh rate, wired charging (30 / 45 / 65 / 100 W).
+- **Yes/don't care** (`Switch`): 5G, NFC, eSIM, wireless charging, 3.5 mm jack, memory card slot, IP68 or better, OLED display (any OLED panel: AMOLED, Super AMOLED, LTPO...).
 
 They live in `FilterSection`s in a fixed order: Price, Brand, Announced, Size and display, Battery (capacity, wired charging at least 30 / 45 / 65 / 100 W, wireless charging), Memory, Chipset (the maker: Qualcomm, MediaTek, Unisoc…), Features (5G, NFC, eSIM, headphone jack, card slot, IP68 or better, OLED display). Each section header shows what is set ("€200–€400"), so collapsed sections hide nothing. Every count and histogram is computed from the dataset and reflects the other filters in force. Sort: Newest, Price low to high, Price high to low (the table's column headers sort by any other spec); phones without the sorted value go last. Search matches brand and model name.
 

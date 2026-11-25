@@ -175,7 +175,10 @@ price note, as prices change daily, and the note links to the cheapest product's
 `priceUrl`, only an `https://www.idealo.it/` address); `new` (released in the last 90 days, worked out per request) for the "New" badge; "Released" from
 `launch.status.released`, else "Announced"; Qualcomm part numbers dropped on cards; wired charging first,
 else wireless; highest refresh rate; slider stops and 32-bin histograms on the non-linear scales; IP68 or
-better = dust 6 and water 8 or 9; a price filter or price sort leaves phones without a € price out and
+better = dust 6 and water 8 or 9; OLED = any display technology with "OLED" in it (AMOLED, LTPO OLED...); the chipset
+filter names the datasheet's chipset vendors as buyers know them (`CHIP_MAKERS`: Samsung Exynos, Apple Silicon, Google
+Tensor, Huawei Kirin) while the cards keep the chip as the datasheet writes it; At a glance is three or six meters;
+the datasheet has no price of its own (GSMArena's is left out, so the page has one price: idealo's); a price filter or price sort leaves phones without a € price out and
 says how many.
 
 ## The assistant

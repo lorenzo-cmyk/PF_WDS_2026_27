@@ -238,9 +238,9 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
     if q.brand:
         bs = set(q.brand)
         p["brand"] = lambda f: f["brand"] in bs
-    if q.vendor:
+    if q.vendor:  # keyed "chip", the frontend's name for the control (the `relax` keys are the frontend's)
         vs = set(q.vendor)
-        p["vendor"] = lambda f: f["vendor"] in vs
+        p["chip"] = lambda f: f["vendor"] in vs
     if q.year != (None, None):
         p["year"] = lambda f, r=q.year: _in(f["year"], r)
     if q.screen != (None, None):
@@ -364,7 +364,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
         key=lambda o: (-o["count"], o["label"].lower()),
     )
     counts_v: dict[str, int] = {v: 0 for v in cat.vendors}
-    for p in base("vendor"):
+    for p in base("chip"):
         if p.facts["vendor"]:
             counts_v[p.facts["vendor"]] += 1
     facets["vendor"] = sorted(
