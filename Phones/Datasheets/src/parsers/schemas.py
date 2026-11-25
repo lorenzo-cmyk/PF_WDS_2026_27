@@ -9,6 +9,7 @@ datasheet_models.py, combo_models.py).
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from .base_models import Model
 from .combo_models import PhoneCombos
 from .datasheet_models import Datasheet
 from .listing_models import DOCUMENTS
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "schema"
@@ -70,6 +73,7 @@ def schema_files() -> dict[Path, str]:
 
 def main() -> int:
     """Write schema/ from the models, or with --check verify it is up to date."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     stale = 0
     for path, content in schema_files().items():
         current = path.read_text(encoding="utf-8") if path.exists() else None
@@ -78,6 +82,7 @@ def main() -> int:
                 stale += 1
                 print(f"{path.relative_to(ROOT)} is out of date: run python -m src.parsers.schemas")
         elif current != content:
+            logger.debug("%s differs from the models: rewriting", path)
             path.parent.mkdir(exist_ok=True)
             path.write_text(content, encoding="utf-8")
             print(f"wrote {path.relative_to(ROOT)}")

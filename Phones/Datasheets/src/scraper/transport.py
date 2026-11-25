@@ -7,6 +7,7 @@ Wayback Machine; net.py layers the sources and their policies on top of it.
 from __future__ import annotations
 
 import gzip
+import logging
 import time
 import zlib
 from http.client import HTTPException
@@ -17,7 +18,8 @@ from urllib.request import Request, urlopen
 from .config import ATTEMPTS, DELAYS, PROXY_COOLDOWN
 from .errors import Offline, ProxiesExhausted, Unavailable
 from .socks5 import ProxyPool, build_opener, proxy_is_dead, target_unreachable
-from .util import log
+
+logger = logging.getLogger(__name__)
 
 # kinds of server that rate-limit by IP address: their 429 means "change proxy"
 ARCHIVE_HOSTS = ("cdx", "wayback")
@@ -82,6 +84,7 @@ class Transport:
         if self.offline:
             raise Offline(url)
         self._require_proxy()
+        logger.debug("GET %s (%s)", url, kind)
         err, attempt, spare = "", 0, False
         while attempt < ATTEMPTS[kind]:
             if not spare:  # the delay protects the site: a request it never saw costs none
@@ -100,7 +103,7 @@ class Transport:
             attempt += 1
             if attempt < ATTEMPTS[kind]:
                 backoff = 15 * 2 ** (attempt - 1)
-                log(f"    {kind}: {err}, retrying in {backoff}s")
+                logger.warning("    %s: %s, retrying in %ds", kind, err, backoff)
                 time.sleep(backoff)
         raise Unavailable(f"{kind} unreachable ({err})")
 

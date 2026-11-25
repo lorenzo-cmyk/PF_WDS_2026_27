@@ -7,6 +7,7 @@ site (the combos list). Sending the requests is transport.py's job.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib.error import HTTPError
@@ -16,7 +17,9 @@ from .checks import is_blocked, is_image
 from .config import ARCHIVE_HEADERS, CDN_HEADERS, CDX, LIVE_HEADERS, WAYBACK_RAW
 from .errors import LiveBlocked, Unavailable, WaybackRateLimited
 from .transport import Transport
-from .util import log, text
+from .util import text
+
+logger = logging.getLogger(__name__)
 
 # with --socks5, how many proxies may return a page that is not the one asked for before it
 # is taken for what gsmarena really serves (the caller then rejects it)
@@ -74,6 +77,7 @@ class Net:
                     return data
                 else:
                     odd += 1
+                    logger.debug("live: %s is not the page asked for (%d)", url, odd)
                     if odd >= MAX_ODD_PAGES or not self.transport.swap_proxy(
                         "live: not the page asked for", pause=False
                     ):
@@ -99,9 +103,10 @@ class Net:
         except HTTPError as e:
             if e.code == 429:
                 raise WaybackRateLimited() from e
+            logger.debug("cdx: HTTP %s for %s", e.code, url)
             return None
         except Unavailable:
-            log("    wayback index unreachable; using gsmarena")
+            logger.warning("    wayback index unreachable; using gsmarena")
             return None
         try:
             rows = json.loads(data or b"[]")
@@ -134,9 +139,11 @@ class Net:
                 data, _ = self.transport.open("cdn", url, CDN_HEADERS, timeout=30)
                 if is_image(data):
                     return data, "cdn"
-                log("    picture: CDN returned something that is not an image, trying Wayback")
+                logger.warning(
+                    "    picture: CDN returned something that is not an image, trying Wayback"
+                )
             except (HTTPError, Unavailable) as e:
-                log(f"    picture: CDN failed ({e}), trying Wayback")
+                logger.warning("    picture: CDN failed (%s), trying Wayback", e)
         if self.no_wayback:
             raise Unavailable("picture not available (CDN failed; --no-wayback skips Wayback)")
         try:

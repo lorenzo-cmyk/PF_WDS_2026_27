@@ -22,6 +22,7 @@ one odd page does not hold back the others. Never contacts any endpoint.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sys
 from collections import Counter, defaultdict
@@ -36,6 +37,8 @@ from . import field_misc as M
 from .field_helpers import NUM, item, items_of, page_path
 from .datasheet_models import Datasheet
 from .text import prune, squash
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -471,6 +474,7 @@ def parse_row(doc: dict, row: Row, stats) -> None:
     try:
         value = parser(row)
     except Exception as e:  # pylint: disable=broad-exception-caught
+        logger.debug("%s: parser error", where, exc_info=True)
         doc["warnings"].append(f"{where}: parser error {e!r}")
         stats["errors"][(row.section, row.label)] += 1
         stats["unparsed"][(row.section, row.label)].append(row.text())
@@ -561,9 +565,11 @@ def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
         try:
             dumped = Datasheet.model_validate(doc).model_dump(by_alias=True, exclude_none=True)
         except ValidationError as e:
+            logger.debug("%s: validation failed", doc["slug"])
             errors.append(f"{doc['slug']}: {e}")
             continue
         if json.dumps(dumped, sort_keys=True) != json.dumps(doc, sort_keys=True):
+            logger.debug("%s: changed by the model", doc["slug"])
             errors.append(f"{doc['slug']}: changed by the model (types coerced?)")
             continue
         valid.append(dumped)
@@ -598,6 +604,7 @@ def report(docs: list[dict], stats):
 
 def main() -> int:
     """Parse, validate, write, report."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if not DEVICES_JSONL.exists():
         print(f"{DEVICES_JSONL.relative_to(ROOT)} is missing: run src.parsers.listings first")
         return 1
@@ -614,6 +621,7 @@ def main() -> int:
     if absent:
         print(f"not saved (no page or provenance in data/phones/): {' '.join(absent)}")
         return 1
+    logger.info("parsing %d saved spec page(s)", len(files))
     docs, errors = [], []
     for f in files:  # one page that cannot be read must not stop the others
         if f.stem not in brands:  # its brand comes from the listings: say so, not "brand required"
@@ -625,6 +633,7 @@ def main() -> int:
         try:
             docs.append(prune(parse_page(f, brands, stats), FLAGS))
         except Exception as e:  # pylint: disable=broad-exception-caught
+            logger.exception("%s: could not be parsed", f.stem)
             errors.append(f"{f.stem}: could not be parsed: {e!r}")
     docs, invalid = validate(docs)
     errors += invalid
@@ -648,6 +657,7 @@ def main() -> int:
         for d in docs:
             fh.write(json.dumps(d, ensure_ascii=False) + "\n")
     tmp.replace(OUT_FILE)
+    logger.info("wrote %d document(s) to %s", len(docs), OUT_FILE)
     print(f"written to {OUT_FILE.relative_to(ROOT)}: {len(docs)} documents")
     return 1 if errors else 0
 

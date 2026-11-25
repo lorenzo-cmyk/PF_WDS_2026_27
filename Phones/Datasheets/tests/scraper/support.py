@@ -7,7 +7,9 @@ is served by fake_socks.py on 127.0.0.1, and time is a FakeClock.
 from __future__ import annotations
 
 import io
+import logging
 import socket
+import sys
 from urllib.error import HTTPError
 
 import pytest
@@ -40,6 +42,37 @@ def block_network_fixture(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", connect)
     monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+class StderrHandler(logging.StreamHandler):
+    """A handler that writes bare messages to whatever sys.stderr is at the time (capsys)."""
+
+    def __init__(self) -> None:
+        """Format like the command line does: the message only."""
+        super().__init__()
+        self.setFormatter(logging.Formatter("%(message)s"))
+
+    @property
+    def stream(self):
+        """The current sys.stderr, so that capsys sees the progress messages."""
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value) -> None:
+        """Ignore the stream the base class sets; see the property."""
+
+
+@pytest.fixture(name="stderr_logging", autouse=True)
+def stderr_logging_fixture():
+    """Show the scraper's log records on stderr, as the command line does, so that the
+    tests can read the progress messages with capsys."""
+    logger = logging.getLogger("src")
+    handler, level = StderrHandler(), logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    yield
+    logger.removeHandler(handler)
+    logger.setLevel(level)
 
 
 def http_error(code: int, url: str = "https://example.test/") -> HTTPError:
@@ -168,7 +201,7 @@ def spec_page(
     photo = f'<div class="specs-photo-main"><a href="#"><img src="{picture}"></a></div>'
     link = f'<link rel="canonical" href="https://www.gsmarena.com/{canonical}.php">'
     return (
-        f'<html><head>{link if canonical else ""}</head><body>'
+        f"<html><head>{link if canonical else ''}</head><body>"
         f'<h1 class="specs-phone-name-title">{name}</h1>'
         f'{photo if picture else ""}<div id="specs-list"><table>'
         f'<tr><td class="ttl">Status</td><td class="nfo" data-spec="status">{status}</td></tr>'

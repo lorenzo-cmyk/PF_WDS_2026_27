@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import sys
 from datetime import datetime, timezone
 
 
-def log(msg: str) -> None:
-    """Print a progress message to stderr (stdout is left free)."""
-    print(msg, file=sys.stderr, flush=True)
+def configure_logging(level: int = logging.INFO) -> None:
+    """Send log records to stderr as bare messages (stdout is left free for real output).
+
+    Called once, by the command-line entry points; the modules only log."""
+    logging.basicConfig(level=level, format="%(message)s", stream=sys.stderr)
 
 
 def utcnow() -> datetime:

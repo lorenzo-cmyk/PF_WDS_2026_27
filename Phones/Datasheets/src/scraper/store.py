@@ -7,9 +7,12 @@ not be fetched). The raw pages themselves are written by the commands, as bytes.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from .config import FAILED_COLUMNS, FAILED_TSV, PHONES_TSV, TSV_COLUMNS
+
+logger = logging.getLogger(__name__)
 
 
 def _cell(value) -> str:
@@ -36,7 +39,8 @@ def read_meta(path: Path) -> dict | None:
     The phone is then treated as not saved and downloaded again."""
     try:
         meta = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError) as e:
+        logger.debug("no usable provenance in %s: %s", path, e)
         return None
     return meta if isinstance(meta, dict) else None
 
@@ -49,7 +53,14 @@ def read_tsv(path: Path = PHONES_TSV) -> dict[str, dict]:
     if not lines:
         return {}
     header = lines[0].split("\t")
-    return {r["slug"]: r for r in (dict(zip(header, ln.split("\t"))) for ln in lines[1:] if ln)}
+    rows = (dict(zip(header, ln.split("\t"))) for ln in lines[1:] if ln)
+    out = {}
+    for n, r in enumerate(rows, 2):
+        if r.get("slug"):
+            out[r["slug"]] = r
+        else:
+            logger.warning("%s line %d has no slug: skipped", path.name, n)
+    return out
 
 
 def write_tsv(rows: dict[str, dict], path: Path = PHONES_TSV) -> None:
