@@ -257,8 +257,9 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     @agent.tool
     def describe_schema(ctx: RunContext[Deps], table: str | None = None) -> str:
         """Describe the queryable tables. With no argument: phones, skus (each phone's products on idealo.it, with
-        their memory configuration and price), combos and the top-level columns of datasheets. With a table name
-        ("skus") or a datasheets column name (e.g. "display"): that one."""
+        their memory configuration and price), amazon_skus (the same for Amazon.it, where a phone has listings),
+        combos and the top-level columns of datasheets. With a table name ("skus") or a datasheets column name (e.g.
+        "display"): that one."""
         return ctx.deps.store.schema(table)
 
     @agent.tool
@@ -269,8 +270,9 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
 
     @agent.tool
     def get_datasheet(ctx: RunContext[Deps], slug: str, groups: list[str] | None = None) -> dict:
-        """One phone's datasheet as the app shows it (formatted rows by group), its "Versions on idealo.it" first: the
-        lowest price of each memory configuration. Pass `groups` (e.g. ["Battery", "Display"]) to get only those."""
+        """One phone's datasheet as the app shows it (formatted rows by group), its versions first ("Versions on
+        idealo.it", or "... and Amazon.it" when the phone has listings there): the lowest price of each memory
+        configuration, in each shop. Pass `groups` (e.g. ["Battery", "Display"]) to get only those."""
         return _guard(ui.datasheet_rows)(ctx.deps.cat, slug, groups)
 
     # ---- UI tools
@@ -326,9 +328,10 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     def show_versions(
         ctx: RunContext[Deps], slug: str, storage_gb: float | None = None, ram_gb: float | None = None
     ) -> str:
-        """Show one phone's versions on idealo.it, as under its datasheet's price: each memory configuration with its
-        lowest price, and its products (colours, editions), each with its own price, offers and a link to its page on
-        idealo.it. Pass `storage_gb` (1 TB is 1024), and `ram_gb` if the user named it, to show only that
+        """Show one phone's versions on idealo.it, and on Amazon.it where it has listings, as under its datasheet's
+        price: each memory configuration with its lowest price, and its products (colours, editions), each with its own
+        price, offers and a link to its page on idealo.it; its Amazon.it listings, each with its price, the day it was
+        scraped and a link. Pass `storage_gb` (1 TB is 1024), and `ram_gb` if the user named it, to show only that
         configuration; leave both out for all of them. What was shown comes back to you, to quote."""
         shown: list[dict] = []
 

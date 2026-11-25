@@ -439,3 +439,64 @@ def test_a_configuration_the_phone_lacks_goes_back_to_the_model(store):
     assert not [e for e in r.events if e["type"] == "versions"] and not r.error
     told = " ".join(str(c.get("result")) for c in r.tool_calls)
     assert "Its configurations: 256 GB · 8 GB RAM, 512 GB · 8 GB RAM" in told and "a size in GB above 0" in told
+
+
+def _told(steps, store, text="x"):
+    """What the tools returned to the model, and the events, for a scripted run."""
+    r = Assistant(store, scripted(steps)).run_sync(Conversation(), text)
+    return r, [c.get("result") for c in r.tool_calls]
+
+
+def test_the_assistant_can_query_amazon_listings(amazon_store):
+    sql = (
+        "select a.name, a.price_eur as amazon, a.seen, (select min(price_eur) from skus s where s.slug = a.slug "
+        "and s.storage_gb = a.storage_gb) as idealo from amazon_skus a where a.storage_gb = 256"
+    )
+    r, told = _told(
+        [
+            [ToolCallPart("describe_schema", {"table": "amazon_skus"})],
+            [ToolCallPart("run_sql", {"sql": sql})],
+            [TextPart("ok")],
+        ],
+        amazon_store,
+    )
+    assert not r.error
+    assert "amazon_skus: one row per Amazon.it listing" in told[0]
+    assert told[1]["rows"] == [
+        ['Apple iPhone 17 256 GB: display 6,3" con ProMotion, chip A19', 949, "2026-11-24", 837.9]
+    ]
+
+
+def test_the_assistant_reads_amazon_prices_in_the_datasheet_and_in_the_versions(amazon_store):
+    r, told = _told(
+        [
+            [
+                ToolCallPart(
+                    "get_datasheet",
+                    {"slug": "apple_iphone_17-14050", "groups": ["Versions on idealo.it and Amazon.it"]},
+                )
+            ],
+            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 256})],
+            [TextPart("ok")],
+        ],
+        amazon_store,
+    )
+    assert not r.error
+    rows = told[0]["groups"]["Versions on idealo.it and Amazon.it"]
+    assert rows["256 GB · 8 GB RAM"] == "from €838, 5 listings on idealo.it · from €949, 1 listing on Amazon.it"
+    assert "Versions on idealo.it and Amazon.it" in told[0]["available_groups"]
+    ev = next(e for e in r.events if e["type"] == "versions")
+    assert ev["versions"][0]["amazon"]["listings"][0]["href"] == "https://www.amazon.it/dp/B0FQFJRZNZ"
+    title = 'Apple iPhone 17 256 GB: display 6,3" con ProMotion, chip A19'
+    assert f" | Amazon.it: from €949, 1 listing on Amazon.it [{title} €949 (24 Nov 2026)]" in told[1]
+
+
+def test_a_phone_with_no_amazon_listing_reads_as_before(store):
+    r, told = _told(
+        [
+            [ToolCallPart("get_datasheet", {"slug": "apple_iphone_17-14050", "groups": ["Versions on idealo.it"]})],
+            [TextPart("ok")],
+        ],
+        store,
+    )
+    assert not r.error and "Amazon" not in str(told[0])

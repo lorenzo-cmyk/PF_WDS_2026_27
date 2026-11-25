@@ -140,3 +140,49 @@ def test_a_crash_in_the_scripted_demo_ends_the_stream_with_an_error_event(client
     monkeypatch.setattr("app.main.Script.run", boom)
     ev = events(client.post("/api/chat", json={"text": "hello"}))
     assert ev[-1]["type"] == "error"
+
+
+def test_the_datasheet_carries_the_amazon_listings_where_there_are_some(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    rows = {
+        "products.jsonl": [
+            {
+                "asin": "B0FQFJRZNZ",
+                "url": "https://www.amazon.it/dp/B0FQFJRZNZ",
+                "title": "Apple iPhone 17 256 GB",
+                "price": {"amount": 949.0, "currency": "EUR"},
+                "scraped_at": "2026-11-24T12:18:12+00:00",
+            }
+        ],
+        "matches.jsonl": [
+            {
+                "asin": "B0FQFJRZNZ",
+                "status": "matched",
+                "slug": "apple_iphone_17-14050",
+                "memory": {"ram_gb": 8, "storage_gb": 256},
+            }
+        ],
+    }
+    for name, docs in rows.items():
+        (tmp_path / name).write_text("\n".join(json.dumps(d) for d in docs) + "\n", encoding="utf-8")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(main, "AMAZON_DIR", tmp_path)
+    with TestClient(main.app) as c:
+        sheet = c.get("/api/phones/apple_iphone_17-14050").json()
+    first = sheet["versions"][0]
+    assert first["amazon"] == {
+        "price": "€949",
+        "detail": "1 listing on Amazon.it",
+        "listings": [
+            {
+                "name": "Apple iPhone 17 256 GB",
+                "price": "€949",
+                "seen": "24 Nov 2026",
+                "href": "https://www.amazon.it/dp/B0FQFJRZNZ",
+            }
+        ],
+    }
+    assert first["price"] == "€838" and sheet["price"] == "€838"  # the phone's price is idealo's

@@ -123,6 +123,53 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AmazonListing
+         * @description One Amazon.it listing of a configuration, as the seller titles it: its page is on amazon.it.
+         */
+        AmazonListing: {
+            /**
+             * Name
+             * @description The listing's title as the seller wrote it
+             */
+            name: string;
+            /**
+             * Price
+             * @description Its price on Amazon.it, e.g. "€849"
+             */
+            price: string;
+            /**
+             * Seen
+             * @description The day it was scraped, e.g. "24 Nov 2026"
+             */
+            seen: string;
+            /**
+             * Href
+             * @description Its page on amazon.it
+             */
+            href: string;
+        };
+        /**
+         * AmazonVersion
+         * @description The Amazon.it listings of a configuration: an extra beside idealo's, never the phone's price.
+         */
+        AmazonVersion: {
+            /**
+             * Price
+             * @description Lowest price on Amazon.it, e.g. "€849"
+             */
+            price: string;
+            /**
+             * Detail
+             * @description "2 listings on Amazon.it"
+             */
+            detail: string;
+            /**
+             * Listings
+             * @description Its listings on Amazon.it, cheapest first
+             */
+            listings: components["schemas"]["AmazonListing"][];
+        };
+        /**
          * Capabilities
          * @description The capabilities block of combos.jsonl: supported features only, numbers are lower bounds.
          */
@@ -315,7 +362,7 @@ export interface components {
             priceUrl?: string | null;
             /**
              * Versions
-             * @description The phone's memory configurations, priced on idealo.it
+             * @description The phone's memory configurations, priced on idealo.it and, where it has listings, Amazon.it
              */
             versions?: components["schemas"]["Version"][];
             /** Glance */
@@ -579,6 +626,8 @@ export interface components {
              * @description Its products on idealo.it, cheapest first
              */
             listings?: components["schemas"]["Listing"][] | null;
+            /** @description Its listings on Amazon.it, when it has any; the lines say nothing of Amazon.it otherwise */
+            amazon?: components["schemas"]["AmazonVersion"] | null;
         };
     };
     responses: never;

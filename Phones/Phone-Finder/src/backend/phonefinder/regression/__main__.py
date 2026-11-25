@@ -15,7 +15,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 
 def _store(data_dir: str | None):
     from .. import catalogue as C
-    from ..config import DATA_DIR, PRICES_DIR, missing_dataset, missing_prices
+    from ..config import AMAZON_DIR, DATA_DIR, PRICES_DIR, missing_dataset, missing_prices
     from ..store import DuckStore
 
     d = Path(data_dir) if data_dir else DATA_DIR
@@ -23,7 +23,7 @@ def _store(data_dir: str | None):
         sys.exit(f"no dataset in {d}")
     if missing_prices(PRICES_DIR):
         sys.exit(f"no idealo prices in {PRICES_DIR}")
-    return DuckStore(C.load(d, PRICES_DIR), d)
+    return DuckStore(C.load(d, PRICES_DIR, AMAZON_DIR), d)
 
 
 def main() -> None:
