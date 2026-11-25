@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from pathlib import Path
@@ -59,8 +60,21 @@ ZDR = env("PHONE_FINDER_ZDR", "false").lower() in ("1", "true", "yes")
 # Ollama's OpenAI-compatible API: no key, and OpenRouter's settings above don't apply.
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
 
+
 # The most a chat turn may take, in seconds: a slow local model needs more.
-TURN_TIMEOUT_S = float(env("PHONE_FINDER_TURN_TIMEOUT", "90"))
+def _positive_float(name: str, default: str) -> float:
+    """A setting that must be a positive number: anything else stops the start with a plain message."""
+    raw = env(name, default)
+    try:
+        value = float(raw)
+    except ValueError:
+        sys.exit(f"Phone Finder: {name}={raw!r} is not a number.")
+    if not math.isfinite(value) or value <= 0:
+        sys.exit(f"Phone Finder: {name}={raw!r} must be a number above 0.")
+    return value
+
+
+TURN_TIMEOUT_S = _positive_float("PHONE_FINDER_TURN_TIMEOUT", "90")
 
 
 def openrouter_api_key() -> str:
@@ -80,7 +94,7 @@ def check_provider() -> None:
     """Fail at startup with a plain message when the provider settings can't work."""
     if PROVIDER not in PROVIDERS:
         sys.exit(f"Phone Finder: PHONE_FINDER_PROVIDER={PROVIDER!r} is not one of {', '.join(PROVIDERS)}.")
-    if MODEL.startswith("ollama:"):
+    if MODEL.startswith("ollama:"):  # an old-style value (the prefix selected Ollama before PHONE_FINDER_PROVIDER)
         sys.exit(
             f"Phone Finder: PHONE_FINDER_MODEL={MODEL} uses a prefix that is no longer read. "
             f"Set PHONE_FINDER_PROVIDER=ollama and PHONE_FINDER_MODEL={MODEL.removeprefix('ollama:')}."

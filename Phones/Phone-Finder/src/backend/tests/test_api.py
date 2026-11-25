@@ -130,3 +130,13 @@ def test_health_does_not_show_paths(client):
 def test_overlong_text_is_cut_not_refused(client):
     ev = events(client.post("/api/chat", json={"text": "5G " * 3000}))
     assert ev[-1]["type"] == "done"
+
+
+def test_a_crash_in_the_scripted_demo_ends_the_stream_with_an_error_event(client, monkeypatch):
+    async def boom(self):
+        raise RuntimeError("scripted failure")
+        yield  # pylint: disable=unreachable  # makes this an async generator
+
+    monkeypatch.setattr("app.main.Script.run", boom)
+    ev = events(client.post("/api/chat", json={"text": "hello"}))
+    assert ev[-1]["type"] == "error"

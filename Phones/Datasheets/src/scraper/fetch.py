@@ -16,6 +16,7 @@ is the priority, so a phone whose picture fails is reported as failed but keeps 
 
 from __future__ import annotations
 
+import logging
 import re
 import sys
 from datetime import datetime, timezone
@@ -28,7 +29,9 @@ from .errors import LiveBlocked, Unavailable
 from .net import Net
 from .rules import SETTLE, announced_start, capture_problem, released, too_early_for_announcement
 from .store import read_failed, read_meta, read_tsv, write_atomic, write_failed, write_meta
-from .util import iso, log, sha256, text, utcnow
+from .util import iso, sha256, text, utcnow
+
+logger = logging.getLogger(__name__)
 
 
 def slug_of(url: str) -> str:
@@ -53,6 +56,7 @@ def from_wayback(net: Net, url: str, announced: str) -> tuple[bytes | None, dict
         return None, "wayback skipped (--no-wayback)"
     ts = net.newest_capture(url)
     if not ts:
+        logger.debug("no wayback capture of %s", url)
         return None, "no wayback capture"
     if too_early_for_announcement(announced, ts):
         return None, f"newest wayback capture ({iso(ts)}) is < {SETTLE} after announcement"
@@ -179,7 +183,7 @@ def targets_from_args(items: list[str]) -> list[str]:
         try:
             s = to_slug(r.split("\t")[0])
         except ValueError:
-            log(f"  skipping (not a phone page): {r!r}")
+            logger.warning("  skipping (not a phone page): %r", r)
             continue
         if s not in out:
             out.append(s)
@@ -225,27 +229,32 @@ class FetchRun:
             why = "no acceptable wayback capture" + (
                 " (--wayback-only)" if net.wayback_only else ", gsmarena is blocking us"
             )
-            log(f"{tag}: left for later: {why}")
+            logger.warning("%s: left for later: %s", tag, why)
         except Unavailable as e:
             self.stats["failed"] += 1
             self.failed[slug] = {"failed_at": iso(utcnow()), "slug": slug, "reason": str(e)}
-            log(f"{tag}: FAILED ({e})")
+            logger.error("%s: FAILED (%s)", tag, e)
         else:
             if source:
                 self.stats[source] += 1
             self.failed.pop(slug, None)
-            log(f"{tag}: {msg}")
+            logger.info("%s: %s", tag, msg)
 
     def finish(self) -> None:
         """Print the summary and rewrite failed.tsv (also after an interrupted run)."""
-        log(
-            f"\nthis run: {self.stats['wayback']} pages from Wayback, "
-            f"{self.stats['live']} from gsmarena, {self.stats['failed']} failed, "
-            f"{self.stats['deferred']} left for later (needed gsmarena)"
+        logger.info(
+            "this run: %d pages from Wayback, %d from gsmarena, %d failed, "
+            "%d left for later (needed gsmarena)",
+            self.stats["wayback"],
+            self.stats["live"],
+            self.stats["failed"],
+            self.stats["deferred"],
         )
         write_failed(self.failed)
         if self.failed:
-            log(f"{len(self.failed)} phone(s) failing, see {FAILED_TSV.relative_to(DATA.parent)}")
+            logger.warning(
+                "%d phone(s) failing, see %s", len(self.failed), FAILED_TSV.relative_to(DATA.parent)
+            )
 
 
 def cmd_fetch(net: Net, args) -> None:
@@ -257,9 +266,12 @@ def cmd_fetch(net: Net, args) -> None:
     slugs = select_slugs(args, known)
     pending = [s for s in slugs if args.refresh or not is_complete(s)]
     todo = pending[: args.limit] if args.limit else pending
-    log(
-        f"{len(slugs)} phones, {len(slugs) - len(pending)} complete, {len(pending)} pending, "
-        f"working on {len(todo)}"
+    logger.info(
+        "%d phones, %d complete, %d pending, working on %d",
+        len(slugs),
+        len(slugs) - len(pending),
+        len(pending),
+        len(todo),
     )
     run = FetchRun()
     try:

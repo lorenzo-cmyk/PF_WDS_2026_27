@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from src.common.errors import InputError
 from src.matching import cli
 from tests.matching.fixtures import listing, product, write_jsonl
 
@@ -154,8 +155,10 @@ def test_a_snapshot_can_be_named_and_the_latest_is_the_default(env):
 
 def test_no_parsed_snapshot(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "PARSED_DIR", tmp_path)
-    with pytest.raises(SystemExit, match="no parsed snapshot"):
+    with pytest.raises(InputError, match="no parsed snapshot"):
         cli.latest_snapshot()
+    with pytest.raises(SystemExit, match="no parsed snapshot"):
+        cli.main([])
 
 
 def test_a_failed_write_leaves_no_partial_files(tmp_path, monkeypatch):
@@ -238,3 +241,9 @@ def test_the_tables_memory_cell():
         memory_cell({"storage_gb": 0.00390625}) == "4 MB"
     )  # GSMArena's '4 MB', not '0.00390625 GB'
     assert memory_cell({"ram_gb": 0.5, "storage_gb": 4}) == "512 MB/4 GB"
+
+
+def test_report_has_no_trailing_separator_without_absent_brands(capsys):
+    docs = [{"status": "matched", "method": "algorithm", "brand": "A", "confidence": "high"}]
+    cli.report(docs)
+    assert "GSMArena: 0 products\n" in capsys.readouterr().out

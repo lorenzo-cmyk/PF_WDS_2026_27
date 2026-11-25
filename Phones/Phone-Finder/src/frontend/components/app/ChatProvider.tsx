@@ -279,7 +279,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
     sendChat(req, onEvent, ac.signal)
       .catch((err) => {
-        if (err?.name !== "AbortError") onEvent({ type: "error", message: UNREACHABLE });
+        if (err?.name === "AbortError") return;
+        console.error("phone-finder: the chat request failed:", err instanceof Error ? err.message : err);
+        onEvent({ type: "error", message: UNREACHABLE });
       })
       .finally(() => {
         if (abort.current === ac) {

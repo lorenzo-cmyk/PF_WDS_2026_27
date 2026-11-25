@@ -12,7 +12,7 @@ from src.scraper.net import Net
 
 # the autouse network guard lives in support.py (shared with the proxycheck tests)
 from .support import FakeClock, FakeTransport
-from .support import block_network_fixture  # pylint: disable=unused-import
+from .support import block_network_fixture, stderr_logging_fixture  # pylint: disable=unused-import
 
 # every module that imported a path from config.py by name: they all get the temporary one
 PATH_MODULES = (config, cli, combos, discover, fetch, status, store)

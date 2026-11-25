@@ -1,16 +1,22 @@
 """The small helpers: logging goes to stderr, timestamps are UTC, hashes are hex."""
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from src.scraper import util
 
 
-def test_log_writes_to_stderr_only(capsys):
+def test_configure_logging_writes_bare_messages_to_stderr_only(monkeypatch, capsys):
     """Progress messages use stderr and leave stdout free."""
-    util.log("hello")
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])  # basicConfig does nothing if there is a handler
+    monkeypatch.setattr(root, "level", logging.WARNING)
+    util.configure_logging()
+    logging.getLogger("outside_src_test").info("hello")
     captured = capsys.readouterr()
     assert captured.err == "hello\n"
     assert captured.out == ""
+    root.handlers.clear()
 
 
 def test_utcnow_is_timezone_aware_utc():

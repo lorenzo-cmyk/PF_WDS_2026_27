@@ -5,6 +5,7 @@ PHONE_FINDER_API_HOST and PHONE_FINDER_API_PORT change that. One process: the co
 """
 
 import socket
+import sys
 
 import uvicorn
 
@@ -26,7 +27,10 @@ def default_host() -> str:
 
 def main() -> None:
     host = config.env("PHONE_FINDER_API_HOST") or default_host()
-    port = int(config.env("PHONE_FINDER_API_PORT", str(DEFAULT_PORT)))
+    raw = config.env("PHONE_FINDER_API_PORT", str(DEFAULT_PORT))
+    if not raw.isdigit() or not 0 < int(raw) < 65536:
+        sys.exit(f"Phone Finder: PHONE_FINDER_API_PORT={raw!r} is not a port number (1-65535).")
+    port = int(raw)
     uvicorn.run("app.main:app", host=host, port=port)
 
 

@@ -126,3 +126,17 @@ def test_llm_is_configured_by_a_key_for_openrouter_and_a_model_for_ollama(monkey
     monkeypatch.setattr(config, "MODEL", "qwen3.5:0.8b")
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     assert config.llm_configured()
+
+
+@pytest.mark.parametrize("raw", ["abc", "0", "-3", "inf", "nan"])
+def test_a_bad_turn_timeout_stops_with_a_plain_message(monkeypatch, raw):
+    monkeypatch.setenv("PF_TEST_TIMEOUT", raw)
+    with pytest.raises(SystemExit, match="PF_TEST_TIMEOUT"):
+        config._positive_float("PF_TEST_TIMEOUT", "90")  # pylint: disable=protected-access
+
+
+def test_a_good_timeout_is_read(monkeypatch):
+    monkeypatch.setenv("PF_TEST_TIMEOUT", "12.5")
+    assert config._positive_float("PF_TEST_TIMEOUT", "90") == 12.5  # pylint: disable=protected-access
+    monkeypatch.delenv("PF_TEST_TIMEOUT")
+    assert config._positive_float("PF_TEST_TIMEOUT", "90") == 90  # pylint: disable=protected-access

@@ -18,6 +18,7 @@ if a row cannot be read or validated. Exit status 1 for those, and for a value l
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sys
 from collections import defaultdict
@@ -27,6 +28,8 @@ from pydantic import ValidationError
 
 from .combo_models import PhoneCombos
 from .text import prune, squash
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -321,6 +324,7 @@ def parse(
             doc = row_doc(i, r, source, problems)
             hit = gsmarena_match(r["brand"].strip(), squash(r["model"]), idx, unmatched)
         except (KeyError, AttributeError, TypeError, ValueError) as e:
+            logger.error("row %d cannot be read", i, exc_info=True)
             errors.append(f"row {i}: cannot be read ({type(e).__name__}: {e})")
             continue
         if hit:
@@ -387,10 +391,12 @@ def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
         try:
             dumped = PhoneCombos.model_validate(d).model_dump(by_alias=True, exclude_none=True)
         except ValidationError as e:
+            logger.debug("%s: validation failed", where)
             errors.append(f"{where}: {e}")
             continue
         if json.dumps(dumped, sort_keys=True) != json.dumps(d, sort_keys=True):
             errors.append(f"{where}: changed by the model (types coerced?)")
+            continue
         out.append(dumped)
     return out, errors
 
@@ -414,6 +420,7 @@ def report(docs: list[dict], problems: list[str], unmatched: list[str]) -> list[
 
 def main() -> int:
     """Parse, validate, write, report."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     for path, hint in (
         (SRC, "uv run python -m src.scraper combos"),
         (DEVICES, "src.parsers.listings"),
@@ -437,6 +444,7 @@ def main() -> int:
         for d in docs:
             fh.write(json.dumps(d, ensure_ascii=False) + "\n")
     tmp.replace(OUT)
+    logger.info("wrote %d document(s) to %s", len(docs), OUT)
     print(f"written to {OUT.relative_to(ROOT)}")
     lost = report(docs, problems, unmatched)
     return 1 if lost else 0

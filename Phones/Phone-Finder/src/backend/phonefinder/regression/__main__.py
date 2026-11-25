@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime as dt
+import logging
 import os
 import sys
 from pathlib import Path
@@ -35,7 +36,8 @@ def main() -> None:
         "-m",
         "--models",
         required=True,
-        help="comma-separated model names on PHONE_FINDER_PROVIDER (OpenRouter ids by default); 'test' = offline stand-in",
+        help="comma-separated model names on PHONE_FINDER_PROVIDER (OpenRouter ids by default); "
+        "'test' = offline stand-in",
     )
     run.add_argument("-s", "--scenarios", help="a scenario .yaml file or folder (default: the built-in ones)")
     run.add_argument("--only", help="comma-separated scenario ids")
@@ -45,6 +47,8 @@ def main() -> None:
     run.add_argument("--data-dir")
     sub.add_parser("list", help="list the built-in scenarios")
     a = ap.parse_args()
+    # The command line is the entrypoint: warnings and the per-scenario lines go to stderr, next to the progress.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     from .runner import load_scenarios, run_matrix, summarize
 

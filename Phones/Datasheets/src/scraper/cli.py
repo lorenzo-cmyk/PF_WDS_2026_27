@@ -10,6 +10,7 @@ that is not saved; 130 interrupted. Every command resumes where it stopped.
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from collections.abc import Callable
 
@@ -22,11 +23,14 @@ from .net import Net
 from .socks5 import ProxyPool, load_proxies
 from .status import cmd_status
 from .transport import Transport
-from .util import log
+from .util import configure_logging
+
+logger = logging.getLogger(__name__)
 
 DESCRIPTION = """\
 Local snapshot of the raw GSMArena datasheet page + main picture of every phone announced
-in a year range. Python 3.10+, standard library only. The deliverable is the bytes
+in a year range. Python 3.10+; this scraper uses the standard library only (the parsers
+need pydantic). The deliverable is the bytes
 exactly as served; the parsers are in src/parsers/.
 
     discover   find the devices in the year range            -> data/phones.tsv
@@ -151,13 +155,14 @@ def build_net(args: argparse.Namespace) -> Net:
             pool = ProxyPool(load_proxies(args.socks5))
         except (ValueError, OSError) as e:
             sys.exit(f"--socks5: {e}")
-        log(f"traffic through SOCKS5 proxy {pool.current().name} (1 of {len(pool)})")
+        logger.info("traffic through SOCKS5 proxy %s (1 of %d)", pool.current().name, len(pool))
     transport = Transport(offline=args.offline, pool=pool)
     return Net(transport, wayback_only=args.wayback_only, no_wayback=args.no_wayback)
 
 
 def main(argv: list[str] | None = None) -> None:
     """Run the command line; exits with the status described in the module docstring."""
+    configure_logging()
     args = build_parser().parse_args(argv)
     for d in (PHONES_DIR, IMAGES_DIR, LISTINGS_DIR):
         d.mkdir(parents=True, exist_ok=True)
@@ -165,25 +170,25 @@ def main(argv: list[str] | None = None) -> None:
     try:
         COMMANDS[args.cmd](net, args)
     except WaybackRateLimited:
-        log("\nThe Wayback Machine is rate-limiting us (HTTP 429). Re-run later to resume.")
+        logger.error("The Wayback Machine is rate-limiting us (HTTP 429). Re-run later to resume.")
         sys.exit(2)
     except ProxiesExhausted:
-        log(
-            "\nEvery --socks5 proxy was dropped (not answering or failing). Saved files "
+        logger.error(
+            "Every --socks5 proxy was dropped (not answering or failing). Saved files "
             "are kept; re-run later, or with a fresher proxy list."
         )
         sys.exit(2)
     except LiveBlocked as e:
         why = "--wayback-only" if net.wayback_only else "gsmarena is blocking us (HTTP 429/403)"
         left = f": {e.args[0]}" if e.args else ""
-        log(f"\n{why}{left}. Saved files are kept; re-run later.")
+        logger.error("%s%s. Saved files are kept; re-run later.", why, left)
         sys.exit(2)
     except Offline as e:
-        log(f"\n--offline: stopped before requesting {e.args[0]}")
+        logger.error("--offline: stopped before requesting %s", e.args[0])
         sys.exit(3)
     except Unavailable as e:
-        log(f"\n{e}")
+        logger.error("%s", e)
         sys.exit(1)
     except KeyboardInterrupt:
-        log("\nInterrupted. Saved files are kept; re-run the same command to resume.")
+        logger.warning("Interrupted. Saved files are kept; re-run the same command to resume.")
         sys.exit(130)

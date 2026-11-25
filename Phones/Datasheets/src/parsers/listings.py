@@ -28,6 +28,7 @@ README.md).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sys
 from collections import Counter
@@ -38,6 +39,8 @@ from pydantic import ValidationError
 
 from .listing_models import DOCUMENTS
 from .text import num, prune, split_top, squash, tidy
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -402,6 +405,7 @@ def load(f: Path) -> tuple[str, dict, list[str]]:
             raise ValueError("not an object")
     except (OSError, ValueError) as e:
         meta = {}
+        logger.warning("%s: provenance file %s missing or unreadable: %s", f.name, meta_f.name, e)
         problems.append(f"{f.name}: provenance file {meta_f.name} missing or unreadable ({e})")
     return f.read_bytes().decode("utf-8", errors="replace"), meta, problems
 
@@ -613,10 +617,12 @@ def validate(out: dict[str, list[dict]]) -> tuple[dict[str, list[dict]], list[st
             try:
                 dumped = model.model_validate(doc).model_dump(by_alias=True, exclude_none=True)
             except ValidationError as e:
+                logger.debug("%s %s: validation failed", name, key)
                 errors.append(f"{name} {key}: {e}")
                 continue
             if json.dumps(dumped, sort_keys=True) != json.dumps(doc, sort_keys=True):
                 errors.append(f"{name} {key}: changed by the model (types coerced?)")
+                continue
             valid[name].append(dumped)
     brands = {b["id"]: b["name"] for b in out["brands"]}
     for name in ("pages", "devices"):
@@ -787,6 +793,7 @@ def report(out: dict[str, list[dict]]):
 
 def main() -> int:
     """Parse, validate, write, report."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     brands, problems = parse_brand_index()
     pages, devices, more = parse_listings(brands)
     problems += more
@@ -806,6 +813,13 @@ def main() -> int:
         print("nothing written")
         return 1
     write(out)
+    logger.info(
+        "wrote %d brands, %d pages, %d devices to %s",
+        len(out["brands"]),
+        len(out["pages"]),
+        len(out["devices"]),
+        OUT_DIR,
+    )
     print(f"written to {OUT_DIR.relative_to(ROOT)}/")
     report(out)
     return 1 if problems else 0

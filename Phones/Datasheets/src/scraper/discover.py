@@ -19,17 +19,20 @@ fully and checks that it agrees with phones.tsv.
 
 from __future__ import annotations
 
+import logging
 import re
 import sys
 from dataclasses import dataclass
 from html import unescape
 
 from .checks import is_listing_page, norm_brand, valid_slug
-from .config import BASE, LISTINGS_DIR, PHONES_TSV
+from .config import BASE, DATA, LISTINGS_DIR, PHONES_TSV
 from .errors import Offline, Unavailable
 from .net import Net
 from .store import read_tsv, write_atomic, write_meta, write_tsv
-from .util import iso, log, sha256, text, utcnow
+from .util import iso, sha256, text, utcnow
+
+logger = logging.getLogger(__name__)
 
 PAGE_SIZE = 50  # devices on a listing page
 
@@ -88,7 +91,7 @@ def phones_from_listing(html: str) -> tuple[list[dict], int]:
         slug, img, name = m.groups()
         slug = unescape(slug)
         if not valid_slug(slug):
-            log(f"    skipping unexpected listing link: {slug!r}")
+            logger.warning("    skipping unexpected listing link: %r", slug)
             continue
         name = unescape(re.sub(r"<[^>]+>", " ", name)).strip()
         t = re.search(r'title="([^"]*)"', img)
@@ -293,7 +296,7 @@ def discover_brand(
         devices, note, missing = BrandReader(net, brand, scope, refresh).run()
     except Offline as e:  # not even page 1 is saved
         issues["incomplete"].append(f'{brand["name"]}: {e.args[0]}')
-        log(f'  {brand["name"]}: skipped, page 1 not saved locally')
+        logger.warning("  %s: skipped, page 1 not saved locally", brand["name"])
         return rows
     if missing:
         # Keep the marker: once online, only the missing page needs downloading (pages
@@ -314,13 +317,18 @@ def discover_brand(
     rows.update({p["slug"]: {**p, "brand": brand["brand"]} for p in kept})
     write_tsv(rows, PHONES_TSV)
     if not missing and refresh:  # all of the brand's pages were downloaded in this pass
-        marker.write_text(f"{iso(utcnow())}\tpages read: {note}\n")
+        write_atomic(marker, f"{iso(utcnow())}\tpages read: {note}\n".encode())
     if not missing and not scope.heuristic and brand["devices"] not in (None, len(devices)):
         issues["short"].append(f'{brand["name"]} {len(devices)}/{brand["devices"]}')
     counts = {k: sum(p["kind"] == k for p in kept) for k in ("phone", "tablet", "watch")}
-    log(
-        f'  {brand["name"]}: {counts["phone"]} phones, {counts["tablet"]} tablets, '
-        f'{counts["watch"]} watches in range; {len(devices)} devices read; pages read: {note}'
+    logger.info(
+        "  %s: %d phones, %d tablets, %d watches in range; %d devices read; pages read: %s",
+        brand["name"],
+        counts["phone"],
+        counts["tablet"],
+        counts["watch"],
+        len(devices),
+        note,
     )
     return rows
 
@@ -384,9 +392,14 @@ def discover_new(
     if changed:
         issues["mixed"].append(brand["name"])
     counts = {k: sum(p["kind"] == k for p in new) for k in ("phone", "tablet", "watch")}
-    log(
-        f'  {brand["name"]}: {counts["phone"]} new phones, {counts["tablet"]} tablets, '
-        f'{counts["watch"]} watches; pages read: {read} of {pages}'
+    logger.info(
+        "  %s: %d new phones, %d tablets, %d watches; pages read: %d of %d",
+        brand["name"],
+        counts["phone"],
+        counts["tablet"],
+        counts["watch"],
+        read,
+        pages,
     )
     return rows
 
@@ -395,17 +408,21 @@ def report_issues(issues: dict[str, list[str]]) -> None:
     """Print what `discover` ran into; raise Unavailable (exit status 1) if some brands
     could not be read at all, so that the run is repeated (the brands done are kept)."""
     if issues["short"]:
-        log("devices read differ from the brand index count: " + ", ".join(issues["short"]))
+        logger.warning(
+            "devices read differ from the brand index count: %s", ", ".join(issues["short"])
+        )
     if issues["mixed"]:
-        log(
-            f"listing pages changed for {len(issues['mixed'])} brand(s), so the saved pages are "
+        logger.warning(
+            "listing pages changed for %d brand(s), so the saved pages are "
             "a mix of old and new: run `discover --refresh` once more before the parsers "
-            "(parsers.listings reads those pages): " + ", ".join(issues["mixed"])
+            "(parsers.listings reads those pages): %s",
+            len(issues["mixed"]),
+            ", ".join(issues["mixed"]),
         )
     if issues["incomplete"]:
-        log(f"{len(issues['incomplete'])} item(s) need the network:")
+        logger.warning("%d item(s) need the network:", len(issues["incomplete"]))
         for i in issues["incomplete"]:
-            log(f"  {i}")
+            logger.warning("  %s", i)
     if issues["failed"]:
         raise Unavailable(
             f"{len(issues['failed'])} brand(s) could not be read, run it again: "
@@ -433,9 +450,13 @@ def cmd_discover(net: Net, args) -> None:
         mode = "heuristic (stop early by announcement year)"
     if args.new:
         mode = "new devices only (first pages of each brand, added to phones.tsv)"
-    log(
-        f"{len(brands)} brand(s), mode: {mode}; keeping devices announced "
-        f"{args.from_year}-{args.to_year} (rumored, not-yet-announced devices are skipped)"
+    logger.info(
+        "%d brand(s), mode: %s; keeping devices announced "
+        "%s-%s (rumored, not-yet-announced devices are skipped)",
+        len(brands),
+        mode,
+        args.from_year,
+        args.to_year,
     )
     issues: dict[str, list[str]] = {"incomplete": [], "short": [], "mixed": [], "failed": []}
     scope = Scope(args.from_year, args.to_year)
@@ -447,7 +468,9 @@ def cmd_discover(net: Net, args) -> None:
                 rows = discover_brand(net, b, args, rows, issues)
         except Unavailable as e:  # one brand's page failing must not stop the others
             issues["failed"].append(b["name"])
-            log(f'  {b["name"]}: FAILED ({e})')
+            logger.error("  %s: FAILED (%s)", b["name"], e)
     phones = sum(r["kind"] == "phone" for r in rows.values())
-    log(f"data/phones.tsv: {len(rows)} devices in range, {phones} phones")
+    logger.info(
+        "%s: %d devices in range, %d phones", PHONES_TSV.relative_to(DATA.parent), len(rows), phones
+    )
     report_issues(issues)

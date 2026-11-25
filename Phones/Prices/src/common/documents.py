@@ -4,8 +4,11 @@ Pydantic model, say what is wrong."""
 from __future__ import annotations
 
 import json
+import logging
 
 from pydantic import BaseModel, ValidationError
+
+logger = logging.getLogger(__name__)
 
 
 def prune(v, flags: frozenset[str] | set[str]):
@@ -32,9 +35,11 @@ def validate(docs: list[dict], model: type[BaseModel], label: str) -> tuple[list
         try:
             dumped = model.model_validate(doc).model_dump(by_alias=True, exclude_none=True)
         except ValidationError as error:
+            logger.debug("%s %s is invalid: %s", label, key, error)
             errors.append(f"{label} {key}: {error}")
             continue
         if json.dumps(dumped, sort_keys=True) != json.dumps(doc, sort_keys=True):
+            logger.debug("%s %s was changed by the model", label, key)
             errors.append(f"{label} {key}: changed by the model (types coerced?)")
         valid.append(dumped)
     return valid, errors

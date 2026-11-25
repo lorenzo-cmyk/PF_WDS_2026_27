@@ -8,11 +8,14 @@ The two subprojects meet at those JSON Lines files, not at imports.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .names import split_region, tokens
+
+logger = logging.getLogger(__name__)
 
 UNITS_MB = {"KB": 1 / 1024, "MB": 1, "GB": 1024, "TB": 1024 * 1024}
 # words that are not part of what a chipset is called: the maker, and 'for Galaxy'
@@ -163,4 +166,11 @@ def load_pool(directory: Path) -> list[Device]:
         doc = json.loads(line)
         if doc.get("derived", {}).get("kind") == "phone":
             devices.append(device_from(doc, sheets.get(doc["slug"])))
+    logger.debug(
+        "pool: %d phones, %d with a datasheet", len(devices), sum(d.has_datasheet for d in devices)
+    )
+    if not sheets:
+        logger.warning(
+            "no datasheets in %s: the phones are compared by their listing only", directory
+        )
     return devices

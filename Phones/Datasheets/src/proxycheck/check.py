@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import socket
 import ssl
-import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from ..scraper.socks5 import Proxy
 from .socks5 import Failure, open_tunnel
+
+logger = logging.getLogger(__name__)
 
 BATCH = 256  # proxies checked at the same time
 TIMEOUT = 2.5  # seconds for the TCP connection, the SOCKS5 handshake and the CONNECT
@@ -52,6 +54,7 @@ def check(
     try:
         sock = open_tunnel(proxy, *target, timeout)
     except Failure as e:
+        logger.debug("%s stopped at %s: %s", proxy.name, e.stage, e.reason)
         return e.stage
     try:
         sock.settimeout(tls_timeout)
@@ -74,8 +77,5 @@ def check_all(proxies: list[Proxy], batch: int = BATCH, **options) -> dict[Proxy
         with ThreadPoolExecutor(max_workers=len(part)) as pool:
             answers = list(pool.map(lambda p: check(p, **options), part))
         results.update(zip(part, answers))
-        print(
-            f"batch {n}/{len(batches)}: {answers.count('ok')} of {len(part)} passed",
-            file=sys.stderr,
-        )
+        logger.info("batch %d/%d: %d of %d passed", n, len(batches), answers.count("ok"), len(part))
     return results

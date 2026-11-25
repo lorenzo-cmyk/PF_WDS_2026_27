@@ -15,6 +15,7 @@ The pool decides *which* proxy is used; transport.py decides *when* to drop one.
 from __future__ import annotations
 
 import ipaddress
+import logging
 import re
 import socket
 import ssl
@@ -29,7 +30,8 @@ from urllib.request import build_opener as urllib_build_opener
 
 from .config import PROXY_TIMEOUT, SOCKS_FAILS
 from .errors import ProxyDead, TargetUnreachable
-from .util import log
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 1080
 # a host name: labels of letters, digits, '-' and '_', 1 to 63 characters each, separated by
@@ -194,7 +196,7 @@ class ProxyPool:
         proxy = self._proxies.pop(0)
         self._fails = 0
         left = f", {len(self._proxies)} left" if self._proxies else ", none left"
-        log(f"    socks5: dropping {proxy.name} ({why}){left}")
+        logger.warning("    socks5: dropping %s (%s)%s", proxy.name, why, left)
 
 
 # --------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from . import check
+from ..scraper.util import configure_logging
 from .check import STAGES, check_all, proxy_of
 
 
@@ -62,6 +63,7 @@ def summary(results: dict, kept: int, total: int, malformed: int, out: Path) -> 
 
 def main() -> int:
     """Read the list, check its proxies, write the lines whose proxy passed."""
+    configure_logging()
     args = build_parser().parse_args()
     if args.batch < 1 or args.timeout <= 0 or args.tls_timeout <= 0:
         sys.exit("--batch must be at least 1, the timeouts positive")

@@ -17,6 +17,7 @@ Events streamed back, one JSON object each (SSE `data:` lines):
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import re
 from typing import Any, AsyncIterator
@@ -24,6 +25,8 @@ from typing import Any, AsyncIterator
 from . import format as fmt
 from .catalogue import SCALES, Catalogue, Phone, Query, search
 from .components import compare_event, query_href
+
+logger = logging.getLogger(__name__)
 
 
 def _num(x) -> float | None:
@@ -76,6 +79,7 @@ class Script:
         self.ctx = req.get("context") or {}
 
     async def run(self) -> AsyncIterator[dict]:
+        logger.debug("scripted turn (answer=%s)", bool(self.req.get("answer")))
         yield {"type": "typing"}
         await asyncio.sleep(0.5)
         ans = self.req.get("answer")

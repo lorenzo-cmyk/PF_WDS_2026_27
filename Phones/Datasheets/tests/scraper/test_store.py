@@ -152,3 +152,11 @@ def test_meta_file_is_valid_json_on_disk(tmp_path):
     path = tmp_path / "m.json"
     store.write_meta(path, {"a": [1, 2]})
     assert json.loads(path.read_text(encoding="utf-8")) == {"a": [1, 2]}
+
+
+def test_read_tsv_skips_a_row_without_a_slug(data, caplog):
+    """A hand-edited row with no slug is skipped with a warning, not a KeyError."""
+    data.phones_tsv.parent.mkdir(parents=True, exist_ok=True)
+    data.phones_tsv.write_text("slug\tbrand\nacme_one-1\tacme\n\tacme\n", encoding="utf-8")
+    assert list(store.read_tsv(data.phones_tsv)) == ["acme_one-1"]
+    assert "line 3 has no slug" in caplog.text

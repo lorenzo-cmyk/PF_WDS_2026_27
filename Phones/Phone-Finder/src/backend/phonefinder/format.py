@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import decimal
+import logging
 import re
 from typing import Any, Iterable
 
@@ -37,6 +38,8 @@ CORES = {
     9: "Nona-core",
     10: "Deca-core",
 }
+logger = logging.getLogger(__name__)
+
 VENDOR = {"Mediatek": "MediaTek"}
 
 
@@ -63,7 +66,10 @@ def eur(x: float) -> str:
 def size_gb(s: dict | None) -> float | None:
     if not s:
         return None
-    f = {"KB": 1 / 1024 / 1024, "MB": 1 / 1024, "GB": 1, "TB": 1024}[s["unit"]]
+    f = {"KB": 1 / 1024 / 1024, "MB": 1 / 1024, "GB": 1, "TB": 1024}.get(s.get("unit"))
+    if f is None or not isinstance(s.get("amount"), (int, float)):
+        logger.warning("size skipped: unknown unit or amount in %r", s)
+        return None
     return s["amount"] * f
 
 
@@ -73,7 +79,9 @@ def size_text(s: dict) -> str:
 
 def size_range(sizes: list[dict]) -> str:
     """['128 GB', '512 GB'] -> '128–512 GB'; mixed units -> '512 GB–1 TB'."""
-    uniq = sorted({(size_gb(s), s["unit"], s["amount"]) for s in sizes})
+    uniq = sorted({(size_gb(s), s["unit"], s["amount"]) for s in sizes if size_gb(s) is not None})
+    if not uniq:
+        return ""
     lo, hi = uniq[0], uniq[-1]
     if lo[0] == hi[0]:
         return f"{num(lo[2])} {lo[1]}"
@@ -113,7 +121,11 @@ def as_date(d: dict | None) -> dt.date | None:
     """A record's date as a date; a month-only date falls on the 1st, a year-only date on 1 January."""
     if not d or not d.get("year"):
         return None
-    return dt.date(d["year"], d.get("month") or 1, d.get("day") or 1)
+    try:
+        return dt.date(d["year"], d.get("month") or 1, d.get("day") or 1)
+    except (ValueError, TypeError):
+        logger.warning("date skipped: %r is not a valid date", d)
+        return None
 
 
 def date_key(d: dict | None) -> tuple | None:

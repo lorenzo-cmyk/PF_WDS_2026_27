@@ -14,8 +14,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 CURRENCY = "EUR"
 IDEALO = "https://www.idealo.it/"  # the only pages a product link may point to
@@ -75,15 +78,18 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
     Empty when there is no snapshot."""
     snap = latest_snapshot(prices_dir) if prices_dir else None
     if snap is None:
+        logger.warning("no idealo snapshot in %s: no phone has a price", prices_dir)
         return {}
     day = dt.date.fromisoformat(snap.name)
     matched = {m["idealo_id"]: m for m in _rows(snap / "matches.jsonl") if m.get("status") == "matched"}
     skus: dict[str, list[Sku]] = {}
+    ignored = 0
     for p in _rows(snap / "products.jsonl"):
         match = matched.get(p["id"])
         slug = match["slug"] if match else None
         price = p.get("price") or {}
         if slug is None or not p.get("offers") or price.get("currency") != CURRENCY or not price.get("amount"):
+            ignored += 1
             continue
         url = p.get("url")
         skus.setdefault(slug, []).append(
@@ -101,4 +107,11 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
         found.sort(key=lambda k: (k.amount, k.idealo_id))
         low = found[0]
         out[slug] = Price(low.amount, low.offers, low.idealo_id, day, low.url, tuple(found))
+    logger.info(
+        "prices: snapshot %s, %d matched products, %d phones priced, %d products ignored (unmatched or no valid offer)",
+        snap.name,
+        len(matched),
+        len(out),
+        ignored,
+    )
     return out

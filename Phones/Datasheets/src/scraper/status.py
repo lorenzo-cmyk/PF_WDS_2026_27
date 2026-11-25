@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 
 from .config import DATA, FAILED_TSV, PHONES_DIR
 from .net import Net
 from .store import read_failed, read_meta, read_tsv
-from .util import log
+
+logger = logging.getLogger(__name__)
 
 
 def cmd_status(_net: Net, _args) -> None:
@@ -26,17 +28,26 @@ def cmd_status(_net: Net, _args) -> None:
         if not meta.get("picture") or not (DATA / meta["picture"].get("file", "")).is_file():
             no_pic.append(s)
     others = len(rows) - len(phones)
-    log(f"devices listed: {len(rows)} ({len(phones)} phones, {others} tablets/watches not fetched)")
-    log(
-        f"phone pages saved: {len(phones) - len(missing)} (Wayback {src['wayback']}, "
-        f"gsmarena {src['live']}), missing {len(missing)}, saved without picture {len(no_pic)}"
+    logger.info(
+        "devices listed: %d (%d phones, %d tablets/watches not fetched)",
+        len(rows),
+        len(phones),
+        others,
+    )
+    logger.info(
+        "phone pages saved: %d (Wayback %d, gsmarena %d), missing %d, saved without picture %d",
+        len(phones) - len(missing),
+        src["wayback"],
+        src["live"],
+        len(missing),
+        len(no_pic),
     )
     failed = read_failed()
     if failed:
-        log(f"failing: {len(failed)} (see {FAILED_TSV.relative_to(DATA.parent)})")
+        logger.info("failing: %d (see %s)", len(failed), FAILED_TSV.relative_to(DATA.parent))
     by_brand: dict[str, int] = {}
     for s in missing:
         by_brand[phones[s]["brand"]] = by_brand.get(phones[s]["brand"], 0) + 1
     if by_brand:
         top = sorted(by_brand.items(), key=lambda x: -x[1])[:15]
-        log("missing by brand: " + ", ".join(f"{b} {n}" for b, n in top))
+        logger.info("missing by brand: %s", ", ".join(f"{b} {n}" for b, n in top))
