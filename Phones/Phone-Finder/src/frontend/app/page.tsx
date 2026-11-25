@@ -12,8 +12,10 @@ async function first(sp: SP): Promise<Initial | null> {
   const qs = serialize(parse(params), page);
   try {
     const r = await fetch(`${BACKEND}/api/phones${qs ? "?" + qs : ""}`, { cache: "no-store" });
+    if (!r.ok) console.error("phone-finder: the backend answered /api/phones with", r.status);
     return r.ok ? { qs, data: await r.json() } : null;
-  } catch {
+  } catch (e) {
+    console.error("phone-finder: the backend is unreachable for /api/phones:", e instanceof Error ? e.message : e);
     return null; // the browser retries and shows the error state if the backend is down
   }
 }

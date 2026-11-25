@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import statistics
 import time
 from dataclasses import asdict, dataclass, field
@@ -12,6 +13,8 @@ from pathlib import Path
 from ..agent import Assistant, Conversation, RunResult, answer_text
 from ..store import Store
 from .checks import run_checks
+
+logger = logging.getLogger(__name__)
 
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
 
@@ -108,9 +111,18 @@ async def run_scenario(
             }
         )
         if res.error:
+            logger.warning("scenario %s (%s #%d): turn failed, stopping: %s", sc.id, run.model, repeat, res.error[:200])
             break
     run.seconds = time.monotonic() - t0
     run.results = run_checks(run, sc.checks, store)
+    logger.info(
+        "scenario %s (%s #%d): %s in %.1f s",
+        sc.id,
+        run.model,
+        repeat,
+        "passed" if run.passed else "FAILED",
+        run.seconds,
+    )
     return run
 
 

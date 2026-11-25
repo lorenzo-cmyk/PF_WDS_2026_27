@@ -85,3 +85,14 @@ async def test_sweep_stops_when_every_session_is_busy(monkeypatch):
         async with s.lock("b" * 20):
             s._sweep()  # pylint: disable=protected-access
             assert len(s._items) == 2  # pylint: disable=protected-access
+
+
+async def test_an_existing_session_builds_no_new_conversation(monkeypatch):
+    s = Sessions()
+    async with s.lock("a" * 20):
+        pass
+    built = []
+    monkeypatch.setattr(S, "Conversation", lambda: built.append(1))
+    async with s.lock("a" * 20):
+        pass
+    assert not built

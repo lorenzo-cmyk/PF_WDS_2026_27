@@ -58,3 +58,11 @@ def test_running_the_module_starts_the_server(monkeypatch):
     with mock.patch("uvicorn.run") as run:
         runpy.run_module("app.serve", run_name="__main__")
     assert run.call_args.kwargs["host"] == "127.0.0.1"
+
+
+@pytest.mark.parametrize("port", ["abc", "0", "70000", "-1", "80.5"])
+def test_a_bad_port_stops_with_a_plain_message(monkeypatch, port):
+    monkeypatch.setenv("PHONE_FINDER_API_PORT", port)
+    with mock.patch.object(serve.uvicorn, "run") as run, pytest.raises(SystemExit, match="PHONE_FINDER_API_PORT"):
+        serve.main()
+    run.assert_not_called()

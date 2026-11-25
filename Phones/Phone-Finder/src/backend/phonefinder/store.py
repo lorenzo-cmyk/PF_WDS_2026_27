@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import decimal
 import json
+import logging
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,8 @@ import duckdb
 
 from . import format as fmt
 from .catalogue import Catalogue
+
+logger = logging.getLogger(__name__)
 
 MAX_ROWS = 100
 TIMEOUT_S = 5.0
@@ -151,6 +154,7 @@ class DuckStore:
         con.execute("SET threads=2")
         con.execute("SET lock_configuration=true")
         self._con = con
+        logger.info("query store built: %d phones, read-only, external access off", len(catalogue.phones))
         self._lock = threading.Lock()  # only around cursor creation: queries run on their own cursor
         self._slots = threading.BoundedSemaphore(MAX_QUERIES)
 
@@ -270,6 +274,7 @@ class DuckStore:
         if stmts[0].type != duckdb.StatementType.SELECT:
             return QueryResult([], [], None, False, "Read-only: only SELECT (or WITH ... SELECT) is allowed.")
         if not self._slots.acquire(timeout=TIMEOUT_S):  # pylint: disable=consider-using-with  # the worker releases it
+            logger.warning("query refused: all %d query slots busy for %g s", MAX_QUERIES, TIMEOUT_S)
             return QueryResult([], [], None, False, "The database is busy with other queries. Try again.")
         try:
             cur = self._cursor()
@@ -291,6 +296,7 @@ class DuckStore:
         # The limit is on the caller, not on the engine: some operations (a huge allocation) take a
         # while to notice an interrupt, and must not hold up the assistant meanwhile.
         if not done.wait(TIMEOUT_S):
+            logger.warning("query still running after %g s: interrupting it", TIMEOUT_S)
             cur.interrupt()
             done.wait(GRACE_S)
         return box.get("r") or QueryResult(
@@ -306,6 +312,7 @@ class DuckStore:
             truncated = len(fetched) > max_rows
             rows = [[_jsonable(v) for v in r] for r in fetched[:max_rows]]
             total = len(rows)
+            logger.debug("query returned %d rows (truncated=%s)", len(rows), truncated)
             if truncated:
                 try:
                     total = cur.execute(f"SELECT count(*) FROM (\n{sql}\n)").fetchone()[0]

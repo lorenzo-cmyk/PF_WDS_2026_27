@@ -31,12 +31,15 @@ from .sessions import Sessions
 config.require_dataset()
 
 # The assistant's log (one line per turn, errors) goes to the console next to uvicorn's: nothing is written to disk.
-_log = logging.getLogger("phonefinder")
-if not _log.handlers:
-    _h = logging.StreamHandler()
-    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
-    _log.addHandler(_h)
-    _log.setLevel(logging.INFO)
+# The two packages log under their own names ("phonefinder.*", "app.*"): both get the handler.
+for _name in ("phonefinder", "app"):
+    _log = logging.getLogger(_name)
+    if not _log.handlers:
+        _h = logging.StreamHandler()
+        _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        _log.addHandler(_h)
+        _log.setLevel(logging.INFO)
+logger = logging.getLogger(__name__)
 state: dict[str, Any] = {}
 MAX_BODY = 16_000  # bytes per chat request
 SESSION_ID = re.compile(r"[A-Za-z0-9-]{20,64}")
@@ -63,7 +66,11 @@ async def lifespan(app: FastAPI):
         state["assistant"] = Assistant(
             DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=config.openrouter_api_key()
         )
+        logger.info("chat assistant: LLM %s on %s", config.MODEL, config.PROVIDER)
+    else:
+        logger.info("chat assistant: scripted demo (no OPENROUTER_API_KEY, or no Ollama model)")
     yield
+    logger.info("shutting down")
 
 
 app = FastAPI(title="Phone Finder API", lifespan=lifespan)
@@ -159,6 +166,7 @@ def phones(
 def phone(slug: str) -> dict[str, Any]:
     ph = cat().by_slug.get(slug)
     if not ph:
+        logger.debug("unknown phone slug requested")
         raise HTTPException(404, "We couldn't find that phone")
     return C.datasheet(cat(), ph)
 
@@ -185,8 +193,12 @@ async def turn_events(turn: Turn) -> AsyncIterator[dict]:
     """One chat turn as events, from the LLM assistant when there is one, else the scripted stub."""
     assistant: Assistant | None = state["assistant"]
     if assistant is None:
-        async for ev in Script(cat(), turn.model_dump()).run():
-            yield ev
+        try:
+            async for ev in Script(cat(), turn.model_dump()).run():
+                yield ev
+        except Exception:  # pylint: disable=broad-exception-caught  # never leave the stream without an ending
+            logger.exception("scripted turn failed")
+            yield {"type": "error", "message": "Something went wrong. Try again."}
         return
     # A conversation belongs to the random id the browser made for it. No usable id (missing, or too
     # short to be random): the turn stands alone and nothing is kept, so strangers never share one.
@@ -197,6 +209,7 @@ async def turn_events(turn: Turn) -> AsyncIterator[dict]:
             async with asyncio.timeout(5):
                 await state["slots"].acquire()
         except TimeoutError:
+            logger.warning("chat turn refused: all %d turn slots busy", MAX_PARALLEL_TURNS)
             yield {"type": "error", "message": "The assistant is busy. Try again in a moment."}
             return
         try:
@@ -214,14 +227,17 @@ async def chat_sse(request: Request) -> StreamingResponse:
     """The chat stream over HTTP: Server-Sent Events, one structured message per event."""
     raw = await request.body()
     if len(raw) > MAX_BODY:
+        logger.warning("chat request refused: %d bytes is over the %d limit", len(raw), MAX_BODY)
         raise HTTPException(413, "The request is too large")
     try:
         data = json.loads(raw)
     except ValueError:
+        logger.warning("chat request refused: not JSON")
         raise HTTPException(400, "The request must be JSON") from None
     try:
         turn = _turn(data)
-    except ValidationError:
+    except ValidationError as e:
+        logger.warning("chat request refused: %d invalid fields", e.error_count())  # never the body
         raise HTTPException(422, "The request is not valid") from None
 
     async def gen():
@@ -235,6 +251,9 @@ async def chat_sse(request: Request) -> StreamingResponse:
             try:
                 async for ev in turn_events(turn):
                     await queue.put(ev)
+            except Exception:
+                logger.exception("chat stream failed")
+                raise
             finally:
                 queue.put_nowait(end)
 

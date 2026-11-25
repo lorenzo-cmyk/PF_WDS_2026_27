@@ -58,7 +58,7 @@ from .config import MODEL
 from .store import Store
 from .turn import Turn
 
-log = logging.getLogger("phonefinder.agent")
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(encoding="utf-8")
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
@@ -106,6 +106,7 @@ def trim_history(messages: list[ModelMessage]) -> list[ModelMessage]:
         too_big = len(starts) > 1 and len(ModelMessagesTypeAdapter.dump_json(messages)) > MAX_HISTORY_CHARS
         if not (too_many or too_big):
             return messages
+        logger.debug("history trimmed: dropped the oldest of %d turns", len(starts))
         messages = messages[starts[1] :]
 
 
@@ -151,10 +152,7 @@ class Deps:
 
     def ui(self, build) -> str:
         """Run a component builder and show its event. A bad call is sent back to the model to fix."""
-        try:
-            ev = build()
-        except ui.UiError as e:
-            raise ModelRetry(str(e)) from None
+        ev = _guard(build)()
         self.emit(ev)
         if ev["type"] == "picks":
             self.picks = [i["slug"] for i in ev["items"]]
@@ -168,6 +166,7 @@ def _guard(fn):
         try:
             return fn(*a, **k)
         except ui.UiError as e:
+            logger.debug("refused, sent back to the model: %s", e)
             raise ModelRetry(str(e)) from None
 
     return wrapper
@@ -175,10 +174,7 @@ def _guard(fn):
 
 def _ask(ctx: RunContext[Deps], build) -> dict:
     """Show a question and end the turn. How many to ask is the model's call (the prompt only guides)."""
-    try:
-        ev = build()
-    except ui.UiError as e:
-        raise ModelRetry(str(e)) from None
+    ev = _guard(build)()
     ctx.deps.emit(ev)
     return ev
 
@@ -365,6 +361,7 @@ def make_model(
     """The model `model_name` (default: PHONE_FINDER_MODEL) on `provider` (default: PHONE_FINDER_PROVIDER)."""
     name = model_name or MODEL
     provider = provider or config.PROVIDER
+    logger.info("model %s on %s", name, provider)  # never the key
     if provider == "ollama":  # no key, none of OpenRouter's settings
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.ollama import OllamaProvider
@@ -444,7 +441,7 @@ def log_turn(conv: Conversation, model: str, usage: dict, seconds: float, error:
     """One line per turn, to the console: what it cost (tokens in/out; of the input, read from/written to the cache)
     and whether it failed ("ClientGone" when the browser or a proxy closed the stream first). Never what was said: no
     user text, no answer, no tool arguments, and no browser session id (the conversation's own random id, cut)."""
-    log.info(
+    logger.info(
         "turn conv=%s model=%s requests=%s tokens=%s/%s cache=%s/%s tools=%s cost=%s seconds=%.1f%s",
         conv.id[:8],
         model,
@@ -526,6 +523,7 @@ class Assistant:
                             say.append(ev.delta.content_delta)
                             yield {"type": "text", "delta": ev.delta.content_delta}
                         elif isinstance(ev, (OutputToolCallEvent, FunctionToolCallEvent)):
+                            logger.debug("tool call: %s", ev.part.tool_name)  # the name only, never its arguments
                             deps.tool_calls.append(
                                 {"id": ev.part.tool_call_id, "tool": ev.part.tool_name, "args": ev.part.args_as_dict()}
                             )
@@ -558,18 +556,18 @@ class Assistant:
                             out.append(e)
                             yield e
         except ModelQuotaExceededError as e:  # the key's credit: retrying won't help, and the user should know why
-            log.warning("assistant turn failed: %r", e)
+            logger.warning("assistant turn failed: %r", e)
             error = repr(e)
             yield {"type": "error", "message": NO_CREDIT}
         except (ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded, TimeoutError, OSError) as e:
-            log.warning("assistant turn failed: %r", e)
+            logger.warning("assistant turn failed: %r", e)
             error = repr(e)
             yield {"type": "error", "message": UNREACHABLE}
         except (asyncio.CancelledError, GeneratorExit):
             error = "ClientGone()"  # the browser left (or the proxy cut it off): the turn stops here
             raise
         except Exception as e:  # pylint: disable=broad-exception-caught  # never leave the stream hanging
-            log.exception("assistant turn crashed")
+            logger.exception("assistant turn crashed")
             error = repr(e)
             yield {"type": "error", "message": UNREACHABLE}
         else:

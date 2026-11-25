@@ -4,10 +4,13 @@ Whenever a check needs ground truth it asks the same Store the assistant used.""
 from __future__ import annotations
 
 import decimal
+import logging
 import re
 from typing import Any, Callable
 
 from .. import format as fmt
+
+logger = logging.getLogger(__name__)
 
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿\U0001f000-\U0001f2ff]")
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -74,6 +77,7 @@ def picks_where(run, arg, store):
     slugs = _picked(run)
     if not slugs:
         return False, "no picks"
+    # `arg` comes from the scenario YAML, which is trusted: it is interpolated into SQL (the store is read-only anyway).
     inlist = ",".join("'" + s.replace("'", "''") + "'" for s in slugs)
     r = store.query(f"select slug from phones where slug in ({inlist}) and not coalesce(({arg}), false)")
     if r.error:
@@ -261,11 +265,13 @@ def run_checks(run, specs: dict, store) -> list[dict]:
     for name, arg in {**DEFAULT_CHECKS, **specs}.items():
         fn = CHECKS.get(name)
         if fn is None:
+            logger.warning("unknown check %r", name)
             out.append({"check": name, "ok": False, "detail": "unknown check"})
             continue
         try:
             ok, detail = fn(run, arg, store)
         except Exception as e:  # pylint: disable=broad-exception-caught  # a broken check must not hide the run
+            logger.exception("check %r crashed", name)
             ok, detail = False, f"check crashed: {e!r}"
         out.append({"check": name, "ok": bool(ok), "detail": detail})
     return out

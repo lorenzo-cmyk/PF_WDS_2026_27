@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import difflib
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass, field
@@ -20,6 +21,8 @@ from . import format as fmt
 from .datasheet import datasheet_groups
 from .config import PER_PAGE, SCALES_FILE
 from .prices import Price, load as load_prices
+
+logger = logging.getLogger(__name__)
 
 _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
 # Non-linear slider scales: values at equal distances along the track (RangeSlider README).
@@ -160,6 +163,14 @@ def load(data_dir: Path, prices_dir: Path) -> Catalogue:
                     cat.combos[slug] = caps
     cat.brands = sorted({p.facts["brand"] for p in cat.phones}, key=str.lower)
     cat.vocabulary = sorted({w for p in cat.phones for w in re.findall(r"[a-z0-9+]+", p.search)})
+    logger.info(
+        "catalogue loaded from %s: %d phones with a price (of %d priced), %d brands, %d with network combos",
+        data_dir,
+        len(cat.phones),
+        len(prices),
+        len(cat.brands),
+        len(cat.combos),
+    )
     return cat
 
 
