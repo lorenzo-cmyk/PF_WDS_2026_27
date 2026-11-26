@@ -174,17 +174,19 @@ def rich_tables() -> list[str]:
     ]
 
 
-def spec_page(
+def spec_page(  # pylint: disable=too-many-arguments  # one keyword per part of a page
     *tables,
     name="Acme One",
     comment=None,
     picture_href="acme_one-pictures-1234.php",
     picture_src=PICTURE_URL,
     outside="",
+    battery_headline=None,
 ) -> str:
     """A whole spec page. `tables` default to the Launch table (a document needs one);
     `comment` is the raw HTML of the note above the tables, `outside` raw HTML after the
-    `div#specs-list` closed (what must be ignored)."""
+    `div#specs-list` closed (what must be ignored), `battery_headline` the mAh of the box
+    above the tables (gsmarena's own pick when the battery row lists several)."""
     tables = tables or (LAUNCH,)
     photo = ""
     if picture_src:
@@ -194,10 +196,18 @@ def spec_page(
             f"src={picture_src}></a></div>"
         )
     note = f'<p data-spec="comment">{comment}</p>' if comment is not None else ""
+    headline = (
+        '<ul class="specs-spotlight-features"><li class="help accented help-battery">'
+        f'<strong class="accent accent-battery"><span data-spec="batsize-hl">{battery_headline}'
+        "</span><span>mAh</span></strong></li></ul>\n"
+        if battery_headline is not None
+        else ""
+    )
     return (
         "<html><body>\n"
         f'<div class="center-stage">{photo}</div>\n'
         f'<h1 class="specs-phone-name-title" data-spec="modelname">{name}</h1>\n'
+        f"{headline}"
         '<table><tr><th>Summary</th><td class="ttl">Popularity</td>'
         '<td class="nfo" data-spec="hits">99%</td></tr></table>\n'  # before the table: ignored
         f'<div id="specs-list">\n<style>.x {{ color: red }}</style>\n{note}\n'

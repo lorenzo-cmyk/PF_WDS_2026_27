@@ -96,8 +96,9 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
         self.rows: list[Row] = []
         self.comment: list[str] = []
         self.name = ""
+        self.battery_headline = ""  # the mAh in the box above the table (data-spec batsize-hl)
         self.picture: dict[str, str] = {}  # url, page
-        self._in = None  # "th" | "ttl" | "nfo" | "comment" | "name"
+        self._in = None  # "th" | "ttl" | "nfo" | "comment" | "name" | "headline"
         self._section = ""
         self._specs = False
         self._depth = 0  # open <div>s inside div#specs-list: the table ends where it closes
@@ -115,6 +116,8 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
             self._depth += 1
         if a.get("data-spec") == "modelname":
             self._in = "name"
+        if a.get("data-spec") == "batsize-hl" and not self.battery_headline:
+            self._in = "headline"
         self._photo_tag(tag, a, classes)
         if not self._specs:
             return
@@ -166,6 +169,8 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
             self._link = None
         if tag == "h1" and self._in == "name":
             self._in = None
+        elif tag == "span" and self._in == "headline":
+            self._in = None
         elif tag == "p" and self._in == "comment":
             self._in = None
         elif tag == "th" and self._in == "th":
@@ -179,6 +184,8 @@ class TableParser(HTMLParser):  # pylint: disable=too-many-instance-attributes
     def handle_data(self, data):
         if self._in == "name":
             self.name += data
+        elif self._in == "headline":
+            self.battery_headline += data.strip()
         elif self._in == "comment":
             self.comment[-1] += data
         elif self._in == "th":
@@ -521,8 +528,20 @@ def parse_page(html_file: Path, brands: dict[str, str], stats) -> dict:
     }
     for row in tp.rows:
         parse_row(doc, row, stats)
+    headline_first(doc, tp.battery_headline)
     finish(doc)
     return doc
+
+
+def headline_first(doc: dict, headline: str) -> None:
+    """'5300 mAh or 6510 mAh' says in which market neither is sold: the capacity gsmarena
+    headlines above the table (batsize-hl) is the phone's, so it goes first, where a reader
+    of the first battery takes it from. Variants that name a market keep the page's order:
+    it lists Europe before the rest of the world, and the headline is the global one."""
+    types = doc.get("battery", {}).get("type") or []
+    if len(types) < 2 or any(t.get("scope") for t in types) or not headline.isdigit():
+        return
+    types.sort(key=lambda t: t.get("mah") != int(headline))  # stable: the rest stay in order
 
 
 def finish(doc: dict) -> None:
