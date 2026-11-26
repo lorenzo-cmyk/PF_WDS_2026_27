@@ -140,3 +140,8 @@ def test_a_good_timeout_is_read(monkeypatch):
     assert config._positive_float("PF_TEST_TIMEOUT", "90") == 12.5  # pylint: disable=protected-access
     monkeypatch.delenv("PF_TEST_TIMEOUT")
     assert config._positive_float("PF_TEST_TIMEOUT", "90") == 90  # pylint: disable=protected-access
+
+
+def test_the_amazon_extra_is_read_from_prices_extra_by_default():
+    assert config.DEFAULT_AMAZON_DIR.parts[-5:] == ("Prices", "data", "extra", "amazon", "parsed")
+    assert config.AMAZON_DIR == config.DEFAULT_AMAZON_DIR  # unless PHONE_FINDER_AMAZON_DIR says otherwise

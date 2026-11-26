@@ -47,6 +47,7 @@ from pydantic_ai.messages import (
     PartStartEvent,
     TextPart,
     TextPartDelta,
+    ToolCallPart,
     UserPromptPart,
 )
 from pydantic_ai.models import Model, infer_model
@@ -108,6 +109,61 @@ def trim_history(messages: list[ModelMessage]) -> list[ModelMessage]:
             return messages
         logger.debug("history trimmed: dropped the oldest of %d turns", len(starts))
         messages = messages[starts[1] :]
+
+
+# The tools whose card says what the model wants to say about it: the sentence goes with them. The others that show
+# something (`show_chart`, `show_versions`) hand back what they drew, and the model speaks after it has the figures.
+SHOWS = frozenset({"show_picks", "compare", "show_table", "show_meter", "show_combos", "ask_range", "ask_choice"})
+CHROME = "suggest_followups"  # quick replies: no part of what the model said
+
+
+class Voice:
+    """Which of the model's text reaches the user. A model writes a few words in every step of its tool loop ("I'll
+    check the catalogue", "let me search again") and again after a card it has just shown. The prompt asks for none of
+    that and not every model obeys, so the app decides, once a step's response is complete, from the tools it called:
+
+    - only data tools (or a chart or the versions, whose figures the model has yet to see): narration, dropped;
+    - a card (SHOWS): its text is the card's sentence, kept;
+    - no tools: the final answer, kept, unless a card already had its sentence (what follows it is filler);
+    - the same words twice: once.
+    """
+
+    def __init__(self) -> None:
+        self.words: list[str] = []
+        self.tools: set[str] = set()
+        self.settled = False  # this step has been judged: its remaining tool calls are not a new step
+        self.carded = False  # a card has had its sentence in this turn
+        self.said: set[str] = set()
+
+    def _step(self) -> None:
+        if self.settled:
+            self.words, self.tools, self.settled = [], set(), False
+
+    def text(self, s: str) -> None:
+        self._step()
+        self.words.append(s)
+
+    def tool(self, name: str) -> None:
+        self._step()
+        self.tools.add(name)
+
+    def call(self, name: str) -> None:
+        if not self.settled:  # a tool call that named itself late in the stream
+            self.tools.add(name)
+
+    def settle(self) -> str:
+        """The step's words to show, once (a step's later tool calls settle nothing); empty for none."""
+        if self.settled:
+            return ""
+        self.settled = True
+        words = "".join(self.words).strip()
+        tools = self.tools - {CHROME}
+        shows = bool(tools & SHOWS)
+        if not words or words in self.said or (tools and not shows) or (not tools and self.carded):
+            return ""
+        self.said.add(words)
+        self.carded = self.carded or shows
+        return words
 
 
 @dataclass
@@ -257,8 +313,9 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     @agent.tool
     def describe_schema(ctx: RunContext[Deps], table: str | None = None) -> str:
         """Describe the queryable tables. With no argument: phones, skus (each phone's products on idealo.it, with
-        their memory configuration and price), combos and the top-level columns of datasheets. With a table name
-        ("skus") or a datasheets column name (e.g. "display"): that one."""
+        their memory configuration and price), amazon_skus (the same for Amazon.it, where a phone has listings),
+        combos and the top-level columns of datasheets. With a table name ("skus") or a datasheets column name (e.g.
+        "display"): that one."""
         return ctx.deps.store.schema(table)
 
     @agent.tool
@@ -269,8 +326,9 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
 
     @agent.tool
     def get_datasheet(ctx: RunContext[Deps], slug: str, groups: list[str] | None = None) -> dict:
-        """One phone's datasheet as the app shows it (formatted rows by group), its "Versions on idealo.it" first: the
-        lowest price of each memory configuration. Pass `groups` (e.g. ["Battery", "Display"]) to get only those."""
+        """One phone's datasheet as the app shows it (formatted rows by group), its versions first ("Versions on
+        idealo.it", or "... and Amazon.it" when the phone has listings there): the lowest price of each memory
+        configuration, in each shop. Pass `groups` (e.g. ["Battery", "Display"]) to get only those."""
         return _guard(ui.datasheet_rows)(ctx.deps.cat, slug, groups)
 
     # ---- UI tools
@@ -326,9 +384,10 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     def show_versions(
         ctx: RunContext[Deps], slug: str, storage_gb: float | None = None, ram_gb: float | None = None
     ) -> str:
-        """Show one phone's versions on idealo.it, as under its datasheet's price: each memory configuration with its
-        lowest price, and its products (colours, editions), each with its own price, offers and a link to its page on
-        idealo.it. Pass `storage_gb` (1 TB is 1024), and `ram_gb` if the user named it, to show only that
+        """Show one phone's versions on idealo.it, and on Amazon.it where it has listings, as under its datasheet's
+        price: each memory configuration with its lowest price, and its products (colours, editions), each with its own
+        price, offers and a link to its page on idealo.it; its Amazon.it listings, each with its price, the day it was
+        scraped and a link. Pass `storage_gb` (1 TB is 1024), and `ram_gb` if the user named it, to show only that
         configuration; leave both out for all of them. What was shown comes back to you, to quote."""
         shown: list[dict] = []
 
@@ -501,6 +560,7 @@ class Assistant:
         queue: list[dict] = []
         deps = Deps(self.store, ctx, queue.append)
         say = []
+        voice = Voice()
         usage: dict = {}
         error = None
         try:
@@ -512,16 +572,20 @@ class Assistant:
                     usage_limits=self.limits,
                 ) as stream:
                     async for ev in stream:
-                        if isinstance(ev, PartStartEvent) and isinstance(ev.part, TextPart) and ev.part.content:
-                            say.append(ev.part.content)
-                            yield {"type": "text", "delta": ev.part.content}
-                        elif (
-                            isinstance(ev, PartDeltaEvent)
-                            and isinstance(ev.delta, TextPartDelta)
-                            and ev.delta.content_delta
-                        ):
-                            say.append(ev.delta.content_delta)
-                            yield {"type": "text", "delta": ev.delta.content_delta}
+                        if isinstance(ev, (OutputToolCallEvent, FunctionToolCallEvent, AgentRunResultEvent)):
+                            # The model's response is complete: only now can its text be judged (see Voice).
+                            if not isinstance(ev, AgentRunResultEvent):
+                                voice.call(ev.part.tool_name)
+                            if words := voice.settle():
+                                words = ("\n\n" if say else "") + words  # a later step's words: a new paragraph
+                                say.append(words)
+                                yield {"type": "text", "delta": words}
+                        if isinstance(ev, PartStartEvent) and isinstance(ev.part, TextPart):
+                            voice.text(ev.part.content)
+                        elif isinstance(ev, PartStartEvent) and isinstance(ev.part, ToolCallPart):
+                            voice.tool(ev.part.tool_name)
+                        elif isinstance(ev, PartDeltaEvent) and isinstance(ev.delta, TextPartDelta):
+                            voice.text(ev.delta.content_delta)
                         elif isinstance(ev, (OutputToolCallEvent, FunctionToolCallEvent)):
                             logger.debug("tool call: %s", ev.part.tool_name)  # the name only, never its arguments
                             deps.tool_calls.append(

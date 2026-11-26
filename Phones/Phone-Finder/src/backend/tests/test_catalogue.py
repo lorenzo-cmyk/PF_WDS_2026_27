@@ -1,6 +1,7 @@
 """The catalogue's search, facets and sort, and the datasheet text, on the real dataset."""
 
 import copy
+import datetime as dt
 from dataclasses import replace
 import re
 from urllib.parse import unquote
@@ -10,6 +11,7 @@ import pytest
 from phonefinder import catalogue as C
 from phonefinder import format as fmt
 from phonefinder import prices as P
+from phonefinder.amazon import AmazonSku
 from phonefinder.datasheet import datasheet_groups
 from phonefinder.components import datasheet_rows, query_href
 
@@ -250,8 +252,6 @@ def test_the_datasheet_has_no_price_row_of_its_own(catalogue):
 
 
 def test_new_means_released_in_the_last_three_months(catalogue):
-    import datetime as dt
-
     today = dt.date(2026, 11, 20)
     new = [p for p in catalogue.phones if C.is_new(p, today)]
     assert new
@@ -474,3 +474,137 @@ def test_versions_of_one_configuration(catalogue):
     bare = replace(ph, rec={**ph.rec, "memory": {}}, price=replace(ph.price, skus=skus[:1]))
     with pytest.raises(C.UiError, match="none listed"):
         C.versions(bare, storage_gb=256)
+
+
+DAY = dt.date(2026, 11, 24)
+
+
+def shop(title: str, amount: float, asin: str, memory=None) -> AmazonSku:
+    return AmazonSku(title, amount, asin, f"https://www.amazon.it/dp/{asin}", DAY, memory)
+
+
+def amazon_listing(title: str, price: str, asin: str) -> dict:
+    return {"name": title, "price": price, "seen": "24 Nov 2026", "href": f"https://www.amazon.it/dp/{asin}"}
+
+
+def acme(catalogue, amazon: tuple, idealo=True):
+    """The first phone, with three configurations, idealo's products (the 256 GB, and one of unknown configuration)
+    and the given Amazon.it listings."""
+    internal = [
+        {"storage": {"amount": 256, "unit": "GB"}, "ram": GB8},
+        {"storage": {"amount": 512, "unit": "GB"}, "ram": GB8},
+        {"storage": {"amount": 1, "unit": "TB"}, "ram": GB12},
+    ]
+    skus = (sku("Acme One", 700, 1), sku("Acme One 256GB Blue", 749, 2, (8, 256))) if idealo else ()
+    ph = catalogue.phones[0]
+    return replace(
+        ph,
+        rec={**ph.rec, "memory": {"internal": internal}},
+        price=replace(ph.price, idealo_id=1, skus=skus),
+        amazon=amazon,
+    )
+
+
+def test_amazon_listings_go_on_the_line_of_their_configuration(catalogue):
+    ph = acme(
+        catalogue,
+        (
+            shop("Acme One 256 GB Blue", 779, "B000000001", (8, 256)),
+            shop("Acme One 256 GB Red", 799, "B000000002", (8, 256)),
+            shop("Acme One 1 TB", 1199, "B000000003", (12, 1024)),  # idealo has none of this one
+            shop("Acme One", 690, "B000000004"),  # configuration unknown
+        ),
+    )
+    got = C.versions(ph)
+    assert [v["label"] for v in got] == ["256 GB · 8 GB RAM", "512 GB · 8 GB RAM", "1 TB · 12 GB RAM", C.OTHER_LISTINGS]
+    assert got[0]["price"] == "€749" and got[0]["detail"] == "1 listing on idealo.it"  # idealo's, as before
+    assert got[0]["amazon"] == {
+        "price": "€779",
+        "detail": "2 listings on Amazon.it",
+        "listings": [
+            amazon_listing("Acme One 256 GB Blue", "€779", "B000000001"),
+            amazon_listing("Acme One 256 GB Red", "€799", "B000000002"),
+        ],
+    }
+    assert "amazon" not in got[1] and got[1]["detail"] == "No listing matched"  # silence: Amazon.it has few phones
+    # sold on Amazon.it only: no idealo price, and the line says so
+    assert got[2] == {
+        "label": "1 TB · 12 GB RAM",
+        "detail": "No listing matched",
+        "amazon": {
+            "price": "€1,199",
+            "detail": "1 listing on Amazon.it",
+            "listings": [amazon_listing("Acme One 1 TB", "€1,199", "B000000003")],
+        },
+    }
+    assert got[3]["detail"] == "1 listing, configuration unknown" and got[3]["source"] is True
+    assert got[3]["amazon"]["price"] == "€690"
+    # idealo's price and its source line are idealo's alone, whatever Amazon.it asks
+    assert [v["price"] for v in got if v.get("source")] == ["€700"]
+
+
+def test_listings_on_amazon_it_alone_are_other_listings_and_new_configurations_get_a_line(catalogue):
+    ph = acme(
+        catalogue,
+        (shop("Acme One", 690, "B000000004"), shop("Acme One 64 GB", 299, "B000000005", (4, 64))),
+        idealo=False,
+    )
+    ph = replace(ph, price=replace(ph.price, skus=(sku("Acme One 256GB Blue", 749, 2, (8, 256)),)))  # none unknown
+    got = C.versions(ph)
+    assert [v["label"] for v in got] == [
+        "256 GB · 8 GB RAM",
+        "512 GB · 8 GB RAM",
+        "1 TB · 12 GB RAM",
+        "64 GB · 4 GB RAM",
+        C.OTHER_LISTINGS,
+    ]
+    assert got[3]["detail"] == "Not on idealo.it" and got[3]["amazon"]["price"] == "€299"  # not on this datasheet
+    other = got[4]
+    assert other["detail"] == C.CONFIGURATION_UNKNOWN and "price" not in other and "source" not in other
+    assert other["amazon"]["listings"] == [amazon_listing("Acme One", "€690", "B000000004")]
+
+
+def test_amazon_listings_follow_the_configuration_asked_for(catalogue):
+    ph = acme(
+        catalogue,
+        (shop("Acme One 256 GB", 779, "B000000001", (8, 256)), shop("Acme One", 690, "B000000004")),
+    )
+
+    def labels(**k) -> list[str]:
+        return [v["label"] for v in C.versions(ph, **k)]
+
+    # both shops have the 256 GB: the unplaced listings are another matter
+    assert labels(storage_gb=256) == ["256 GB · 8 GB RAM"]
+    # idealo has the 256 GB, Amazon.it has none: the one of unknown configuration may be it
+    only_idealo = replace(ph, amazon=(shop("Acme One", 690, "B000000004"),))
+    assert [v["label"] for v in C.versions(only_idealo, storage_gb=256)] == ["256 GB · 8 GB RAM", C.OTHER_LISTINGS]
+    assert C.versions(only_idealo, storage_gb=256)[1]["detail"] == C.CONFIGURATION_UNKNOWN
+    # with no listing of unknown configuration, Amazon.it says nothing of the lines it has none for
+    assert "amazon" not in C.versions(replace(ph, amazon=()), storage_gb=256)[0]
+
+
+def test_the_price_rows_name_both_shops_when_the_phone_has_both(catalogue):
+    ph = acme(catalogue, (shop("Acme One 256 GB", 779, "B000000001", (8, 256)),))
+    group = C.price_group(ph)
+    assert group["title"] == C.PRICES_GROUP_BOTH == "Versions on idealo.it and Amazon.it"
+    assert group["rows"][0] == {
+        "label": "256 GB · 8 GB RAM",
+        "value": "from €749, 1 listing on idealo.it · from €779, 1 listing on Amazon.it",
+    }
+    assert group["rows"][1]["value"] == "No listing matched"  # no word of Amazon.it where it has none
+    assert C.price_group(replace(ph, amazon=()))["title"] == C.PRICES_GROUP
+    # the group is found by either title, whichever the phone's is
+    both = datasheet_rows(
+        replace(catalogue, phones=[ph], by_slug={ph.rec["slug"]: ph}), ph.rec["slug"], [C.PRICES_GROUP]
+    )
+    assert list(both["groups"]) == [C.PRICES_GROUP_BOTH]
+    assert C.datasheet(catalogue, replace(ph, amazon=()))["versions"] == C.versions(replace(ph, amazon=()))
+
+
+def test_the_datasheet_has_the_listings_and_the_cards_do_not(amazon_catalogue):
+    ph = amazon_catalogue.by_slug["apple_iphone_17-14050"]
+    d = C.datasheet(amazon_catalogue, ph)
+    assert d["versions"][0]["amazon"]["price"] == "€949"
+    assert d["price"] == ph.card["price"] and "amazon" not in ph.card  # the catalogue's price is idealo's alone
+    assert ph.facts["price"] == ph.price.amount
+    assert [p.rec["slug"] for p in amazon_catalogue.phones if p.amazon] == ["apple_iphone_17-14050"]

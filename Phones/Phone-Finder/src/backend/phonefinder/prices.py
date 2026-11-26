@@ -62,14 +62,15 @@ def latest_snapshot(prices_dir: Path) -> Path | None:
     return max(found, key=lambda d: d.name) if found else None
 
 
-def _rows(path: Path):
+def read_rows(path: Path):
+    """The documents of a JSON Lines file, one per non-empty line."""
     with open(path, encoding="utf-8") as f:
         for line in f:
             if line.strip():
                 yield json.loads(line)
 
 
-def _memory(doc: dict | None) -> tuple[float | None, float] | None:
+def memory_of(doc: dict | None) -> tuple[float | None, float] | None:
     return (doc.get("ram_gb"), doc["storage_gb"]) if doc else None  # no RAM where GSMArena gives none
 
 
@@ -81,10 +82,10 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
         logger.warning("no idealo snapshot in %s: no phone has a price", prices_dir)
         return {}
     day = dt.date.fromisoformat(snap.name)
-    matched = {m["idealo_id"]: m for m in _rows(snap / "matches.jsonl") if m.get("status") == "matched"}
+    matched = {m["idealo_id"]: m for m in read_rows(snap / "matches.jsonl") if m.get("status") == "matched"}
     skus: dict[str, list[Sku]] = {}
     ignored = 0
-    for p in _rows(snap / "products.jsonl"):
+    for p in read_rows(snap / "products.jsonl"):
         match = matched.get(p["id"])
         slug = match["slug"] if match else None
         price = p.get("price") or {}
@@ -99,7 +100,7 @@ def load(prices_dir: Path | None) -> dict[str, Price]:
                 p["offers"],
                 p["id"],
                 url if isinstance(url, str) and url.startswith(IDEALO) else None,
-                _memory(match.get("memory")),
+                memory_of(match.get("memory")),
             )
         )
     out: dict[str, Price] = {}

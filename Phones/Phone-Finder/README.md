@@ -28,6 +28,20 @@ lowest price and offers, is a row of the assistant's `skus` table (`get_datashee
 few phones have enough reviews for a rating to mean anything.) A phone with no valid idealo offer is **not in the catalogue at all**: not in the list, the chat, the counts or the
 assistant's tables, and `/phone/<slug>` is a 404 (the backend refuses to start without a Prices snapshot).
 
+**An extra: Amazon.it.** Where Prices has matched Amazon.it listings to a phone (`../Prices/data/extra/amazon/parsed/`; see
+Prices' README, "Amazon, an extra"), the datasheet's versions list shows them beside idealo's: on a configuration's line,
+a second line says how many listings Amazon.it has for it and their lowest price; tapped, the line opens on idealo.it's
+products and then on the Amazon.it listings, each with the seller's title (two lines of it; all of it on hover), its price,
+the day it was scraped and a link to its page on amazon.it. The heading then reads "Versions on idealo.it and Amazon.it".
+It is an extra and stays one: idealo's is the phone's price (the cards, the table, the filters, the sort, the price note and
+the line marked `source` are idealo's alone), a phone is in the catalogue for its idealo offer whatever Amazon.it says, a
+configuration with no Amazon.it listing says nothing of it (few phones have any: 154 of the 655 on the 2026-11-24 file),
+and without the folder the app runs as before. Amazon.it has no number of offers, so none is shown. The assistant reads the
+same: the `amazon_skus` table (`slug`, `name` the title, `ram_gb`, `storage_gb`, `price_eur`, `seen`, `url`), the "Versions
+on idealo.it and Amazon.it" rows of `get_datasheet`, and the Amazon.it listings in what `show_versions` shows and tells it;
+its prompt says that an Amazon.it price is another shop's, never `price_eur`, and to name the shop (and the day, as the two
+files are scraped on different days).
+
 ```
 src/backend    phonefinder/: the library (catalogue, DuckDB store, assistant, regression suite), no web code;
                app/: FastAPI on top of it: search, datasheets, pictures, chat stream
@@ -44,22 +58,23 @@ the backend stays on `[::1]:8085` (`127.0.0.1` on a machine without IPv6). The d
 **1. Settings.** Copy `.env.example` to `.env` here (`Phone-Finder/.env`, untracked): the backend and the
 frontend both read it.
 
-| Variable                       | What                                                                                                                                                                                      | Default                                                                  |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `PHONE_FINDER_PROVIDER`        | Who serves the assistant's model: `openrouter` or `ollama`. The other provider's settings are ignored.                                                                                    | `openrouter`                                                             |
-| `PHONE_FINDER_MODEL`           | The model on that provider (it must support tool calling): an OpenRouter id, or a model `ollama list` shows (e.g. `qwen3.5:0.8b`).                                                        | `anthropic/claude-sonnet-4.5` for `openrouter`; none for `ollama`        |
-| `OPENROUTER_API_KEY`           | `openrouter`: turns the LLM assistant on. Without it the scripted demo answers (`ollama` needs no key).                                                                                   | unset                                                                    |
-| `OPENROUTER_BASE_URL`          | `openrouter`: the server the assistant talks to: OpenRouter, or any server with the same API.                                                                                             | `https://openrouter.ai/api/v1`                                           |
-| `OLLAMA_BASE_URL`              | `ollama`: its OpenAI-compatible API. Ollama gives a model 4,096 tokens of context by default, too few for the assistant's prompt: raise it on the server (`OLLAMA_CONTEXT_LENGTH=32768`). | `http://127.0.0.1:11434/v1`                                              |
-| `PHONE_FINDER_TURN_TIMEOUT`    | The most a chat turn may take, in seconds: a slow local model needs more (e.g. 300).                                                                                                      | `90`                                                                     |
-| `PHONE_FINDER_DATA_COLLECTION` | `openrouter`: `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.                                                      | `deny`                                                                   |
-| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.                                                                               | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
-| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                                                                                                | `8080`                                                                   |
-| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                                                                                                  | `::1` (`127.0.0.1` without IPv6)                                         |
-| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                                                                                       | `8085`                                                                   |
-| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                                                                               | `../Datasheets/data` here                                                |
-| `PHONE_FINDER_PRICES_DIR`      | Prices' `data/parsed/` folder: the newest `<date>/` in it (`products.jsonl`, `matches.jsonl`) gives the prices and says which phones are in the catalogue. Required.                      | `../Prices/data/parsed` here                                             |
-| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                                                                                               | `http://localhost:` plus the API port                                    |
+| Variable                       | What                                                                                                                                                                                                     | Default                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `PHONE_FINDER_PROVIDER`        | Who serves the assistant's model: `openrouter` or `ollama`. The other provider's settings are ignored.                                                                                                   | `openrouter`                                                             |
+| `PHONE_FINDER_MODEL`           | The model on that provider (it must support tool calling): an OpenRouter id, or a model `ollama list` shows (e.g. `qwen3.5:0.8b`).                                                                       | `anthropic/claude-sonnet-4.5` for `openrouter`; none for `ollama`        |
+| `OPENROUTER_API_KEY`           | `openrouter`: turns the LLM assistant on. Without it the scripted demo answers (`ollama` needs no key).                                                                                                  | unset                                                                    |
+| `OPENROUTER_BASE_URL`          | `openrouter`: the server the assistant talks to: OpenRouter, or any server with the same API.                                                                                                            | `https://openrouter.ai/api/v1`                                           |
+| `OLLAMA_BASE_URL`              | `ollama`: its OpenAI-compatible API. Ollama gives a model 4,096 tokens of context by default, too few for the assistant's prompt: raise it on the server (`OLLAMA_CONTEXT_LENGTH=32768`).                | `http://127.0.0.1:11434/v1`                                              |
+| `PHONE_FINDER_TURN_TIMEOUT`    | The most a chat turn may take, in seconds: a slow local model needs more (e.g. 300).                                                                                                                     | `90`                                                                     |
+| `PHONE_FINDER_DATA_COLLECTION` | `openrouter`: `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.                                                                     | `deny`                                                                   |
+| `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.                                                                                              | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
+| `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                                                                                                               | `8080`                                                                   |
+| `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                                                                                                                 | `::1` (`127.0.0.1` without IPv6)                                         |
+| `PHONE_FINDER_API_PORT`        | The backend's port.                                                                                                                                                                                      | `8085`                                                                   |
+| `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                                                                                              | `../Datasheets/data` here                                                |
+| `PHONE_FINDER_PRICES_DIR`      | Prices' `data/parsed/` folder: the newest `<date>/` in it (`products.jsonl`, `matches.jsonl`) gives the prices and says which phones are in the catalogue. Required.                                     | `../Prices/data/parsed` here                                             |
+| `PHONE_FINDER_AMAZON_DIR`      | Prices' `data/extra/amazon/parsed/` folder (`products.jsonl`, `matches.jsonl`, no dated folders): Amazon.it listings, an extra beside idealo's. Optional: without it the datasheets show idealo's alone. | `../Prices/data/extra/amazon/parsed` here                                |
+| `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                                                                                                              | `http://localhost:` plus the API port                                    |
 
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
@@ -192,8 +207,9 @@ phonefinder/catalogue.py   the catalogue in memory: filters, facets, histograms,
 phonefinder/format.py      the small formatters (numbers, dates, cards, table cells)
 phonefinder/datasheet.py   a record as the datasheet's groups of rows
 phonefinder/store.py       DuckDB, in memory: tables phones (flat facts, same definitions as the filters),
-                           skus (idealo products: configuration, price), datasheets (full nested records),
-                           combos. Read-only enforced in code.
+                           skus (idealo products: configuration, price), amazon_skus (the same for the Amazon.it
+                           listings), datasheets (full nested records), combos. Read-only enforced in code.
+phonefinder/amazon.py      Amazon.it listings from Prices' extra (optional, never a phone's price)
 phonefinder/components.py  the UI the assistant can produce: validated builders, one chat event each
 phonefinder/turn.py        the chat request (Turn), validated: the one way in for the API and scripts
 phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md is the system prompt
@@ -247,6 +263,10 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 {"type": "done", "suggestions": [...]}
 ```
 
+The model's text is held until its response is complete, then kept or dropped by what the step called (`Voice` in
+`agent.py`): the "I'll check the catalogue" between data tools and the filler after a card never reach the stream, and
+the text that does arrives in one piece per step, not token by token.
+
 While a turn waits for the model (it may think for a while before its first token), the stream carries a
 `: keep-alive` comment line every 10 s, which the browser ignores: a proxy that drops idle connections keeps this one
 open. Next.js's proxy does so after 30 s by default; `next.config.ts` raises it to 30 s above `PHONE_FINDER_TURN_TIMEOUT` (120 s for the default 90 s), so the proxy never cuts a turn the backend still allows.
@@ -269,7 +289,7 @@ from phonefinder import catalogue, config
 from phonefinder.store import DuckStore
 from phonefinder.agent import Assistant, Conversation
 
-store = DuckStore(catalogue.load(config.DATA_DIR, config.PRICES_DIR), config.DATA_DIR)
+store = DuckStore(catalogue.load(config.DATA_DIR, config.PRICES_DIR, config.AMAZON_DIR), config.DATA_DIR)
 assistant = Assistant(store, model_name="anthropic/claude-sonnet-4.5")   # on PHONE_FINDER_PROVIDER, key from OPENROUTER_API_KEY
 result = assistant.run_sync(Conversation(), "Best battery under €300")   # .events .text .usage .tool_calls
 ```
@@ -334,5 +354,12 @@ artifact's, and `BRAND.md` is its `README.md`. That update took over what had be
 `Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
 with `PriceVersions`, and `VersionsCard` shows the same list on a card in the chat, for the assistant's `show_versions`.
 Both have their guidelines and a preview in the design system, and their styles come from its `bundle.css`. An earlier
-update (2026-11-23, version `1795466625-fc37`) took `new` on `Phone` and `priceHref` on `Datasheet`. The app follows
-the design system with no departures. The datasheet's own "Price" row (Misc) stays GSMArena's list price.
+update (2026-11-23, version `1795466625-fc37`) took `new` on `Phone` and `priceHref` on `Datasheet`. The datasheet's own
+"Price" row (Misc) stays GSMArena's list price.
+
+**One departure.** `PriceVersions` (and so `VersionsCard`, which wraps it) shows Amazon.it listings beside idealo's: a
+`PhoneVersion` may have `amazon` (`AmazonVersion`, `AmazonListing`, in `components/pf/types.ts`), and the heading names both
+shops when one does. A version without it is the design system's, to the DOM. Its few styles are at the end of
+`app/styles/app.css` (`.pf-version-amazon`, `.pf-version-amazon-price`, `.pf-listing-source`, `.pf-listing-list-amazon`),
+made of the design system's tokens; `design/` is still byte for byte the artifact's. The design system does not have it
+yet: when it takes it in, `types.ts` and those styles go.

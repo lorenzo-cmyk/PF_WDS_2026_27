@@ -419,6 +419,69 @@
  },
  "components": {
   "schemas": {
+   "AmazonListing": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "The listing's title as the seller wrote it"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Its price on Amazon.it, e.g. \"€849\""
+     },
+     "seen": {
+      "type": "string",
+      "title": "Seen",
+      "description": "The day it was scraped, e.g. \"24 Nov 2026\""
+     },
+     "href": {
+      "type": "string",
+      "title": "Href",
+      "description": "Its page on amazon.it"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "price",
+     "seen",
+     "href"
+    ],
+    "title": "AmazonListing",
+    "description": "One Amazon.it listing of a configuration, as the seller titles it: its page is on amazon.it."
+   },
+   "AmazonVersion": {
+    "properties": {
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Lowest price on Amazon.it, e.g. \"€849\""
+     },
+     "detail": {
+      "type": "string",
+      "title": "Detail",
+      "description": "\"2 listings on Amazon.it\""
+     },
+     "listings": {
+      "items": {
+       "$ref": "#/components/schemas/AmazonListing"
+      },
+      "type": "array",
+      "title": "Listings",
+      "description": "Its listings on Amazon.it, cheapest first"
+     }
+    },
+    "type": "object",
+    "required": [
+     "price",
+     "detail",
+     "listings"
+    ],
+    "title": "AmazonVersion",
+    "description": "The Amazon.it listings of a configuration: an extra beside idealo's, never the phone's price."
+   },
    "Capabilities": {
     "properties": {
      "lte_ca_max": {
@@ -942,7 +1005,7 @@
       },
       "type": "array",
       "title": "Versions",
-      "description": "The phone's memory configurations, priced on idealo.it"
+      "description": "The phone's memory configurations, priced on idealo.it and, where it has listings, Amazon.it"
      },
      "glance": {
       "items": {
@@ -1578,6 +1641,17 @@
       ],
       "title": "Listings",
       "description": "Its products on idealo.it, cheapest first"
+     },
+     "amazon": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AmazonVersion"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its listings on Amazon.it, when it has any; the lines say nothing of Amazon.it otherwise"
      }
     },
     "type": "object",

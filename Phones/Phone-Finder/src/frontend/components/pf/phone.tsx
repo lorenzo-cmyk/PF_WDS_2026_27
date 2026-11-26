@@ -1,6 +1,7 @@
 "use client";
 // PhoneCard, PhoneTable, Pagination, EmptyState, SpecMeter, NetworkCombos, PriceVersions, VersionsCard and Datasheet,
-// ported from design/bundle.reference.js: same markup, classes and behaviour.
+// ported from design/bundle.reference.js: same markup, classes and behaviour. PriceVersions is the one departure: it
+// shows Amazon.it listings beside idealo's (see the README, "The design system's version").
 /* eslint-disable @next/next/no-img-element -- the dataset's pictures are served by the backend and shown as they are */
 import { Fragment, useState, type ReactNode } from "react";
 import { cx, icons, linkProps } from "./base";
@@ -8,6 +9,7 @@ import { Badge, Button } from "./controls";
 import type {
   Capabilities,
   VersionListing,
+  AmazonVersion,
   DatasheetProps,
   PhoneVersion,
   EmptyStateProps,
@@ -420,14 +422,17 @@ function anchor(s: string) {
 /** How many versions show before "N more". */
 export const VERSIONS_SHOWN = 4;
 
-/** A configuration's products: each one's lowest price and offers, linked to its page on idealo.it (in a new tab). */
-function Listings({ items }: { items: VersionListing[] }) {
+/** A configuration's products: each one's lowest price and offers, linked to its page on idealo.it (in a new tab). The
+ * Amazon.it listings are the same lines with the seller's title, which is long: it shows two lines, all of it on hover. */
+function Listings({ items, amazon }: { items: VersionListing[]; amazon?: boolean }) {
   return (
-    <ul className="pf-listing-list">
+    <ul className={cx("pf-listing-list", amazon && "pf-listing-list-amazon")}>
       {items.map((l, i) => {
         const body = (
           <>
-            <span className="pf-listing-name">{l.name}</span>
+            <span className="pf-listing-name" title={amazon ? l.name : undefined}>
+              {l.name}
+            </span>
             <span className="pf-listing-price">{l.price}</span>
             <span className="pf-listing-offers">{l.offers}</span>
           </>
@@ -448,19 +453,34 @@ function Listings({ items }: { items: VersionListing[] }) {
   );
 }
 
-/** A configuration: its lowest price; tapped, its products open below it. */
+/** The Amazon.it listings as lines like the products': where idealo's say their offers, theirs say the day they were
+ * scraped. */
+function amazonLines(a: AmazonVersion): VersionListing[] {
+  return a.listings.map((l) => ({ name: l.name, price: l.price, offers: l.seen, href: l.href }));
+}
+
+/** A configuration: its lowest price on idealo.it and, where it has listings, on Amazon.it; tapped, the products and the
+ * listings open below it, each shop under its name. */
 function VersionRow({ v }: { v: PhoneVersion }) {
+  const shop = v.amazon;
   const body = (
     <>
       <span className="pf-version-label">{v.label}</span>
       {v.price ? <span className="pf-version-price">{v.price}</span> : null}
       <span className="pf-version-detail">{v.detail}</span>
+      {shop ? (
+        <>
+          <span className="pf-version-detail pf-version-amazon">{shop.detail}</span>
+          <span className="pf-version-price pf-version-amazon-price">{shop.price}</span>
+        </>
+      ) : null}
     </>
   );
-  if (!v.listings?.length) {
+  const products = v.listings ?? [];
+  if (!products.length && !shop?.listings.length) {
     return (
       <li>
-        <div className={cx("pf-version", !v.price && "pf-version-none")}>{body}</div>
+        <div className={cx("pf-version", !v.price && !shop && "pf-version-none")}>{body}</div>
       </li>
     );
   }
@@ -471,16 +491,30 @@ function VersionRow({ v }: { v: PhoneVersion }) {
           {body}
           <span className="pf-version-chevron">{icons.down()}</span>
         </summary>
-        <Listings items={v.listings} />
+        {shop ? (
+          <>
+            {products.length ? (
+              <>
+                <div className="pf-listing-source">idealo.it</div>
+                <Listings items={products} />
+              </>
+            ) : null}
+            <div className="pf-listing-source">Amazon.it</div>
+            <Listings items={amazonLines(shop)} amazon />
+          </>
+        ) : (
+          <Listings items={products} />
+        )}
       </details>
     </li>
   );
 }
 
-/** Under the price: the memory configurations, each with its lowest price on idealo.it; past the first few, behind a
- * disclosure. */
+/** Under the price: the memory configurations, each with its lowest price on idealo.it and, where the phone has
+ * listings there, on Amazon.it; past the first few, behind a disclosure. */
 export function PriceVersions({ versions }: { versions?: PhoneVersion[] }) {
   if (!versions || !versions.length) return null;
+  const title = versions.some((v) => v.amazon) ? "Versions on idealo.it and Amazon.it" : "Versions on idealo.it";
   let head = versions.slice(0, VERSIONS_SHOWN);
   let rest = versions.slice(VERSIONS_SHOWN);
   // The line the price above comes from stays in sight, even when it is a late one ("Other listings").
@@ -502,8 +536,8 @@ export function PriceVersions({ versions }: { versions?: PhoneVersion[] }) {
     </ul>
   );
   return (
-    <section className="pf-versions" aria-label="Versions on idealo.it">
-      <div className="pf-label">Versions on idealo.it</div>
+    <section className="pf-versions" aria-label={title}>
+      <div className="pf-label">{title}</div>
       {list(head)}
       {rest.length ? (
         <details className="pf-versions-more">

@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+def jsonl(docs: list[dict]) -> str:
+    """The documents as JSON Lines text, one per line, in the order given."""
+    return "".join(json.dumps(doc, ensure_ascii=False) + "\n" for doc in docs)
 
 
 def write_all(files: dict[Path, str | bytes]) -> None:

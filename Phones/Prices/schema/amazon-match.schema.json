@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:idealo-prices:amazon.match:1",
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "description": "A GSMArena phone that came close.",
+      "properties": {
+        "gsmarena_id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "slug": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "score": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "gsmarena_id",
+        "slug",
+        "name",
+        "score"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "description": "One figure both sides give, and whether they fit.",
+      "properties": {
+        "name": {
+          "enum": [
+            "inches",
+            "battery_mah",
+            "chipset",
+            "memory",
+            "camera_mp",
+            "generation",
+            "year",
+            "region"
+          ],
+          "type": "string"
+        },
+        "amazon": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "what the listing says"
+        },
+        "gsmarena": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "what GSMArena says"
+        },
+        "agrees": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "gsmarena",
+        "agrees"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "Memory": {
+      "additionalProperties": false,
+      "description": "One of the memory configurations of the phone's GSMArena datasheet (memory.internal).",
+      "properties": {
+        "ram_gb": {
+          "description": "absent where GSMArena gives no RAM",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "storage_gb": {
+          "description": "1 TB is 1024",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "storage_gb"
+      ],
+      "title": "Memory",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What the matching says about one Amazon listing: the same decision as for an idealo\nproduct (see idealo.match/1), made by the same matcher.",
+  "properties": {
+    "_schema": {
+      "const": "amazon.match/1",
+      "type": "string"
+    },
+    "asin": {
+      "pattern": "^[A-Z0-9]{10}$",
+      "type": "string"
+    },
+    "name": {
+      "description": "the product's `name`, which was compared",
+      "minLength": 1,
+      "type": "string"
+    },
+    "brand": {
+      "description": "the maker as GSMArena names it, found from the name ('POCO' and 'Redmi' are Xiaomi); the product's own `brand` where the name does not say",
+      "minLength": 1,
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "matched",
+        "ambiguous",
+        "unmatched"
+      ],
+      "type": "string"
+    },
+    "gsmarena_id": {
+      "description": "the phone, when matched",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "slug": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "gsmarena_name": {
+      "description": "the phone's name on GSMArena",
+      "minLength": 1,
+      "type": "string"
+    },
+    "memory": {
+      "$ref": "#/$defs/Memory",
+      "description": "which of the phone's memory configurations on GSMArena the listing is, when the sizes in its title single one out"
+    },
+    "confidence": {
+      "description": "high: the phone's whole name is in the listing's, the score is high and the next phone is far behind",
+      "enum": [
+        "high",
+        "medium"
+      ],
+      "type": "string"
+    },
+    "score": {
+      "type": "number"
+    },
+    "margin": {
+      "description": "the score's lead over the next phone",
+      "type": "number"
+    },
+    "left_over": {
+      "description": "words of the listing's name that are not the phone's: colours, ...",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "missing": {
+      "description": "words of the phone's name that the listing's name lacks",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "facts": {
+      "description": "what was compared with the matched (or best) phone",
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "candidates": {
+      "description": "the other phones that came close, best first",
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "reason": {
+      "description": "unmatched: the title gives no name, no phone of the brand shares a word, or none fits",
+      "enum": [
+        "no_name",
+        "no_candidate",
+        "low_score"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "_schema",
+    "asin",
+    "brand",
+    "status"
+  ],
+  "title": "amazon.match/1",
+  "type": "object"
+}

@@ -1,5 +1,7 @@
 # pylint: disable=wrong-import-position
+import datetime as dt
 import os
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +15,7 @@ os.environ.update(
 os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:1/v1"
 
 from phonefinder import catalogue as C  # noqa: E402
+from phonefinder.amazon import AmazonSku  # noqa: E402
 from phonefinder import prices as P  # noqa: E402
 from phonefinder.config import DATA_DIR, PRICES_DIR  # noqa: E402
 from phonefinder.store import DuckStore  # noqa: E402
@@ -40,6 +43,34 @@ def catalogue():
 @pytest.fixture(scope="session")
 def store(catalogue):
     return DuckStore(catalogue, DATA_DIR)
+
+
+IPHONE_17 = "apple_iphone_17-14050"
+
+
+@pytest.fixture(scope="session")
+def amazon_catalogue(catalogue):
+    """The real catalogue with two Amazon.it listings on the iPhone 17: its 256 GB, and one whose configuration is
+    unknown. Nothing else has any."""
+    day = dt.date(2026, 11, 24)
+    skus = (
+        AmazonSku("Apple iPhone 17 Nero", 899.0, "B000000002", "https://www.amazon.it/dp/B000000002", day),
+        AmazonSku(
+            'Apple iPhone 17 256 GB: display 6,3" con ProMotion, chip A19',
+            949.0,
+            "B0FQFJRZNZ",
+            "https://www.amazon.it/dp/B0FQFJRZNZ",
+            day,
+            (8, 256),
+        ),
+    )
+    phones = [replace(p, amazon=skus) if p.rec["slug"] == IPHONE_17 else p for p in catalogue.phones]
+    return replace(catalogue, phones=phones, by_slug={p.rec["slug"]: p for p in phones})
+
+
+@pytest.fixture(scope="session")
+def amazon_store(amazon_catalogue):
+    return DuckStore(amazon_catalogue, DATA_DIR)
 
 
 @pytest.fixture()

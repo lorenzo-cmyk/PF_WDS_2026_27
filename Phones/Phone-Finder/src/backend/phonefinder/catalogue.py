@@ -20,6 +20,7 @@ from typing import Any, Callable
 from . import format as fmt
 from .datasheet import datasheet_groups
 from .config import PER_PAGE, SCALES_FILE
+from .amazon import AmazonSku, load as load_amazon
 from .prices import Price, load as load_prices
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,7 @@ class Phone:
     compact: str  # "appleiphone17": the same without spaces and punctuation
     released: dt.date | None = None  # launch.status.released, when the dataset has it
     price: Price | None = None  # the lowest idealo price: every phone of the catalogue has one
+    amazon: tuple[AmazonSku, ...] = ()  # its Amazon.it listings, cheapest first: an extra, most phones have none
 
 
 @dataclass
@@ -136,12 +138,14 @@ def _facts(rec: dict, price: Price | None) -> dict:
     }
 
 
-def load(data_dir: Path, prices_dir: Path) -> Catalogue:
+def load(data_dir: Path, prices_dir: Path, amazon_dir: Path | None = None) -> Catalogue:
     """The catalogue: the phones that have a price on idealo, with GSMArena's datasheets and the lowest idealo price.
     A phone with no valid idealo offer is left out altogether. The datasheets are the only source of technical
-    facts; idealo gives the price and the offers and nothing else."""
+    facts; idealo gives the price and the offers and nothing else. `amazon_dir` (Prices' extra) adds each phone's
+    Amazon.it listings, which are shown beside idealo's and are never its price nor what puts it in the catalogue."""
     cat = Catalogue()
     prices = load_prices(prices_dir)
+    amazon = load_amazon(amazon_dir)
     with open(data_dir / "parsed" / "datasheets.jsonl", encoding="utf-8") as f:
         for line in f:
             if not line.strip():
@@ -160,6 +164,7 @@ def load(data_dir: Path, prices_dir: Path) -> Catalogue:
                 compact=compact(f"{rec['brand']} {rec['name']}"),
                 released=fmt.as_date(fmt.g(rec, "launch", "status", "released")),
                 price=price,
+                amazon=amazon.get(rec["slug"], ()),
             )
             cat.phones.append(ph)
             cat.by_slug[rec["slug"]] = ph
@@ -178,12 +183,14 @@ def load(data_dir: Path, prices_dir: Path) -> Catalogue:
     cat.vendors = sorted({p.facts["vendor"] for p in cat.phones if p.facts["vendor"]}, key=str.lower)
     cat.vocabulary = sorted({w for p in cat.phones for w in re.findall(r"[a-z0-9+]+", p.search)})
     logger.info(
-        "catalogue loaded from %s: %d phones with a price (of %d priced), %d brands, %d with network combos",
+        "catalogue loaded from %s: %d phones with a price (of %d priced), %d brands, %d with network combos, "
+        "%d with Amazon.it listings",
         data_dir,
         len(cat.phones),
         len(prices),
         len(cat.brands),
         len(cat.combos),
+        sum(1 for p in cat.phones if p.amazon),
     )
     return cat
 
@@ -466,7 +473,9 @@ def price_note(ph: Phone) -> str | None:
 
 
 PRICES_GROUP = "Versions on idealo.it"  # as the datasheet heads the list
+PRICES_GROUP_BOTH = "Versions on idealo.it and Amazon.it"  # ... when the phone has listings on Amazon.it too
 OTHER_LISTINGS = "Other listings"
+CONFIGURATION_UNKNOWN = "Configuration unknown"
 
 
 def _mb(gb: float | None) -> int | None:
@@ -495,6 +504,10 @@ def _listings(n: int) -> str:
     return f"{n} listing{'s' * (n != 1)}"
 
 
+def _key_of(memory: tuple[float | None, float] | None) -> tuple[int | None, int | None] | None:
+    return _key(*memory) if memory else None
+
+
 def versions(ph: Phone, storage_gb: float | None = None, ram_gb: float | None = None) -> list[dict]:
     """The datasheet's list under the price: one line per memory configuration GSMArena lists, with the lowest price
     of the idealo products the matching found to be it (each colour, each edition), how many they are and the products
@@ -505,32 +518,44 @@ def versions(ph: Phone, storage_gb: float | None = None, ram_gb: float | None = 
     line holding the phone's cheapest product is marked `source`: the price above comes from it. The datasheet's only,
     not the catalogue's: a card shows the cheapest alone.
 
+    The phone's Amazon.it listings, an extra beside idealo's, go on the same lines (`amazon`: its lowest price, how
+    many and the listings themselves, with the day each was scraped): the line of the configuration the matching found
+    them to be, and "Other listings" for the ones whose configuration is unknown. A configuration with none says
+    nothing about Amazon.it: its listings cover few phones, so their absence is not news. They never decide the
+    `source` line, nor which lines there are, but for a configuration only Amazon.it sells.
+
     `storage_gb` (and `ram_gb`) keep the configurations with that storage (and RAM), and "Other listings" only when one
     of them has no listing of its own, as it may be among those (the assistant's show_versions). `UiError` lists the
     phone's configurations when none fits.
     """
     skus = ph.price.skus if ph.price else ()
     cheapest = ph.price.idealo_id if ph.price else None
-    groups: dict[tuple, list] = {}
+    groups: dict[tuple | None, list] = {}
     for k in skus:  # cheapest first: a group's first product is its cheapest
-        groups.setdefault(_key(*k.memory) if k.memory else None, []).append(k)
-    unknown = groups.pop(None, [])
-    placed = [(label, key, groups.pop(key, [])) for label, key in _configurations(ph)]
-    placed += [(_pair_label(*key), key, found) for key, found in groups.items()]  # known, but not on this datasheet
+        groups.setdefault(_key_of(k.memory), []).append(k)
+    shops: dict[tuple | None, list] = {}
+    for a in ph.amazon:  # cheapest first too
+        shops.setdefault(_key_of(a.memory), []).append(a)
+    unknown, unknown_shops = groups.pop(None, []), shops.pop(None, [])
+    placed = [(label, key, groups.pop(key, []), shops.pop(key, [])) for label, key in _configurations(ph)]
+    # known, but not on this datasheet
+    placed += [(_pair_label(*key), key, groups.get(key, []), shops.get(key, [])) for key in {**groups, **shops}]
     if storage_gb is not None or ram_gb is not None:
         kept = [p for p in placed if _fits(p[1], storage_gb, ram_gb)]
         if not kept:
-            have = ", ".join(label for label, _, _ in placed) or "none listed"
+            have = ", ".join(label for label, *_ in placed) or "none listed"
             raise UiError(f"{ph.rec['name']} has no configuration with that memory. Its configurations: {have}.")
         placed = kept
-        if all(found for _, _, found in placed):
+        if all(found for _, _, found, _ in placed):
             unknown = []  # what was asked for has its own listings: the unplaced ones are another matter
+        if all(shop for _, _, _, shop in placed):
+            unknown_shops = []
     # With listings of unknown configuration, an empty configuration may be among them: unmatched, not unsold.
     empty = NO_LISTING_MATCHED if unknown else NOT_ON_IDEALO
-    out = [_version(label, found, empty, cheapest) for label, _, found in placed]
-    if unknown:
-        detail = _listings(len(unknown)) + ", configuration unknown"
-        out.append(_version(OTHER_LISTINGS, unknown, empty, cheapest, detail))
+    out = [_version(label, found, empty, cheapest, amazon=shop) for label, _, found, shop in placed]
+    if unknown or unknown_shops:
+        detail = _listings(len(unknown)) + ", configuration unknown" if unknown else CONFIGURATION_UNKNOWN
+        out.append(_version(OTHER_LISTINGS, unknown, empty, cheapest, detail, unknown_shops))
     return out
 
 
@@ -566,16 +591,30 @@ NOT_ON_IDEALO = "Not on idealo.it"
 NO_LISTING_MATCHED = "No listing matched"  # idealo may sell it: among the Other listings, unrecognised
 
 
-def _version(label: str, found: list, empty: str, cheapest: int | None, detail: str | None = None) -> dict:
-    if not found:
-        return {"label": label, "detail": empty}
-    return {
-        "label": label,
-        "price": fmt.eur(found[0].amount),
-        "detail": detail or _listings(len(found)) + " on idealo.it",
-        **({"source": True} if any(k.idealo_id == cheapest for k in found) else {}),
-        "listings": [_listing(k) for k in found],
-    }
+def _version(
+    label: str, found: list, empty: str, cheapest: int | None, detail: str | None = None, amazon: list | tuple = ()
+) -> dict:
+    row: dict = {"label": label, "detail": detail or empty}
+    if found:
+        row = {
+            "label": label,
+            "price": fmt.eur(found[0].amount),
+            "detail": detail or _listings(len(found)) + " on idealo.it",
+            **({"source": True} if any(k.idealo_id == cheapest for k in found) else {}),
+            "listings": [_listing(k) for k in found],
+        }
+    if amazon:
+        row["amazon"] = {
+            "price": fmt.eur(amazon[0].amount),
+            "detail": _listings(len(amazon)) + " on Amazon.it",
+            "listings": [_amazon_listing(a) for a in amazon],
+        }
+    return row
+
+
+def _amazon_listing(a: AmazonSku) -> dict:
+    """One Amazon.it listing: the seller's title, its price, the day it was scraped, and its page."""
+    return {"name": a.title, "price": fmt.eur(a.amount), "seen": f"{a.seen.day} {a.seen:%b %Y}", "href": a.url}
 
 
 def _listing(k) -> dict:
@@ -589,13 +628,15 @@ def _listing(k) -> dict:
     }
 
 
+def _price_value(v: dict) -> str:
+    value = f"from {v['price']}, {v['detail']}" if "price" in v else v["detail"]
+    return value + (f" · from {v['amazon']['price']}, {v['amazon']['detail']}" if "amazon" in v else "")
+
+
 def price_group(ph: Phone) -> dict | None:
-    """The same lines as rows, for the assistant's get_datasheet."""
-    rows = [
-        {"label": v["label"], "value": f"from {v['price']}, {v['detail']}" if "price" in v else v["detail"]}
-        for v in versions(ph)
-    ]
-    return {"title": PRICES_GROUP, "rows": rows} if rows else None
+    """The same lines as rows, for the assistant's get_datasheet; the title says which shops they are from."""
+    rows = [{"label": v["label"], "value": _price_value(v)} for v in versions(ph)]
+    return {"title": PRICES_GROUP_BOTH if ph.amazon else PRICES_GROUP, "rows": rows} if rows else None
 
 
 def datasheet(cat: Catalogue, ph: Phone) -> dict:

@@ -6,6 +6,7 @@ Tables:
   datasheets  the full parsed records, nested (structs and lists), as in schema/datasheet.schema.json
   combos      network capabilities of the phones in the combos list
   skus        every idealo.it product of a phone, with its GSMArena memory configuration and its own lowest price
+  amazon_skus every Amazon.it listing of a phone (an extra, for a few phones), likewise
 
 The assistant may run any single SELECT. Read-only is enforced here, not in the prompt: one
 statement of type SELECT, no file or network access (switched off and locked after loading), a
@@ -39,7 +40,8 @@ MAX_QUERIES = 2  # running at once: a slow query takes one slot, not the whole s
 PHONES_DOC = """\
 phones: one row per phone (the catalogue). Prefer it for anything on the list below.
   slug VARCHAR         key; also the datasheets.slug and combos.slug
-  brand, name          name includes the brand ("Motorola Edge 60 Fusion")
+  brand, name          name includes the brand ("Motorola Edge 60 Fusion"); brand is spelled as GSMArena does, and
+                       "vivo" is lowercase: match brands with lower(brand) = 'vivo'
   year INTEGER         year announced
   announced DATE, released DATE   release date may be NULL; month-only dates fall on the 1st
   status VARCHAR       NULL when available; else coming_soon, discontinued, cancelled, rumored
@@ -74,6 +76,19 @@ day as phones.price_eur, which is the lowest skus.price_eur of the phone.
   idealo_offers INTEGER  offers idealo lists for this product
 """
 
+AMAZON_DOC = """\
+amazon_skus: one row per Amazon.it listing of a phone, an extra beside idealo's: only some phones have any, so a phone
+with no row may well be sold there, and a listing's price is never phones.price_eur or skus.price_eur (those are idealo's
+alone: say which shop a price is from). Prices change daily and each row says its day.
+  slug VARCHAR         the phone (phones.slug); a phone has none, one or more rows
+  name VARCHAR         the listing's title as the seller wrote it ("Apple iPhone 17 256 GB: display 6,3" con ProMotion ...")
+  ram_gb, storage_gb DOUBLE  which of the phone's memory configurations on GSMArena the listing is, as in skus (both NULL
+                       when that could not be told)
+  price_eur DOUBLE     the listing's price on Amazon.it, EUR; there is no number of offers or seller
+  seen DATE            the day the listing was scraped
+  url VARCHAR          its page on amazon.it
+"""
+
 COMBOS_DOC = """\
 combos: network capabilities (carrier aggregation, EN-DC) of the phones in the combos list.
   slug VARCHAR, lte_ca_max INTEGER (most LTE carriers aggregated, a lower bound),
@@ -86,9 +101,9 @@ DATASHEETS_DOC = """\
 datasheets: the full record per phone, nested. Use it for anything phones lacks, e.g.
   datasheets.battery.type[1].mah, datasheets.display.protection, datasheets.main_camera.modules,
   datasheets.platform.chipset[1].process_nm, datasheets.comms.*
-Prices: only the euro prices from idealo.it count, phones.price_eur (a phone's lowest) and skus.price_eur (each of
-its products); the datasheet's own price (misc.price) is a list price in whatever currency GSMArena shows and is not
-used.
+Prices: the euro prices from idealo.it, phones.price_eur (a phone's lowest) and skus.price_eur (each of its products),
+are the phone's price; amazon_skus.price_eur is another shop's, for the phones that have any. The datasheet's own price
+(misc.price) is a list price in whatever currency GSMArena shows and is not used.
 DuckDB lists are 1-indexed; use unnest(), list_filter(), len(), struct.field notation.
 describe_schema("<column>") shows the full type of one column, e.g. "display" or "main_camera".
 """
@@ -147,6 +162,7 @@ class DuckStore:
         con.execute("DELETE FROM datasheets WHERE slug NOT IN (SELECT unnest(?))", [list(catalogue.by_slug)])
         self._build_phones(con)
         self._build_skus(con)
+        self._build_amazon_skus(con)
         self._build_combos(con)
         # From here on nothing can reach files or the network, and settings cannot be changed back.
         con.execute("SET enable_external_access=false")
@@ -217,6 +233,19 @@ class DuckStore:
         if rows:
             con.executemany("INSERT INTO skus VALUES (?,?,?,?,?,?)", rows)
 
+    def _build_amazon_skus(self, con: duckdb.DuckDBPyConnection) -> None:
+        con.execute(
+            "CREATE TABLE amazon_skus (slug VARCHAR, name VARCHAR, ram_gb DOUBLE, storage_gb DOUBLE, price_eur DOUBLE, "
+            "seen DATE, url VARCHAR)"
+        )
+        rows = [
+            (ph.rec["slug"], a.title, *(a.memory or (None, None)), a.amount, a.seen, a.url)
+            for ph in self.catalogue.phones
+            for a in ph.amazon
+        ]
+        if rows:
+            con.executemany("INSERT INTO amazon_skus VALUES (?,?,?,?,?,?,?)", rows)
+
     def _build_combos(self, con: duckdb.DuckDBPyConnection) -> None:
         con.execute("""CREATE TABLE combos (slug VARCHAR, lte_ca_max INTEGER, nr_nsa VARCHAR, nr_bands INTEGER[],
             nr_ca_intra BOOLEAN, nr_ca_inter BOOLEAN, endc_combos JSON)""")
@@ -241,9 +270,12 @@ class DuckStore:
         if not table:
             cols = self._run("SELECT column_name, column_type FROM (DESCRIBE datasheets)")
             top = "\n".join(f"  {n}: {t if len(t) < 90 else t[:87] + '...'}" for n, t in cols)
-            return f"{PHONES_DOC}\n{SKUS_DOC}\n{COMBOS_DOC}\n{DATASHEETS_DOC}\nTop-level columns of datasheets:\n{top}"
+            return (
+                f"{PHONES_DOC}\n{SKUS_DOC}\n{AMAZON_DOC}\n{COMBOS_DOC}\n{DATASHEETS_DOC}\n"
+                f"Top-level columns of datasheets:\n{top}"
+            )
         name = table.removeprefix("datasheets.")
-        docs = {"phones": PHONES_DOC, "skus": SKUS_DOC, "combos": COMBOS_DOC}
+        docs = {"phones": PHONES_DOC, "skus": SKUS_DOC, "amazon_skus": AMAZON_DOC, "combos": COMBOS_DOC}
         if name in docs:
             return docs[name]
         rows = self._run("SELECT column_name, column_type FROM (DESCRIBE datasheets) WHERE column_name = ?", [name])
