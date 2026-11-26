@@ -1,10 +1,7 @@
 """Phone Finder's assistant as an interface for the dialogue: the same `Assistant` the web app runs (tools,
 read-only store, components, limits), one `Conversation` per dialogue. Like the app, every turn sends the phones
-of its last cards as page context (`lastPicks`). Its text is read by the same `MentionReader` as the other LLM arms,
-so a phone it recommends only in words counts as recommended too.
-
-The ablation `noq` is the same assistant unable to ask: without its two question tools (`ask_range`, `ask_choice`)
-and told it cannot ask the user anything, so it recommends from whatever the user said."""
+of its last cards as page context (`lastPicks`). Its text is read by the same `MentionReader` as the bare LLM arm,
+so a phone it recommends only in words counts as recommended too."""
 
 from __future__ import annotations
 
@@ -26,28 +23,8 @@ def busy(error: str | None) -> bool:
     return bool(error) and any(b in error for b in BUSY)
 
 
-NO_QUESTIONS = (
-    "In this conversation you cannot ask the user anything: never ask a question, in text or with a control. "
-    "Answer every message with your best recommendation from what the user has said, and state in a few words the "
-    "assumptions you make."
-)
-
-
-class NoQuestions:
-    """The assistant's agent with text as its only output (no question tools) and the instruction above."""
-
-    def __init__(self, agent):
-        self._agent = agent
-
-    def run_stream_events(self, *args, **kwargs):
-        return self._agent.run_stream_events(*args, output_type=str, instructions=NO_QUESTIONS, **kwargs)
-
-    def __getattr__(self, name):
-        return getattr(self._agent, name)
-
-
 class AssistantInterface:
-    def __init__(self, store: Store, model, model_name: str, reader=None, questions: bool = True, sleep=asyncio.sleep):
+    def __init__(self, store: Store, model, model_name: str, reader=None, sleep=asyncio.sleep):
         self.assistant = Assistant(store, model=model, model_name=model_name)
         self.reader = reader  # a MentionReader, or None to count components only
         self.last_picks: list[str] = []
@@ -55,15 +32,12 @@ class AssistantInterface:
         self.log: list = []  # every message of the conversation, kept whole (the assistant trims what it resends)
         self.name = f"assistant:{model_name}"
         self.sleep = sleep
-        if not questions:
-            self.assistant.agent = NoQuestions(self.assistant.agent)
-            self.name = f"noq:{model_name}"
 
-    async def step(self, text: str, answer: dict | None) -> Step:
+    async def step(self, text: str) -> Step:
         """One turn. A turn the provider refused for credit or load is run again (the conversation is as it was: the
         assistant keeps a turn only when it ends well) after a wait, like the other arms; what a refused attempt
         spent is not reported back by the assistant, so it is not in the record (the key's spend has it)."""
-        turn = {"text": text, "context": {"lastPicks": self.last_picks}, **({"answer": answer} if answer else {})}
+        turn = {"text": text, "context": {"lastPicks": self.last_picks}}
         pending = self.conv.pending_question  # the assistant clears it at the start of a turn
         for attempt in range(RETRIES + 1):
             self.conv.pending_question = pending

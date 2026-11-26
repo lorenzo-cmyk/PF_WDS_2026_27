@@ -4,7 +4,7 @@ accounting and prompt caching) plus what long runs need:
 - an HTTP client that waits and tries again on 429, 502 and 503 (honouring Retry-After), so a rate limit slows a
   run down instead of ending a dialogue. Free models allow about 20 requests a minute.
 - for free models (ids ending in ':free'), prompts may be used by the provider: OpenRouter routes free models only
-  to such providers. The evaluation's prompts are synthetic profiles and the catalogue, nothing personal.
+  to such providers. The evaluation's prompts are synthetic personas and the catalogue, nothing personal.
 """
 
 from __future__ import annotations

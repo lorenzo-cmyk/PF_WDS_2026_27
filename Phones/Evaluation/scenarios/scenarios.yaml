@@ -1,0 +1,28 @@
+# Scenarios: a simulated user (persona, in words) and the oracle's rule for the right phone (target).
+# See src/decision/scenario.py for the format; `uv run python -m src.decision check` shows what each target accepts.
+- id: budget-5g-battery
+  tests: constraints
+  persona: >
+    You are a student with about 300 euros to spend. You want a phone that lasts at least two days on a charge
+    and has 5G. You don't care about the brand.
+  opening: Hi, I need a new phone for around 300 euros, and the battery has to last.
+  target:
+    filter: {price: [null, 300], features: [5g], battery: [5000, null], weight: 220}
+    best_by: battery
+
+- id: small-light
+  tests: constraints
+  persona: >
+    You hate big phones: you want one you can use with one hand, nothing heavier than 170 grams, with NFC for
+    paying. Your budget is 600 euros.
+  target:
+    filter: {price: [null, 600], weight: 170, features: [nfc]}
+    best_by: weight
+
+- id: no-apple-screen
+  tests: brand
+  persona: >
+    You will never buy an Apple phone. You want a good screen with a high refresh rate and wireless charging,
+    and you won't spend more than 700 euros.
+  target:
+    filter: {price: [null, 700], refresh: 120, features: [wireless], not_brand: [Apple]}

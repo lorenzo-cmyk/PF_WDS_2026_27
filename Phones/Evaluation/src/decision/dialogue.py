@@ -2,22 +2,14 @@
 
 An interface takes the user's turn and answers with text and UI events (Phone Finder's own events: picks, compare,
 table, meter, question, ...). The simulated user cannot see a screen, so it reads the events rendered as text, with
-the key specs a card, table or comparison shows. The phones an interface recommends count as shown, the same rule
-for every arm: the phones of cards, tables and comparisons, and the phones a reply recommends in its text (read by
-the `MentionReader`). A meter, a chart or combos recommend nothing. The profile's choice is the oracle's pick among
-the phones shown; the dialogue records how many there were, to report beside the choice.
+the key specs a card, table or comparison shows, and answers in words, a question's controls included. The phones an
+interface recommends count as shown, the same rule for every arm: the phones of cards, tables and comparisons, and
+the phones a reply recommends in its text (read by the `MentionReader`). A meter, a chart or combos recommend
+nothing. When the conversation ends, the user is asked which of the phones shown it buys: that is its choice, which
+the oracle judges.
 
 A turn that fails (the interface, the simulated user or the reader raises) ends the dialogue as an error, and keeps
 what was shown until then.
-
-The assistant's questions are answered like this:
-
-  range question  on a field the profile has a hard number for (budget, maximum weight or screen): in code, the
-                  slider set from the lowest stop to that number, the way the UI sends it. Otherwise the simulated
-                  user answers in words.
-  choice question the options are the model's own words, so the simulated user picks, in words.
-
-A coded answer is not one of the simulated user's turns: `max_turns` counts only the turns it writes.
 """
 
 from __future__ import annotations
@@ -26,10 +18,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from phonefinder.catalogue import SCALES, Catalogue
+from phonefinder.catalogue import Catalogue
 
-from .profiles import Profile
-from .simuser import SimulatedUser, Usage, dump_messages
+from .simuser import SimulatedUser, dump_messages
 
 MAX_TURNS = 8  # user turns, the opening included
 
@@ -49,7 +40,7 @@ class Step:
 class Interface(Protocol):
     name: str
 
-    async def step(self, text: str, answer: dict | None) -> Step: ...
+    async def step(self, text: str) -> Step: ...
 
 
 def shown_slugs(ev: dict) -> list[str]:
@@ -121,27 +112,15 @@ def render(cat: Catalogue, step: Step) -> str:
     return "\n\n".join(out) or "(no answer)"
 
 
-def coded_answer(p: Profile, question: dict) -> dict | None:
-    """A range question answered from the profile's hard numbers, as the UI would send it; None when the profile has
-    no number for that field (then the simulated user answers in words)."""
-    if question.get("kind") != "range":
-        return None
-    fld = (question.get("range") or {}).get("field")
-    limit = {"price": p.budget, "weight": p.max_weight, "screen": p.max_screen}.get(fld)
-    if limit is None:
-        return None
-    return {"questionId": question.get("id", ""), "value": [SCALES[fld][0], limit]}
-
-
 @dataclass
 class Dialogue:
-    profile: str
+    scenario: str
     interface: str
     turns: list[dict] = field(default_factory=list)  # {"role": "user"|"interface", ...}
     shown: list[str] = field(default_factory=list)
     end: str = "max_turns"  # done | max_turns | error
     questions: int = 0
-    coded_answers: int = 0
+    pick: str | None = None  # the phone the user buys among those shown, by slug; None for none (or none shown)
     interface_usage: dict = field(default_factory=dict)
     simulator_usage: dict = field(default_factory=dict)
     seconds: float = 0.0
@@ -158,12 +137,12 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
     """Run the conversation: the user's opening, then turn after turn until DONE, an error or `max_turns` turns
     written by the simulated user."""
     t0 = time.monotonic()
-    d = Dialogue(sim.profile.id, iface.name)
-    text, answer, written = sim.first_message, None, 1
+    d = Dialogue(sim.scenario.id, iface.name)
     try:
-        for _ in range(2 * max_turns):  # coded answers do not count as turns; this bounds a loop of questions
-            d.turns.append({"role": "user", "text": text, **({"answer": answer} if answer else {})})
-            step = await iface.step(text, answer)
+        text = await sim.first_message()
+        for written in range(1, max_turns + 1):
+            d.turns.append({"role": "user", "text": text})
+            step = await iface.step(text)
             _add(d.interface_usage, {**step.usage, "seconds": step.seconds})
             d.turns.append(
                 {"role": "interface", "text": step.text, "events": step.events, "tool_calls": step.tool_calls}
@@ -174,38 +153,30 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
             if step.error:
                 d.end = "error"
                 break
-            seen = render(cat, step)
-            question = next((e for e in step.events if e.get("type") == "question"), None)
-            answer = None
-            if question:
-                d.questions += 1
-                answer = coded_answer(sim.profile, question)
-            if answer is not None:
-                d.coded_answers += 1
-                text = _answer_words(question, answer)
-                sim.note(seen, text)
-                continue
-            if written >= max_turns:
+            d.questions += sum(1 for e in step.events if e.get("type") == "question")
+            if written == max_turns:
                 break
-            text = await sim.reply(seen)
-            written += 1
+            text = await sim.reply(render(cat, step))
             if sim.done(text):
                 d.turns.append({"role": "user", "text": text})
                 d.end = "done"
                 break
+        if d.end != "error" and d.shown:
+            d.pick = await pick(cat, sim, d)
     except Exception as e:  # pylint: disable=broad-exception-caught  # what was shown so far is still judged
         d.end = "error"
         d.turns.append({"role": "error", "text": f"{type(e).__name__}: {e}"})
-    d.simulator_usage = vars(sim.usage) if isinstance(sim.usage, Usage) else dict(sim.usage)
+    d.simulator_usage = vars(sim.usage)
     d.messages = {**(iface.messages() if hasattr(iface, "messages") else {}), "simulator": dump_messages(sim.history)}
     d.seconds = time.monotonic() - t0
     return d
 
 
-def _answer_words(question: dict, answer: dict) -> str:
-    from phonefinder.agent import answer_text
-
-    return answer_text(answer, question)
+async def pick(cat: Catalogue, sim: SimulatedUser, d: Dialogue) -> str | None:
+    """Ask the user which of the phones it was shown it buys; the slug, or None when it buys none."""
+    chosen = await sim.choose([_phone_line(cat, s).removeprefix("- ") for s in d.shown])
+    d.turns.append({"role": "user", "text": f"(buys: {d.shown[chosen - 1] if chosen else 'none'})", "pick": True})
+    return d.shown[chosen - 1] if chosen else None
 
 
 def as_record(d: Dialogue, extra: dict[str, Any]) -> dict:

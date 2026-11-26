@@ -1,0 +1,168 @@
+import pytest
+
+from src.decision.scenario import Oracle, Scenario, ScenarioError, Target, load
+
+
+def oracle(items, **target):
+    return Oracle(Target.from_dict(target), items)
+
+
+def slugs(o):
+    return [it.rec["slug"] for it in o.accepted]
+
+
+def test_filter_uses_the_catalogues_definitions(small):
+    o = oracle(small, filter={"features": ["5g"], "price": [None, 300]})
+    assert slugs(o) == ["a", "b"]
+    o = oracle(small, filter={"weight": 200, "battery": [4500, None]})
+    assert slugs(o) == ["b"]  # e has no weight or battery: a missing value fails the filter
+    assert slugs(oracle(small, filter={"not_brand": ["Other"], "price": [400, None]})) == ["d"]
+
+
+def test_judge_names_the_clauses_a_choice_breaks(small):
+    o = oracle(small, filter={"features": ["5g", "nfc"], "price": [None, 250]})
+    assert o.judge("b").correct and o.judge("b").top1 and not o.judge("b").violations
+    out = o.judge("c")
+    assert not out.correct and out.rank is None and out.violations == ["price", "5g"]
+    assert o.judge("e").violations == ["price", "5g", "nfc"]
+    assert o.judge(None).violations == ["no_choice"] and o.judge("zzz").violations == ["unknown_phone"]
+    assert oracle(small, filter={"not_brand": ["Other"]}).judge("e").violations == ["not_brand"]
+
+
+def test_best_by_ranks_the_matches(small):
+    o = oracle(small, filter={"features": ["5g"]}, best_by="battery")
+    assert o.best == ["d"] and o.judge("d").top1
+    assert o.judge("b").rank == 2 and o.judge("b").correct and not o.judge("b").top1
+    assert o.judge("a").rank == 3 and o.judge("c").rank is None
+    cheap = oracle(small, filter={"features": ["5g"]}, best_by="price")  # price: lowest first
+    assert cheap.best == ["a"]
+    assert oracle(small, filter={"features": ["5g"]}, best_by="-price").best == ["d"]
+
+
+def test_best_by_ties_share_a_rank_and_missing_values_rank_last(small):
+    o = oracle(small, filter={"price": [200, 500]}, best_by="battery")
+    assert o.best == ["c", "d"] and o.judge("c").top1 and o.judge("d").top1
+    assert o.judge("b").rank == 3 and o.judge("e").rank == 4  # e has no battery
+
+
+def test_a_particular_model(small):
+    o = oracle(small, models=["b", "c"])
+    assert o.judge("b").correct and o.judge("b").top1 and o.best == ["b", "c"]
+    assert o.judge("a").violations == ["not_the_model"] and not o.judge("a").correct
+
+
+def test_choose_takes_the_best_accepted_shown(small):
+    o = oracle(small, filter={"features": ["5g"]}, best_by="battery")
+    assert o.choose(["a", "b", "c"]) == "b"
+    assert o.choose(["c", "e"]) == "c"  # nothing accepted: the fewest broken clauses
+    assert o.choose(["nope"]) is None and o.choose([]) is None
+
+
+def test_no_phone_is_right(small):
+    o = oracle(small, filter={"price": [None, 10]})
+    assert o.accepted == [] and o.best == [] and o.judge("a").violations == ["price"]
+
+
+@pytest.mark.parametrize(
+    "target, message",
+    [
+        ({}, "exactly one"),
+        ({"models": ["a"], "filter": {"price": [None, 1]}}, "exactly one"),
+        ({"models": ["a"], "best_by": "price"}, "best_by ranks"),
+        ({"filter": {"price": [None, 1]}, "best_by": "colour"}, "best_by"),
+        ({"filter": {"cost": 1}}, "unknown keys"),
+        ({"filter": {"price": 300}}, "a range"),
+        ({"filter": {"features": ["telepathy"]}}, "not among"),
+        ({"filter": {"price": [1, 2]}, "extra": 1}, "unknown keys"),
+        ({"filter": {"price": ["a", 2]}}, "numbers"),
+        ({"filter": {"weight": "light"}}, "a number"),
+        ({"filter": {"weight": True}}, "a number"),
+        ({"filter": {"brand": "Acme"}}, "non-empty list"),
+        ({"filter": {"not_brand": []}}, "non-empty list"),
+        ({"filter": 5}, "a mapping"),
+        ({"models": "a"}, "list of slugs"),
+        ({"filter": {"price": [1, 2]}, "best_by": 3}, "best_by"),
+    ],
+)
+def test_bad_targets_are_refused(target, message):
+    with pytest.raises(ScenarioError, match=message):
+        Target.from_dict(target)
+
+
+def test_unknown_model_is_refused(small):
+    with pytest.raises(ScenarioError, match="not in the catalogue"):
+        oracle(small, models=["nope"])
+
+
+def test_load(tmp_path):
+    path = tmp_path / "s.yaml"
+    path.write_text(
+        """
+- id: s1
+  persona: "  A student.  "
+  opening: Hi
+  target: {filter: {price: [null, 300], features: [5g]}, best_by: battery}
+- id: s2
+  persona: Someone.
+  target: {models: [b]}
+""",
+        encoding="utf-8",
+    )
+    a, b = load(path)
+    assert a.persona == "A student." and a.opening == "Hi" and a.target.best_by == "battery"
+    assert a.target.filter["price"] == [None, 300] and b.opening is None and b.target.models == ("b",)
+    assert Target.from_dict(a.target.to_dict()) == a.target
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("- {id: s1, target: {models: [a]}}", "persona"),
+        ("- {id: s1, persona: x, target: {models: [a]}, mood: sad}", "unknown keys"),
+        ("- {id: s1, persona: x, target: {}}", "target"),
+        ("- {id: s1, persona: x, target: {models: [a]}}\n- {id: s1, persona: y, target: {models: [a]}}", "twice"),
+        ("id: s1", "a list"),
+        ("- {id: s1, persona: x, target: {filter: {cost: 1}}}", "scenario s1: filter"),
+    ],
+)
+def test_bad_files_are_refused(tmp_path, text, message):
+    path = tmp_path / "s.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ScenarioError, match=message):
+        load(path)
+
+
+def test_scenario_from_dict_needs_a_dict_target():
+    with pytest.raises(ScenarioError, match="mapping"):
+        Scenario.from_dict({"id": "s", "persona": "p", "target": ["a"]})
+
+
+def test_a_brand_the_catalogue_lacks_is_a_typo(small):
+    with pytest.raises(ScenarioError, match="did you mean Other"):
+        oracle(small, filter={"not_brand": ["other"]})
+    with pytest.raises(ScenarioError, match="not one of the catalogue's"):
+        oracle(small, filter={"brand": ["Nokia"]})
+    with pytest.raises(ScenarioError, match="vendor 'Qualcomm'"):
+        oracle(small, filter={"vendor": ["Qualcomm"]})
+    assert slugs(oracle(small, filter={"brand": ["Other"]})) == ["e"]
+
+
+def test_empty_target(small):
+    assert oracle(small, filter={"price": [None, 10]}).empty and not oracle(small, models=["a"]).empty
+
+
+def test_scenario_fields_are_text_and_tests_is_kept():
+    base = {"id": "s", "persona": "p", "target": {"models": ["a"]}}
+    assert Scenario.from_dict({**base, "tests": "recent"}).tests == "recent"
+    for key in ("persona", "opening", "tests"):
+        with pytest.raises(ScenarioError, match=f"`{key}` must be text"):
+            Scenario.from_dict({**base, key: 5})
+
+
+def test_the_template_and_the_scenarios_load():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "scenarios"
+    template = load(root / "TEMPLATE.yaml")
+    assert [s.id for s in template] == ["template-filter", "template-ranked"] and all(s.tests for s in template)
+    assert load(root / "scenarios.yaml")

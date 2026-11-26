@@ -1,0 +1,258 @@
+"""Scenarios: a simulated user and the oracle that says which phone is right for it. Both are written by hand, in a
+YAML file (`scenarios/*.yaml`, a list):
+
+    - id: s01
+      persona: "You are a student with about 300 euros. You want a phone that lasts two days and has 5G."
+      opening: "Hi, I need a new phone."         # optional: the user's first message (else the simulator's own)
+      target:                                       # the oracle: `models` or `filter`
+        filter: {price: [null, 300], features: [5g], battery: [5000, null], not_brand: [Apple]}
+        best_by: battery                            # optional: rank the phones that match, best first
+      # or
+      target: {models: [google-pixel-10]}           # one particular phone (or a few acceptable ones), by slug
+
+The persona is what the simulated user knows about itself, in words: nothing is derived from the target, so the two
+are written together. A `filter` uses the same keys, and the same definitions, as the catalogue's filters
+(Phone Finder's `Query`): price, year, screen, battery (ranges `[lo, hi]`, either end null), weight (at most), refresh,
+charging, ram, storage (at least), brand, vendor and features (any of the catalogue's switches: 5g, nfc, ...),
+plus `not_brand`. A missing value fails a filter on it. `best_by` is a fact (price, battery, weight, screen, charging,
+refresh, ram, storage), best first: `-weight` or `price` for lowest first; the others highest first.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable, Protocol, Sequence
+
+from phonefinder.catalogue import SWITCHES, Query, predicates
+
+RANGES = ("price", "year", "screen", "battery")
+MINIMUMS = ("refresh", "charging", "ram", "storage")
+LISTS = ("brand", "vendor", "features", "not_brand")
+FILTER_KEYS = frozenset((*RANGES, *MINIMUMS, *LISTS, "weight"))
+LOWEST_FIRST = frozenset({"price", "weight"})  # what `best_by` reads as lowest first unless written `-x`
+RANKABLE = ("price", "battery", "weight", "screen", "charging", "refresh", "ram", "storage")
+
+
+class Item(Protocol):
+    """A phone as the evaluation sees it: the catalogue's `Phone` fits."""
+
+    rec: dict
+    facts: dict
+
+
+def slug(item: Item) -> str:
+    return item.rec["slug"]
+
+
+class ScenarioError(ValueError):
+    """A scenario file that does not say what it should."""
+
+
+def _number(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+@dataclass(frozen=True)
+class Target:
+    """Which phones are right: a list of models, or the phones that pass a filter."""
+
+    models: tuple[str, ...] = ()
+    filter: dict[str, Any] = field(default_factory=dict)
+    best_by: str | None = None  # a fact, `-` before it for lowest first (price and weight: lowest first by default)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Target":
+        if not isinstance(d, dict):
+            raise ScenarioError("target must be a mapping")
+        unknown = set(d) - {"models", "filter", "best_by"}
+        if unknown:
+            raise ScenarioError(f"target: unknown keys {sorted(unknown)}")
+        models, flt = d.get("models") or [], d.get("filter") or {}
+        if not isinstance(models, list) or not all(isinstance(m, str) for m in models):
+            raise ScenarioError("target models: a list of slugs")
+        if not isinstance(flt, dict):
+            raise ScenarioError("target filter: a mapping")
+        if bool(models) == bool(flt):
+            raise ScenarioError("target needs exactly one of `models` and `filter`")
+        if models and d.get("best_by"):
+            raise ScenarioError("best_by ranks the phones of a filter, not a list of models")
+        if d.get("best_by") and not (isinstance(d["best_by"], str) and d["best_by"].lstrip("-") in RANKABLE):
+            raise ScenarioError(f"best_by {d['best_by']!r}: one of {', '.join(RANKABLE)}")
+        t = cls(tuple(models), dict(flt), d.get("best_by"))
+        t.query()  # raises on a bad filter
+        return t
+
+    def query(self) -> tuple[Query, set[str]]:
+        """The catalogue's own query for the filter, and the brands it rules out."""
+        unknown = set(self.filter) - FILTER_KEYS
+        if unknown:
+            raise ScenarioError(f"filter: unknown keys {sorted(unknown)} (known: {', '.join(sorted(FILTER_KEYS))})")
+        args: dict[str, Any] = {}
+        for k, v in self.filter.items():
+            if k in RANGES:
+                if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(x is None or _number(x) for x in v)):
+                    raise ScenarioError(f"filter {k}: a range [lo, hi] of numbers, either end null")
+                args[k] = (v[0], v[1])
+            elif k in LISTS:
+                if not (isinstance(v, list) and v and all(isinstance(x, str) for x in v)):
+                    raise ScenarioError(f"filter {k}: a non-empty list of names")
+                if k != "not_brand":
+                    args[k] = list(v)
+            elif not _number(v):
+                raise ScenarioError(f"filter {k}: a number")
+            else:
+                args[k] = v
+        bad = [f for f in args.get("features", []) if f not in SWITCHES]
+        if bad:
+            raise ScenarioError(f"filter features {bad}: not among {', '.join(SWITCHES)}")
+        return Query(**args), set(self.filter.get("not_brand") or [])
+
+    def to_dict(self) -> dict:
+        return {
+            k: v for k, v in {"models": list(self.models), "filter": self.filter, "best_by": self.best_by}.items() if v
+        }
+
+
+@dataclass(frozen=True)
+class Scenario:
+    id: str
+    persona: str
+    target: Target
+    opening: str | None = None
+    tests: str | None = None  # what the scenario probes ("recent", "constraints", ...): results can be cut by it
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Scenario":
+        for key in ("id", "persona", "target"):
+            if not d.get(key):
+                raise ScenarioError(f"scenario {d.get('id', '?')}: `{key}` is missing")
+        unknown = set(d) - {"id", "persona", "target", "opening", "tests"}
+        if unknown:
+            raise ScenarioError(f"scenario {d['id']}: unknown keys {sorted(unknown)}")
+        for key in ("persona", "opening", "tests"):
+            if d.get(key) is not None and not isinstance(d[key], str):
+                raise ScenarioError(f"scenario {d['id']}: `{key}` must be text")
+        try:
+            target = Target.from_dict(d["target"])
+        except ScenarioError as e:
+            raise ScenarioError(f"scenario {d['id']}: {e}") from None
+        return cls(str(d["id"]), d["persona"].strip(), target, d.get("opening"), d.get("tests"))
+
+
+def load(path: Path) -> list[Scenario]:
+    import yaml  # pylint: disable=import-outside-toplevel
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    if not isinstance(data, list):
+        raise ScenarioError(f"{path}: a list of scenarios")
+    out = [Scenario.from_dict(d) for d in data]
+    ids = [s.id for s in out]
+    if len(set(ids)) != len(ids):
+        raise ScenarioError(f"{path}: an id is used twice")
+    return out
+
+
+@dataclass
+class Outcome:
+    """How one choice fares against a target."""
+
+    slug: str | None
+    size: int  # phones that are right
+    correct: bool = False
+    rank: int | None = None  # with `best_by`: 1 = best of the phones that match; None when the choice is not one
+    top1: bool = False  # correct, and (with `best_by`) the best; for a list of models, the same as `correct`
+    violations: list[str] = field(default_factory=list)  # filter keys the choice fails; "not_the_model"; "no_choice"
+
+
+class Oracle:
+    """The phones a target accepts, and a judge of a choice. The catalogue's own predicates decide a filter."""
+
+    def __init__(self, target: Target, items: Iterable[Item]):
+        self.target = target
+        self.by_slug = {slug(it): it for it in items}
+        if target.models:
+            unknown = [m for m in target.models if m not in self.by_slug]
+            if unknown:
+                raise ScenarioError(f"target models not in the catalogue: {unknown}")
+            self.accepted = [self.by_slug[m] for m in target.models]
+            self._preds, self._banned = {}, set()
+        else:
+            query, self._banned = target.query()
+            self._known(query)
+            self._preds = predicates(query)
+            self.accepted = [it for it in self.by_slug.values() if not self._fails(it)]
+        self.accepted.sort(key=slug)
+        self._rank = self._ranking()
+
+    def _known(self, query: Query) -> None:
+        """A brand or vendor the catalogue does not have is a typo (they are case-sensitive: "vivo", "OnePlus"): it
+        would silently accept or exclude nothing."""
+        for fact, wanted in (("brand", [*query.brand, *self._banned]), ("vendor", query.vendor)):
+            have = {it.facts.get(fact) for it in self.by_slug.values()} - {None}
+            for name in wanted:
+                if name not in have:
+                    close = sorted(h for h in have if h.lower() == name.lower())
+                    hint = f" (did you mean {close[0]}?)" if close else ""
+                    raise ScenarioError(f"filter {fact} {name!r} is not one of the catalogue's{hint}")
+
+    @property
+    def empty(self) -> bool:
+        """No phone is right: nothing can be judged."""
+        return not self.accepted
+
+    def _fails(self, it: Item) -> list[str]:
+        out = [k for k, fn in self._preds.items() if not fn(it.facts)]
+        if it.facts.get("brand") in self._banned:
+            out.append("not_brand")
+        return out
+
+    def _ranking(self) -> dict[str, int]:
+        best = self.target.best_by
+        if not best:
+            return {slug(it): 1 for it in self.accepted}
+        fact = best.lstrip("-")
+        lowest = (fact in LOWEST_FIRST) != best.startswith("-")
+        have = [it for it in self.accepted if it.facts.get(fact) is not None]
+        have.sort(key=lambda it: (it.facts[fact] if lowest else -it.facts[fact], slug(it)))
+        ranks: dict[str, int] = {}
+        for i, it in enumerate(have):  # ties share a rank; a phone without the fact ranks after all that have it
+            prev = have[i - 1] if i else None
+            same = prev is not None and prev.facts[fact] == it.facts[fact]
+            ranks[slug(it)] = ranks[slug(prev)] if same else i + 1
+        for it in self.accepted:
+            ranks.setdefault(slug(it), len(have) + 1)
+        return ranks
+
+    @property
+    def best(self) -> list[str]:
+        """The phones at the top: the accepted ones, or those of rank 1 with `best_by`."""
+        return sorted(s for s, r in self._rank.items() if r == 1)
+
+    def judge(self, s: str | None) -> Outcome:
+        out = Outcome(slug=s, size=len(self.accepted))
+        if s is None:
+            out.violations = ["no_choice"]
+        elif s not in self.by_slug:
+            out.violations = ["unknown_phone"]
+        elif self.target.models:
+            out.correct = s in self._rank
+            out.violations = [] if out.correct else ["not_the_model"]
+        else:
+            out.violations = self._fails(self.by_slug[s])
+            out.correct = not out.violations
+        if out.correct:
+            out.rank = self._rank[s]
+            out.top1 = out.rank == 1
+        return out
+
+    def choose(self, shown: Sequence[str]) -> str | None:
+        """The phone the user ends with among those an interface showed: the best accepted one; else the one that
+        fails the fewest clauses (the first shown on a tie)."""
+        known = [s for s in shown if s in self.by_slug]
+        if not known:
+            return None
+        accepted = [s for s in known if s in self._rank]
+        if accepted:
+            return min(accepted, key=lambda s: (self._rank[s], s))
+        return min(known, key=lambda s: len(self.judge(s).violations))
