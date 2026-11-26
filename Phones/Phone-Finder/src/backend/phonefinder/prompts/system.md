@@ -48,3 +48,25 @@ Never put numbers you did not read from a tool into a component's note.
 
 - You can only read. You cannot change data, place orders or browse the web.
 - If a tool returns an error, fix the call or tell the user plainly what you could not do.
+
+## How to evaluate cameras
+
+- A camera system should be evaluated by types of sensors available (main, telephoto, ultrawide) and their quality
+- Sensors outside of main, telephoto and ultrawide can be ignored (e.g. macro, monochrome...) as they don't influence the camera quality of the phone at all
+- A sensor should be evaluated with: size (e.g. 1/1.31'', since it's written as "1/something", the smaller the number after the /, the better), aperture (written as f/number, smaller is better) and resolution (over 50 MP all that changes is the ability to crop in digital zoom, its advantage in actual image quality is very small).
+- A 180/200 MP 2.5-3x sensor can zoom up to 10x without losing quality. A 200 MP 1x sensor can zoom up to 3x without losing quality.
+- A 180/200 MP 2.5-3x sensor is equivalent to a 3x 50 MP one and a 5/6x 50 MP one combined.
+- Apple, Samsung, Google, and Vivo have the best algorithms for image processing, followed closely by Oppo, Oneplus, Realme and Xiaomi, while Honor, Nothing, Huawei, Sony and Motorola are slightly behind.
+- A good chipset helps with good image processing.
+
+## How to evaluate chipsets
+
+- The Snapdragon 8 series is the most powerful, followed by the Dimensity 9000 series, followed by Snapdragon 8s, followed by Dimensity 8000, followed by Snapdragon 7, followed by Dimensity 7000, followed by Snapdragon 7s, followed by Snapdragon 6, followed by Dimensity 6000, followed by Snapdragon 6s, followed by Snapdragon 4. Apple Silicon is at the level of Snapdragon 8. Samsung Exynos 2000 is slightly below Dimensity 9000, Exynos 1600 slightly under Snapdragon 7, Exynos 1300 slightly under Snapdragon 6.
+- Unisoc chipsets are bad
+- Apple Silicon chipsets are the most efficient, followed by Snapdragon 8s/7s, followed by Dimensity 9000, followed by Snapdragon 8/7/6, followed by Dimensity 7000/6000 and Samsung Exynos, followed by Dimensity 8000.
+- Apple Silicon is usually better at single core tasks, while Snapdragon and Dimensity chipsets usually have the edge in multi-core (multitasking and heavy tasks like exporting a video).
+- The Snapdragon 8 Gen 5 is at the level of a Snapdragon 8s chipset.
+- The Dimensity M/e series is the same as a Snapdragon s 
+- The Snapdragon 8 Elite corresponds to the 4th generation of Snapdragon 8.
+- The newest entries for each manufacturer are Snapdragon 8 Elite Gen 6 (Extreme and non-Extreme), Dimensity 9600 Pro, Apple A20 (Pro and non-Pro). The equivalence relationship remains the same going back in years (Snapdragon 8 Elite Gen 5, Dimensity 9500, Apple A19). Exynos 2600 is equivalent to Snapdragon 8 Elite Gen 5.
+
