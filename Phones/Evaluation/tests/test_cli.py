@@ -109,13 +109,14 @@ def test_run_both_arms_and_resume(setup, tmp_path, capsys, monkeypatch):
     recs = [json.loads(x) for x in out.read_text().splitlines()]
     assert len(recs) == 6
     meta = json.loads(out.with_suffix(".meta.json").read_text())
-    assert set(meta["harness"]) == {"code", "prompt"} and len(meta["harness"]["prompt"]) == 12
+    assert set(meta["harness"]) == {"code", "prompt", "simuser"} and len(meta["harness"]["prompt"]) == 12
     by = {(r["arm"], r["scenario"]): r for r in recs}
     good = by["assistant:good", "cheap"]
     # the user buys the first phone shown (p05, 150 euros: too dear), though p00 was shown and is the best
     assert good["end"] == "done" and good["choice"] == "p05" and not good["correct"] and good["violations"] == ["price"]
     assert good["shown_right"] and good["shown_best"] == "p00" and good["ranked"] and good["tests"] is None
-    assert good["prompt"] == meta["harness"]["prompt"] and good["repeat"] == 0
+    assert good["prompt"] == meta["harness"]["prompt"] and good["repeat"] == 0 and good["style"] == "corrects"
+    assert good["simuser"] == meta["harness"]["simuser"]
     one = by["assistant:good", "the-one"]
     assert one["choice"] == "p05" and one["correct"] and one["top1"] and not one["ranked"]
     cheap = by["bare:m", "cheap"]
@@ -180,7 +181,7 @@ def test_extractors_disagreeing_are_counted(setup, tmp_path, capsys, monkeypatch
 def rec(arm, scenario, correct, end="done", **kw):
     return {
         "arm": arm, "simulator": "s", "scenario": scenario, "correct": correct, "top1": correct, "ranked": True,
-        "violations": [], "shown": ["a"], "turns": [], "end": end, "code": "v1", "prompt": "p1", **kw,
+        "violations": [], "shown": ["a"], "turns": [], "end": end, "code": "v1", "prompt": "p1", "simuser": "u1", **kw,
     }  # fmt: skip
 
 
@@ -197,7 +198,7 @@ def test_compare(tmp_path, capsys):
     f = write(tmp_path, rows)
     cli.main(["compare", str(f), "--baseline", "bare:m", "--common", "--by-tests"])
     cap = capsys.readouterr()
-    assert "left out 1 dialogues" in cap.err and "McNemar" in cap.out and "| assistant:m" in cap.out
+    assert "left out 1 dialogues" in cap.err and "difference [95% CI]" in cap.out and "| assistant:m" in cap.out
     assert "tests: x" in cap.out and "tests: y" in cap.out
     with pytest.raises(SystemExit, match="no arm 'x'"):
         cli.main(["compare", str(f), "--baseline", "x"])
@@ -220,6 +221,10 @@ def test_compare_keeps_simulators_apart_and_refuses_mixed_harnesses(tmp_path, ca
     with pytest.raises(SystemExit, match="different harness versions"):
         cli.main(["compare", str(one), str(old)])
     cli.main(["compare", str(one), str(old), "--mixed-code"])
+    other = write(tmp_path, [rec("bare:m", "y", True, simuser="u0"), rec("assistant:m", "y", True)], "u.jsonl")
+    with pytest.raises(SystemExit, match="different simulated users"):
+        cli.main(["compare", str(other)])
+    cli.main(["compare", str(other), "--mixed-code"])
 
 
 def test_repeats_are_separate_records(tmp_path):

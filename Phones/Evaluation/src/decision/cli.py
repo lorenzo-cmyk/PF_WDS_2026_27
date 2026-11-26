@@ -45,13 +45,18 @@ def git_version() -> str | None:
 
 
 def code_id() -> dict:
-    """What the harness under test is: the repository's version and a hash of Phone Finder's system prompt. Results
-    of different harnesses are not comparable."""
+    """What the run measures with: the repository's version, a hash of Phone Finder's system prompt (the harness
+    under test) and a hash of the simulated user's instructions (the measuring stick). Results of different versions
+    are not comparable."""
     import hashlib
 
     from phonefinder.agent import SYSTEM_PROMPT
 
-    return {"code": git_version(), "prompt": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:12]}
+    return {
+        "code": git_version(),
+        "prompt": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:12],
+        "simuser": simuser.version(),
+    }
 
 
 def load_catalogue():
@@ -261,7 +266,14 @@ def cmd_run(a) -> None:
     async def one(spec, sc, n):
         async with gate:
             kind, model_name = arm_spec(spec)
-            base = {"arm": arm_name(spec), "simulator": a.simulator, "repeat": n, "tests": sc.tests, **harness}
+            base = {
+                "arm": arm_name(spec),
+                "simulator": a.simulator,
+                "repeat": n,
+                "tests": sc.tests,
+                "style": sc.style,
+                **harness,
+            }
             try:
                 iface = interface(kind, model_name)
                 sim = simuser.SimulatedUser(sc, make_model(a.simulator))
@@ -305,8 +317,8 @@ def comparable(a) -> list[dict]:
 
     - dialogues that ended in an error are left out (`--keep-errors` keeps them) and counted on stderr;
     - an arm run with more than one simulated user becomes one arm per simulator (`arm@simulator`);
-    - records of different harness versions (the repository's, or Phone Finder's system prompt) are refused
-      (`--mixed-code` allows them);
+    - records of different harness versions (the repository's, or Phone Finder's system prompt) are refused, and so
+      are records of different simulated users (its instructions) (`--mixed-code` allows them);
     - the same arm, scenario and repeat twice is refused."""
     records = [r for r in read_records(a.inputs) if "correct" in r]
     errored = [r for r in records if failed(r)]
@@ -317,6 +329,13 @@ def comparable(a) -> list[dict]:
     if len(versions) > 1 and not a.mixed_code:
         shown = "; ".join(f"code {c}, prompt {p}" for c, p in sorted(versions, key=str))
         raise SystemExit(f"the records come from different harness versions ({shown}): --mixed-code compares anyway")
+    users = {r.get("simuser") for r in records}
+    if len(users) > 1 and not a.mixed_code:
+        shown = ", ".join(sorted(map(str, users)))
+        raise SystemExit(
+            f"the records come from different simulated users ({shown}; None: a run before it was recorded): "
+            "--mixed-code compares anyway"
+        )
     sims: dict[str, set] = {}
     for r in records:
         sims.setdefault(r["arm"], set()).add(r.get("simulator"))

@@ -1,10 +1,12 @@
-"""Summaries of judged dialogues, one row per arm, with 95% Wilson intervals, and the paired comparison of two arms
-on the same scenarios (exact McNemar: of the scenarios where exactly one arm ended on a right phone, is it one arm
-more often than chance?)."""
+"""Summaries of judged dialogues, one row per arm, with 95% Wilson intervals (descriptive: they count every dialogue
+as independent, which repeats of one scenario are not), and the paired comparison of two arms, whose unit is the
+scenario: each arm's rate of right phones per scenario, the mean difference with a bootstrap interval over scenarios,
+and a sign-flip permutation test on it."""
 
 from __future__ import annotations
 
 import math
+import random
 import statistics
 from typing import Iterable, Sequence
 
@@ -26,14 +28,6 @@ def share(rows: Sequence[dict], test) -> str:
     k = sum(1 for r in rows if test(r))
     lo, hi = wilson(k, len(rows))
     return f"{k / len(rows):.0%} [{lo:.0%}–{hi:.0%}]" if rows else "-"
-
-
-def mcnemar(b: int, c: int) -> float:
-    """Two-sided exact p-value for `b` pairs where only the first arm succeeded and `c` where only the second did."""
-    n = b + c
-    if n == 0:
-        return 1.0
-    return min(1.0, 2 * sum(math.comb(n, k) for k in range(min(b, c) + 1)) / 2**n)
 
 
 def fmt_p(p: float) -> str:
@@ -102,31 +96,87 @@ def summary_rows(records: Iterable[dict]) -> list[list[str]]:
     return out
 
 
-PAIRED_COLUMNS = ["arm", "baseline", "pairs", "right", "baseline right", "only arm", "only baseline", "McNemar p"]
+PAIRED_COLUMNS = [
+    "arm",
+    "baseline",
+    "scenarios",
+    "right",
+    "baseline right",
+    "difference [95% CI]",
+    "better",
+    "worse",
+    "tied",
+    "p",
+]
+BOOTSTRAP = 10_000
+EXACT_UP_TO = 20  # scenarios that differ: up to this many, the sign-flip test enumerates every flip
+
+
+def scenario_rates(rows: Iterable[dict]) -> dict[str, float]:
+    """Per scenario, the share of its dialogues in which the user bought a right phone (its repeats averaged)."""
+    seen: dict[str, list[bool]] = {}
+    for r in rows:
+        seen.setdefault(r["scenario"], []).append(bool(r["correct"]))
+    return {s: sum(v) / len(v) for s, v in seen.items()}
+
+
+def sign_flip_p(diffs: Sequence[float], seed: int = 0) -> float:
+    """Two-sided p of a paired permutation test on the mean difference: under "the arms are the same", each
+    scenario's difference is as likely to have either sign. Exact up to `EXACT_UP_TO` non-zero differences, else
+    `BOOTSTRAP` random flips (seeded)."""
+    nz = [d for d in diffs if d != 0]
+    if not nz:
+        return 1.0
+    observed = abs(sum(nz)) - 1e-12
+    if len(nz) <= EXACT_UP_TO:
+        hits = 0
+        for mask in range(2 ** len(nz)):
+            total = sum(-d if mask >> i & 1 else d for i, d in enumerate(nz))
+            hits += abs(total) >= observed
+        return hits / 2 ** len(nz)
+    rng = random.Random(seed)
+    hits = sum(abs(sum(d if rng.random() < 0.5 else -d for d in nz)) >= observed for _ in range(BOOTSTRAP))
+    return (hits + 1) / (BOOTSTRAP + 1)
+
+
+def bootstrap_ci(diffs: Sequence[float], seed: int = 0) -> tuple[float, float]:
+    """95% percentile interval of the mean difference, resampling scenarios (seeded)."""
+    if not diffs:
+        return (0.0, 0.0)
+    rng = random.Random(seed)
+    n = len(diffs)
+    means = sorted(sum(rng.choices(diffs, k=n)) / n for _ in range(BOOTSTRAP))
+    return (means[int(0.025 * BOOTSTRAP)], means[int(0.975 * BOOTSTRAP) - 1])
 
 
 def paired_rows(records: Iterable[dict], baseline: str) -> list[list[str]]:
-    """Every arm against `baseline`, on the scenarios both ran."""
-    arms = {arm: {(r["scenario"], r.get("repeat", 0)): r for r in rows} for arm, rows in by_arm(records).items()}
-    if baseline not in arms:
+    """Every arm against `baseline`, paired by scenario: the unit is the scenario, not the dialogue. A scenario's
+    repeats are one case seen several times (and repeat n of one arm has nothing in common with repeat n of the
+    other), so each arm's repeats are averaged into one rate per scenario, and the test and the interval are on the
+    scenarios both arms ran: a sign-flip permutation test and a bootstrap over scenarios of the mean difference."""
+    rates = {arm: scenario_rates(rows) for arm, rows in by_arm(records).items()}
+    if baseline not in rates:
         return []
-    base, out = arms[baseline], []
-    for arm, mine in arms.items():
+    base, out = rates[baseline], []
+    for arm, mine in rates.items():
         common = sorted(set(mine) & set(base))
         if arm == baseline or not common:
             continue
-        only_a = sum(1 for s in common if mine[s]["correct"] and not base[s]["correct"])
-        only_b = sum(1 for s in common if base[s]["correct"] and not mine[s]["correct"])
+        diffs = [mine[s] - base[s] for s in common]
+        lo, hi = bootstrap_ci(diffs)
+        mean = statistics.fmean(diffs)
         out.append(
             [
                 arm,
                 baseline,
                 str(len(common)),
-                f"{sum(mine[s]['correct'] for s in common) / len(common):.0%}",
-                f"{sum(base[s]['correct'] for s in common) / len(common):.0%}",
-                str(only_a),
-                str(only_b),
-                fmt_p(mcnemar(only_a, only_b)),
+                f"{statistics.fmean(mine[s] for s in common):.0%}",
+                f"{statistics.fmean(base[s] for s in common):.0%}",
+                f"{mean:+.0%} [{lo:+.0%}, {hi:+.0%}]",
+                str(sum(d > 0 for d in diffs)),
+                str(sum(d < 0 for d in diffs)),
+                str(sum(d == 0 for d in diffs)),
+                fmt_p(sign_flip_p(diffs)),
             ]
         )
     return out

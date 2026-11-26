@@ -3,9 +3,10 @@
 - id: budget-5g-battery
   tests: constraints
   persona: >
-    You are a student with about 300 euros to spend. You want a phone that lasts at least two days on a charge
-    and has 5G. You don't care about the brand.
-  opening: Hi, I need a new phone for around 300 euros, and the battery has to last.
+    You are a student and you can spend 300 euros at most, not a cent more. You want a phone that lasts at least
+    two days on a charge: a friend told you that means a battery of at least 5000 mAh. It must have 5G, and it
+    must not be a heavy brick: 220 grams at most, it goes in your jeans pocket. You don't care about the brand.
+  opening: Hi, I need a new phone, 300 euros at most, and the battery has to last.
   target:
     filter: {price: [null, 300], features: [5g], battery: [5000, null], weight: 220}
     best_by: battery

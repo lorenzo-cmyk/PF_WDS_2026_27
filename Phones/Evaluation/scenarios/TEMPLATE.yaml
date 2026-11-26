@@ -9,6 +9,8 @@
 #   persona   what the user knows about ITSELF, in the second person and in everyday words. Only what it would say
 #             if asked: needs, limits, dislikes. It never says its filter in numbers unless a person would.
 #   opening   its first message (optional: without it the persona writes its own)
+#   style     how forthcoming it is (optional): corrects (default: answers what it is asked, objects to phones that
+#             break its needs), reticent (never objects: for `unstated`), open (says everything at once; no opening)
 #   target    the oracle: exactly one of `models` and `filter`; nothing here is shown to the user
 
 # 1. A filter: every phone that passes is right. Keys and meaning are Phone Finder's own filters.

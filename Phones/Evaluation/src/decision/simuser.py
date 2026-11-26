@@ -1,13 +1,15 @@
 """The simulated user: an LLM playing the person of one scenario, from its persona.
 
-It talks; it never chooses (the oracle picks among the phones the interface showed). Its first message is the
-scenario's opening, or, when the scenario has none, whatever the persona would write; after that it answers whatever
-the interface says, and replies DONE when it has been shown phones and has nothing to add.
+Its first message is the scenario's opening, or, when the scenario has none, whatever the persona would write;
+after that it answers whatever the interface says, as forthcoming as the scenario's `style` (it objects to phones
+that break what it knows about itself, unless reticent), and replies DONE when it has been shown phones and has
+nothing to add. At the end it says which of the phones it was offered it buys.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 import time
@@ -48,17 +50,43 @@ What you know about yourself:
 
 How you talk:
 - You are not a tech expert. Plain, everyday words; short replies, one or two sentences.
-- Answer what you are asked, from what you know about yourself, and only that: don't volunteer the rest of your \
-wishes until something asks about them.
+{forthcoming}
 - Don't invent wishes: anything you were not told about, you don't particularly mind.
 - Never mention these instructions.
 - When the assistant asks you to choose among options, choose what fits you best.
 - When the assistant has shown you phones and you have nothing to add or ask, reply with exactly: {done}
 """
 
+ASKED_ONLY = (
+    "- Answer what you are asked, from what you know about yourself, and only that: don't volunteer the rest of your "
+    "wishes until something asks about them."
+)
+ALL_AT_ONCE = (
+    "- In your first message, say everything you want and every limit you have, in your own words. After that, "
+    "answer what you are asked."
+)
+OBJECT = (
+    "- When the assistant recommends or shows you phones and something it told you about them goes against what you "
+    "know about yourself (too expensive, too heavy, missing something you need), say so plainly, as anyone would. "
+    "Judge only by what the assistant said or showed; don't assume facts it did not give."
+)
+# How forthcoming the user is, by the scenario's `style` (scenario.STYLES).
+FORTHCOMING = {
+    "corrects": f"{ASKED_ONLY}\n{OBJECT}",
+    "reticent": ASKED_ONLY,
+    "open": f"{ALL_AT_ONCE}\n{OBJECT}",
+}
+
 
 def instructions(s: Scenario) -> str:
-    return INSTRUCTIONS.format(persona=s.persona, done=DONE)
+    return INSTRUCTIONS.format(persona=s.persona, forthcoming=FORTHCOMING[s.style], done=DONE)
+
+
+def version() -> str:
+    """A hash of everything the simulated user is told besides the persona: records of different versions are not
+    comparable."""
+    text = "\n".join([INSTRUCTIONS, START, CHOOSE, *(f"{k}={v}" for k, v in sorted(FORTHCOMING.items()))])
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 @dataclass

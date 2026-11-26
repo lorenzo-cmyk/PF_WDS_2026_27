@@ -243,3 +243,15 @@ def test_only_unavailable_phones_are_still_a_choice(cat):
     only = {"type": "mentions", "items": [], "named": [{"name": "Pixel 2", "where": "unknown", "slugs": []}]}
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [only])), user(sim_model("DONE", "1")[0])))
     assert d.shown == [] and d.pick is None and d.pick_unavailable == "Pixel 2"
+
+
+def test_the_users_style_sets_how_forthcoming_it_is():
+    from dataclasses import replace
+
+    from src.decision import simuser
+
+    corrects, reticent, opened = (simuser.instructions(replace(scenario(), style=x)) for x in simuser.FORTHCOMING)
+    assert simuser.OBJECT in corrects and simuser.ASKED_ONLY in corrects
+    assert simuser.OBJECT not in reticent and simuser.ASKED_ONLY in reticent
+    assert simuser.ALL_AT_ONCE in opened and simuser.OBJECT in opened and simuser.ASKED_ONLY not in opened
+    assert len(simuser.version()) == 12

@@ -24,11 +24,25 @@ def test_wilson_and_share():
     assert report.share([{"x": 1}, {"x": 0}], lambda r: r["x"]).startswith("50%")
 
 
-def test_mcnemar():
-    assert report.mcnemar(0, 0) == 1.0
-    assert report.mcnemar(5, 0) == 0.0625 and report.mcnemar(0, 5) == 0.0625
-    assert report.mcnemar(3, 3) == 1.0
+def test_fmt_p():
     assert report.fmt_p(0.0004) == "<0.001" and report.fmt_p(0.0625) == "0.062"
+
+
+def test_sign_flip_p():
+    assert report.sign_flip_p([]) == 1.0 and report.sign_flip_p([0, 0]) == 1.0
+    assert report.sign_flip_p([1, 1, 1, 1, 1]) == 2 / 32  # all five the same way: only all-plus or all-minus
+    assert report.sign_flip_p([1, -1]) == 1.0
+    assert report.sign_flip_p([0.5, 0.5, 0, 0]) == 0.5  # ties carry no information
+    big = report.sign_flip_p([1.0] * 25)  # past the exact limit: random flips, seeded
+    assert big < 0.001
+    assert big == report.sign_flip_p([1.0] * 25)
+
+
+def test_bootstrap_ci():
+    assert report.bootstrap_ci([]) == (0.0, 0.0)
+    assert report.bootstrap_ci([0.5, 0.5, 0.5]) == (0.5, 0.5)
+    lo, hi = report.bootstrap_ci([1, 0, 1, 0, 1, 0, 1, 0])
+    assert 0 <= lo < 0.5 < hi <= 1
 
 
 def test_summary_rows_put_the_harness_first():
@@ -49,7 +63,7 @@ def test_summary_rows_put_the_harness_first():
     assert report.summary_rows([rec("x", "s", True)])[0][4] == "-"  # nothing ranks: no best phone to report
 
 
-def test_paired_rows():
+def test_paired_rows_are_by_scenario():
     recs = [
         rec("assistant:m", "s1", True),
         rec("assistant:m", "s2", True),
@@ -58,11 +72,16 @@ def test_paired_rows():
         rec("bare:m", "s2", True),
         rec("bare:m", "s4", True),
     ]
-    recs.append({**rec("assistant:m", "s1", False), "repeat": 1})  # a repeat is its own pair
-    recs.append({**rec("bare:m", "s1", True), "repeat": 1})
+    # repeats are averaged within a scenario, whatever their numbers: s1 is 1/2 for the assistant, 1/2 for bare
+    recs.append({**rec("assistant:m", "s1", False), "repeat": 1})
+    recs.append({**rec("bare:m", "s1", True), "repeat": 7})
     (row,) = report.paired_rows(recs, "bare:m")
-    assert row[:3] == ["assistant:m", "bare:m", "3"] and row[5:7] == ["1", "1"] and row[7] == "1.000"
+    assert row[:5] == ["assistant:m", "bare:m", "2", "75%", "75%"]
+    assert row[5].startswith("+0%") and row[6:] == ["0", "0", "2", "1.000"]
     assert not report.paired_rows(recs, "nope")
+    better = [rec("assistant:m", f"s{i}", True) for i in range(6)] + [rec("bare:m", f"s{i}", False) for i in range(6)]
+    (row,) = report.paired_rows(better, "bare:m")
+    assert row[5] == "+100% [+100%, +100%]" and row[6:9] == ["6", "0", "0"] and row[9] == "0.031"
 
 
 def test_unavailable_is_its_own_column():

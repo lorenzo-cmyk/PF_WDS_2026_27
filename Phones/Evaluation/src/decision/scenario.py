@@ -4,6 +4,7 @@ YAML file (`scenarios/*.yaml`, a list):
     - id: s01
       persona: "You are a student with about 300 euros. You want a phone that lasts two days and has 5G."
       opening: "Hi, I need a new phone."         # optional: the user's first message (else the simulator's own)
+      style: corrects                               # optional: how the user talks (see STYLES), corrects by default
       target:                                       # the oracle: `models` or `filter`
         filter: {price: [null, 300], features: [5g], battery: [5000, null], not_brand: [Apple]}
         best_by: battery                            # optional: rank the phones that match, best first
@@ -16,6 +17,11 @@ are written together. A `filter` uses the same keys, and the same definitions, a
 charging, ram, storage (at least), brand, vendor and features (any of the catalogue's switches: 5g, nfc, ...),
 plus `not_brand`. A missing value fails a filter on it. `best_by` is a fact (price, battery, weight, screen, charging,
 refresh, ram, storage), best first: `-weight` or `price` for lowest first; the others highest first.
+
+`style` is how forthcoming the simulated user is (`STYLES`): `corrects` (the default) says only what it is asked,
+but objects when it is shown phones that break what it knows about itself, as a person would; `reticent` says only
+what it is asked and never objects (what a questioning interface has to find out: the `unstated` scenarios); `open`
+says all its needs in its first message (filtering and recommending alone, no questions needed).
 """
 
 from __future__ import annotations
@@ -32,6 +38,7 @@ LISTS = ("brand", "vendor", "features", "not_brand")
 FILTER_KEYS = frozenset((*RANGES, *MINIMUMS, *LISTS, "weight"))
 LOWEST_FIRST = frozenset({"price", "weight"})  # what `best_by` reads as lowest first unless written `-x`
 RANKABLE = ("price", "battery", "weight", "screen", "charging", "refresh", "ram", "storage")
+STYLES = ("corrects", "reticent", "open")  # how forthcoming the simulated user is; the first is the default
 
 
 class Item(Protocol):
@@ -121,23 +128,29 @@ class Scenario:
     target: Target
     opening: str | None = None
     tests: str | None = None  # what the scenario probes ("recent", "constraints", ...): results can be cut by it
+    style: str = STYLES[0]  # how forthcoming the simulated user is: one of STYLES
 
     @classmethod
     def from_dict(cls, d: dict) -> "Scenario":
         for key in ("id", "persona", "target"):
             if not d.get(key):
                 raise ScenarioError(f"scenario {d.get('id', '?')}: `{key}` is missing")
-        unknown = set(d) - {"id", "persona", "target", "opening", "tests"}
+        unknown = set(d) - {"id", "persona", "target", "opening", "tests", "style"}
         if unknown:
             raise ScenarioError(f"scenario {d['id']}: unknown keys {sorted(unknown)}")
-        for key in ("persona", "opening", "tests"):
+        for key in ("persona", "opening", "tests", "style"):
             if d.get(key) is not None and not isinstance(d[key], str):
                 raise ScenarioError(f"scenario {d['id']}: `{key}` must be text")
+        style = d.get("style") or STYLES[0]
+        if style not in STYLES:
+            raise ScenarioError(f"scenario {d['id']}: style {style!r}: one of {', '.join(STYLES)}")
+        if style == "open" and d.get("opening"):
+            raise ScenarioError(f"scenario {d['id']}: style open writes its own opening, with all its needs")
         try:
             target = Target.from_dict(d["target"])
         except ScenarioError as e:
             raise ScenarioError(f"scenario {d['id']}: {e}") from None
-        return cls(str(d["id"]), d["persona"].strip(), target, d.get("opening"), d.get("tests"))
+        return cls(str(d["id"]), d["persona"].strip(), target, d.get("opening"), d.get("tests"), style)
 
 
 def load(path: Path) -> list[Scenario]:

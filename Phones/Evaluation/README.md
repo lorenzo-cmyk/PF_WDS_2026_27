@@ -25,6 +25,7 @@ own column; it is not left out and not counted as no choice.
     You are a student with about 300 euros. You want a phone that lasts two days, with 5G.
   tests: constraints               # optional label of what it probes: `compare --by-tests` cuts the results by it
   opening: Hi, I need a new phone.   # optional: its first message (else the persona writes one)
+  style: corrects                  # optional: how forthcoming the user is: corrects (default), reticent, open
   target:                          # the oracle: the rule for the right phone, `filter` or `models`
     filter: {price: [null, 300], features: [5g], battery: [5000, null], not_brand: [Apple]}
     best_by: battery               # optional: rank the matching phones, best first
@@ -39,6 +40,12 @@ own column; it is not left out and not counted as no choice.
   `battery` (ranges `[lo, hi]`, either end null), `weight` (at most), `refresh`, `charging`, `ram`, `storage` (at
   least), `brand`, `vendor`, `features` (`5g`, `nfc`, `esim`, `wireless`, `jack`, `card`, `ip68`, `oled`) and
   `not_brand`. A missing value fails a filter on it.
+- **`style`** is how forthcoming the simulated user is, the same for every arm. `corrects` (the default) says only
+  what it is asked, but objects when it is shown phones that break what it knows about itself (by what it was told
+  or shown of them), as a person would. `reticent` only answers and never objects: what a questioning interface has
+  to find out by itself (the `unstated` scenarios). `open` says all its needs in its first message (no `opening`):
+  filtering and recommending alone. A user that never objects favours the interface that asks questions, so it is a
+  choice made per scenario, not the default.
 - **`best_by`** is a fact (`price`, `battery`, `weight`, `screen`, `charging`, `refresh`, `ram`, `storage`); price and
   weight rank lowest first, the others highest first, and `-x` flips it. Without it every accepted phone is equally
   right.
@@ -70,13 +77,19 @@ file, skip what it holds, run the failed again; failed ones move to `<name>.retr
 - **Extractors**: after each reply, models list the phones it recommends (the same for every arm, the assistant
   included). `--extractor a,b` runs them all on every reply: the first one's list counts, and the others are checks;
   the summary says in what share of replies they disagreed. The default is Sonnet 5.5, checked by Opus 5.5.
-- **Harness version**: a run records the repository's version and a hash of Phone Finder's system prompt (the
-  assistant arm runs it unchanged). `--resume` refuses a file started with another harness (`--force-code`), and
-  `compare` refuses records of different harnesses (`--mixed-code`).
+- **Versions**: a run records the repository's version, a hash of Phone Finder's system prompt (the assistant arm
+  runs it unchanged) and a hash of the simulated user's instructions (`simuser`). `--resume` refuses a file started
+  with other versions (`--force-code`), and `compare` refuses records of different harnesses or of different
+  simulated users (`--mixed-code`).
 - **`compare`** leaves out dialogues that ended in an error (`--keep-errors` keeps them), turns an arm run with more
   than one simulator into one arm per simulator (`arm@simulator`), and tests each arm against the baseline, paired by
-  scenario and repeat (exact McNemar on "the user bought a right phone"). Repeats of one scenario are one case seen
-  several times, not independent cases: with many repeats of few scenarios the intervals are optimistic.
+  scenario. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
+  repeat n of one arm has nothing in common with repeat n of the other), so each arm's repeats are averaged into one
+  rate of right phones per scenario. The comparison gives the mean difference over the scenarios both arms ran, a
+  bootstrap 95% interval over scenarios, how many scenarios each arm wins, and a sign-flip permutation test (exact up
+  to 20 scenarios that differ). With few scenarios it cannot reach significance (5 scenarios all one way give p =
+  0.062, 6 give 0.031): that is the honest answer, and more repeats do not change it. The per-arm table's Wilson
+  intervals count every dialogue and are descriptive only.
 
 Every record carries each model's whole exchange (`messages`) and a `.meta.json` says when and with what code the run
 started. `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
@@ -88,8 +101,8 @@ costs money**: the simulated user, the arm and every extractor each bill per dia
 ## How it works
 
 - `scenario.py`: the format, the loader and the oracle (`Oracle.judge`, `Oracle.choose`).
-- `simuser.py`: the simulated user, an LLM playing the persona; it talks, ends with `DONE`, and then says which of
-  the phones shown it buys.
+- `simuser.py`: the simulated user, an LLM playing the persona in the scenario's style; it talks, ends with `DONE`,
+  and then says which of the phones shown it buys.
 - `dialogue.py`: the conversation. The user reads the interface's events rendered as text (each phone with its
   price and key specs, a question's options) and answers in words, controls included.
 - `assistant_arm.py`, `llm_arms.py`: the two arms; `names.py` places the phone names an LLM writes on the catalogue

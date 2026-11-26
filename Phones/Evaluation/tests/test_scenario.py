@@ -154,9 +154,20 @@ def test_empty_target(small):
 def test_scenario_fields_are_text_and_tests_is_kept():
     base = {"id": "s", "persona": "p", "target": {"models": ["a"]}}
     assert Scenario.from_dict({**base, "tests": "recent"}).tests == "recent"
-    for key in ("persona", "opening", "tests"):
+    for key in ("persona", "opening", "tests", "style"):
         with pytest.raises(ScenarioError, match=f"`{key}` must be text"):
             Scenario.from_dict({**base, key: 5})
+
+
+def test_style_defaults_to_corrects_and_is_checked():
+    base = {"id": "s", "persona": "p", "target": {"models": ["a"]}}
+    assert Scenario.from_dict(base).style == "corrects"
+    assert Scenario.from_dict({**base, "style": "reticent"}).style == "reticent"
+    assert Scenario.from_dict({**base, "style": "open"}).style == "open"
+    with pytest.raises(ScenarioError, match="style 'shy'"):
+        Scenario.from_dict({**base, "style": "shy"})
+    with pytest.raises(ScenarioError, match="writes its own opening"):
+        Scenario.from_dict({**base, "style": "open", "opening": "Hi."})
 
 
 def test_the_template_and_the_scenarios_load():
