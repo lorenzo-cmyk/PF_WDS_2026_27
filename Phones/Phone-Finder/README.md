@@ -151,8 +151,8 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
 - The assistant is left as free as possible: its only limits are the per-turn ones and the read-only store; nothing
   limits how many questions it asks. Its quirks (repeating a sentence after `show_picks`, answering "compare the top
   two" with a question) are the model's choices and are left alone.
-- The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is decided by `../Evaluation/` (its
-  `PLAN.md`, phase 1), on the quality of the phone a user ends with; the regression suite (below) stays the check that it does not break the app.
+- The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is to be decided with `../Evaluation/`, on
+  whether the phone a simulated user buys is a right one; the regression suite (below) stays the check that it does not break the app.
 - The assistant runs at temperature 0 (`TEMPERATURE` in `agent.py`, on the assistant's agent only: Evaluation's
   simulated users and extractors keep their own). A model whose Pydantic AI profile says it takes no temperature is
   sent none (`sampling_settings`): one that always reasons (OpenAI's gpt-5 and o-series), or a Claude that refuses
@@ -312,7 +312,7 @@ Pydantic AI marks them only where the model takes them (Claude through OpenRoute
 such as OpenAI's, get no marks. The largest saving is inside a turn: each of its up to 25 requests starts with the
 whole of the one before. Past 8 turns, dropping the oldest one changes the prefix and the cache is written again once.
 
-**Regression suite.** It checks that the assistant's answers are right, not how good a phone they lead to (that is
+**Regression suite.** It checks that the assistant's answers are right, not whether they lead to a right phone (that is
 `../Evaluation/`). `phonefinder/regression/scenarios/*.yaml` hold scripted conversations (user lines, answers to the
 assistant's questions, page context) and checks computed against the data: picks satisfy a SQL
 predicate, slugs exist, the count in the text equals the count a query returns, every number in the text

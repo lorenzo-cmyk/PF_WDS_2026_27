@@ -1,7 +1,7 @@
 [project]
 name = "gsmarena-evaluation"
 version = "0.1.0"
-description = "Evaluation of Phone Finder for the paper: simulated users choosing a phone with an LLM, with and without the harness, judged by a hand-written oracle"
+description = "Evaluation of Phone Finder: simulated users choosing a phone with an LLM, with and without the harness, judged by a hand-written oracle"
 readme = "README.md"
 requires-python = ">=3.12"
 # The catalogue (same facts as the filters and the assistant's `phones` table) comes from Phone Finder's library.

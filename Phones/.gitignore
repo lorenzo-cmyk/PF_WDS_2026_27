@@ -46,14 +46,5 @@ node_modules/
 /Phone-Finder/src/frontend/lib/scales.json
 
 # --- Evaluation ---------------------------------------------------------------------------------
-# Run outputs: the ones worth keeping are copied to results/ (and S3)
+# Run outputs: the ones worth keeping are copied to results/<date>-<name>/ with a README
 /Evaluation/runs/
-# LaTeX build files (main.pdf is kept)
-/Evaluation/paper/*.aux
-/Evaluation/paper/*.bbl
-/Evaluation/paper/*.blg
-/Evaluation/paper/*.fdb_latexmk
-/Evaluation/paper/*.fls
-/Evaluation/paper/*.log
-/Evaluation/paper/*.out
-/Evaluation/paper/*.synctex.gz
