@@ -236,3 +236,15 @@ def test_load_matcher_and_store_on_the_real_dataset():
     assert cli.load_store(cat, meta).query("select count(*) from phones").rows[0][0] == len(cat.phones)
     assert cli.load_matcher(cat, meta).match("Google Pixel 10").where in ("catalogue", "dataset", "unknown")
     assert cli.code_id()["prompt"]
+
+
+def test_an_unavailable_phone_is_a_wrong_choice_not_a_missing_one(setup, tmp_path, capsys, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, ["Nokia 3210", "Acme p05"])  # the user takes the first one offered
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "bare:m", "--only", "the-one"))
+    (r,) = [json.loads(x) for x in out.read_text().splitlines()]
+    assert r["choice"] == "Nokia 3210" and r["violations"] == ["unavailable"] and not r["correct"]
+    assert r["unavailable"] == ["Nokia 3210"] and r["shown"] == ["p05"] and r["shown_right"]
+    table = capsys.readouterr().out
+    assert "unavailable" in table and "100% [" in table.split("unavailable")[1]

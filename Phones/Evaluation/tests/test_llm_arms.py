@@ -91,3 +91,11 @@ def test_mention_rows():
     rows = report.mention_rows(recs)
     assert len(rows) == 1 and rows[0][:2] == ["bare:m", "4"]
     assert rows[0][2].startswith("50%") and rows[0][3].startswith("25%") and rows[0][4].startswith("25%")
+
+
+def test_the_bare_llm_samples_like_the_assistant(matcher):
+    from phonefinder.agent import TEMPERATURE
+
+    iface = llm_arms.LLMInterface(TestModel(), "m", reader(matcher, {"phones": []}))
+    assert iface.agent.model_settings == {"temperature": TEMPERATURE}
+    assert llm_arms.LLMInterface("test", "m", reader(matcher, {"phones": []})).agent.model_settings is None

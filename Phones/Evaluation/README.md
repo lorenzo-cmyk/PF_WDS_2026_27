@@ -1,6 +1,6 @@
 # Evaluation
 
-Part of the `gsmarena-datasheets` repository. The measurements for the paper: **does Phone Finder's harness lead a
+Part of the `gsmarena-datasheets` repository. The measurements: **does Phone Finder's harness lead a
 person to the right phone, compared with the same LLM without it?**
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
@@ -9,7 +9,13 @@ model (OpenRouter ids):
 
 - `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it (tools, read-only store, components);
 - `bare:<model>`: the same kind of LLM as a plain chat, with no tools and no data (told only the date and that the
-  buyer is in Italy).
+  buyer is in Italy), at the same sampling as the assistant (temperature 0, unless the model takes none).
+
+**Scope: phones announced 2023 to 2026.** The oracle only accepts phones of Phone Finder's catalogue (announced 2023
+to 2026, with a price on idealo.it), and that is part of the suite: it is what the harness knows and what the app
+sells. The bare LLM is not told it. A phone it recommends outside that scope (an older phone, one idealo does not
+sell, a misnamed one) is a phone the user could not buy here, so it is a wrong choice (`unavailable`), reported in its
+own column; it is not left out and not counted as no choice.
 
 ## Scenarios
 
@@ -38,10 +44,11 @@ model (OpenRouter ids):
   right.
   Brands and chip vendors are checked against the catalogue (they are case-sensitive: `vivo`, `OnePlus`), so a typo
   is an error, not a filter that matches nothing.
-- **Judging**: when the conversation ends, the simulated user is shown the phones the interface recommended (cards,
-  tables, comparisons and the phones its text names) and says which it buys, or none. The oracle judges **that
-  choice**: `correct` (an accepted phone), `rank` and `top1` (with `best_by`), and `violations`: the filter clauses the
-  phone breaks (`price`, `5g`, `not_brand`, ...), `not_the_model`, or `no_choice`. The record also has `shown_right`
+- **Judging**: when the conversation ends, the simulated user is offered the phones the interface recommended (cards,
+  tables, comparisons and the phones its text names, the ones outside the catalogue too) by name only, and says which
+  it buys, or none. It does not see the catalogue's specs or prices at that point: what the interface said and showed
+  is in the conversation it remembers, which is what a real user has. The oracle judges **that choice**: `correct` (an accepted phone), `rank` and `top1` (with `best_by`), and `violations`: the filter clauses the
+  phone breaks (`price`, `5g`, `not_brand`, ...), `not_the_model`, `unavailable` (a phone outside the catalogue) or `no_choice`. The record also has `shown_right`
   (a right phone was among those shown, whatever the user bought) and `shown_best`. An interface that shows more
   phones has more chances to show a right one, which is why the user's own choice is the headline.
 
@@ -72,7 +79,8 @@ file, skip what it holds, run the failed again; failed ones move to `<name>.retr
   several times, not independent cases: with many repeats of few scenarios the intervals are optimistic.
 
 Every record carries each model's whole exchange (`messages`) and a `.meta.json` says when and with what code the run
-started. `runs/` is not tracked; runs worth keeping go to `results/<date>-<name>/` with a README.
+started. `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
+each file is (the folder does not exist yet).
 
 `run` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env`). **It
 costs money**: the simulated user, the arm and every extractor each bill per dialogue.
@@ -97,6 +105,3 @@ costs money**: the simulated user, the arm and every extractor each bill per dia
 uv run pytest --cov
 uv run black src tests && uv run pylint src tests
 ```
-
-`results/` and `paper/` are from the earlier design (generated numeric profiles, an exact weighted-score oracle);
-they describe that study, not this code.

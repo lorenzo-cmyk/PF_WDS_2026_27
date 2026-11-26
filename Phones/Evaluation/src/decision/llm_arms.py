@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import time
 
+from phonefinder.agent import sampling_settings
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelMessage
@@ -96,7 +97,10 @@ class LLMInterface:
     def __init__(self, model: Model | str, model_name: str, reader: MentionReader):
         self.name = f"bare:{model_name}"
         self.reader = reader
-        self.agent = Agent(model, instructions=BARE)
+        # the same sampling as Phone Finder's assistant: temperature 0 unless the model takes none
+        self.agent = Agent(
+            model, instructions=BARE, model_settings=sampling_settings(model) if not isinstance(model, str) else None
+        )
         self.history: list[ModelMessage] = []
 
     @property

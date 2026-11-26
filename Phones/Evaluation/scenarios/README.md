@@ -3,6 +3,13 @@
 Scenarios live in `scenarios.yaml` (the real set) and are copied from `TEMPLATE.yaml`. Each has a `tests:` label, and
 `compare --by-tests` prints one table per label. Plan the set here **before running anything**.
 
+## Scope: phones announced 2023 to 2026
+
+The suite only covers phones announced 2023 to 2026 that have a price on idealo.it (Phone Finder's catalogue): the
+oracle accepts nothing else, and the bare LLM is not told. A scenario's persona must not ask for anything outside it
+(an old phone, a model from before 2023). When the bare LLM recommends a phone outside it, that is a wrong choice and
+is reported in the `unavailable` column: it is one of the things the comparison measures, not noise.
+
 ## What to cover
 
 | `tests`       | what it probes                                                          | why the harness should (or should not) help                          | target            | scenarios |

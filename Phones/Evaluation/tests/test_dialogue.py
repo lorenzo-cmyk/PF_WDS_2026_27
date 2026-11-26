@@ -87,7 +87,7 @@ def test_converse_until_done(cat):
     )
     d = asyncio.run(dialogue.converse(cat, iface, sim))
     assert d.end == "done" and d.shown == ["a", "b"] and d.questions == 1 and d.scenario == "s1"
-    assert d.pick == "b" and d.turns[-1] == {"role": "user", "text": "(buys: b)", "pick": True}
+    assert d.pick == "b" and d.turns[-1] == {"role": "user", "text": "(buys: Acme b)", "pick": True}
     assert iface.sent == ["Hello, a phone please.", "A big battery, please."]  # the question is answered in words
     assert d.interface_usage == {"cost": 0.03, "requests": 3, "seconds": 3.0}
     assert d.simulator_usage["requests"] == 3 and "simulator" in d.messages
@@ -196,7 +196,8 @@ def test_the_user_picks_among_the_phones_shown(cat, answer, expected):
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Here.", [PICKS])), user(model)))
     assert d.end == "done" and d.pick == expected
     prompt = [p.content for m in seen[1] for p in m.parts if hasattr(p, "content")][-1]
-    assert "1. Acme a, from €199" in prompt and "2. Acme b" in prompt and "Which one do you buy?" in prompt
+    assert "1. Acme a\n2. Acme b\n" in prompt and "Which one do you buy?" in prompt
+    assert "€" not in prompt  # the names only: no specs or prices from the catalogue
 
 
 def test_no_pick_without_phones_or_after_an_error(cat):
@@ -205,3 +206,40 @@ def test_no_pick_without_phones_or_after_an_error(cat):
     err = Step("", [PICKS], error="boom")
     d = asyncio.run(dialogue.converse(cat, Scripted(err), user(sim_model("1")[0])))
     assert d.end == "error" and d.shown == ["a", "b"] and d.pick is None
+
+
+MENTIONS = {
+    "type": "mentions",
+    "items": [{"slug": "c"}],
+    "named": [
+        {"name": "Nokia 3210", "where": "dataset", "slugs": []},
+        {"name": "Acme c", "where": "catalogue", "slugs": ["c"]},
+        {"name": "Pixel 2", "where": "unknown", "slugs": []},
+        {"name": "Nokia 3210", "where": "dataset", "slugs": []},
+    ],
+}
+
+
+def test_phones_the_catalogue_lacks_are_offered_too(cat):
+    d = dialogue.Dialogue("s", "i")
+    dialogue.offer(cat, d, PICKS)
+    dialogue.offer(cat, d, MENTIONS)
+    dialogue.offer(cat, d, {"type": "meter", "slug": "a"})
+    assert d.shown == ["a", "b", "c"] and d.unavailable == ["Nokia 3210", "Pixel 2"]
+    assert [o["name"] for o in d.offered] == ["Acme a", "Acme b", "Nokia 3210", "Acme c", "Pixel 2"]
+    assert [o["slug"] for o in d.offered] == ["a", "b", None, "c", None]
+
+
+@pytest.mark.parametrize(
+    "answer, slug, name", [("3", None, "Nokia 3210"), ("4", "c", None), ("5", None, "Pixel 2"), ("0", None, None)]
+)
+def test_buying_an_unavailable_phone_is_noted(cat, answer, slug, name):
+    model, _ = sim_model("DONE", answer)
+    d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [PICKS, MENTIONS])), user(model)))
+    assert d.pick == slug and d.pick_unavailable == name and len(d.offered) == 5
+
+
+def test_only_unavailable_phones_are_still_a_choice(cat):
+    only = {"type": "mentions", "items": [], "named": [{"name": "Pixel 2", "where": "unknown", "slugs": []}]}
+    d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [only])), user(sim_model("DONE", "1")[0])))
+    assert d.shown == [] and d.pick is None and d.pick_unavailable == "Pixel 2"

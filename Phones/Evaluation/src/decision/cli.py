@@ -208,10 +208,13 @@ class Recorder:
 
 
 def judge(o: Oracle, d: dialogue.Dialogue, base: dict) -> dict:
-    """The record of a dialogue: what happened, then how the phone the user buys fares. `shown_right` says whether
-    a right phone was among those shown at all (the choice may still be another)."""
+    """The record of a dialogue: what happened, then how the phone the user buys fares. A phone the catalogue does
+    not hold is a wrong choice (`unavailable`), not a missing one. `shown_right` says whether a right phone was
+    among those shown at all (the choice may still be another)."""
     outcome = asdict(o.judge(d.pick))
     outcome["choice"] = outcome.pop("slug")
+    if d.pick_unavailable:
+        outcome["choice"], outcome["violations"] = d.pick_unavailable, ["unavailable"]
     shown_best = o.choose(d.shown)
     return (
         dialogue.as_record(d, base)

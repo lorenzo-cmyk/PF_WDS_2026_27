@@ -1,6 +1,8 @@
 # A template to copy scenarios from. Every entry below is valid: `uv run python -m src.decision check -s scenarios/TEMPLATE.yaml`
 # shows what each accepts. Replace the placeholders, give each scenario a `tests:` label (see README.md in this folder).
 #
+# Scope: only phones announced 2023 to 2026 with an idealo price are right; never ask for anything outside it.
+#
 # A scenario is a simulated user (persona, opening) and the oracle's rule for the right phone (target).
 #   id        unique, short, kebab-case
 #   tests     what it probes: recent | constraints | unstated | named | control | brand (your own labels work too)

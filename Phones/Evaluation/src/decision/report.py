@@ -78,7 +78,8 @@ COLUMNS = [
 
 def summary_rows(records: Iterable[dict]) -> list[list[str]]:
     """Per arm: how often the phone the user buys is one the oracle accepts, how often a right phone was among those
-    shown at all, how often the user bought the very best one (only for scenarios that rank), how often it bought
+    shown at all, how often the user bought the very best one (only for scenarios that rank), how often it bought a
+    phone the catalogue does not hold (an interface recommended what cannot be had here), how often it bought
     none, and what the conversations were like."""
     out = []
     for arm, rows in by_arm(records).items():
@@ -91,6 +92,7 @@ def summary_rows(records: Iterable[dict]) -> list[list[str]]:
                 share(rows, lambda r: r["correct"]),
                 share(rows, lambda r: r.get("shown_right", r["correct"])),
                 share(ranked, lambda r: r["top1"]) if ranked else "-",
+                share(rows, lambda r: "unavailable" in r["violations"]),
                 share(rows, lambda r: any(v in NO_PHONE for v in r["violations"])),
                 f"{statistics.median(len(r['shown']) for r in rows):g}",
                 f"{statistics.median(sum(1 for t in r['turns'] if t['role'] == 'user') for r in rows):g}",
