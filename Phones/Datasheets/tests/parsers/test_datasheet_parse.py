@@ -197,6 +197,18 @@ class TestParsePage:
         assert doc["picture"] is None and doc["comment"] is None
         assert doc["brand"] is None
 
+    def test_battery_the_headline_names_comes_first(self, tmp_path):
+        """vivo X500 Pro (issue 28): '5300 mAh or 6510 mAh', headline 6510 -> 6510 first."""
+        html = spec_page(
+            table("Battery", ("Type", "Si/C Li-Ion 5300 mAh or 6510 mAh", "batdescription1")),
+            battery_headline="6510",
+        )
+        doc, _ = parsed_page(tmp_path, html)
+        assert [(t["mah"], t["chemistry"]) for t in doc["battery"]["type"]] == [
+            (6510, "Si/C Li-Ion"),
+            (5300, "Si/C Li-Ion"),
+        ]
+
     def test_page_that_is_not_utf8_is_still_read(self, tmp_path):
         """Undecodable bytes are replaced, the rest of the page is parsed."""
         html = spec_page(table("Body", ("Weight", "199 g", "weight")), name="Acme One")
@@ -340,6 +352,49 @@ class TestParsePage:
         page = save_phone(tmp_path, SLUG, spec_page(), meta={"downloaded_at": "x"})
         with pytest.raises(KeyError):
             D.parse_page(page, {}, new_stats())
+
+
+class TestHeadlineFirst:
+    """headline_first(): the battery gsmarena headlines leads the unscoped alternatives."""
+
+    @staticmethod
+    def order(types, headline):
+        """The capacities of `types` after headline_first()."""
+        doc = {"battery": {"type": [dict(t) for t in types]}}
+        D.headline_first(doc, headline)
+        return [t.get("mah") for t in doc["battery"]["type"]]
+
+    @pytest.mark.parametrize(
+        "mahs, headline, expected",
+        [
+            ([5300, 6510], "6510", [6510, 5300]),
+            ([5300, 6510], "5300", [5300, 6510]),  # already first
+            ([6750, 7800, 8000], "8000", [8000, 6750, 7800]),  # the others keep their order
+            ([5300, 6510], "7000", [5300, 6510]),  # a headline none of them has: nothing known
+            ([5300, 6510], "", [5300, 6510]),  # no headline on the page
+            ([5300, 6510], "n/a", [5300, 6510]),  # not a number
+            ([5300], "6510", [5300]),  # one battery: nothing to order
+        ],
+    )
+    def test_unscoped_alternatives(self, mahs, headline, expected):
+        """Without a market on any of them, the headline decides which is first."""
+        assert self.order([{"mah": m} for m in mahs], headline) == expected
+
+    def test_a_market_keeps_the_pages_order(self):
+        """'7150 mAh - EU | 8000 mAh - Global', headline 8000: Europe stays first."""
+        types = [{"mah": 7150, "scope": "EU"}, {"mah": 8000, "scope": "Global"}]
+        assert self.order(types, "8000") == [7150, 8000]
+
+    def test_one_market_is_enough_to_keep_the_order(self):
+        """'7000 mAh | 6500 mAh - Europe only': the page said who gets which."""
+        types = [{"mah": 7000}, {"mah": 6500, "scope": "Europe only"}]
+        assert self.order(types, "6500") == [7000, 6500]
+
+    @pytest.mark.parametrize("doc", [{}, {"battery": {}}, {"battery": {"type": []}}])
+    def test_no_battery_types(self, doc):
+        """A page without a battery type is left as it is."""
+        D.headline_first(doc, "6510")
+        assert doc in ({}, {"battery": {}}, {"battery": {"type": []}})
 
 
 class TestValidate:

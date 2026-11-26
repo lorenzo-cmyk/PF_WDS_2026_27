@@ -58,6 +58,17 @@ class TestPageHeader:
         assert tp.name.strip() == "Acme  One"
         assert tp.picture == {"page": "acme_one-pictures-1234.php", "url": PICTURE_URL}
 
+    def test_battery_headline(self):
+        """The mAh of the box above the table is kept; the table's rows are not disturbed."""
+        tp = parse(spec_page(table("Battery", ("Type", "Li-Ion 100 mAh")), battery_headline="6510"))
+        assert tp.battery_headline == "6510"
+        assert [(r.label, r.lines) for r in tp.rows] == [("Type", ["Li-Ion 100 mAh"])]
+        assert tp.name.strip() == "Acme One"
+
+    def test_no_battery_headline(self):
+        """A page without the box has no headline."""
+        assert parse(spec_page()).battery_headline == ""
+
     def test_no_picture(self):
         """A page with no main picture leaves the picture empty."""
         assert parse(spec_page(picture_src=None)).picture == {}

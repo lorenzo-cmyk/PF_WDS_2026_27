@@ -16,28 +16,39 @@ def p_battery_type(row):
     for line in row.lines:
         if line.rstrip(":").lower() in ("market-dependent versions", "market dependent versions"):
             continue
-        for part in (p for s in split_outside(line, r"\s*;\s*") for p in split_or(s)):
-            part, scope = scoped(part)
-            b = {"notes": [], "scope": scope}
-            for p in items_of(part):
-                m = re.fullmatch(rf"({CHEM} )?(\d+)(?: ?mAh)?(?: battery)?(?: \((.+)\))?", p)
-                if m and "mah" not in b:
-                    chemistry = (m.group(1) or "").strip() or None
-                    if b.get("chemistry") and chemistry and b["chemistry"] != chemistry:
-                        b["notes"].append(b["chemistry"])  # 'Li-Ion, Li-Po 3000 mAh': both kept
-                    b["chemistry"] = chemistry or b.get("chemistry")
-                    b["mah"] = int(m.group(2))
-                    b["scope"] = "; ".join(x for x in (m.group(3), b["scope"]) if x) or None
-                elif p.lower() in ("removable", "user replaceable", "user-replaceable"):
-                    b["removable"] = True
-                    if p.lower() != "removable":
-                        b["notes"].append(p)
-                elif re.fullmatch(CHEM, p) and "chemistry" not in b:
-                    b["chemistry"] = p
-                else:
-                    b["notes"].append(p)
-            out.append(b)
+        for item_ in split_outside(line, r"\s*;\s*"):
+            chemistry = None  # of the alternatives of 'Si/C Li-Ion 5300 mAh or 6510 mAh': one
+            for part in split_or(item_):
+                b = _battery_variant(part)
+                if b.get("mah") and not b.get("chemistry"):
+                    b["chemistry"] = chemistry
+                chemistry = b.get("chemistry") or chemistry
+                out.append(b)
     return out
+
+
+def _battery_variant(part: str) -> dict:
+    """One variant of the row: 'Si/C Li-Ion 5300 mAh (Europe), removable'."""
+    part, scope = scoped(part)
+    b = {"notes": [], "scope": scope}
+    for p in items_of(part):
+        m = re.fullmatch(rf"({CHEM} )?(\d+)(?: ?mAh)?(?: battery)?(?: \((.+)\))?", p)
+        if m and "mah" not in b:
+            chemistry = (m.group(1) or "").strip() or None
+            if b.get("chemistry") and chemistry and b["chemistry"] != chemistry:
+                b["notes"].append(b["chemistry"])  # 'Li-Ion, Li-Po 3000 mAh': both kept
+            b["chemistry"] = chemistry or b.get("chemistry")
+            b["mah"] = int(m.group(2))
+            b["scope"] = "; ".join(x for x in (m.group(3), b["scope"]) if x) or None
+        elif p.lower() in ("removable", "user replaceable", "user-replaceable"):
+            b["removable"] = True
+            if p.lower() != "removable":
+                b["notes"].append(p)
+        elif re.fullmatch(CHEM, p) and "chemistry" not in b:
+            b["chemistry"] = p
+        else:
+            b["notes"].append(p)
+    return b
 
 
 _STD = (

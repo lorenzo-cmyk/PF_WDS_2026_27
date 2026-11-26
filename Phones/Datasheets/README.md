@@ -340,6 +340,12 @@ of a cell missing from the result; rows it does not know are kept in `unrecogniz
 A link to something that is not a gsmarena page, or a value that a later row replaces, is
 reported in the document's `warnings`, never dropped silently.
 
+`battery.type` lists the variants of the *Battery / Type* row, and what reads one battery
+takes the first. Its order is the page's, with one exception: when no variant names a market
+(`5300 mAh or 6510 mAh`), the capacity gsmarena headlines above the table
+(`data-spec="batsize-hl"`) goes first. The alternatives of one `or` share the chemistry the
+first names (`Si/C Li-Ion 5300 mAh or 6510 mAh` is two Si/C Li-Ion batteries).
+
 ## Development
 
 `uv sync` installs the runtime and dev dependencies (`uv.lock` pins them). Settings for every tool are in

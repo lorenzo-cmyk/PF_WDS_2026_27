@@ -46,6 +46,24 @@ class TestBatteryType:
                 "Li-Po 4500 mAh or Li-Ion 4400 mAh",
                 [battery(4500, "Li-Po"), battery(4400, "Li-Ion")],
             ),
+            # the alternatives of one 'or' share the chemistry the first one names...
+            (
+                "Si/C Li-Ion 5300 mAh or 6510 mAh",
+                [battery(5300, "Si/C Li-Ion"), battery(6510, "Si/C Li-Ion")],
+            ),
+            (
+                "Si/C Li-Ion 6700 mAh (International) or 6000 mAh (Europe)",
+                [
+                    battery(6700, "Si/C Li-Ion", scope="International"),
+                    battery(6000, "Si/C Li-Ion", scope="Europe"),
+                ],
+            ),
+            # ...one that names its own keeps it, and nothing is read backwards or across ';'
+            ("5200 mAh or Li-Po 7000 mAh", [battery(5200), battery(7000, "Li-Po")]),
+            (
+                "Si/C Li-Ion 7100 mAh (Global); 6270 mAh (Europe)",
+                [battery(7100, "Si/C Li-Ion", scope="Global"), battery(6270, scope="Europe")],
+            ),
             # two chemistries in one item: the one that is not kept stays in the notes
             ("Li-Ion, Li-Po 3000 mAh", [battery(3000, "Li-Po", notes=["Li-Ion"])]),
             ("Li-Ion, 3000 mAh", [battery(3000, "Li-Ion")]),
