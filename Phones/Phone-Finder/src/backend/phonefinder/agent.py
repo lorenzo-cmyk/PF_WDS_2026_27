@@ -430,6 +430,18 @@ def make_model(
             provider=OllamaProvider(base_url=config.OLLAMA_BASE_URL),
             settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
         )
+    if provider == "alibaba":  # Model Studio: its own key and URL, none of OpenRouter's settings
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.alibaba import AlibabaProvider
+
+        key = api_key or config.alibaba_api_key()
+        if not key:
+            raise RuntimeError("ALIBABA_API_KEY is not set")
+        return OpenAIChatModel(
+            name,
+            provider=AlibabaProvider(api_key=key, base_url=config.ALIBABA_BASE_URL),
+            settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
+        )
     if provider != "openrouter":
         raise RuntimeError(f"unknown provider {provider!r}: use one of {', '.join(config.PROVIDERS)}")
 

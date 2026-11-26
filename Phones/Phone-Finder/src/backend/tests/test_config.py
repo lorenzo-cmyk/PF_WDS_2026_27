@@ -102,6 +102,37 @@ def test_the_ollama_provider_needs_no_key_and_none_of_openrouters_settings(monke
     assert model.settings == {"max_tokens": agent.MAX_OUTPUT_TOKENS}
 
 
+def test_the_alibaba_provider_uses_its_own_key_and_url_and_none_of_openrouters_settings(monkeypatch):
+    monkeypatch.setattr(config, "PROVIDER", "alibaba")
+    monkeypatch.setattr(config, "ALIBABA_BASE_URL", "http://10.0.0.8:9000/compatible-mode/v1")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("ALIBABA_API_KEY", "")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "")
+    with pytest.raises(RuntimeError, match="ALIBABA_API_KEY"):
+        agent.make_model("qwen-plus")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-dash")  # Alibaba's own docs name the key this way
+    assert config.alibaba_api_key() == "sk-dash"
+    model = agent.make_model("qwen-plus", config.provider_api_key())
+    assert type(model).__name__ == "OpenAIChatModel"
+    assert model.model_name == "qwen-plus"
+    assert str(model.client.base_url).rstrip("/") == "http://10.0.0.8:9000/compatible-mode/v1"
+    assert model.settings == {"max_tokens": agent.MAX_OUTPUT_TOKENS}
+
+
+def test_alibaba_needs_a_model_and_a_key_to_be_the_llm(monkeypatch):
+    monkeypatch.setattr(config, "PROVIDER", "alibaba")
+    monkeypatch.setattr(config, "MODEL", "")
+    with pytest.raises(SystemExit, match="needs PHONE_FINDER_MODEL"):
+        config.check_provider()
+    monkeypatch.setattr(config, "MODEL", "qwen-plus")
+    monkeypatch.setenv("ALIBABA_API_KEY", "")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "")
+    assert not config.llm_configured()
+    monkeypatch.setenv("ALIBABA_API_KEY", "sk-x")
+    assert config.llm_configured()
+    assert config.provider_api_key() == "sk-x"
+
+
 def test_an_unknown_provider_or_a_stale_prefix_stops_at_startup(monkeypatch):
     monkeypatch.setattr(config, "PROVIDER", "nope")
     with pytest.raises(SystemExit, match="not one of"):

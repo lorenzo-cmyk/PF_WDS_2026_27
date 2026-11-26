@@ -48,9 +48,9 @@ PER_PAGE = 24
 SCALES_FILE = Path(env("PHONE_FINDER_SCALES", str(ROOT / "src" / "shared" / "scales.json")))
 
 # The assistant: which provider serves the model, and the model it serves. Each provider has its own settings below.
-PROVIDERS = ("openrouter", "ollama")
+PROVIDERS = ("openrouter", "alibaba", "ollama")
 PROVIDER = env("PHONE_FINDER_PROVIDER", "openrouter").lower()
-DEFAULT_MODELS = {"openrouter": "anthropic/claude-sonnet-4.5"}  # Ollama has none: its models are the user's own
+DEFAULT_MODELS = {"openrouter": "anthropic/claude-sonnet-4.5"}  # Alibaba and Ollama have none: the user picks
 MODEL = env("PHONE_FINDER_MODEL", DEFAULT_MODELS.get(PROVIDER, ""))
 
 # OpenRouter, or any server that speaks its API.
@@ -61,6 +61,11 @@ DATA_COLLECTION = env("PHONE_FINDER_DATA_COLLECTION", "deny")
 # "true" routes only to endpoints with zero data retention (OpenRouter's `zdr`): stricter than "deny", which
 # only rules out training. Off by default: it narrows the providers, and some models have none.
 ZDR = env("PHONE_FINDER_ZDR", "false").lower() in ("1", "true", "yes")
+
+# Alibaba Cloud Model Studio (DashScope), through its OpenAI-compatible API. The key belongs to a region, and so does
+# the URL: Singapore (international, the default), US (Virginia), or China (Beijing) with
+# https://dashscope.aliyuncs.com/compatible-mode/v1.
+ALIBABA_BASE_URL = env("ALIBABA_BASE_URL", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
 
 # Ollama's OpenAI-compatible API: no key, and OpenRouter's settings above don't apply.
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
@@ -87,11 +92,26 @@ def openrouter_api_key() -> str:
     return env("OPENROUTER_API_KEY")
 
 
+def alibaba_api_key() -> str:
+    """Model Studio's key: ALIBABA_API_KEY, or DASHSCOPE_API_KEY as Alibaba's own docs name it."""
+    return env("ALIBABA_API_KEY") or env("DASHSCOPE_API_KEY")
+
+
+def provider_api_key(provider: str | None = None) -> str:
+    """The key of `provider` (default: the configured one); empty for Ollama, which has none."""
+    provider = provider or PROVIDER
+    if provider == "alibaba":
+        return alibaba_api_key()
+    return "" if provider == "ollama" else openrouter_api_key()
+
+
 def llm_configured() -> bool:
-    """True when the assistant can be the LLM: OpenRouter with a key, or Ollama (which needs none) with a model.
-    Otherwise the chat answers with the scripted demo."""
+    """True when the assistant can be the LLM: OpenRouter with a key, Alibaba with a key and a model, or Ollama
+    (which needs no key) with a model. Otherwise the chat answers with the scripted demo."""
     if PROVIDER == "ollama":
         return bool(MODEL)
+    if PROVIDER == "alibaba":
+        return bool(MODEL and alibaba_api_key())
     return bool(openrouter_api_key())
 
 
@@ -106,6 +126,8 @@ def check_provider() -> None:
         )
     if PROVIDER == "ollama" and not MODEL:
         sys.exit("Phone Finder: PHONE_FINDER_PROVIDER=ollama needs PHONE_FINDER_MODEL (a model `ollama list` shows).")
+    if PROVIDER == "alibaba" and not MODEL:
+        sys.exit("Phone Finder: PHONE_FINDER_PROVIDER=alibaba needs PHONE_FINDER_MODEL (a Model Studio model, e.g. qwen-plus).")
 
 
 def missing_dataset(data_dir: Path = DATA_DIR) -> list[str]:

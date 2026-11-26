@@ -60,15 +60,15 @@ async def lifespan(app: FastAPI):
     state["assistant"] = None
     state["sessions"] = Sessions()
     state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)
-    # With an OpenRouter key, or Ollama (which needs none), the assistant is the LLM; else the scripted demo.
+    # With an OpenRouter or Alibaba key, or Ollama (which needs none), the assistant is the LLM; else the scripted demo.
     config.check_provider()
     if config.llm_configured():
         state["assistant"] = Assistant(
-            DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=config.openrouter_api_key()
+            DuckStore(state["cat"], DATA_DIR), model_name=config.MODEL, api_key=config.provider_api_key()
         )
         logger.info("chat assistant: LLM %s on %s", config.MODEL, config.PROVIDER)
     else:
-        logger.info("chat assistant: scripted demo (no OPENROUTER_API_KEY, or no Ollama model)")
+        logger.info("chat assistant: scripted demo (no API key for %s, or no model)", config.PROVIDER)
     yield
     logger.info("shutting down")
 
