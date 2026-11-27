@@ -421,14 +421,22 @@ def make_model(
     name = model_name or MODEL
     provider = provider or config.PROVIDER
     logger.info("model %s on %s", name, provider)  # never the key
-    if provider == "ollama":  # no key, none of OpenRouter's settings
+    if provider == "ollama":
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.ollama import OllamaProvider
 
         return OpenAIChatModel(
             name,
             provider=OllamaProvider(base_url=config.OLLAMA_BASE_URL),
-            settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
+            settings={
+                "max_tokens": MAX_OUTPUT_TOKENS,
+                "extra_body": {
+                    "options": {
+                        "num_ctx": 12288,
+                    }
+                },
+                **(settings or {}),
+            },
         )
     if provider == "alibaba":  # Model Studio: its own key and URL, none of OpenRouter's settings
         from pydantic_ai.models.openai import OpenAIChatModel
