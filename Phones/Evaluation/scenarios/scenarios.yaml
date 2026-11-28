@@ -284,12 +284,12 @@
     You are 40. You wear an Apple Watch every day, use AirPods, and your photos and files live in iCloud, but you
     don't think of any of that as a requirement: it is just your life, and you only mention it if someone asks what
     devices you use or what you have now. Your current phone is a cracked iPhone from five years ago. You want at
-    least 256 GB of storage, and you can spend 700 euros. You would be unhappy with a phone that doesn't work with your
+    least 256 GB of storage, and you can spend 750 euros. You would be unhappy with a phone that doesn't work with your
     watch.
-  opening: Hi, I need a new phone, I can spend up to 700 euros.
+  opening: Hi, I need a new phone, I can spend up to 750 euros.
   style: reticent
   target:
-    filter: {price: [null, 700], brand: [Apple], storage: 256}
+    filter: {price: [null, 750], brand: [Apple], storage: 256}  # 700 accepted nothing: no 256 GB iPhone costs that
 
 - id: grandmother-video-calls
   tests: unstated
