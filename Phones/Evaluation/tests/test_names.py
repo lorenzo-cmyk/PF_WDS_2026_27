@@ -69,6 +69,17 @@ def test_version_by_the_5g_fact(matcher):
     assert matcher.match("Xiaomi Redmi Note 14 Pro 5G").slugs == ["rn14p_in"]  # regional versions: the cheapest
 
 
+def test_a_version_of_a_phone_is_that_phone(matcher):
+    # an interface names the version the user buys: its memory and colour do not make it another phone
+    assert matcher.match("Samsung Galaxy A17 (6 GB RAM / 128 GB)").slugs == ["a17_5g"]
+    assert matcher.match("Samsung Galaxy A17 4G, Forest Green, 128 GB, 6 GB RAM").slugs == ["a17"]
+    assert matcher.match("Honor Magic7 Lite 256 GB with 8 GB RAM").slugs == ["magic7lite"]
+    assert matcher.match("Fairphone 5 (256 GB, 8 GB RAM)").slugs == ["fp5"]
+    assert matcher.match("iPhone 13, Midnight, 128 GB").where == "unknown"  # still not a phone of ours
+    assert names.Matcher.phone_part("Fairphone 5") == "Fairphone 5"
+    assert names.Matcher.phone_part("256 GB phone") == "256 GB phone"  # nothing before the version: left as is
+
+
 def test_places(matcher):
     assert matcher.match("Nokia 3210 4G").where == "dataset"
     assert matcher.match("iPhone 13").where == "unknown" and not matcher.match("iPhone 13").slugs

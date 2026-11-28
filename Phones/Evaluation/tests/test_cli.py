@@ -545,3 +545,26 @@ def test_a_right_phone_shown_counts_though_a_wrong_one_scores_more(big):
     v = cli.verdict(o, "p25", None, ["p25", "p01"])
     assert v["shown_best"] == "p25" and v["shown_right"] and not v["correct"]
     assert not cli.verdict(o, "p25", None, ["p25", "p26"])["shown_right"]
+
+
+def test_rematch_places_a_version_name_on_its_phone(big):
+    cat = catalogue(big)
+    r = {
+        "pick": None,
+        "pick_unavailable": "Acme p05 (6 GB RAM / 128 GB)",
+        "pick_brand": "Acme",
+        "shown": ["p05"],
+        "unavailable": ["Acme p05 (6 GB RAM / 128 GB)", "Nokia 3210"],
+        "offered": [{"name": "Acme p05", "slug": "p05", "brand": "Acme"},
+                    {"name": "Acme p05 (6 GB RAM / 128 GB)", "slug": None, "brand": "Acme"}],
+        "recommended": [{"name": "Acme p05", "slug": "p05", "brand": "Acme", "where": "catalogue", "first": True},
+                        {"name": "Acme p01, Black, 128 GB", "slug": None, "brand": "Acme", "where": "unknown",
+                         "first": True},
+                        {"name": "Acme p05 (6 GB RAM / 128 GB)", "slug": None, "brand": "Acme", "where": "unknown",
+                         "first": True}],
+    }  # fmt: skip
+    out = cli.rematch(r, acme_matcher(cat))
+    assert out["pick"] == "p05" and out["pick_unavailable"] is None and out["unavailable"] == ["Nokia 3210"]
+    assert out["offered"][1]["slug"] == "p05" and out["shown"] == ["p05", "p01"]
+    assert [(x["slug"], x["first"]) for x in out["recommended"]] == [("p05", True), ("p01", True), ("p05", False)]
+    assert r["pick"] is None and r["offered"][1]["slug"] is None  # the record itself is left alone

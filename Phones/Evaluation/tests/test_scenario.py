@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from src.decision.scenario import Oracle, Scenario, ScenarioError, Target, load
@@ -181,3 +183,32 @@ def test_the_template_and_the_scenarios_load():
         "template-both",
     ] and all(s.tests for s in template)
     assert load(root / "scenarios.yaml")
+
+
+def test_with_a_memory_clause_the_price_is_that_of_a_version_with_that_memory():
+    import datetime as dt
+
+    from phonefinder.prices import Price, Sku
+
+    from .conftest import phone
+
+    def priced(slug, *versions, **facts):
+        # versions: (price, (ram, storage) or None), cheapest first, as the catalogue keeps them
+        p = phone(slug, price=versions[0][0], **facts)
+        skus = tuple(Sku(f"{slug} {i}", amount, 1, i, None, mem) for i, (amount, mem) in enumerate(versions))
+        return replace(p, price=Price(versions[0][0], 1, 0, dt.date(2026, 11, 23), None, skus))
+
+    phones = [
+        priced("cheap128", (600.0, (8, 128)), (750.0, (8, 256)), storage=256),  # its 256 GB version is over 700
+        priced("fits", (650.0, (8, 256)), storage=256),
+        priced("unknown", (620.0, None), storage=256),  # no product of known memory: its own price
+        priced("noram", (680.0, (None, 256)), storage=256, ram=None),  # RAM not known: counts for its storage
+    ]
+    o = Oracle(Target.from_dict({"filter": {"price": [None, 700], "storage": 256}}), phones)
+    assert slugs(o) == ["fits", "noram", "unknown"]
+    assert o.fails(phones[0]) == ["price"] and o.facts_of(phones[0])["price"] == 750.0
+    ram = Oracle(Target.from_dict({"filter": {"price": [None, 700], "ram": 12}}), phones)
+    assert ram.facts_of(phones[1])["price"] is None  # no version with 12 GB: no price meets the clause
+    assert ram.facts_of(phones[3])["price"] == 680.0
+    plain = Oracle(Target.from_dict({"filter": {"price": [None, 700]}}), phones)
+    assert plain.facts_of(phones[0])["price"] == 600.0  # no memory clause: the phone's own lowest price

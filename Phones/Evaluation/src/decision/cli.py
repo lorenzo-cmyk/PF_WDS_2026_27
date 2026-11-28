@@ -478,11 +478,46 @@ def cmd_run(a) -> None:
 # ---------------------------------------------------------------------------------------------------- rescore
 
 
+def rematch(r: dict, matcher) -> dict:
+    """A record with the phone names its interfaces wrote placed again by `matcher` (a better one than the run's): a
+    name that now lands on a catalogue phone becomes that phone in what was offered, shown, recommended and bought."""
+    r = {
+        **r,
+        "offered": [dict(x) for x in r.get("offered", [])],
+        "recommended": [dict(x) for x in r.get("recommended", [])],
+    }
+    found = {}
+    for name in {x["name"] for x in r["offered"] + r["recommended"] if not x.get("slug")} | {r.get("pick_unavailable")}:
+        if name and (m := matcher.match(name)).where == "catalogue":
+            found[name] = m
+    for x in r["offered"]:
+        if not x.get("slug") and x["name"] in found:
+            x["slug"], x["brand"] = found[x["name"]].slugs[0], found[x["name"]].brand
+    seen = set()
+    for x in r["recommended"]:
+        if not x.get("slug") and x["name"] in found:
+            x["slug"], x["brand"], x["where"] = found[x["name"]].slugs[0], found[x["name"]].brand, "catalogue"
+        key = x.get("slug") or x["name"]
+        x["first"] = key not in seen
+        seen.add(key)
+    shown = list(r.get("shown", []))
+    for m in found.values():
+        if m.slugs[0] not in shown:
+            shown.append(m.slugs[0])
+    r["shown"] = shown
+    r["unavailable"] = [n for n in r.get("unavailable", []) if n not in found]
+    if r.get("pick_unavailable") in found:
+        m = found[r["pick_unavailable"]]
+        r["pick"], r["pick_brand"], r["pick_unavailable"] = m.slugs[0], m.brand, None
+    return r
+
+
 def cmd_rescore(a) -> None:
-    """Judge saved dialogues again: the user's choice is in the record, so another oracle or scoring costs nothing.
-    The scenario is the file's (`-s`), else the one each record carries; with `--only`, the records of the other
-    scenarios are left out."""
+    """Judge saved dialogues again: the user's choice is in the record, so another oracle, scoring or name matcher
+    costs nothing (the names the interfaces wrote are placed again, see `rematch`). The scenario is the file's (`-s`),
+    else the one each record carries; with `--only`, the records of the other scenarios are left out."""
     cat, meta = load_catalogue()
+    matcher = load_matcher(cat, meta)
     given = a.scenarios is not None
     from_file = {s.id: s for s in select(a)} if given else {}
     oracle_of: dict[str, tuple[Scenario, Oracle]] = {}
@@ -490,6 +525,7 @@ def cmd_rescore(a) -> None:
     for r in read_records(a.inputs):
         if "correct" not in r or (a.only and r["scenario"] not in a.only):
             continue
+        r = rematch(r, matcher)
         sc = from_file.get(r["scenario"])
         if sc is None:
             if given or "scenario_def" not in r:

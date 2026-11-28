@@ -248,7 +248,7 @@ def _rank(oracle, item, term) -> float:
 def _fact(oracle, item, term) -> float:
     spec = term.options["fact"]
     fact = spec.lstrip("-")
-    value = item.facts.get(fact)
+    value = oracle.facts_of(item).get(fact)
     if not _number(value):
         return 0.0
     lo, hi = oracle.span(fact)
@@ -273,7 +273,9 @@ def _closeness(value, key: str, bound, tolerance: float) -> float:
 
 def _near(oracle, item, term) -> float:
     key = term.options["key"]
-    return _closeness(item.facts.get(key), key, oracle.target.filter[key], term.options.get("tolerance", 0.1))
+    return _closeness(
+        oracle.facts_of(item).get(key), key, oracle.target.filter[key], term.options.get("tolerance", 0.1)
+    )
 
 
 def _soft(oracle, item, term) -> float:
@@ -283,7 +285,8 @@ def _soft(oracle, item, term) -> float:
     for clause in oracle.fails(item) if oracle.target.filter else ["models"]:
         if clause not in tolerance:
             return 0.0
-        worst = min(worst, _closeness(item.facts.get(clause), clause, oracle.target.filter[clause], tolerance[clause]))
+        value = oracle.facts_of(item).get(clause)
+        worst = min(worst, _closeness(value, clause, oracle.target.filter[clause], tolerance[clause]))
     return worst
 
 

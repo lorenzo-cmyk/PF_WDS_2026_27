@@ -213,6 +213,7 @@ class Oracle:
         if unknown:
             raise ScenarioError(f"target models not in the catalogue: {unknown}")
         self._preds, self._banned = {}, set()
+        self._facts: dict[str, dict] = {}
         passing: list[Item] = []
         if target.filter:
             query, self._banned = target.query()
@@ -249,9 +250,33 @@ class Oracle:
         """How many clauses the filter has (each switch, each limit, the banned brands)."""
         return len(self._preds) + bool(self._banned)
 
+    def facts_of(self, it: Item) -> dict:
+        """A phone's facts as this target judges them. The catalogue's `ram` and `storage` are a phone's largest
+        version and its `price` its cheapest, so a filter with both a memory size and a price would accept a phone
+        whose 256 GB version is far over the budget. With a `ram` or `storage` clause, the price is that of the
+        cheapest idealo product of a version with that memory (a product whose RAM is not known counts for its
+        storage); a phone with no product of known memory keeps its own price."""
+        s = slug(it)
+        if s not in self._facts:
+            facts = it.facts
+            need_ram, need_sto = self.target.filter.get("ram"), self.target.filter.get("storage")
+            skus = getattr(getattr(it, "price", None), "skus", ()) or ()
+            known = [k for k in skus if k.memory]
+            if (need_ram or need_sto) and known:
+                fit = [
+                    k.amount
+                    for k in known
+                    if (not need_sto or k.memory[1] >= need_sto)
+                    and (not need_ram or k.memory[0] is None or k.memory[0] >= need_ram)
+                ]
+                facts = {**facts, "price": min(fit) if fit else None}
+            self._facts[s] = facts
+        return self._facts[s]
+
     def fails(self, it: Item) -> list[str]:
-        """The clauses of the filter a phone breaks."""
-        out = [k for k, fn in self._preds.items() if not fn(it.facts)]
+        """The clauses of the filter a phone breaks (its facts as `facts_of` gives them)."""
+        facts = self.facts_of(it)
+        out = [k for k, fn in self._preds.items() if not fn(facts)]
         if it.facts.get("brand") in self._banned:
             out.append("not_brand")
         return out
@@ -269,12 +294,13 @@ class Oracle:
             return {slug(it): 1 for it in self.accepted}
         fact = best.lstrip("-")
         lowest = (fact in LOWEST_FIRST) != best.startswith("-")
-        have = [it for it in self.accepted if it.facts.get(fact) is not None]
-        have.sort(key=lambda it: (it.facts[fact] if lowest else -it.facts[fact], slug(it)))
+        value = {slug(it): self.facts_of(it).get(fact) for it in self.accepted}
+        have = [it for it in self.accepted if value[slug(it)] is not None]
+        have.sort(key=lambda it: (value[slug(it)] if lowest else -value[slug(it)], slug(it)))
         ranks: dict[str, int] = {}
         for i, it in enumerate(have):  # ties share a rank; a phone without the fact ranks after all that have it
             prev = have[i - 1] if i else None
-            same = prev is not None and prev.facts[fact] == it.facts[fact]
+            same = prev is not None and value[slug(prev)] == value[slug(it)]
             ranks[slug(it)] = ranks[slug(prev)] if same else i + 1
         for it in self.accepted:
             ranks.setdefault(slug(it), len(have) + 1)
