@@ -7,6 +7,8 @@ from pydantic_ai.models.test import TestModel
 
 from src.decision import assistant_arm, cli
 from src.decision.dialogue import Step
+from src.decision.scenario import Oracle, Target
+from src.decision.scoring import Scoring
 
 from .conftest import acme_matcher, catalogue
 
@@ -355,6 +357,14 @@ def test_rescore_judges_saved_dialogues_again(setup, tmp_path, capsys, monkeypat
     assert new["correct"] and new["score"] == 1.0 and new["tests"] == "money" and new["choice"] == "p05"
     assert new["scenario_def"]["target"] == {"filter": {"price": [None, 200]}}
     assert "1 dialogues judged again" in capsys.readouterr().out
+    # with --only, the records of the other scenarios are left out, not refused for having no scenario in the file
+    mixed = tmp_path / "mixed.jsonl"
+    mixed.write_text(out.read_text() + json.dumps({**before, "scenario": "gone"}) + "\n", encoding="utf-8")
+    capsys.readouterr()
+    cli.main(["rescore", str(mixed), "-s", str(path), "--only", "cheap", "-o", str(again)])
+    assert [r["scenario"] for r in map(json.loads, again.read_text().splitlines())] == ["cheap"]
+    cli.main(["rescore", str(mixed), "--only", "gone", "-o", str(again)])  # by the records' own scenarios
+    assert [r["scenario"] for r in map(json.loads, again.read_text().splitlines())] == ["gone"]
     other = tmp_path / "other.yaml"
     other.write_text("- {id: elsewhere, persona: p, target: {models: [p05]}}", encoding="utf-8")
     with pytest.raises(SystemExit, match="no scenario to judge it by"):
@@ -428,3 +438,13 @@ def test_compare_pairs_each_assistant_with_its_bare_arm(tmp_path, capsys):
     only = write(tmp_path, [rec("bare:a", "s1", True), rec("bare:b", "s1", True)], "two.jsonl")
     cli.main(["compare", str(only)])
     assert "no arm to test against" in capsys.readouterr().out
+
+
+def test_a_right_phone_shown_counts_though_a_wrong_one_scores_more(big):
+    # p01 (110 euros, 3100 mAh) is right; p25 (350 euros, 5500 mAh) is not, but battery outweighs being right
+    target = Target.from_dict({"filter": {"price": [None, 120]}})
+    scoring = Scoring.from_list(["accepted", {"kind": "fact", "fact": "battery", "lo": 3000, "hi": 5500, "weight": 3}])
+    o = Oracle(target, big, scoring)
+    v = cli.verdict(o, "p25", None, ["p25", "p01"])
+    assert v["shown_best"] == "p25" and v["shown_right"] and not v["correct"]
+    assert not cli.verdict(o, "p25", None, ["p25", "p26"])["shown_right"]

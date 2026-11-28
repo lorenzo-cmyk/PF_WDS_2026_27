@@ -235,7 +235,7 @@ def accepted_brands(o: Oracle) -> dict[str, int]:
 def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[str]) -> dict:
     """How the phone the user buys fares. A phone the catalogue does not hold is a wrong choice (`unavailable`), not
     a missing one. `shown_right` says whether a right phone was among those shown at all (the choice may still be
-    another)."""
+    another); `shown_best` is the shown phone that scores best, which a scoring may make a wrong one."""
     outcome = asdict(o.judge(pick))
     outcome["choice"] = outcome.pop("slug")
     if unavailable:
@@ -243,7 +243,7 @@ def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[st
     shown_best = o.choose(shown)
     return outcome | {
         "ranked": bool(o.target.best_by),
-        "shown_right": o.judge(shown_best).correct,
+        "shown_right": any(o.judge(s).correct for s in shown),
         "shown_best": shown_best,
     }
 
@@ -390,14 +390,15 @@ def cmd_run(a) -> None:
 
 def cmd_rescore(a) -> None:
     """Judge saved dialogues again: the user's choice is in the record, so another oracle or scoring costs nothing.
-    The scenario is the file's (`-s`), else the one each record carries."""
+    The scenario is the file's (`-s`), else the one each record carries; with `--only`, the records of the other
+    scenarios are left out."""
     cat, meta = load_catalogue()
     given = a.scenarios is not None
     from_file = {s.id: s for s in select(a)} if given else {}
     oracle_of: dict[str, tuple[Scenario, Oracle]] = {}
     out, stale = [], set()
     for r in read_records(a.inputs):
-        if "correct" not in r:
+        if "correct" not in r or (a.only and r["scenario"] not in a.only):
             continue
         sc = from_file.get(r["scenario"])
         if sc is None:
@@ -584,7 +585,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("rescore", help="judge saved dialogues again, with the scenarios of a file or their own")
     s.add_argument("inputs", type=Path, nargs="+")
     s.add_argument("-s", "--scenarios", type=Path, default=None, help="judge by this file (default: each record's own)")
-    s.add_argument("--only", type=lambda v: v.split(","), help="only these scenario ids (with -s)")
+    s.add_argument("--only", type=lambda v: v.split(","), help="only the records of these scenario ids")
     s.add_argument("-o", "--out", type=Path, required=True)
     s.set_defaults(fn=cmd_rescore)
     s = sub.add_parser("bias", help="the brands an arm recommends and buys, against what the oracle accepts")
