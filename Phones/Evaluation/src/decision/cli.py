@@ -308,6 +308,46 @@ def check_bare_prompt(a, arms: list[str]) -> None:
         )
 
 
+def projection(a, arms: list[str], scenarios: list[Scenario], pilot: list[dict]) -> str:
+    """What the planned run would cost, from the records of an earlier run (a pilot): for each arm, its cost per
+    dialogue there (the interface and the readers of its replies), else that of an arm of the same kind; and the
+    simulated user's. A model the pilot ran on Ollama, or that reported no cost, counts as free."""
+    done = [r for r in pilot if "correct" in r and not failed(r)]
+    if not done:
+        return f"  cost: no finished dialogue in {a.cost_from} to project from"
+
+    def mean(values) -> float:
+        values = list(values)
+        return sum(values) / len(values) if values else 0.0
+
+    per = len(scenarios) * a.repeats
+    lines, total, notes = [], 0.0, []
+    for spec in arms:
+        name, kind = arm_name(spec), arm_spec(spec)[0]
+        same = [r for r in done if r["arm"] == name]
+        source = name
+        if not same:
+            same = [r for r in done if r.get("kind") == kind]
+            source = f"{kind} arms of the pilot ({', '.join(sorted({r['arm'] for r in same}))})" if same else ""
+        if not same:
+            notes.append(f"no {kind} arm in the pilot: {name} not counted")
+            continue
+        cost = mean(report.dialogue_cost(r) or 0.0 for r in same)
+        total += cost * per
+        lines.append(f"  {name}: ${cost:.4f}/dialogue (from {source}) x {per} = ${cost * per:.2f}")
+    sims = [r for r in done if r.get("simulator") == a.simulator] or done
+    sim = mean((r.get("simulator_usage") or {}).get("cost") or 0.0 for r in sims)
+    total += sim * per * len(arms)
+    lines.append(
+        f"  simulated user: ${sim:.4f}/dialogue x {per * len(arms)} = ${sim * per * len(arms):.2f}"
+        + ("" if sims is not done else f" (the pilot had no {a.simulator}: from its simulators)")
+    )
+    if {tuple(r.get("extractors") or ()) for r in done} - {tuple(a.extractor)}:
+        notes.append("the pilot read replies with other extractors: the arms' costs may differ")
+    head = f"  projected cost: ${total:.2f}, from {len(done)} dialogues of {a.cost_from}"
+    return "\n".join([head, *lines, *(f"  note: {n}" for n in notes)])
+
+
 def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     """What `run` is about to do, in words: the dialogues, and which provider serves each model."""
 
@@ -350,6 +390,8 @@ def cmd_run(a) -> None:
     check_bare_prompt(a, arms)
     if a.dry_run:
         print(plan(a, arms, scenarios, today))
+        if a.cost_from:
+            print(projection(a, arms, scenarios, read_records([a.cost_from])))
         return
     kinds = {arm_spec(s)[0] for s in arms}
     store = load_store(cat, meta) if "assistant" in kinds else None
@@ -357,11 +399,13 @@ def cmd_run(a) -> None:
     gate = asyncio.Semaphore(a.jobs)
     harness = code_id() | {"today": today.isoformat()}  # in every record; a resumed run must keep the same date
     rec = Recorder(a.out, a, harness, resume=a.resume, force=a.force_code)
+    # Repeat by repeat, scenario by scenario, every arm of a scenario together: a run cut short (no credit left) still
+    # holds whole pairs, and `--resume` goes on from there.
     todo = [
         (s, sc, n)
-        for s in arms
-        for sc in scenarios
         for n in range(a.repeats)
+        for sc in scenarios
+        for s in arms
         if (arm_name(s), a.simulator, sc.id, n) not in rec.skip
     ]
     rec.total = len(todo)
@@ -390,6 +434,7 @@ def cmd_run(a) -> None:
                 "accepted_brands": accepted_brands(found[sc.id]),
                 "expected_brands": expected_brands(found[sc.id]),
                 "catalogue": {k: meta[k] for k in ("phones", "prices_snapshot")},
+                "extractors": list(a.extractor),
                 **harness,
             }
             try:
@@ -624,6 +669,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-r", "--repeats", type=int, default=1, help="dialogues per scenario and arm")
     s.add_argument("-m", "--simulator", default=SIMULATOR, help="the simulated user's model (provider@model)")
     s.add_argument("--dry-run", action="store_true", help="show the plan (dialogues, models, providers) and stop")
+    s.add_argument(
+        "--cost-from",
+        type=Path,
+        metavar="RUN.jsonl",
+        help="with --dry-run: project the run's cost from the cost per dialogue of an earlier run (a pilot)",
+    )
     s.add_argument("--max-turns", type=int, default=dialogue.MAX_TURNS)
     s.add_argument("--turn-timeout", type=float, default=600.0, help="seconds per assistant turn (the app: 90)")
     s.add_argument(

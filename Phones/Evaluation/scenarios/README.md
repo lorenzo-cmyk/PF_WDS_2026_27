@@ -86,7 +86,10 @@ Fill in and commit before running, so the analysis cannot drift to fit the resul
   not objecting. From it, read the cost per dialogue (to price the main run: `--dry-run` counts the dialogues), how
   often the two extractors disagree (whether the second one is worth its cost) and the `turn cap` share (whether
   `--max-turns` 8 is enough for the `reticent` scenarios).
-- Main: the whole set, `-r 3` or more, one run per simulator, the same Phone Finder commit (a run records the code
-  version and a hash of the system prompt; `compare` refuses to mix them).
-- Robustness: the same run with a second simulator from another family (`-m`), compared with `compare` (the arms
-  become `arm@simulator`).
+- Price the main run from the pilot: `run --dry-run --cost-from runs/pilot.jsonl` with the main run's options.
+- Main: the whole set, the headline pair only, `-r 1` (the test is over scenarios: 32 scenarios once are worth more
+  than fewer scenarios repeated; `-r 2` or more only if the budget allows), the same Phone Finder commit (a run records
+  the code version and a hash of the system prompt; `compare` refuses to mix them). A run cut short keeps whole pairs:
+  `--resume` goes on.
+- Robustness, if the budget allows: a second simulator from another family (`-m`) on about ten scenarios (`--only`),
+  compared with `compare` (the arms become `arm@simulator`).

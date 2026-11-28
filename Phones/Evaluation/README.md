@@ -126,8 +126,11 @@ uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml
 `run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
 `--max-turns`, `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
-bill; nothing runs), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
-`<name>.retried.jsonl`). It ends with the table, the paired comparison and where the conversations are.
+bill; nothing runs), `--cost-from RUN.jsonl` (with `--dry-run`: what the run would cost, from an earlier run's cost
+per dialogue), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
+`<name>.retried.jsonl`). It ends with the table, the paired comparison and where the conversations are. Dialogues run
+repeat by repeat and scenario by scenario, every arm of a scenario together, so a run cut short (out of credit) still
+holds whole pairs and `--resume` goes on from there.
 
 - **Extractors**: after each reply, models list the phones it recommends (the same for every arm, the assistant
   included). `--extractor a,b` runs them all on every reply: the first one's list counts, and the others are checks;
@@ -186,10 +189,12 @@ each file is (the folder does not exist yet).
 
 `run` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env`). **It
 costs money**: the simulated user, the arm and every extractor each bill per dialogue, and the default readers (Sonnet
-5.5 checked by Opus 5.5) read every reply. `--dry-run` says what bills but not how much: run the pilot first, and
-multiply its cost per dialogue (the table's `$/dialogue` is the arm and its readers; the simulated user's total is
-printed under it) by the dialogues the dry run counts. Once the pilot shows how often the two readers disagree, a
-single reader (`--extractor` with one model) cuts what reading costs, by more than half when the one dropped is Opus.
+5.5 checked by Opus 5.5) read every reply. Run the pilot first, then `run --dry-run --cost-from runs/pilot.jsonl`
+with the main run's options: it projects the cost from the pilot's cost per dialogue, arm by arm (an arm the pilot
+did not run takes the cost of one of its kind) and for the simulated user. On a tight budget, in order of what they
+save: one repeat (`-r 1`: the paired test is over scenarios, and at temperature 0 repeats mostly sample the simulated
+user), one reader of replies (`--extractor` with one model, its misreadings checked in the pilot), a cheaper simulated
+user (`-m`), and both arms on a local model (`ollama@...`, free).
 
 ## How it works
 

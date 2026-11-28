@@ -242,6 +242,53 @@ def test_compare_keeps_simulators_apart_and_refuses_mixed_harnesses(tmp_path, ca
         cli.main(["compare", str(write(tmp_path, rows, "b.jsonl"))])
 
 
+def test_a_run_goes_scenario_by_scenario_with_every_arm_together(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good,bare:m", "-r", "2", "-j", "1"))
+    order = [(r["repeat"], r["scenario"], r["arm"]) for r in map(json.loads, out.read_text().splitlines())]
+    # a run cut short after any line still holds whole pairs (every arm of the scenarios before it)
+    assert order == [
+        (n, sc, arm) for n in (0, 1) for sc in ("cheap", "the-one") for arm in ("assistant:good", "bare:m")
+    ]
+    assert json.loads(out.read_text().splitlines()[0])["extractors"] == ["ext", "ext2"]
+
+
+def test_dry_run_projects_the_cost_from_a_pilot(setup, tmp_path, capsys):
+    path, _ = setup
+    pilot = write(
+        tmp_path,
+        [
+            rec("assistant:good", "cheap", True, kind="assistant", interface_usage={"cost": 0.02},
+                extractor_usage={"cost": 0.01}, simulator_usage={"cost": 0.05}, extractors=["ext", "ext2"]),
+            rec("bare:m", "cheap", False, kind="bare", interface_usage={"cost": 0.01},
+                simulator_usage={"cost": 0.03}, extractors=["ext", "ext2"]),
+            rec("bare:m", "cheap", False, kind="bare", end="error", simulator_usage={"cost": 9.0}),  # left out
+        ],
+        "pilot.jsonl",
+    )  # fmt: skip
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good,bare:m,bare:other", "-r", "2", "--dry-run", "--cost-from", str(pilot)))
+    text = capsys.readouterr().out
+    # 2 scenarios x 2 repeats = 4 dialogues per arm; the simulator's mean is $0.04 (simulator "s", not "sim": all)
+    assert "assistant:good: $0.0300/dialogue (from assistant:good) x 4 = $0.12" in text
+    assert "bare:m: $0.0100/dialogue (from bare:m) x 4 = $0.04" in text
+    assert "bare:other: $0.0100/dialogue (from bare arms of the pilot (bare:m)) x 4 = $0.04" in text
+    assert "simulated user: $0.0400/dialogue x 12 = $0.48 (the pilot had no sim: from its simulators)" in text
+    assert "projected cost: $0.68, from 2 dialogues" in text and "note" not in text
+    empty = write(tmp_path, [rec("bare:m", "cheap", False, end="error")], "empty.jsonl")
+    cli.main(run_args(path, out, "-a", "good", "--dry-run", "--cost-from", str(empty)))
+    assert "no finished dialogue" in capsys.readouterr().out
+    cli.main(run_args(path, out, "-a", "good", "--dry-run", "--cost-from", str(pilot), "--extractor", "ext"))
+    text = capsys.readouterr().out
+    assert "other extractors" in text
+    only_bare = write(tmp_path, [rec("bare:m", "cheap", False, kind="bare")], "bare.jsonl")
+    cli.main(run_args(path, out, "-a", "good", "--dry-run", "--cost-from", str(only_bare)))
+    assert "no assistant arm in the pilot: assistant:good not counted" in capsys.readouterr().out
+
+
 def test_run_refuses_a_bare_prompt_that_drifted_from_phone_finders(setup, tmp_path, monkeypatch, capsys):
     path, _ = setup
     monkeypatch.setattr(llm_arms, "drift", lambda system_prompt: ["### Cameras"])
