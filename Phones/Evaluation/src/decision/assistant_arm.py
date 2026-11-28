@@ -1,7 +1,8 @@
 """Phone Finder's assistant as an interface for the dialogue: the same `Assistant` the web app runs (tools,
 read-only store, components, limits), one `Conversation` per dialogue. Like the app, every turn sends the phones
-of its last cards as page context (`lastPicks`), and it is told the run's date, the one the bare arm is told. Its text is read by the same `MentionReader` as the bare LLM arm,
-so a phone it recommends only in words counts as recommended too."""
+of its last cards as page context (`lastPicks`); it is told the run's date, the one the bare arm is told. Its text
+is read by the same `MentionReader` as the bare LLM arm, so a phone it recommends only in words counts as
+recommended too."""
 
 from __future__ import annotations
 

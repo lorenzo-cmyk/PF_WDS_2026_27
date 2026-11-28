@@ -289,4 +289,6 @@ def test_the_users_style_sets_how_forthcoming_it_is():
     assert simuser.OBJECT in corrects and simuser.ASKED_ONLY in corrects
     assert simuser.OBJECT not in reticent and simuser.ASKED_ONLY in reticent
     assert simuser.ALL_AT_ONCE in opened and simuser.OBJECT in opened and simuser.ASKED_ONLY not in opened
+    # needs in everyday words, figures only when asked: unless the user says everything at once
+    assert simuser.VAGUE_FIRST in corrects and simuser.VAGUE_FIRST in reticent and simuser.VAGUE_FIRST not in opened
     assert len(simuser.version()) == 12

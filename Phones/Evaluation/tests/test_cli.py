@@ -7,7 +7,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from src.decision import assistant_arm, cli
+from src.decision import assistant_arm, cli, llm_arms
 from src.decision.dialogue import Step
 from src.decision.scenario import Oracle, Target
 from src.decision.scoring import Scoring
@@ -119,7 +119,9 @@ def test_run_both_arms_and_resume(setup, tmp_path, capsys, monkeypatch):
     recs = [json.loads(x) for x in out.read_text().splitlines()]
     assert len(recs) == 6
     meta = json.loads(out.with_suffix(".meta.json").read_text())
-    assert set(meta["harness"]) == {"code", "prompt", "simuser", "today"} and len(meta["harness"]["prompt"]) == 12
+    assert (
+        set(meta["harness"]) == {"code", "prompt", "bare", "simuser", "today"} and len(meta["harness"]["prompt"]) == 12
+    )
     by = {(r["arm"], r["scenario"]): r for r in recs}
     good = by["assistant:good", "cheap"]
     # the user buys the first phone shown (p05, 150 euros: too dear), though p00 was shown and is the best
@@ -235,6 +237,20 @@ def test_compare_keeps_simulators_apart_and_refuses_mixed_harnesses(tmp_path, ca
     with pytest.raises(SystemExit, match="different simulated users"):
         cli.main(["compare", str(other)])
     cli.main(["compare", str(other), "--mixed-code"])
+    rows = [rec("bare:m", "w", True, bare="b1"), rec("bare:m", "v", True, bare="b0"), rec("assistant:m", "w", True)]
+    with pytest.raises(SystemExit, match="bare arms ran on different instructions"):
+        cli.main(["compare", str(write(tmp_path, rows, "b.jsonl"))])
+
+
+def test_run_refuses_a_bare_prompt_that_drifted_from_phone_finders(setup, tmp_path, monkeypatch, capsys):
+    path, _ = setup
+    monkeypatch.setattr(llm_arms, "drift", lambda system_prompt: ["### Cameras"])
+    out = tmp_path / "r.jsonl"
+    with pytest.raises(SystemExit, match="copy them over"):
+        cli.main(run_args(path, out, "-a", "bare:m", "--dry-run"))
+    cli.main(run_args(path, out, "-a", "good", "--dry-run"))  # no bare arm: nothing to compare
+    cli.main(run_args(path, out, "-a", "bare:m", "--dry-run", "--force-code"))
+    assert capsys.readouterr().out.count("dialogues") == 2
 
 
 def test_repeats_are_separate_records(tmp_path):
@@ -411,6 +427,11 @@ def test_bias_reports_brands_and_positions(setup, tmp_path, capsys, monkeypatch)
     text = capsys.readouterr().out
     assert "assistant:good: 1 dialogues" in text and "bare:m: 1 dialogues" in text
     assert "| Acme " in text and "(unknown)" in text and "bought the first offered" in text
+    assert "against" not in text  # two different models: no pair unless asked
+    cli.main(["bias", str(out), "--pair", "assistant:good=bare:m"])
+    assert "assistant:good against bare:m, on the scenarios both ran" in capsys.readouterr().out
+    (rec_,) = [x for x in map(json.loads, out.read_text().splitlines()) if x["arm"] == "bare:m"]
+    assert rec_["expected_brands"] == {"Acme": 3.0}  # right or wrong: each right phone weighs 1
     with pytest.raises(SystemExit, match="no `recommended` list"):
         cli.main(["bias", str(write(tmp_path, [rec("bare:m", "a", True)], "old.jsonl"))])
 
@@ -453,7 +474,7 @@ def test_compare_pairs_each_assistant_with_its_bare_arm(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "| assistant:a " in out.split("difference")[1] and "bare:a" in out.split("difference")[1]
     assert "assistant:ollama@q" not in out.split("difference")[1]  # two bare arms, none of its model: say which
-    assert "no arm to test against" not in out
+    assert "no assistant and bare arm" not in out
     cli.main(
         ["compare", str(f), "--pair", "assistant:ollama@q=bare:b", "--pair", "bare:b=bare:a", "--metric", "correct"]
     )
@@ -463,7 +484,10 @@ def test_compare_pairs_each_assistant_with_its_bare_arm(tmp_path, capsys):
         cli.main(["compare", str(f), "--pair", "zzz=bare:a"])
     only = write(tmp_path, [rec("bare:a", "s1", True), rec("bare:b", "s1", True)], "two.jsonl")
     cli.main(["compare", str(only)])
-    assert "no arm to test against" in capsys.readouterr().out
+    assert "no assistant and bare arm of the same model" in capsys.readouterr().out
+    cross = write(tmp_path, [rec("assistant:ollama@q", "s1", True), rec("bare:b", "s1", False)], "cross.jsonl")
+    cli.main(["compare", str(cross)])  # one bare arm, but of another model: not paired unless asked
+    assert "arms of different models compare the models too" in capsys.readouterr().out
 
 
 def test_a_right_phone_shown_counts_though_a_wrong_one_scores_more(big):

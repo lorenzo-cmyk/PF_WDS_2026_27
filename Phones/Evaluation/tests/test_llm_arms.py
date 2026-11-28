@@ -52,6 +52,25 @@ def test_the_bare_llm_is_told_the_date(matcher):
     assert "Today is 2027-01-02." in seen[0].instructions
 
 
+def test_the_bare_prompt_holds_phone_finders_shared_sections_word_for_word():
+    from phonefinder.agent import SYSTEM_PROMPT
+
+    # fails when Phone Finder's system prompt changes a section the bare prompt shares: copy it into prompts/bare.md
+    assert llm_arms.drift(SYSTEM_PROMPT) == []
+    changed = SYSTEM_PROMPT.replace("Unisoc chipsets", "MediaTek Helio chipsets")
+    assert llm_arms.drift(changed) == ["- **Raw performance"]
+    assert llm_arms.drift("no such sections") == [s for s, _ in llm_arms.SHARED]
+    assert llm_arms.section("a  b\n  c", "a", None) == "a b c"  # spacing and indentation do not count
+
+
+def test_the_bare_prompt_has_no_tool_of_phone_finders():
+    text = llm_arms.bare_instructions(TODAY)
+    assert "{today}" not in text and "2026-11-23" in text and "announced 2023 to 2026" in text
+    for tool in ("run_sql", "get_datasheet", "show_picks", "describe_schema", "suggest_followups"):
+        assert tool not in text
+    assert len(llm_arms.bare_version()) == 12
+
+
 def test_bare_llm_interface(matcher):
     cat = catalogue([phone("iphone16", brand="Apple", price=690.0)])
     model, seen = scripted("Get the iPhone 16, about €700.", "Anything else?")

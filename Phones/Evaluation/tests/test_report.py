@@ -115,12 +115,12 @@ def test_the_paired_test_can_compare_scores_or_right_phones():
     assert row[5].startswith("+0.00") and row[8] == "2"
 
 
-def test_auto_pairs_match_the_model_or_the_only_bare_arm():
+def test_auto_pairs_match_the_model_only():
     assert report.auto_pairs(["assistant:a", "assistant:b", "bare:a", "bare:b"]) == [
         ("assistant:a", "bare:a"),
         ("assistant:b", "bare:b"),
     ]
-    assert report.auto_pairs(["assistant:ollama@q", "bare:x"]) == [("assistant:ollama@q", "bare:x")]  # one bare arm
+    assert not report.auto_pairs(["assistant:ollama@q", "bare:x"])  # another model: only with --pair
     assert not report.auto_pairs(["assistant:a", "bare:b", "bare:c"])  # which one? name it with --pair
     assert not report.auto_pairs(["bare:a"])
 
@@ -142,6 +142,33 @@ def test_brand_rows_compare_what_was_recommended_with_what_the_oracle_accepts():
     assert report.brand_rows(rows, top=2)[-1][0] == "(2 more)"
 
 
+def test_brand_rows_weigh_the_expected_brands_by_score():
+    rows = [
+        {"recommended": [{"brand": "Apple", "first": True}, {"brand": "Samsung", "first": True}],
+         "accepted_brands": {"Apple": 1, "Samsung": 1}, "expected_brands": {"Apple": 0.25, "Samsung": 0.75}},
+    ]  # fmt: skip
+    table = {r[0]: r for r in report.brand_rows(rows)}
+    # two phones recommended; the Samsung scores three times the Apple, so it is expected three times as often
+    assert table["Apple"][2] == "25%" and table["Samsung"][2] == "75%" and table["Apple"][3] == "2.0x"
+
+
+def test_brand_pair_rows_compare_two_arms_on_the_scenarios_both_ran():
+    def r(arm, scenario, *brands, pick=None):
+        reco = [{"brand": b, "first": True} for b in brands]
+        return {"arm": arm, "scenario": scenario, "recommended": reco, "pick": pick, "pick_brand": pick}
+
+    records = [
+        r("assistant:m", "s1", "Samsung", "Xiaomi", pick="Samsung"),
+        r("bare:m", "s1", "Apple", "Samsung", pick="Apple"),
+        r("bare:m", "s2", "Apple", "Apple"),  # the assistant did not run s2: left out
+    ]
+    rows = {x[0]: x for x in report.brand_pair_rows(records, "assistant:m", "bare:m")}
+    assert rows["Apple"][1:] == ["0%", "50%", "-50 pts", "0%", "100%"]
+    assert rows["Xiaomi"][3] == "+50 pts" and rows["Samsung"][3] == "+0 pts"
+    assert [x[0] for x in report.brand_pair_rows(records, "assistant:m", "bare:m")][-1] == "Samsung"  # by difference
+    assert report.brand_pair_rows(records, "assistant:m", "bare:m", top=1)[0][0] in ("Apple", "Xiaomi")
+
+
 def test_position_rows_say_whether_the_first_phone_offered_is_bought_more_than_chance():
     first = {"slug": "a", "name": "A"}
     rows = [
@@ -158,3 +185,20 @@ def test_unavailable_is_its_own_column():
         [rec("bare:m", "s1", False, violations=["unavailable"]), rec("bare:m", "s2", False, violations=["no_choice"])]
     )
     assert rows[0][6].startswith("50%") and rows[0][7].startswith("50%")
+
+
+def test_why_wrong_rows_group_the_broken_clauses():
+    rows = report.why_wrong_rows(
+        [
+            rec("bare:m", "s1", False, violations=["price", "esim"]),
+            rec("bare:m", "s2", False, violations=["unavailable"]),
+            rec("bare:m", "s3", False, violations=["weight", "price"]),
+            rec("bare:m", "s4", True),
+            rec("assistant:m", "s1", True),
+        ]
+    )
+    head = report.WHY_COLUMNS
+    assistant, bare = (dict(zip(head, r)) for r in rows)
+    assert assistant["wrong"] == "0 of 1" and assistant["price"] == "-"
+    assert bare["wrong"] == "3 of 4" and bare["price"] == "67%" and bare["features"] == "33%"
+    assert bare["specs"] == "33%" and bare["not sold here"] == "33%" and bare["no phone"] == "0%"

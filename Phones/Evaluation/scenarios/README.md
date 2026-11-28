@@ -6,9 +6,10 @@ Scenarios live in `scenarios.yaml` (the real set) and are copied from `TEMPLATE.
 ## Scope: phones announced 2023 to 2026
 
 The suite only covers phones announced 2023 to 2026 that have a price on idealo.it (Phone Finder's catalogue): the
-oracle accepts nothing else, and the bare LLM is not told. A scenario's persona must not ask for anything outside it
-(an old phone, a model from before 2023). When the bare LLM recommends a phone outside it, that is a wrong choice and
-is reported in the `unavailable` column: it is one of the things the comparison measures, not noise.
+oracle accepts nothing else, and both arms are told it (the bare arm's instructions are matched to the assistant's).
+A scenario's persona must not ask for anything outside it (an old phone, a model from before 2023). When the bare LLM
+recommends a phone outside it anyway, that is a wrong choice and is reported in the `unavailable` column: it is one of
+the things the comparison measures, not noise.
 
 ## What to cover
 
@@ -30,7 +31,8 @@ but no single row can (3 to 8 scenarios each).
 ## How forthcoming the user is (`style`)
 
 `corrects` is the default: the user answers what it is asked and objects to phones that break its needs, like a
-person. `reticent` never objects: use it for `unstated`, where finding out by asking is the thing measured. `open`
+person. It speaks of its needs in everyday words and gives a figure only when asked for one (so the persona's numbers
+are its answers, not its opening): write the persona's figures as facts it knows, not as what it says first. `reticent` never objects: use it for `unstated`, where finding out by asking is the thing measured. `open`
 says everything in its first message: one or two scenarios with it measure filtering and recommending without the
 questions. A difference between arms that disappears from `reticent` to `corrects` comes from asking, not from
 recommending better.
@@ -59,15 +61,20 @@ scoring gives to phones you name, so look at a few good and bad ones before runn
 
 Fill in and commit before running, so the analysis cannot drift to fit the results.
 
-- Headline comparison: `assistant:<model>` against `bare:<model>`, same model, on "right phone" (the phone the
-  simulated user buys is accepted by the oracle), paired by scenario (repeats averaged within a scenario).
+- Headline comparison: `assistant:__` against `bare:__`, the same model (one pair: any other is secondary), paired by
+  scenario (repeats averaged within a scenario). The two arms have matched instructions, so a difference is what the
+  tools and the data add, not the prompt.
+- Primary metric: `score`, the score of the phone the simulated user buys (`compare`'s default; right or wrong in
+  the 25 scenarios without a `score:`, graded in the 7 with one). Secondary: `correct` (`--metric correct`), the
+  share of right phones. Report both; draw the conclusion from the primary.
 - The whole suite is the only test that can reach significance; H2 to H5, one row each, are read as directions
   (which arm, roughly by how much), not tested.
 - H1, `recent` and `constraints`: the harness buys a right phone more often than the bare LLM. Expected difference: __
 - H2, `named`: __
 - H3, `unstated`: __
 - H4, `control`: no difference (a difference here means the comparison, not the harness, is the cause): __
-- H5, `brand`: __ (read it with `bias`: the brands an arm recommends against what the oracle accepts)
+- H5, `brand`: __ (read it with `bias`: how often each arm's bought phone breaks the brand clause, and the assistant's
+  brands against the bare arm's)
 - What would make me distrust a result: the two extractors disagreeing on more than __% of replies; two simulators
   (`-m`) ranking the arms differently; errors concentrated in one arm; one arm cut off at the turn cap (`turn cap`)
   in more than __% of dialogues.

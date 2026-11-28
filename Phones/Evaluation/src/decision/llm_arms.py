@@ -1,5 +1,7 @@
-"""The LLM without Phone Finder's harness, as an interface for the dialogue: a plain chat LLM with no tools and no
-data, what people do today when they ask a chatbot. It answers from what it remembers.
+"""The LLM without Phone Finder's harness, as an interface for the dialogue: a chat LLM with no tools and no data,
+which answers from what it remembers. Its instructions (`prompts/bare.md`) are Phone Finder's system prompt without
+what needs the tools and the data: the same scope, ways of working and talking, and camera and chipset rules, so
+that what the comparison measures is the tools and the data, not a better prompt.
 
 It answers in text. After every reply a fixed extractor model (`MentionReader`, the same for every arm, Phone
 Finder's assistant included) lists the phones the reply recommends or offers as options, with the price it states;
@@ -11,7 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 import time
+from pathlib import Path
 
 from phonefinder.agent import sampling_settings
 from pydantic import BaseModel, Field
@@ -27,15 +31,41 @@ REPLY_MAX_TOKENS = 8000  # thinking models spend part of it before replying
 EXTRACT_MAX_TOKENS = 2000
 OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
-BARE = """\
-You are a helpful assistant. Today is {today}. You are helping someone in Italy choose a smartphone to buy new \
-now. Recommend specific phones, with their approximate price in euros, and ask questions when you need to. When \
-you recommend phones, name each with its full brand and model name."""
+BARE = (Path(__file__).parent / "prompts" / "bare.md").read_text(encoding="utf-8")
+# The sections of Phone Finder's system prompt that need no tools, which the bare prompt holds word for word, so the
+# two arms differ by the tools and the data, not by their instructions: (where a section starts, where it ends).
+SHARED = (
+    ("- **Relevant sensors only:**", "### Chipsets"),
+    ("- **Raw performance", "## Particular features"),
+    ("## Particular features", None),
+)
 
 
 def bare_instructions(today: dt.date) -> str:
-    """The plain LLM's instructions: the date (the same one Phone Finder's assistant is told), the buyer's country."""
-    return BARE.format(today=today.isoformat())
+    """The plain LLM's instructions: Phone Finder's system prompt without what needs its tools and data (the scope,
+    how to work and talk, the camera and chipset rules), and the date the assistant is told too."""
+    return BARE.replace("{today}", today.isoformat())
+
+
+def bare_version() -> str:
+    """A hash of the bare LLM's instructions: records of different versions are not comparable."""
+    return hashlib.sha256(BARE.encode()).hexdigest()[:12]
+
+
+def section(text: str, start: str, end: str | None) -> str | None:
+    """The text from `start` to `end` (or to the end), its spacing and indentation ignored; None if `start` is
+    missing."""
+    i = text.find(start)
+    if i < 0:
+        return None
+    j = text.find(end, i + len(start)) if end else -1
+    return " ".join(text[i : j if j >= 0 else len(text)].split())
+
+
+def drift(system_prompt: str, bare: str = BARE) -> list[str]:
+    """The shared sections that are not the same in Phone Finder's system prompt and the bare prompt (by their first
+    words): copy them over, or the bare arm runs on other instructions than the assistant."""
+    return [start for start, end in SHARED if section(system_prompt, start, end) != section(bare, start, end)]
 
 
 class Mention(BaseModel):

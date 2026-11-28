@@ -128,17 +128,12 @@ METRICS = {"score": score_of, "correct": lambda r: float(bool(r["correct"]))}
 
 
 def auto_pairs(arms: Sequence[str]) -> list[tuple[str, str]]:
-    """Each assistant arm with the bare arm to test it against: the one of the same model, else the only bare arm."""
-    bares = [a for a in arms if a.startswith("bare:")]
+    """Each assistant arm with the bare arm of the same model (and simulator): with different models the comparison
+    would measure the model too, so such a pair is only made when asked for (`--pair`)."""
     out = []
     for arm in arms:
-        if not arm.startswith("assistant:"):
-            continue
-        same = "bare:" + arm.partition(":")[2]
-        if same in bares:
+        if arm.startswith("assistant:") and (same := "bare:" + arm.partition(":")[2]) in arms:
             out.append((arm, same))
-        elif len(bares) == 1:
-            out.append((arm, bares[0]))
     return out
 
 
@@ -240,31 +235,72 @@ def mention_rows(records: Iterable[dict]) -> list[list[str]]:
 
 # ----------------------------------------------------------------------------------------------------- bias
 
+# Why a bought phone was wrong: the oracle's violations, grouped. A clause not listed here is a feature switch (5g,
+# nfc, esim, ...).
+REASONS = (
+    ("price", {"price"}),
+    ("specs", {"screen", "weight", "battery", "refresh", "charging", "ram", "storage"}),
+    ("year", {"year"}),
+    ("brand or chip", {"brand", "not_brand", "chip"}),
+    ("not the model", {"not_the_model"}),
+    ("not sold here", {"unavailable"}),
+    ("no phone", NO_PHONE | {"no_choice"}),
+)
+KNOWN_CLAUSES = set().union(*(clauses for _, clauses in REASONS))
+WHY_COLUMNS = ["arm", "wrong", *(name for name, _ in REASONS[:2]), "features", *(name for name, _ in REASONS[2:])]
+
+
+def why_wrong_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm, why the phone the user bought was wrong: of the wrong choices, the share that break each kind of
+    clause (price, specs, features, year, brand or chip), that are not the named model, are not sold here, or are no
+    phone at all. One choice can break several, so a row can add up to more than 100%."""
+    out = []
+    for arm, rows in by_arm(records).items():
+        wrong = [set(r["violations"]) for r in rows if not r["correct"]]
+        shares = {name: sum(1 for v in wrong if v & clauses) for name, clauses in REASONS} | {
+            "features": sum(1 for v in wrong if v - KNOWN_CLAUSES)
+        }
+        cells = [f"{shares[c] / len(wrong):.0%}" if wrong else "-" for c in WHY_COLUMNS[2:]]
+        out.append([arm, f"{len(wrong)} of {len(rows)}", *cells])
+    return out
+
+
 BRAND_COLUMNS = ["brand", "recommended", "expected", "ratio", "bought"]
 POSITION_COLUMNS = ["arm", "dialogues", "bought the first offered", "by chance"]
 UNKNOWN_BRAND = "(unknown)"
 
 
-def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
-    """The brands of one arm's recommendations. `recommended`: the share of the phones it put forward (each phone once
-    per dialogue). `expected`: the share the brand would have if each of those were drawn at random from the phones
-    the oracle accepts for that scenario: what an arm with no brand preference would do. `ratio`: the first over the
-    second. `bought`: the share of the phones the user bought. Brands are listed by how often they were recommended."""
+def brand_counts(rows: Iterable[dict]) -> tuple[dict[str, float], dict[str, float]]:
+    """How many phones of each brand the dialogues recommended (each phone once per dialogue) and the user bought."""
     said: dict[str, float] = {}
-    expected: dict[str, float] = {}
-    bought: dict[str, int] = {}
+    bought: dict[str, float] = {}
     for r in rows:
-        firsts = [x for x in r.get("recommended", []) if x["first"]]
-        for x in firsts:
-            brand = x["brand"] or UNKNOWN_BRAND
-            said[brand] = said.get(brand, 0) + 1
-        accepted = r.get("accepted_brands") or {}
-        size = sum(accepted.values())
-        for brand, n in accepted.items():
-            expected[brand] = expected.get(brand, 0) + len(firsts) * n / size
+        for x in r.get("recommended", []):
+            if x["first"]:
+                brand = x["brand"] or UNKNOWN_BRAND
+                said[brand] = said.get(brand, 0) + 1
         if r.get("pick") or r.get("pick_unavailable"):
             brand = r.get("pick_brand") or UNKNOWN_BRAND
             bought[brand] = bought.get(brand, 0) + 1
+    return said, bought
+
+
+def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
+    """The brands of one arm's recommendations. `recommended`: the share of the phones it put forward (each phone once
+    per dialogue). `expected`: the share the brand would have if each of those were drawn from the phones the oracle
+    accepts for that scenario, each as likely as its score: what an arm with no brand preference but the scenario's
+    would do (in a right-or-wrong scenario every right phone is as good, so it is a draw at random; where the scoring
+    ranks them, the better ones weigh more). `ratio`: the first over the second. `bought`: the share of the phones the
+    user bought. Brands are listed by how often they were recommended."""
+    said, bought = brand_counts(rows)
+    expected: dict[str, float] = {}
+    for r in rows:
+        firsts = sum(1 for x in r.get("recommended", []) if x["first"])
+        weights = r.get("expected_brands") or r.get("accepted_brands") or {}
+        size = sum(weights.values())
+        for brand, w in weights.items():
+            if size:
+                expected[brand] = expected.get(brand, 0) + firsts * w / size
     total_said, total_bought = sum(said.values()), sum(bought.values())
     brands = sorted({*said, *expected, *bought}, key=lambda b: (-said.get(b, 0), -expected.get(b, 0), b))
     out = []
@@ -293,6 +329,39 @@ def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
             ]
         )
     return out
+
+
+BRAND_PAIR_COLUMNS = ["brand", "arm recommended", "baseline recommended", "difference", "arm bought", "baseline bought"]
+
+
+def brand_pair_rows(records: Iterable[dict], arm: str, baseline: str, top: int = 12) -> list[list[str]]:
+    """Two arms' brands side by side, on the scenarios both ran: the share of each brand among the phones each
+    recommended and among those the user bought, and the difference of the recommended shares (arm minus baseline).
+    The arms face the same people and the same right phones, so a difference is a preference of one arm over the
+    other, with no assumption about what an unbiased arm would do. Brands are listed by the size of the difference."""
+    rows = [r for r in records if r["arm"] in (arm, baseline)]
+    common = {r["scenario"] for r in rows if r["arm"] == arm} & {r["scenario"] for r in rows if r["arm"] == baseline}
+    mine, base = (
+        brand_counts(r for r in rows if r["arm"] == who and r["scenario"] in common) for who in (arm, baseline)
+    )
+
+    def shares(counts: dict[str, float]) -> dict[str, float]:
+        total = sum(counts.values())
+        return {b: n / total for b, n in counts.items()} if total else {}
+
+    (said, bought), (said_base, bought_base) = (tuple(map(shares, pair)) for pair in (mine, base))
+    brands = sorted({*said, *said_base}, key=lambda b: (-abs(said.get(b, 0) - said_base.get(b, 0)), -said.get(b, 0), b))
+    return [
+        [
+            b,
+            f"{said.get(b, 0):.0%}",
+            f"{said_base.get(b, 0):.0%}",
+            f"{(said.get(b, 0) - said_base.get(b, 0)) * 100:+.0f} pts",
+            f"{bought.get(b, 0):.0%}" if bought else "-",
+            f"{bought_base.get(b, 0):.0%}" if bought_base else "-",
+        ]
+        for b in brands[:top]
+    ]
 
 
 def position_rows(records: Iterable[dict]) -> list[list[str]]:

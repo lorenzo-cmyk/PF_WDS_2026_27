@@ -8,8 +8,17 @@ simulated user talks to each **arm** and the phone it ends up with is judged and
 arm, on any model:
 
 - `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it (tools, read-only store, components);
-- `bare:<model>`: the same kind of LLM as a plain chat, with no tools and no data (told only the date and that the
-  buyer is in Italy), at the same sampling as the assistant (temperature 0, unless the model takes none).
+- `bare:<model>`: the same kind of LLM as a chat with no tools and no data, at the same sampling as the assistant
+  (temperature 0, unless the model takes none).
+
+**The bare arm's instructions are matched.** `src/decision/prompts/bare.md` is Phone Finder's system prompt without
+what needs the tools and the data: the same scope (phones announced 2023 to 2026, sold on idealo.it, a buyer in
+Italy), the same ways of working and talking (state assumptions, ask only when it changes the answer, one to three
+phones, two to four sentences) and, word for word, the camera and chipset rules and the particular features. "Only
+our data" becomes "say when you are not sure", and prices are its estimate of the lowest on idealo.it. So the two
+arms differ by the tools and the data, not by a better prompt. `run` refuses a bare arm when the shared sections of
+the two prompts differ (`--force-code` runs anyway), and a test fails then too: when Phone Finder's system prompt
+changes one, copy it into `bare.md`.
 
 **The date.** Both arms are told the same date, the day of the price snapshot (the "now" the catalogue describes;
 `--today` sets another), so "this year" or "just came out" means the same to both and a run means the same whenever
@@ -24,9 +33,10 @@ says, so a run means the same wherever it is started.
 
 **Scope: phones announced 2023 to 2026.** The oracle only accepts phones of Phone Finder's catalogue (announced 2023
 to 2026, with a price on idealo.it), and that is part of the suite: it is what the harness knows and what the app
-sells. The bare LLM is not told it. A phone it recommends outside that scope (an older phone, one idealo does not
-sell, a misnamed one) is a phone the user could not buy here, so it is a wrong choice (`unavailable`), reported in its
-own column; it is not left out and not counted as no choice.
+sells. The bare LLM is told it too (its instructions are matched). A phone it recommends outside that scope anyway (an
+older phone, one idealo does not sell, a misnamed one) is a phone the user could not buy here, so it is a wrong choice
+(`unavailable`), reported in its own column; it is not left out and not counted as no choice. It measures what the
+bare LLM does not know or makes up.
 
 ## Scenarios
 
@@ -59,7 +69,9 @@ own column; it is not left out and not counted as no choice.
   or shown of them), as a person would. `reticent` only answers and never objects: what a questioning interface has
   to find out by itself (the `unstated` scenarios). `open` says all its needs in its first message (no `opening`):
   filtering and recommending alone. A user that never objects favours the interface that asks questions, so it is a
-  choice made per scenario, not the default.
+  choice made per scenario, not the default. In `corrects` and `reticent` the user speaks of its needs in everyday
+  words (light, lasts all day) and gives an exact figure (grams, mAh, a year) only when the interface asks for one,
+  as a person would: the persona's figures are what it answers then, not what it opens with. `open` says them all.
 - **`best_by`** is a fact (`price`, `battery`, `weight`, `screen`, `charging`, `refresh`, `ram`, `storage`); price and
   weight rank lowest first, the others highest first, and `-x` flips it. Without it every accepted phone is equally
   right. On its own it only feeds the record's `rank` and `top1`: for "the more, the better" to count in the score
@@ -121,20 +133,23 @@ bill; nothing runs), `--resume` (keep the file, skip what it holds, run the fail
   included). `--extractor a,b` runs them all on every reply: the first one's list counts, and the others are checks;
   the summary says in what share of replies they disagreed. The default is Sonnet 5.5, checked by Opus 5.5.
 - **Versions**: a run records the repository's version, a hash of Phone Finder's system prompt (the assistant arm
-  runs it unchanged) and a hash of the simulated user's instructions (`simuser`). `--resume` refuses a file started
-  with other versions (`--force-code`), and `compare` refuses records of different harnesses or of different
-  simulated users (`--mixed-code`).
+  runs it unchanged), of the bare arm's instructions (`bare`) and of the simulated user's (`simuser`). `--resume`
+  refuses a file started with other versions (`--force-code`), and `compare` refuses records of different harnesses,
+  of bare arms with different instructions or of different simulated users (`--mixed-code`).
 - **`compare`** leaves out dialogues that ended in an error (`--keep-errors` keeps them), turns an arm run with more
   than one simulator into one arm per simulator (`arm@simulator`), and tests arms against each other, paired by
-  scenario. Which pairs: by default each `assistant:` arm against the `bare:` arm of the same model (or the only bare
-  arm there is: the usual case when the two run on different providers); `--pair ARM=BASELINE` (repeatable) names them;
+  scenario. Which pairs: by default each `assistant:` arm against the `bare:` arm of the same model, and only that,
+  since arms of different models would compare the models too; `--pair ARM=BASELINE` (repeatable) names other pairs
+  (the same model on two providers, or a cross-model comparison made on purpose);
   `--baseline` tests every other arm against one. `--metric score` (the default) compares the score of the phone the
   user buys, `--metric correct` the share of right phones. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
   repeat n of one arm has nothing in common with repeat n of the other), so each arm's repeats are averaged into one
   rate of right phones per scenario. The comparison gives the mean difference over the scenarios both arms ran, a
   bootstrap 95% interval over scenarios, how many scenarios each arm wins, and a sign-flip permutation test (exact up
   to 20 scenarios that differ). With few scenarios it cannot reach significance (5 scenarios all one way give p =
-  0.062, 6 give 0.031): that is the honest answer, and more repeats do not change it. The same holds for each label of
+  0.062, 6 give 0.031): that is the honest answer, and more repeats do not change it. Under the per-arm table,
+  `compare` says why the bought phones were wrong: of the wrong choices, the share that break the price, a spec, a
+  feature, the year, the brand or chip, that are not the named model, are not sold here, or are no phone at all. The same holds for each label of
   `--by-tests`, which has 3 to 8 scenarios: its results are descriptive, and only the whole suite can be significant.
   The per-arm table's Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
   share of dialogues cut off at `--max-turns` before the user was done (the user still chooses among what it was
@@ -159,10 +174,14 @@ bill; nothing runs), `--resume` (keep the file, skip what it holds, run the fail
 A `.meta.json` says when and with what code the run started. **`rescore`** judges saved dialogues again by the
 scenarios of a file (or each record's own) and writes a new file: the user's choice is in the record, so a new
 oracle or scoring costs no LLM call. **`bias`** prints, for each arm, the brands it recommended against the brands
-it would have recommended if it drew at random from the phones the oracle accepts (`expected`, `ratio`) and the
-brands the user bought, and how often the user bought the first phone offered against chance. The user picks by
-name, so it brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's
-from `bought`. `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
+it would have recommended if it drew from the phones the oracle accepts, each as likely as its score (`expected`,
+`ratio`: in a right-or-wrong scenario a draw at random), and the brands the user bought; then each assistant against
+the bare arm of the same model (`--pair`, `--baseline` name others), brand by brand, on the scenarios both ran: the
+cleaner reading, since it assumes nothing about what an unbiased arm would recommend (a good recommender is not a
+random one); and how often the user bought the first phone offered against chance. The user picks by name, so it
+brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's from `bought`.
+In the `brand` scenarios the plainest measure needs no reference at all: how often the bought phone breaks the
+person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
 each file is (the folder does not exist yet).
 
 `run` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env`). **It
@@ -180,7 +199,7 @@ single reader (`--extractor` with one model) cuts what reading costs, by more th
   and then says which of the phones shown it buys.
 - `dialogue.py`: the conversation. The user reads the interface's events rendered as text (each phone with its
   price and key specs, a question's options) and answers in words, controls included.
-- `assistant_arm.py`, `llm_arms.py`: the two arms; `names.py` places the phone names an LLM writes on the catalogue
+- `assistant_arm.py`, `llm_arms.py`: the two arms (`prompts/bare.md`: the bare arm's instructions); `names.py` places the phone names an LLM writes on the catalogue
   (the brand is kept: "Xiaomi 15" is never the OnePlus 15).
 - `models.py`: a model by `provider@model`, with the retries long runs need.
 - `report.py`: per-arm table with 95% Wilson intervals, the paired tests, the brand and position bias, and where the

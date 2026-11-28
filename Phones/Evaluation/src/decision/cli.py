@@ -48,15 +48,18 @@ def git_version() -> str | None:
 
 def code_id() -> dict:
     """What the run measures with: the repository's version, a hash of Phone Finder's system prompt (the harness
-    under test) and a hash of the simulated user's instructions (the measuring stick). Results of different versions
-    are not comparable."""
+    under test), of the bare LLM's instructions (its matched baseline) and of the simulated user's instructions (the
+    measuring stick). Results of different versions are not comparable."""
     import hashlib
 
     from phonefinder.agent import SYSTEM_PROMPT
 
+    from .llm_arms import bare_version
+
     return {
         "code": git_version(),
         "prompt": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:12],
+        "bare": bare_version(),
         "simuser": simuser.version(),
     }
 
@@ -232,6 +235,16 @@ def accepted_brands(o: Oracle) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
+def expected_brands(o: Oracle) -> dict[str, float]:
+    """Each brand's weight among the phones the oracle accepts, each phone weighing its score: the reference for
+    `bias` (in a right-or-wrong scenario, the number of right phones of each brand)."""
+    weights: dict[str, float] = {}
+    for it in o.accepted:
+        brand = it.facts.get("brand") or "?"
+        weights[brand] = round(weights.get(brand, 0) + o.score(slug(it))[0], 4)
+    return dict(sorted(weights.items()))
+
+
 def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[str]) -> dict:
     """How the phone the user buys fares. A phone the catalogue does not hold is a wrong choice (`unavailable`), not
     a missing one. `shown_right` says whether a right phone was among those shown at all (the choice may still be
@@ -278,6 +291,23 @@ def run_date(a, meta: dict) -> dt.date:
         raise SystemExit("no dated price snapshot to take the date from: pass --today YYYY-MM-DD") from None
 
 
+def check_bare_prompt(a, arms: list[str]) -> None:
+    """A bare arm runs on Phone Finder's system prompt without what needs tools: the sections they share must be
+    the same, or the comparison measures a difference of instructions too (`--force-code` runs anyway)."""
+    from phonefinder.agent import SYSTEM_PROMPT
+
+    from .llm_arms import drift
+
+    if a.force_code or not any(arm_spec(s)[0] == "bare" for s in arms):
+        return
+    stale = drift(SYSTEM_PROMPT)
+    if stale:
+        raise SystemExit(
+            "Phone Finder's system prompt and src/decision/prompts/bare.md differ in the sections that start "
+            f"{'; '.join(repr(x) for x in stale)}: copy them over (--force-code runs anyway)"
+        )
+
+
 def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     """What `run` is about to do, in words: the dialogues, and which provider serves each model."""
 
@@ -317,6 +347,7 @@ def cmd_run(a) -> None:
     if empty:
         raise SystemExit(f"no phone is right for {', '.join(empty)}: fix the target (see `check`) before running")
     today = run_date(a, meta)
+    check_bare_prompt(a, arms)
     if a.dry_run:
         print(plan(a, arms, scenarios, today))
         return
@@ -357,6 +388,7 @@ def cmd_run(a) -> None:
                 "style": sc.style,
                 "scenario_def": sc.definition(),  # the record says what was asked, whatever the file says later
                 "accepted_brands": accepted_brands(found[sc.id]),
+                "expected_brands": expected_brands(found[sc.id]),
                 "catalogue": {k: meta[k] for k in ("phones", "prices_snapshot")},
                 **harness,
             }
@@ -425,7 +457,15 @@ def cmd_rescore(a) -> None:
         if (r.get("catalogue") or {}).get("prices_snapshot") not in (None, meta["prices_snapshot"]):
             stale.add(r["catalogue"]["prices_snapshot"])
         r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []))}
-        out.append({**r, "scenario_def": sc.definition(), "accepted_brands": accepted_brands(o), "tests": sc.tests})
+        out.append(
+            {
+                **r,
+                "scenario_def": sc.definition(),
+                "accepted_brands": accepted_brands(o),
+                "expected_brands": expected_brands(o),
+                "tests": sc.tests,
+            }
+        )
     if stale:
         print(
             f"note: the dialogues ran on prices {', '.join(sorted(stale))}, judged on {meta['prices_snapshot']}",
@@ -447,6 +487,9 @@ def cmd_bias(a) -> None:
         rows = [r for r in records if r["arm"] == arm]
         print(f"\n{arm}: {len(rows)} dialogues")
         print(report.table(report.BRAND_COLUMNS, report.brand_rows(rows, a.top)))
+    for arm, baseline in pairs_of(a, sorted(report.by_arm(records))):
+        print(f"\n{arm} against {baseline}, on the scenarios both ran")
+        print(report.table(report.BRAND_PAIR_COLUMNS, report.brand_pair_rows(records, arm, baseline, a.top)))
     print()
     print(report.table(report.POSITION_COLUMNS, report.position_rows(records)))
 
@@ -465,7 +508,7 @@ def comparable(a) -> list[dict]:
     - dialogues that ended in an error are left out (`--keep-errors` keeps them) and counted on stderr;
     - an arm run with more than one simulated user becomes one arm per simulator (`arm@simulator`);
     - records of different harness versions (the repository's, or Phone Finder's system prompt) are refused, and so
-      are records of different simulated users (its instructions) (`--mixed-code` allows them);
+      are bare arms of different instructions and records of different simulated users (`--mixed-code` allows them);
     - the same arm, scenario and repeat twice is refused."""
     records = [r for r in read_records(a.inputs) if "correct" in r]
     errored = [r for r in records if failed(r)]
@@ -476,6 +519,10 @@ def comparable(a) -> list[dict]:
     if len(versions) > 1 and not a.mixed_code:
         shown = "; ".join(f"code {c}, prompt {p}" for c, p in sorted(versions, key=str))
         raise SystemExit(f"the records come from different harness versions ({shown}): --mixed-code compares anyway")
+    bares = {r.get("bare") for r in records if r["arm"].startswith("bare")}
+    if len(bares) > 1 and not a.mixed_code:
+        shown = ", ".join(sorted(map(str, bares)))
+        raise SystemExit(f"the bare arms ran on different instructions ({shown}): --mixed-code compares anyway")
     users = {r.get("simuser") for r in records}
     if len(users) > 1 and not a.mixed_code:
         shown = ", ".join(sorted(map(str, users)))
@@ -500,7 +547,7 @@ def comparable(a) -> list[dict]:
 
 def pairs_of(a, arms: list[str]) -> list[tuple[str, str]]:
     """The (arm, baseline) pairs to test: those asked with `--pair A=B`, else every arm against `--baseline`, else
-    each assistant against the bare arm of the same model (or the only bare arm there is)."""
+    each assistant against the bare arm of the same model (arms of different models only when named)."""
     if a.pair:
         out = []
         for text in a.pair:
@@ -526,6 +573,8 @@ def cmd_compare(a) -> None:
         )
         records = [r for r in records if (r["scenario"], r.get("repeat", 0)) in keep]
     print(report.table(report.COLUMNS, report.summary_rows(records)))
+    print("\nwhy the phone bought was wrong (share of the wrong choices; one can break several clauses)")
+    print(report.table(report.WHY_COLUMNS, report.why_wrong_rows(records)))
     if a.by_tests:
         for tag in sorted({r.get("tests") or "-" for r in records}):
             print(f"\ntests: {tag}")
@@ -536,7 +585,10 @@ def cmd_compare(a) -> None:
         print(f"\npaired by scenario, on the {a.metric} of the phone the user buys")
         print(report.table(report.PAIRED_COLUMNS, report.paired_rows(records, pairs, a.metric)))
     elif len(arms) > 1:
-        print("\nno arm to test against: name pairs with --pair assistant:X=bare:Y, or one --baseline")
+        print(
+            "\nno assistant and bare arm of the same model to test against each other: name a pair with --pair "
+            "assistant:X=bare:Y (arms of different models compare the models too), or one --baseline"
+        )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -582,7 +634,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "run.jsonl")
     s.add_argument("--resume", action="store_true", help="keep the file, skip what it holds, run the failed again")
-    s.add_argument("--force-code", action="store_true", help="resume a file started with another harness version")
+    s.add_argument(
+        "--force-code",
+        action="store_true",
+        help="resume a file started with another harness version, or run a bare arm whose prompt has drifted",
+    )
     s.set_defaults(fn=cmd_run)
     s = sub.add_parser("compare", help="summaries and the paired test over result files")
     s.add_argument("inputs", type=Path, nargs="+")
@@ -592,7 +648,7 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         metavar="ARM=BASELINE",
         help="test ARM against BASELINE (repeatable; e.g. assistant:ollama@qwen3:8b=bare:deepseek/x). "
-        "By default each assistant is tested against the bare arm of the same model, else the only bare arm",
+        "By default each assistant is tested against the bare arm of the same model, and only that",
     )
     s.add_argument("--metric", choices=("score", "correct"), default="score", help="what the paired test compares")
     s.add_argument("--common", action="store_true", help="only the scenarios every arm ran")
@@ -609,6 +665,13 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("bias", help="the brands an arm recommends and buys, against what the oracle accepts")
     s.add_argument("inputs", type=Path, nargs="+")
     s.add_argument("--top", type=int, default=12, help="how many brands to list")
+    s.add_argument("--baseline", help="compare every other arm's brands with this one's")
+    s.add_argument(
+        "--pair",
+        action="append",
+        metavar="ARM=BASELINE",
+        help="compare ARM's brands with BASELINE's (default: each assistant with the bare arm of the same model)",
+    )
     s.set_defaults(fn=cmd_bias)
     return ap
 

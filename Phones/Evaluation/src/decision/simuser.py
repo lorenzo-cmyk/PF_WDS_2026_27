@@ -2,7 +2,8 @@
 
 Its first message is the scenario's opening, or, when the scenario has none, whatever the persona would write;
 after that it answers whatever the interface says, as forthcoming as the scenario's `style` (it objects to phones
-that break what it knows about itself, unless reticent), and replies DONE when it has been shown phones and has
+that break what it knows about itself, unless reticent; it speaks of its needs in everyday words and gives a figure
+only when asked for one, unless open), and replies DONE when it has been shown phones and has
 nothing to add. At the end it says which of the phones it was offered it buys.
 """
 
@@ -61,9 +62,14 @@ ASKED_ONLY = (
     "- Answer what you are asked, from what you know about yourself, and only that: don't volunteer the rest of your "
     "wishes until something asks about them."
 )
+VAGUE_FIRST = (
+    "- Say what you need in everyday words, as you would to a shop assistant (light, lasts all day, a big screen), "
+    "not in specifications. Give an exact figure (grams, mAh, watts, inches, gigabytes, a year) only when the "
+    "assistant asks you for one or offers you values to choose from. Your budget you may give in euros."
+)
 ALL_AT_ONCE = (
-    "- In your first message, say everything you want and every limit you have, in your own words. After that, "
-    "answer what you are asked."
+    "- In your first message, say everything you want and every limit you have, in your own words and with the "
+    "figures you know. After that, answer what you are asked."
 )
 OBJECT = (
     "- When the assistant recommends or shows you phones and something it told you about them goes against what you "
@@ -72,8 +78,8 @@ OBJECT = (
 )
 # How forthcoming the user is, by the scenario's `style` (scenario.STYLES).
 FORTHCOMING = {
-    "corrects": f"{ASKED_ONLY}\n{OBJECT}",
-    "reticent": ASKED_ONLY,
+    "corrects": f"{ASKED_ONLY}\n{VAGUE_FIRST}\n{OBJECT}",
+    "reticent": f"{ASKED_ONLY}\n{VAGUE_FIRST}",
     "open": f"{ALL_AT_ONCE}\n{OBJECT}",
 }
 
