@@ -1,4 +1,5 @@
 import asyncio
+import datetime as dt
 
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
@@ -41,10 +42,20 @@ def reader(matcher, out):
     return llm_arms.MentionReader(matcher, TestModel(custom_output_args=out))
 
 
+TODAY = dt.date(2026, 11, 23)
+
+
+def test_the_bare_llm_is_told_the_date(matcher):
+    model, seen = scripted("Hello.")
+    iface = llm_arms.LLMInterface(model, "m", reader(matcher, {"phones": []}), dt.date(2027, 1, 2))
+    asyncio.run(iface.step("Hi"))
+    assert "Today is 2027-01-02." in seen[0].instructions
+
+
 def test_bare_llm_interface(matcher):
     cat = catalogue([phone("iphone16", brand="Apple", price=690.0)])
     model, seen = scripted("Get the iPhone 16, about €700.", "Anything else?")
-    iface = llm_arms.LLMInterface(model, "m/x", reader(matcher, MENTIONS))
+    iface = llm_arms.LLMInterface(model, "m/x", reader(matcher, MENTIONS), TODAY)
     assert iface.name == "bare:m/x"
     st = asyncio.run(iface.step("Hi"))
     assert st.text == "Get the iPhone 16, about €700." and st.error is None
@@ -62,7 +73,7 @@ def test_bare_llm_error(matcher):
     def boom(messages, info):
         raise RuntimeError("down")
 
-    iface = llm_arms.LLMInterface(FunctionModel(boom), "m", reader(matcher, {"phones": []}))
+    iface = llm_arms.LLMInterface(FunctionModel(boom), "m", reader(matcher, {"phones": []}), TODAY)
     st = asyncio.run(iface.step("Hi"))
     assert st.error and "down" in st.error and st.events[0]["type"] == "error"
 
@@ -96,6 +107,6 @@ def test_mention_rows():
 def test_the_bare_llm_samples_like_the_assistant(matcher):
     from phonefinder.agent import TEMPERATURE
 
-    iface = llm_arms.LLMInterface(TestModel(), "m", reader(matcher, {"phones": []}))
+    iface = llm_arms.LLMInterface(TestModel(), "m", reader(matcher, {"phones": []}), TODAY)
     assert iface.agent.model_settings == {"temperature": TEMPERATURE}
-    assert llm_arms.LLMInterface("test", "m", reader(matcher, {"phones": []})).agent.model_settings is None
+    assert llm_arms.LLMInterface("test", "m", reader(matcher, {"phones": []}), TODAY).agent.model_settings is None

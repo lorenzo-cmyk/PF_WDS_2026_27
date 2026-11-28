@@ -11,6 +11,10 @@ arm, on any model:
 - `bare:<model>`: the same kind of LLM as a plain chat, with no tools and no data (told only the date and that the
   buyer is in Italy), at the same sampling as the assistant (temperature 0, unless the model takes none).
 
+**The date.** Both arms are told the same date, the day of the price snapshot (the "now" the catalogue describes;
+`--today` sets another), so "this year" or "just came out" means the same to both and a run means the same whenever
+it is started. The record keeps it (`today`), and `--resume` refuses a file started with another date.
+
 **Models and providers.** A model is an OpenRouter id (`deepseek/deepseek-v4.1-flash`) or `provider@model`, with the
 providers Phone Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`. Each arm, the simulated user
 (`-m`) and the readers of replies (`--extractor`) take their own, so the harness can run on a local model while the
@@ -109,7 +113,7 @@ uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml
 
 `run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
-`--max-turns`, `--extractor` (below), `--dry-run` (the plan: dialogues, models, which provider serves each and which
+`--max-turns`, `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
 bill; nothing runs), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
 `<name>.retried.jsonl`). It ends with the table, the paired comparison and where the conversations are.
 

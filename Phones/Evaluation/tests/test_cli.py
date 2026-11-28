@@ -1,4 +1,6 @@
+import datetime as dt
 import json
+from types import SimpleNamespace
 
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
@@ -26,7 +28,9 @@ SCENARIOS = """
 @pytest.fixture
 def setup(tmp_path, monkeypatch, big):
     cat = catalogue(big)
-    monkeypatch.setattr(cli, "load_catalogue", lambda: (cat, {"phones": 30, "prices_snapshot": "x", "data_dir": "."}))
+    monkeypatch.setattr(
+        cli, "load_catalogue", lambda: (cat, {"phones": 30, "prices_snapshot": "2026-11-23", "data_dir": "."})
+    )
     monkeypatch.setattr(cli, "load_store", lambda c, m: None)
     monkeypatch.setattr(cli, "load_matcher", lambda c, m: acme_matcher(c))
     path = tmp_path / "s.yaml"
@@ -90,7 +94,7 @@ def test_arm_spec_and_name():
 class FakeAssistant:
     """Phone Finder's assistant stubbed: always shows p05 then p00."""
 
-    def __init__(self, store, model, model_name, reader=None):
+    def __init__(self, store, model, model_name, reader=None, today=None):
         if model_name == "bad":
             raise RuntimeError("no such model")
         self.name = f"assistant:{model_name}"
@@ -115,7 +119,7 @@ def test_run_both_arms_and_resume(setup, tmp_path, capsys, monkeypatch):
     recs = [json.loads(x) for x in out.read_text().splitlines()]
     assert len(recs) == 6
     meta = json.loads(out.with_suffix(".meta.json").read_text())
-    assert set(meta["harness"]) == {"code", "prompt", "simuser"} and len(meta["harness"]["prompt"]) == 12
+    assert set(meta["harness"]) == {"code", "prompt", "simuser", "today"} and len(meta["harness"]["prompt"]) == 12
     by = {(r["arm"], r["scenario"]): r for r in recs}
     good = by["assistant:good", "cheap"]
     # the user buys the first phone shown (p05, 150 euros: too dear), though p00 was shown and is the best
@@ -278,7 +282,7 @@ def test_the_record_says_what_was_asked_and_where_it_ran(setup, tmp_path, monkey
     )
     assert r["scenario_def"]["score"] == [{"kind": "accepted"}] and r["catalogue"] == {
         "phones": 30,
-        "prices_snapshot": "x",
+        "prices_snapshot": "2026-11-23",
     }
     assert r["accepted_brands"] == {"Acme": 3}  # p00, p01, p02 cost up to 120 euros
     assert [(x["slug"], x["brand"], x["source"], x["turn"]) for x in r["recommended"]] == [
@@ -311,6 +315,28 @@ def test_dry_run_shows_the_plan_and_spends_nothing(setup, tmp_path, capsys, monk
     assert "arm assistant:ollama@q:8b: Phone Finder harness, q:8b on ollama" in text
     assert "arm bare:deepseek/x: plain LLM, deepseek/x on openrouter (billed)" in text
     assert "simulated user: sim on openrouter (billed)" in text and not out.exists()
+    assert "both arms are told today is 2026-11-23" in text  # the day of the price snapshot
+    cli.main(run_args(path, out, "-a", "bare:m", "--dry-run", "--today", "2027-03-01"))
+    assert "both arms are told today is 2027-03-01" in capsys.readouterr().out
+
+
+def test_both_arms_are_told_the_date_of_the_prices(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    told = {}
+
+    class Told(FakeAssistant):
+        def __init__(self, store, model, model_name, reader=None, today=None):
+            super().__init__(store, model, model_name, reader, today)
+            told["assistant"] = today
+
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", Told)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good", "--only", "cheap"))
+    (r,) = map(json.loads, out.read_text().splitlines())
+    assert told["assistant"] == dt.date(2026, 11, 23) and r["today"] == "2026-11-23"
+    with pytest.raises(SystemExit, match="pass --today"):
+        cli.run_date(SimpleNamespace(today=None), {"prices_snapshot": None})
 
 
 def test_the_score_of_the_choice_follows_the_scenarios_scoring(setup, tmp_path, monkeypatch):

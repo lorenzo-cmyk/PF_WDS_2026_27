@@ -10,6 +10,7 @@ event and count as recommended, like the phones of a card, table or comparison.
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import time
 
 from phonefinder.agent import sampling_settings
@@ -22,15 +23,19 @@ from .dialogue import Step
 from .names import Matcher
 from .simuser import Usage, dump_messages, run_with_retry, usage_of
 
-TODAY = "2026-11-23"
 REPLY_MAX_TOKENS = 8000  # thinking models spend part of it before replying
 EXTRACT_MAX_TOKENS = 2000
 OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
-BARE = f"""\
-You are a helpful assistant. Today is {TODAY}. You are helping someone in Italy choose a smartphone to buy new \
+BARE = """\
+You are a helpful assistant. Today is {today}. You are helping someone in Italy choose a smartphone to buy new \
 now. Recommend specific phones, with their approximate price in euros, and ask questions when you need to. When \
 you recommend phones, name each with its full brand and model name."""
+
+
+def bare_instructions(today: dt.date) -> str:
+    """The plain LLM's instructions: the date (the same one Phone Finder's assistant is told), the buyer's country."""
+    return BARE.format(today=today.isoformat())
 
 
 class Mention(BaseModel):
@@ -96,12 +101,14 @@ class MentionReader:
 
 
 class LLMInterface:
-    def __init__(self, model: Model | str, model_name: str, reader: MentionReader):
+    def __init__(self, model: Model | str, model_name: str, reader: MentionReader, today: dt.date):
         self.name = f"bare:{model_name}"
         self.reader = reader
         # the same sampling as Phone Finder's assistant: temperature 0 unless the model takes none
         self.agent = Agent(
-            model, instructions=BARE, model_settings=sampling_settings(model) if not isinstance(model, str) else None
+            model,
+            instructions=bare_instructions(today),
+            model_settings=sampling_settings(model) if not isinstance(model, str) else None,
         )
         self.history: list[ModelMessage] = []
 

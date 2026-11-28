@@ -153,6 +153,9 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
   two" with a question) are the model's choices and are left alone.
 - The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is to be decided with `../Evaluation/`, on
   whether the phone a simulated user buys is a right one; the regression suite (below) stays the check that it does not break the app.
+- The assistant is told the date each turn ("Today is ...", in the per-turn instructions with the page context), so
+  "this year", "new" or "just came out" mean something: the day of the turn in the web app; a script fixes it with
+  `Assistant(..., today=...)` (Evaluation tells it the day of the prices, as it tells the bare LLM).
 - The assistant runs at temperature 0 (`TEMPERATURE` in `agent.py`, on the assistant's agent only: Evaluation's
   simulated users and extractors keep their own). A model whose Pydantic AI profile says it takes no temperature is
   sent none (`sampling_settings`): one that always reasons (OpenAI's gpt-5 and o-series), or a Claude that refuses

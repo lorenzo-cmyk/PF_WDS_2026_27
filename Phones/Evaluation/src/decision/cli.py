@@ -267,7 +267,18 @@ def parse_arms(a) -> list[str]:
     return arms
 
 
-def plan(a, arms: list[str], scenarios: list[Scenario]) -> str:
+def run_date(a, meta: dict) -> dt.date:
+    """The date both arms are told it is: `--today`, else the day the prices were collected, the "now" the catalogue
+    describes. Fixed, not the day the run starts, so that a run means the same whenever it is started."""
+    if a.today:
+        return a.today
+    try:
+        return dt.date.fromisoformat(meta.get("prices_snapshot") or "")
+    except ValueError:
+        raise SystemExit("no dated price snapshot to take the date from: pass --today YYYY-MM-DD") from None
+
+
+def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     """What `run` is about to do, in words: the dialogues, and which provider serves each model."""
 
     def where(spec: str) -> str:
@@ -285,6 +296,7 @@ def plan(a, arms: list[str], scenarios: list[Scenario]) -> str:
         )
     rows.append(f"  simulated user: {where(a.simulator)}")
     rows.append(f"  readers of replies: {'; '.join(where(m) for m in a.extractor)}")
+    rows.append(f"  both arms are told today is {today.isoformat()}")
     rows.append(f"  up to {a.max_turns} user turns per dialogue, {a.jobs} at a time; written to {a.out}")
     return "\n".join(rows)
 
@@ -304,14 +316,15 @@ def cmd_run(a) -> None:
     empty = [sid for sid, o in found.items() if o.empty]
     if empty:
         raise SystemExit(f"no phone is right for {', '.join(empty)}: fix the target (see `check`) before running")
+    today = run_date(a, meta)
     if a.dry_run:
-        print(plan(a, arms, scenarios))
+        print(plan(a, arms, scenarios, today))
         return
     kinds = {arm_spec(s)[0] for s in arms}
     store = load_store(cat, meta) if "assistant" in kinds else None
     matcher = load_matcher(cat, meta)  # every arm's replies are read for the phones they recommend
     gate = asyncio.Semaphore(a.jobs)
-    harness = code_id()
+    harness = code_id() | {"today": today.isoformat()}  # in every record; a resumed run must keep the same date
     rec = Recorder(a.out, a, harness, resume=a.resume, force=a.force_code)
     todo = [
         (s, sc, n)
@@ -321,13 +334,13 @@ def cmd_run(a) -> None:
         if (arm_name(s), a.simulator, sc.id, n) not in rec.skip
     ]
     rec.total = len(todo)
-    print(plan(a, arms, scenarios), file=sys.stderr)
+    print(plan(a, arms, scenarios, today), file=sys.stderr)
 
     def interface(kind, model_name):
         reader = MentionReader(matcher, *(make_model(m) for m in a.extractor))
         if kind == "assistant":
-            return AssistantInterface(store, make_model(model_name), model_name, reader)
-        return LLMInterface(make_model(model_name), model_name, reader)
+            return AssistantInterface(store, make_model(model_name), model_name, reader, today=today)
+        return LLMInterface(make_model(model_name), model_name, reader, today)
 
     async def one(spec, sc, n):
         async with gate:
@@ -561,6 +574,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="show the plan (dialogues, models, providers) and stop")
     s.add_argument("--max-turns", type=int, default=dialogue.MAX_TURNS)
     s.add_argument("--turn-timeout", type=float, default=600.0, help="seconds per assistant turn (the app: 90)")
+    s.add_argument(
+        "--today",
+        type=dt.date.fromisoformat,
+        help="the date both arms are told, YYYY-MM-DD (default: the day of the price snapshot)",
+    )
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "run.jsonl")
     s.add_argument("--resume", action="store_true", help="keep the file, skip what it holds, run the failed again")

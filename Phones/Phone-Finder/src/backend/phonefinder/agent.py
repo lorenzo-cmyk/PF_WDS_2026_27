@@ -16,6 +16,7 @@ object such as TestModel / FunctionModel for tests.
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import json
 import logging
 import os
@@ -198,6 +199,7 @@ class Deps:
     store: Store
     context: dict
     emit: Any  # callable(event: dict)
+    today: dt.date = field(default_factory=dt.date.today)  # what "this year", "new", "just out" are relative to
     followups: list[str] = field(default_factory=list)
     picks: list[str] = field(default_factory=list)
     tool_calls: list[dict] = field(default_factory=list)
@@ -306,7 +308,7 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         if picks:
             bits.append("Phones you suggested last (slugs): " + ", ".join(picks) + ".")
         n = len(ctx.deps.cat.phones)
-        bits.append(f"The catalogue has {n:,} phones.")
+        bits.append(f"Today is {ctx.deps.today.isoformat()}. The catalogue has {n:,} phones.")
         return " ".join(bits)
 
     # ---- data tools
@@ -546,8 +548,12 @@ class Assistant:
         api_key: str | None = None,
         settings: dict | None = None,
         limits: dict | None = None,
+        today: dt.date | None = None,
     ):
+        """`today` is the date the assistant is told each turn: by default the day of the turn (the web app); a script
+        that must mean the same whenever it runs (Evaluation) fixes it, to the day of the prices for example."""
         self.store = store
+        self.today = today
         self.model = model if model is not None else make_model(model_name, api_key, settings)
         self.agent = build_pydantic_agent(self.model)
         self.limits = UsageLimits(**{**LIMITS, **(limits or {})})
@@ -578,7 +584,7 @@ class Assistant:
             return
 
         queue: list[dict] = []
-        deps = Deps(self.store, ctx, queue.append)
+        deps = Deps(self.store, ctx, queue.append, today=self.today or dt.date.today())
         say = []
         voice = Voice()
         usage: dict = {}

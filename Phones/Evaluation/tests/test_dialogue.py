@@ -1,4 +1,5 @@
 import asyncio
+import datetime as dt
 from types import SimpleNamespace
 
 import pytest
@@ -137,8 +138,9 @@ def fake_assistant(monkeypatch, outcomes):
     calls = []
 
     class Fake:
-        def __init__(self, store, model=None, model_name=None):
+        def __init__(self, store, model=None, model_name=None, today=None):
             self.agent = SimpleNamespace(name="agent")
+            self.today = today
 
         async def run(self, conv, turn, sink):
             calls.append(turn)
@@ -159,7 +161,8 @@ def test_assistant_interface(monkeypatch):
             ([], None, "More."),
         ],
     )
-    iface = assistant_arm.AssistantInterface(None, None, "m/x")
+    iface = assistant_arm.AssistantInterface(None, None, "m/x", today=dt.date(2026, 11, 23))
+    assert iface.assistant.today == dt.date(2026, 11, 23)  # passed on to Phone Finder's assistant
     st = asyncio.run(iface.step("Hi"))
     assert iface.name == "assistant:m/x" and st.text == "Here." and [e["type"] for e in st.events] == ["picks"]
     asyncio.run(iface.step("And?"))
