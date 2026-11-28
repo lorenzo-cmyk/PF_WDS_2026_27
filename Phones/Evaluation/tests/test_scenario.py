@@ -66,8 +66,7 @@ def test_no_phone_is_right(small):
 @pytest.mark.parametrize(
     "target, message",
     [
-        ({}, "exactly one"),
-        ({"models": ["a"], "filter": {"price": [None, 1]}}, "exactly one"),
+        ({}, "needs `models`, `filter` or both"),
         ({"models": ["a"], "best_by": "price"}, "best_by ranks"),
         ({"filter": {"price": [None, 1]}, "best_by": "colour"}, "best_by"),
         ({"filter": {"cost": 1}}, "unknown keys"),
@@ -175,5 +174,10 @@ def test_the_template_and_the_scenarios_load():
 
     root = Path(__file__).resolve().parents[1] / "scenarios"
     template = load(root / "TEMPLATE.yaml")
-    assert [s.id for s in template] == ["template-filter", "template-ranked"] and all(s.tests for s in template)
+    assert [s.id for s in template] == [
+        "template-filter",
+        "template-ranked",
+        "template-scored",
+        "template-both",
+    ] and all(s.tests for s in template)
     assert load(root / "scenarios.yaml")

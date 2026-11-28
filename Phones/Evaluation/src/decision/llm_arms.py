@@ -72,7 +72,9 @@ class MentionReader:
         named, slugs = [], []
         for m in res.output.phones:
             hit = self.matcher.match(m.name)
-            named.append({"name": m.name, "price_eur": m.price_eur, "where": hit.where, "slugs": hit.slugs})
+            named.append(
+                {"name": m.name, "price_eur": m.price_eur, "where": hit.where, "slugs": hit.slugs, "brand": hit.brand}
+            )
             slugs += [s for s in hit.slugs if s not in slugs]
         return named, slugs
 

@@ -1,8 +1,9 @@
 from src.decision import report
 
 
-def rec(arm, scenario, correct, top1=False, ranked=False, violations=(), cost=0.01, shown=1, shown_right=None):
+def rec(arm, scenario, correct, top1=False, ranked=False, violations=(), cost=0.01, shown=1, shown_right=None, **extra):
     return {
+        **extra,
         "arm": arm,
         "scenario": scenario,
         "correct": correct,
@@ -54,13 +55,28 @@ def test_summary_rows_put_the_harness_first():
         ]
     )
     assert [r[0] for r in rows] == ["assistant:m", "bare:m"]
-    assert rows[0][2].startswith("100%") and rows[0][3].startswith("100%") and rows[0][4].startswith("100%")
-    assert rows[0][7] == "3"
+    assert rows[0][3].startswith("100%") and rows[0][4].startswith("100%") and rows[0][5].startswith("100%")
+    assert rows[0][2] == "1.00"
+    assert rows[0][8] == "3"
     # the user bought a right phone in half the dialogues, though a right one was shown in both
-    assert rows[1][2].startswith("50%") and rows[1][3].startswith("100%") and rows[1][6].startswith("50%")
-    assert report.summary_rows([rec("b", "s", False, shown_right=True)])[0][3].startswith("100%")
-    assert rows[1][9] == "0.0100" and report.summary_rows([rec("x", "s", True, cost=None)])[0][9] == "-"
-    assert report.summary_rows([rec("x", "s", True)])[0][4] == "-"  # nothing ranks: no best phone to report
+    assert rows[1][3].startswith("50%") and rows[1][4].startswith("100%") and rows[1][7].startswith("50%")
+    assert rows[1][2] == "0.50"  # a record with no score scores 1 if right, else 0
+    assert report.summary_rows([rec("b", "s", False, shown_right=True)])[0][4].startswith("100%")
+    assert rows[1][11] == "0.0100" and report.summary_rows([rec("x", "s", True, cost=None)])[0][11] == "-"
+    assert report.summary_rows([rec("x", "s", True)])[0][5] == "-"  # nothing ranks: no best phone to report
+
+
+def test_summary_rows_count_the_dialogues_cut_off_at_the_turn_cap():
+    rows = report.summary_rows(
+        [
+            rec("assistant:m", "s1", True, end="max_turns"),
+            rec("assistant:m", "s2", True, end="done"),
+            rec("bare:m", "s1", True, end="done"),
+            rec("bare:m", "s2", True),  # a record with no `end` was not cut off
+        ]
+    )
+    assert report.COLUMNS[10] == "turn cap"
+    assert rows[0][10].startswith("50%") and rows[1][10].startswith("0%")
 
 
 def test_paired_rows_are_by_scenario():
@@ -75,17 +91,70 @@ def test_paired_rows_are_by_scenario():
     # repeats are averaged within a scenario, whatever their numbers: s1 is 1/2 for the assistant, 1/2 for bare
     recs.append({**rec("assistant:m", "s1", False), "repeat": 1})
     recs.append({**rec("bare:m", "s1", True), "repeat": 7})
-    (row,) = report.paired_rows(recs, "bare:m")
-    assert row[:5] == ["assistant:m", "bare:m", "2", "75%", "75%"]
-    assert row[5].startswith("+0%") and row[6:] == ["0", "0", "2", "1.000"]
-    assert not report.paired_rows(recs, "nope")
+    pair = [("assistant:m", "bare:m")]
+    row = report.paired_rows(recs, pair)[0]
+    assert row[:5] == ["assistant:m", "bare:m", "2", "0.75", "0.75"]
+    assert row[5].startswith("+0.00") and row[6:] == ["0", "0", "2", "1.000"]
+    assert not report.paired_rows(recs, [("assistant:m", "nope")])  # no such arm: nothing to test
     better = [rec("assistant:m", f"s{i}", True) for i in range(6)] + [rec("bare:m", f"s{i}", False) for i in range(6)]
-    (row,) = report.paired_rows(better, "bare:m")
-    assert row[5] == "+100% [+100%, +100%]" and row[6:9] == ["6", "0", "0"] and row[9] == "0.031"
+    row = report.paired_rows(better, pair)[0]
+    assert row[5] == "+1.00 [+1.00, +1.00]" and row[6:9] == ["6", "0", "0"] and row[9] == "0.031"
+
+
+def test_the_paired_test_can_compare_scores_or_right_phones():
+    scored = [
+        rec("assistant:m", "s1", False, score=0.9),
+        rec("assistant:m", "s2", False, score=0.8),
+        rec("bare:m", "s1", False, score=0.1),
+        rec("bare:m", "s2", False, score=0.2),
+    ]
+    pair = [("assistant:m", "bare:m")]
+    row = report.paired_rows(scored, pair)[0]  # by score, the default: neither found a right phone, one came closer
+    assert row[3:6] == ["0.85", "0.15", "+0.70 [+0.60, +0.80]"] and row[6:9] == ["2", "0", "0"]
+    row = report.paired_rows(scored, pair, "correct")[0]
+    assert row[5].startswith("+0.00") and row[8] == "2"
+
+
+def test_auto_pairs_match_the_model_or_the_only_bare_arm():
+    assert report.auto_pairs(["assistant:a", "assistant:b", "bare:a", "bare:b"]) == [
+        ("assistant:a", "bare:a"),
+        ("assistant:b", "bare:b"),
+    ]
+    assert report.auto_pairs(["assistant:ollama@q", "bare:x"]) == [("assistant:ollama@q", "bare:x")]  # one bare arm
+    assert not report.auto_pairs(["assistant:a", "bare:b", "bare:c"])  # which one? name it with --pair
+    assert not report.auto_pairs(["bare:a"])
+
+
+def test_brand_rows_compare_what_was_recommended_with_what_the_oracle_accepts():
+    def reco(*brands):
+        return [{"brand": b, "first": True} for b in brands]
+
+    rows = [
+        {"recommended": reco("Apple", "Apple", "Samsung"), "accepted_brands": {"Apple": 1, "Samsung": 1, "Xiaomi": 2},
+         "pick": "a", "pick_brand": "Apple"},
+        {"recommended": reco("Samsung", None), "accepted_brands": {"Samsung": 1}, "pick": None},
+    ]  # fmt: skip
+    table = {r[0]: r for r in report.brand_rows(rows)}
+    # 5 phones recommended: drawn from the oracle's phones, Apple would take 3 x 1/4 of them, Samsung 3/4 + 2
+    assert table["Apple"][1:] == ["40%", "15%", "2.7x", "100%"]
+    assert table["Samsung"][1] == "40%" and table["Samsung"][2] == "55%" and table["(unknown)"][1] == "20%"
+    assert table["Xiaomi"][1:3] == ["0%", "30%"] and table["Xiaomi"][3] == "0.0x"
+    assert report.brand_rows(rows, top=2)[-1][0] == "(2 more)"
+
+
+def test_position_rows_say_whether_the_first_phone_offered_is_bought_more_than_chance():
+    first = {"slug": "a", "name": "A"}
+    rows = [
+        {"arm": "x", "offered": [first, {"slug": "b", "name": "B"}], "pick": "a"},
+        {"arm": "x", "offered": [first, {"slug": "b", "name": "B"}], "pick": "b"},
+        {"arm": "x", "offered": [first], "pick": "a"},  # one phone offered: no choice to speak of
+        {"arm": "x", "offered": [{"slug": None, "name": "Nokia"}, first], "pick": None, "pick_unavailable": "Nokia"},
+    ]
+    assert report.position_rows(rows) == [["x", "3", report.share([1, 0, 1], bool), "50%"]]
 
 
 def test_unavailable_is_its_own_column():
     rows = report.summary_rows(
         [rec("bare:m", "s1", False, violations=["unavailable"]), rec("bare:m", "s2", False, violations=["no_choice"])]
     )
-    assert rows[0][5].startswith("50%") and rows[0][6].startswith("50%")
+    assert rows[0][6].startswith("50%") and rows[0][7].startswith("50%")

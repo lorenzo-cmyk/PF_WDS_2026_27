@@ -11,7 +11,9 @@
 #   opening   its first message (optional: without it the persona writes its own)
 #   style     how forthcoming it is (optional): corrects (default: answers what it is asked, objects to phones that
 #             break its needs), reticent (never objects: for `unstated`), open (says everything at once; no opening)
-#   target    the oracle: exactly one of `models` and `filter`; nothing here is shown to the user
+#   target    the oracle: `models` and/or `filter` (a phone is right if it is one of the models or passes the filter);
+#             nothing here is shown to the user
+#   score     how well any phone serves the person, 0 to 1 (optional: without it, 1 for a right phone and 0 else)
 
 # 1. A filter: every phone that passes is right. Keys and meaning are Phone Finder's own filters.
 - id: template-filter
@@ -29,7 +31,9 @@
       # not_brand: [Apple]
       # year: [2025, null]  screen: [6.0, 6.7]  battery: [5000, null]  refresh: 120  charging: 45  ram: 8  storage: 256
 
-# 2. A filter with a ranking: among the phones that pass, the best by one fact is the very best.
+# 2. A filter with a ranking: among the phones that pass, the best by one fact is the very best. `best_by` alone only
+#    shows in the record's `rank` and `top1`; for "the more, the better" to count in the score the paired test
+#    compares, say it in `score` too (`rank` for the order, or a `fact` term for how much better).
 - id: template-ranked
   tests: constraints
   persona: >
@@ -38,10 +42,36 @@
   target:
     filter: {price: [null, 400], weight: 220}
     best_by: battery          # price weight screen battery charging refresh ram storage; "-weight" flips it
+  score:
+    - {kind: accepted, gate: true}                   # a wrong phone scores 0; a right one at least half
+    - {kind: fact, fact: battery, lo: 5000, hi: 7000}  # the other half grows with the battery
 
-# 3. A particular model (or several acceptable ones), by slug: look the slug up in the catalogue.
+# 3. A scoring: how well ANY phone serves the person, from 0 to 1 (see src/decision/scoring.py). The target still says
+#    which phones are right; the score gives credit for coming close. Without `score` it is 1 for a right phone, 0 else.
+- id: template-scored
+  tests: constraints
+  persona: >
+    You want a phone with 5G and good battery life. You would like to keep to 400 euros, but a few euros more
+    would not stop you if the phone were really good. You'd rather not have an Apple phone.
+  target:
+    filter: {price: [null, 400], features: [5g], battery: [5000, null]}
+  score:
+    - {kind: accepted, weight: 2}                              # a right phone counts most
+    - {kind: near, key: price, tolerance: 0.1, weight: 1}      # up to 40 euros over budget still earns credit
+    - {kind: fact, fact: battery, lo: 5000, hi: 7000}          # the longer the battery, the better (0 at 5000, 1 at 7000)
+    - {kind: brand, not_in: [Apple], gate: true}               # a gate: an Apple phone scores 0 whatever else
+
+# 4. Models and a filter together: a phone is right if it is one of the models or passes the filter.
+- id: template-both
+  tests: named
+  persona: You like the Google Pixel 10, but any good phone with a great screen under 700 euros would do.
+  target:
+    models: [google_pixel_10_5g-13979]
+    filter: {price: [null, 700], refresh: 120, features: [oled]}
+
+# 5. A particular model (or several acceptable ones), by slug: look the slug up in the catalogue.
 #    `check` refuses a slug the catalogue doesn't have.
 # - id: template-model
 #   tests: named
 #   persona: You have your heart set on the Google Pixel 10 and want to know what it costs.
-#   target: {models: [google-pixel-10]}
+#   target: {models: [google_pixel_10_5g-13979]}

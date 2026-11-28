@@ -53,3 +53,25 @@ def testcheck_response_lets_other_errors_through():
     models.check_response(httpx.Response(400, request=httpx.Request("GET", "https://x.invalid")))
     with pytest.raises(httpx.HTTPStatusError):
         models.check_response(httpx.Response(503, request=httpx.Request("GET", "https://x.invalid")))
+
+
+def test_models_name_their_provider():
+    assert models.split_spec("deepseek/x") == ("openrouter", "deepseek/x")
+    assert models.split_spec("ollama@qwen3:8b") == ("ollama", "qwen3:8b")
+    assert models.split_spec("openrouter@x/y:free") == ("openrouter", "x/y:free")
+    assert models.label("openrouter@x/y") == "x/y" and models.label("alibaba@qwen-plus") == "alibaba@qwen-plus"
+    for bad in ("nowhere@x", "ollama@", "@x"):
+        with pytest.raises(ValueError, match="provider@model"):
+            models.split_spec(bad)
+
+
+def test_make_model_on_other_providers(monkeypatch):
+    from phonefinder import config
+
+    ollama = models.make_model("ollama@qwen3:8b")
+    assert ollama.model_name == "qwen3:8b" and ollama.settings["extra_body"]["options"]["num_ctx"]
+    monkeypatch.setattr(config, "alibaba_api_key", lambda: "sk-test")
+    assert models.make_model("alibaba@qwen-plus").model_name == "qwen-plus"
+    monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
+    monkeypatch.setattr(config, "PROVIDER", "ollama")  # the app's environment does not change an evaluation's model
+    assert models.make_model("x/y").settings["openrouter_usage"] == {"include": True}

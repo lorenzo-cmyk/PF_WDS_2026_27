@@ -78,6 +78,7 @@ class Match:
     name: str
     where: str  # catalogue | dataset | unknown
     slugs: list[str] = field(default_factory=list)  # the one catalogue phone it names, where == "catalogue"
+    brand: str | None = None  # the brand as the dataset spells it; for an unknown phone, the one the name starts with
 
 
 class Matcher:
@@ -86,6 +87,7 @@ class Matcher:
         phones = list(phones)
         self.prices = prices
         self.brands = sorted({" ".join(words(p.brand)) for p in phones}, key=lambda b: (-len(b), b))
+        self.spelled = {" ".join(words(p.brand)): p.brand for p in phones}  # a brand's own spelling
         self.by_brand_key: dict[tuple[str, str], list[Known]] = {}
         self.brands_of_key: dict[str, set[str]] = {}
         for p in phones:
@@ -127,12 +129,13 @@ class Matcher:
     def match(self, name: str) -> Match:
         found = self.version(name, self.candidates(name))
         if not found:
-            return Match(name, "unknown")
+            written, _ = self.split(name)
+            return Match(name, "unknown", brand=self.spelled.get(written or ""))
         in_cat = [p for p in found if p.slug in self.prices]
         if not in_cat:
-            return Match(name, "dataset")
+            return Match(name, "dataset", brand=found[0].brand)
         best = min(in_cat, key=lambda p: (self.prices[p.slug] or 0, p.slug))
-        return Match(name, "catalogue", [best.slug])
+        return Match(name, "catalogue", [best.slug], best.brand)
 
 
 def load(data_dir: Path, prices: dict[str, float]) -> Matcher:

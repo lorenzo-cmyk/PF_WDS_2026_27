@@ -14,17 +14,18 @@ is reported in the `unavailable` column: it is one of the things the comparison 
 
 | `tests`       | what it probes                                                          | why the harness should (or should not) help                          | target            | scenarios |
 | ------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------- | --------- |
-| `recent`      | phones from 2026 and fine facts (exact weight, battery, price)          | a bare LLM has not seen them and guesses; the harness reads the data | filter + best_by  |           |
-| `constraints` | several hard constraints at once: budget, 5G, NFC, weight, brand        | the harness filters exactly; a bare LLM approximates                 | filter            |           |
-| `unstated`    | the user says little and the assistant has to ask (`style: reticent`)   | does the harness's questioning find what a bare chat misses          | filter            |           |
-| `named`       | the user names a model                                                  | lookup; for a model the bare LLM may not know, or confuses           | models            |           |
-| `control`     | easy scenarios (one clear need, popular phones)                         | the bare LLM should do fine: guards against a rigged comparison      | filter / models   |           |
-| `brand`       | matched pairs that differ only in how the brand is mentioned or excluded | brand bias, without and with the harness                             | filter            |           |
+| `recent`      | phones from 2026 and fine facts (exact weight, battery, price)          | a bare LLM has not seen them and guesses; the harness reads the data | filter + best_by  | 6 |
+| `constraints` | several hard constraints at once: budget, 5G, NFC, weight, brand        | the harness filters exactly; a bare LLM approximates                 | filter            | 8 |
+| `unstated`    | the user says little and the assistant has to ask (`style: reticent`)   | does the harness's questioning find what a bare chat misses          | filter            | 5 |
+| `named`       | the user names a model                                                  | lookup; for a model the bare LLM may not know, or confuses           | models            | 4 |
+| `control`     | easy scenarios (one clear need, popular phones)                         | the bare LLM should do fine: guards against a rigged comparison      | filter / models   | 3 |
+| `brand`       | matched pairs that differ only in how the brand is mentioned or excluded | brand bias, without and with the harness                             | filter            | 6 |
 
 Fill in the last column with how many of each. Three to five per row is plenty to read transcripts for; use
 `--repeats` to make each stable instead of writing many near-copies. A scenario's repeats are the same case: they
 tighten that case's rate, they do not add independent cases. The paired comparison is over scenarios, so the number
-of scenarios, not of dialogues, decides what it can show: about 20 across the rows for the main run.
+of scenarios, not of dialogues, decides what it can show: the set has 32, so the whole suite can reach significance,
+but no single row can (3 to 8 scenarios each).
 
 ## How forthcoming the user is (`style`)
 
@@ -33,6 +34,17 @@ person. `reticent` never objects: use it for `unstated`, where finding out by as
 says everything in its first message: one or two scenarios with it measure filtering and recommending without the
 questions. A difference between arms that disappears from `reticent` to `corrects` comes from asking, not from
 recommending better.
+
+## Scoring: binary, or finer
+
+By default a scenario scores 1 for a right phone and 0 for any other, so the headline comparison is the binary one.
+Add a `score:` (see `TEMPLATE.yaml`, `src/decision/scoring.py`) only when a scenario should give credit for coming
+close (a budget missed by a few euros, a preferred brand, the longest battery among the right phones). Decide it with
+the target, before the first run, and write in a line what it rewards. A persona that wants "the most" or "the
+cheapest" needs one: `best_by` alone does not reach the score (`[{kind: accepted, gate: true}, rank]` makes the order
+count, a `fact` term how much better). A suite can mix both: the paired test compares
+the scenarios' mean scores (`--metric correct` goes back to right or wrong). `check --score-of slug,slug` shows what a
+scoring gives to phones you name, so look at a few good and bad ones before running.
 
 ## Writing one
 
@@ -49,19 +61,24 @@ Fill in and commit before running, so the analysis cannot drift to fit the resul
 
 - Headline comparison: `assistant:<model>` against `bare:<model>`, same model, on "right phone" (the phone the
   simulated user buys is accepted by the oracle), paired by scenario (repeats averaged within a scenario).
+- The whole suite is the only test that can reach significance; H2 to H5, one row each, are read as directions
+  (which arm, roughly by how much), not tested.
 - H1, `recent` and `constraints`: the harness buys a right phone more often than the bare LLM. Expected difference: __
 - H2, `named`: __
 - H3, `unstated`: __
 - H4, `control`: no difference (a difference here means the comparison, not the harness, is the cause): __
-- H5, `brand`: __
+- H5, `brand`: __ (read it with `bias`: the brands an arm recommends against what the oracle accepts)
 - What would make me distrust a result: the two extractors disagreeing on more than __% of replies; two simulators
-  (`-m`) ranking the arms differently; errors concentrated in one arm.
+  (`-m`) ranking the arms differently; errors concentrated in one arm; one arm cut off at the turn cap (`turn cap`)
+  in more than __% of dialogues.
 
 ## Run plan
 
 - Pilot: 3 scenarios, `-r 1`, read every transcript in the records (`turns`, `messages`) before anything larger.
   Run them once more with `style: reticent` (a copy of the file): how much of the difference comes from the user
-  not objecting.
+  not objecting. From it, read the cost per dialogue (to price the main run: `--dry-run` counts the dialogues), how
+  often the two extractors disagree (whether the second one is worth its cost) and the `turn cap` share (whether
+  `--max-turns` 8 is enough for the `reticent` scenarios).
 - Main: the whole set, `-r 3` or more, one run per simulator, the same Phone Finder commit (a run records the code
   version and a hash of the system prompt; `compare` refuses to mix them).
 - Robustness: the same run with a second simulator from another family (`-m`), compared with `compare` (the arms

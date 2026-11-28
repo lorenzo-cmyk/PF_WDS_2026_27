@@ -212,10 +212,10 @@ MENTIONS = {
     "type": "mentions",
     "items": [{"slug": "c"}],
     "named": [
-        {"name": "Nokia 3210", "where": "dataset", "slugs": []},
-        {"name": "Acme c", "where": "catalogue", "slugs": ["c"]},
+        {"name": "Nokia 3210", "where": "dataset", "slugs": [], "brand": "Nokia", "price_eur": 50.0},
+        {"name": "Acme c", "where": "catalogue", "slugs": ["c"], "brand": "Acme", "price_eur": 290.0},
         {"name": "Pixel 2", "where": "unknown", "slugs": []},
-        {"name": "Nokia 3210", "where": "dataset", "slugs": []},
+        {"name": "Nokia 3210", "where": "dataset", "slugs": [], "brand": "Nokia", "price_eur": 50.0},
     ],
 }
 
@@ -228,6 +228,38 @@ def test_phones_the_catalogue_lacks_are_offered_too(cat):
     assert d.shown == ["a", "b", "c"] and d.unavailable == ["Nokia 3210", "Pixel 2"]
     assert [o["name"] for o in d.offered] == ["Acme a", "Acme b", "Nokia 3210", "Acme c", "Pixel 2"]
     assert [o["slug"] for o in d.offered] == ["a", "b", None, "c", None]
+
+
+def test_every_recommendation_is_kept_with_its_brand_place_and_order(cat):
+    d = dialogue.Dialogue("s", "i")
+    dialogue.offer(cat, d, PICKS, 0)
+    dialogue.offer(cat, d, MENTIONS, 1)
+    dialogue.offer(cat, d, {"type": "table", "items": [{"slug": "a"}]}, 2)  # recommended again, not for the first time
+    dialogue.offer(cat, d, {"type": "meter", "slug": "a"}, 2)  # a meter recommends nothing
+    assert len(d.recommended) == 7
+    first = d.recommended[0]
+    assert first == {
+        "turn": 0, "source": "picks", "position": 0, "name": "Acme a", "slug": "a", "brand": "Acme",
+        "price": 199.0, "where": "catalogue", "first": True,
+    }  # fmt: skip
+    nokia, acme_c, pixel, nokia_again, again = d.recommended[2:7]
+    assert (
+        nokia["slug"] is None and nokia["brand"] == "Nokia" and nokia["price"] == 50.0 and nokia["where"] == "dataset"
+    )
+    assert acme_c["source"] == "mentions" and acme_c["slug"] == "c" and acme_c["price"] == 300.0  # the catalogue's
+    assert pixel["brand"] is None and pixel["where"] == "unknown"
+    assert [x["first"] for x in (nokia, nokia_again, again)] == [True, False, False] and again["turn"] == 2
+    assert [o["brand"] for o in d.offered] == ["Acme", "Acme", "Nokia", "Acme", None]
+
+
+def test_the_brand_of_what_the_user_buys_is_kept(cat):
+    model, _ = sim_model("DONE", "3")
+    d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [PICKS, MENTIONS])), user(model)))
+    assert d.pick_unavailable == "Nokia 3210" and d.pick_brand == "Nokia"
+    model, _ = sim_model("DONE", "1")
+    d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [PICKS])), user(model)))
+    assert d.pick == "a" and d.pick_brand == "Acme"
+    assert [r["turn"] for r in d.recommended] == [0, 0]
 
 
 @pytest.mark.parametrize(

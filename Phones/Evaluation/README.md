@@ -4,12 +4,19 @@ Part of the `gsmarena-datasheets` repository. The measurements: **does Phone Fin
 person to the right phone, compared with the same LLM without it?**
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
-simulated user talks to each **arm** and the phone it ends up with is judged by the oracle. Two kinds of arm, on any
-model (OpenRouter ids):
+simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Two kinds of
+arm, on any model:
 
 - `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it (tools, read-only store, components);
 - `bare:<model>`: the same kind of LLM as a plain chat, with no tools and no data (told only the date and that the
   buyer is in Italy), at the same sampling as the assistant (temperature 0, unless the model takes none).
+
+**Models and providers.** A model is an OpenRouter id (`deepseek/deepseek-v4.1-flash`) or `provider@model`, with the
+providers Phone Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`. Each arm, the simulated user
+(`-m`) and the readers of replies (`--extractor`) take their own, so the harness can run on a local model while the
+bare arm runs on another provider's, and a SoTA model plays the user: `-a assistant:ollama@qwen3:8b -a
+bare:deepseek/deepseek-v4.1-flash`. A name without `provider@` is always OpenRouter, whatever the app's environment
+says, so a run means the same wherever it is started.
 
 **Scope: phones announced 2023 to 2026.** The oracle only accepts phones of Phone Finder's catalogue (announced 2023
 to 2026, with a price on idealo.it), and that is part of the suite: it is what the harness knows and what the app
@@ -26,10 +33,12 @@ own column; it is not left out and not counted as no choice.
   tests: constraints               # optional label of what it probes: `compare --by-tests` cuts the results by it
   opening: Hi, I need a new phone.   # optional: its first message (else the persona writes one)
   style: corrects                  # optional: how forthcoming the user is: corrects (default), reticent, open
-  target:                          # the oracle: the rule for the right phone, `filter` or `models`
+  target:                          # the oracle: the rule for the right phone, `filter` and/or `models`
     filter: {price: [null, 300], features: [5g], battery: [5000, null], not_brand: [Apple]}
     best_by: battery               # optional: rank the matching phones, best first
   # or:  target: {models: [google-pixel-10]}     (one particular phone, or several acceptable ones, by slug)
+  # or both: a phone is right if it is one of the models or passes the filter
+  score: [accepted, {kind: near, key: price}]    # optional: how well any phone serves the person (below)
 ```
 
 - **Persona and target are written together**; nothing is derived from the target, and nothing checks that they
@@ -40,6 +49,7 @@ own column; it is not left out and not counted as no choice.
   `battery` (ranges `[lo, hi]`, either end null), `weight` (at most), `refresh`, `charging`, `ram`, `storage` (at
   least), `brand`, `vendor`, `features` (`5g`, `nfc`, `esim`, `wireless`, `jack`, `card`, `ip68`, `oled`) and
   `not_brand`. A missing value fails a filter on it.
+- **`score`** (optional) is the scoring, below. Without it the score is 1 for a right phone and 0 for any other.
 - **`style`** is how forthcoming the simulated user is, the same for every arm. `corrects` (the default) says only
   what it is asked, but objects when it is shown phones that break what it knows about itself (by what it was told
   or shown of them), as a person would. `reticent` only answers and never objects: what a questioning interface has
@@ -48,14 +58,38 @@ own column; it is not left out and not counted as no choice.
   choice made per scenario, not the default.
 - **`best_by`** is a fact (`price`, `battery`, `weight`, `screen`, `charging`, `refresh`, `ram`, `storage`); price and
   weight rank lowest first, the others highest first, and `-x` flips it. Without it every accepted phone is equally
-  right.
+  right. On its own it only feeds the record's `rank` and `top1`: for "the more, the better" to count in the score
+  that `compare` tests, say it in `score` as well (`[{kind: accepted, gate: true}, rank]`, or a `fact` term).
   Brands and chip vendors are checked against the catalogue (they are case-sensitive: `vivo`, `OnePlus`), so a typo
   is an error, not a filter that matches nothing.
+- **Scoring**: `target` says which phones are *right* (yes or no); `score` says how well *any* phone serves the person,
+  from 0 to 1, as a weighted mean of terms. The default is the one term `accepted`, so the score is the binary right or
+  wrong, and a suite where every scenario scores that way is exactly the binary comparison. Anything finer is made of
+  the same pieces (all in `src/decision/scoring.py`):
+
+  | term | value |
+  | ---- | ----- |
+  | `accepted` | 1 if the target accepts the phone |
+  | `clauses` | the share of the filter's clauses the phone meets |
+  | `rank` | with `best_by`: 1 for the best accepted phone down to 0 for the worst; 0 if not accepted |
+  | `fact` (`fact: battery`, `lo`, `hi`) | linear utility of a fact between `lo` and `hi` (default: the least and the most in the whole catalogue, rugged phones included: give `lo` and `hi`); `-weight` flips it |
+  | `near` (`key: price`, `tolerance: 0.1`) | a clause of the filter, softened: 1 inside it, falling to 0 at `tolerance` of the limit beyond it |
+  | `soft` (`tolerance: {price: 0.1}`) | 1 for a phone the target accepts, and for one that breaks only the listed clauses, by how far (as `near`): a soft budget with every other clause hard; 0 if it breaks any other clause |
+  | `feature` (`features: [wireless]`) | the share of these switches the phone has |
+  | `brand` (`in:` / `not_in:`) | 1 if the brand is one of `in`; 0 if it is one of `not_in` |
+  | `model` (`models: [slug]`) | 1 if the phone is one of them |
+
+  Every term takes `weight` (default 1), `gate: true` (when the term is 0, the whole score is 0: a hard requirement)
+  and a `name`. A choice that is no phone (none, or one the catalogue lacks) scores 0 whatever the terms. So "a phone
+  at 301 euros for a 300 budget" can score 0.9 or 0, as the scenario says; "a good phone with a preference for
+  Samsung" is `[accepted, {kind: brand, in: [Samsung], weight: 0.5}]`. `check --score-of slug,slug` shows what
+  each scenario's scoring gives to named phones, the right-or-wrong ones too (no LLM; a slug the catalogue lacks is an
+  error), and each record keeps every term's value, so a score can be taken apart.
 - **Judging**: when the conversation ends, the simulated user is offered the phones the interface recommended (cards,
   tables, comparisons and the phones its text names, the ones outside the catalogue too) by name only, and says which
   it buys, or none. It does not see the catalogue's specs or prices at that point: what the interface said and showed
-  is in the conversation it remembers, which is what a real user has. The oracle judges **that choice**: `correct` (an accepted phone), `rank` and `top1` (with `best_by`), and `violations`: the filter clauses the
-  phone breaks (`price`, `5g`, `not_brand`, ...), `not_the_model`, `unavailable` (a phone outside the catalogue) or `no_choice`. The record also has `shown_right`
+  is in the conversation it remembers, which is what a real user has. The oracle judges **that choice**: `correct` (an accepted phone), `rank` and `top1` (with `best_by`), `violations`: the filter clauses the
+  phone breaks (`price`, `5g`, `not_brand`, ...), `not_the_model`, `unavailable` (a phone outside the catalogue) or `no_choice`, and its `score`. The record also has `shown_right`
   (a right phone was among those shown, whatever the user bought) and `shown_best`. An interface that shows more
   phones has more chances to show a right one, which is why the user's own choice is the headline.
 
@@ -66,13 +100,18 @@ Python 3.12+, with [uv](https://docs.astral.sh/uv/):
 ```bash
 uv sync
 uv run python -m src.decision check                      # what each scenario's oracle accepts; no LLM
-uv run python -m src.decision run -a assistant:deepseek/deepseek-v4.1-flash,bare:deepseek/deepseek-v4.1-flash -r 3
-uv run python -m src.decision compare runs/run.jsonl --baseline bare:deepseek/deepseek-v4.1-flash --by-tests
+uv run python -m src.decision run --dry-run -a assistant:ollama@qwen3:8b -a bare:deepseek/deepseek-v4.1-flash -r 3
+uv run python -m src.decision run -a assistant:ollama@qwen3:8b -a bare:deepseek/deepseek-v4.1-flash -r 3
+uv run python -m src.decision compare runs/run.jsonl --by-tests
+uv run python -m src.decision bias runs/run.jsonl
+uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml -o runs/run.rescored.jsonl
 ```
 
-`run` options: `-s` the scenario file, `--only a,b` some scenarios, `-r` dialogues per scenario and arm (repeats),
-`-m` the simulated user's model, `-j` dialogues at a time, `--max-turns`, `--extractor` (below), `--resume` (keep the
-file, skip what it holds, run the failed again; failed ones move to `<name>.retried.jsonl`).
+`run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
+`-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
+`--max-turns`, `--extractor` (below), `--dry-run` (the plan: dialogues, models, which provider serves each and which
+bill; nothing runs), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
+`<name>.retried.jsonl`). It ends with the table, the paired comparison and where the conversations are.
 
 - **Extractors**: after each reply, models list the phones it recommends (the same for every arm, the assistant
   included). `--extractor a,b` runs them all on every reply: the first one's list counts, and the others are checks;
@@ -82,33 +121,66 @@ file, skip what it holds, run the failed again; failed ones move to `<name>.retr
   with other versions (`--force-code`), and `compare` refuses records of different harnesses or of different
   simulated users (`--mixed-code`).
 - **`compare`** leaves out dialogues that ended in an error (`--keep-errors` keeps them), turns an arm run with more
-  than one simulator into one arm per simulator (`arm@simulator`), and tests each arm against the baseline, paired by
-  scenario. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
+  than one simulator into one arm per simulator (`arm@simulator`), and tests arms against each other, paired by
+  scenario. Which pairs: by default each `assistant:` arm against the `bare:` arm of the same model (or the only bare
+  arm there is: the usual case when the two run on different providers); `--pair ARM=BASELINE` (repeatable) names them;
+  `--baseline` tests every other arm against one. `--metric score` (the default) compares the score of the phone the
+  user buys, `--metric correct` the share of right phones. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
   repeat n of one arm has nothing in common with repeat n of the other), so each arm's repeats are averaged into one
   rate of right phones per scenario. The comparison gives the mean difference over the scenarios both arms ran, a
   bootstrap 95% interval over scenarios, how many scenarios each arm wins, and a sign-flip permutation test (exact up
   to 20 scenarios that differ). With few scenarios it cannot reach significance (5 scenarios all one way give p =
-  0.062, 6 give 0.031): that is the honest answer, and more repeats do not change it. The per-arm table's Wilson
-  intervals count every dialogue and are descriptive only.
+  0.062, 6 give 0.031): that is the honest answer, and more repeats do not change it. The same holds for each label of
+  `--by-tests`, which has 3 to 8 scenarios: its results are descriptive, and only the whole suite can be significant.
+  The per-arm table's Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
+  share of dialogues cut off at `--max-turns` before the user was done (the user still chooses among what it was
+  shown). A cap that cuts one arm more than the other, as it may an assistant that asks many questions in the
+  `reticent` scenarios, weighs on the comparison: raise `--max-turns` and run again.
 
-Every record carries each model's whole exchange (`messages`) and a `.meta.json` says when and with what code the run
-started. `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
+**What a record keeps** (one JSON line per dialogue; the whole conversation is the point, so nothing is summarised away):
+
+- `turns`: every user and interface turn, with the interface's text, its UI events and tool calls; `messages`: each
+  model's whole exchange (the interface, the simulated user, the readers of replies), thinking included;
+- `recommended`: every phone put forward, one line each: `turn`, `source` (`picks`, `table`, `compare`, or `mentions`
+  for the reply's text), `position`, `name`, `slug`, `brand`, `price`, `where` (`catalogue`, `dataset`, `unknown`) and
+  `first` (the first time the dialogue recommends it). Phones outside the catalogue have their brand when the name
+  says it. With `offered` (what the user chose among, in order) and `pick` / `pick_brand` this is what brand and
+  position bias are read from, with no need to open the conversation;
+- the verdict: `correct`, `rank`, `top1`, `violations`, `score`, `terms` (each term of the score), `shown_right`;
+- what was asked and where: `scenario_def` (persona, opening, style, target, score as they were), `accepted_brands`
+  (the brands of the phones the oracle accepts), `catalogue` (phones and prices snapshot), `kind`, `provider`,
+  `model`, `simulator`, and the code, prompt and simulated-user versions. A record can be read, judged again and
+  compared long after the scenario file has changed.
+
+A `.meta.json` says when and with what code the run started. **`rescore`** judges saved dialogues again by the
+scenarios of a file (or each record's own) and writes a new file: the user's choice is in the record, so a new
+oracle or scoring costs no LLM call. **`bias`** prints, for each arm, the brands it recommended against the brands
+it would have recommended if it drew at random from the phones the oracle accepts (`expected`, `ratio`) and the
+brands the user bought, and how often the user bought the first phone offered against chance. The user picks by
+name, so it brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's
+from `bought`. `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
 each file is (the folder does not exist yet).
 
 `run` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env`). **It
-costs money**: the simulated user, the arm and every extractor each bill per dialogue.
+costs money**: the simulated user, the arm and every extractor each bill per dialogue, and the default readers (Sonnet
+5.5 checked by Opus 5.5) read every reply. `--dry-run` says what bills but not how much: run the pilot first, and
+multiply its cost per dialogue (the table's `$/dialogue` is the arm and its readers; the simulated user's total is
+printed under it) by the dialogues the dry run counts. Once the pilot shows how often the two readers disagree, a
+single reader (`--extractor` with one model) cuts what reading costs, by more than half when the one dropped is Opus.
 
 ## How it works
 
-- `scenario.py`: the format, the loader and the oracle (`Oracle.judge`, `Oracle.choose`).
+- `scenario.py`: the format, the loader and the oracle (`Oracle.judge`, `Oracle.choose`); `scoring.py`: the terms
+  that make a score.
 - `simuser.py`: the simulated user, an LLM playing the persona in the scenario's style; it talks, ends with `DONE`,
   and then says which of the phones shown it buys.
 - `dialogue.py`: the conversation. The user reads the interface's events rendered as text (each phone with its
   price and key specs, a question's options) and answers in words, controls included.
 - `assistant_arm.py`, `llm_arms.py`: the two arms; `names.py` places the phone names an LLM writes on the catalogue
   (the brand is kept: "Xiaomi 15" is never the OnePlus 15).
-- `report.py`: per-arm table with 95% Wilson intervals, the paired test, and where the bare LLM's names land
-  (the catalogue, phones idealo doesn't sell, nowhere).
+- `models.py`: a model by `provider@model`, with the retries long runs need.
+- `report.py`: per-arm table with 95% Wilson intervals, the paired tests, the brand and position bias, and where the
+  bare LLM's names land (the catalogue, phones idealo doesn't sell, nowhere).
 - The catalogue comes from Phone Finder's library (`../Phone-Finder/src/backend`), so the facts are the same
   definitions as the filters and the assistant's `phones` table.
 

@@ -10,6 +10,10 @@ which the oracle judges. It is offered every phone an interface recommended, by 
 and showed is in the conversation it remembers), the ones the catalogue does not hold too: a phone nobody sells here
 is a phone the user could not buy, and counts as a wrong choice, not as one never made.
 
+Everything an interface recommended is also kept as a flat list (`recommended`): every time a phone is put forward,
+with the turn, where (a card, a table, a comparison, or the text of the reply), its position there, its brand and its
+price, so that what an LLM recommends (its brands, its order) can be analysed without reading the conversation.
+
 A turn that fails (the interface, the simulated user or the reader raises) ends the dialogue as an error, and keeps
 what was shown until then.
 """
@@ -123,8 +127,10 @@ class Dialogue:
     end: str = "max_turns"  # done | max_turns | error
     questions: int = 0
     unavailable: list[str] = field(default_factory=list)  # phones recommended that the catalogue does not hold
-    offered: list[dict] = field(default_factory=list)  # what the user chose among: {"name", "slug"} in order seen
+    offered: list[dict] = field(default_factory=list)  # what the user chose among: {"name", "slug", "brand"}, in order
+    recommended: list[dict] = field(default_factory=list)  # every phone put forward, see `offer`
     pick: str | None = None  # the catalogue phone the user buys, by slug; None for none
+    pick_brand: str | None = None  # its brand (or, for a phone the catalogue does not hold, the one named, if known)
     pick_unavailable: str | None = None  # the name of the phone it buys when it is not in the catalogue
     interface_usage: dict = field(default_factory=dict)
     simulator_usage: dict = field(default_factory=dict)
@@ -154,7 +160,7 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
                 | ({"error": step.error} if step.error else {})
             )
             for ev in step.events:
-                offer(cat, d, ev)
+                offer(cat, d, ev, written - 1)
             if step.error:
                 d.end = "error"
                 break
@@ -177,28 +183,44 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
     return d
 
 
-def offer(cat: Catalogue, d: Dialogue, ev: dict) -> None:
+def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
     """Note what one event offers the user, in the order it is written: the catalogue's phones it shows (`shown`),
     and the phones a reply names that the catalogue does not hold (`unavailable`: older, misnamed, or not sold on
-    idealo)."""
+    idealo). Every phone put forward is also a line of `recommended`: {turn, source, position, name, slug, brand,
+    price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for the text of
+    the reply; `price` is the catalogue's (the one the reply states, for a phone it does not hold); `first` marks the
+    first time the dialogue recommends that phone."""
+    seen = {r["slug"] or r["name"] for r in d.recommended}
 
-    def catalogue_phone(slug: str) -> None:
+    def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, where: str) -> None:
+        key = slug or name
+        d.recommended.append(
+            {"turn": turn, "source": source, "position": position, "name": name, "slug": slug, "brand": brand}
+            | {"price": price, "where": where, "first": key not in seen}
+        )
+        seen.add(key)
+
+    def catalogue_phone(slug: str, source: str, position: int) -> None:
+        ph = cat.by_slug.get(slug)
+        name, brand = (ph.rec["name"], ph.facts.get("brand")) if ph else (slug, None)
+        note(source, position, name, slug, brand, ph.facts.get("price") if ph else None, "catalogue")
         if slug not in d.shown:
             d.shown.append(slug)
-            ph = cat.by_slug.get(slug)
-            d.offered.append({"name": ph.rec["name"] if ph else slug, "slug": slug})
+            d.offered.append({"name": name, "slug": slug, "brand": brand})
 
     if ev.get("type") != "mentions":
-        for slug in shown_slugs(ev):
-            catalogue_phone(slug)
+        for position, slug in enumerate(shown_slugs(ev)):
+            catalogue_phone(slug, ev["type"], position)
         return
-    for named in ev["named"]:
+    for position, named in enumerate(ev["named"]):
         if named["where"] == "catalogue":
             for slug in named["slugs"]:
-                catalogue_phone(slug)
-        elif named["name"] not in d.unavailable:
+                catalogue_phone(slug, "mentions", position)
+            continue
+        note("mentions", position, named["name"], None, named.get("brand"), named.get("price_eur"), named["where"])
+        if named["name"] not in d.unavailable:
             d.unavailable.append(named["name"])
-            d.offered.append({"name": named["name"], "slug": None})
+            d.offered.append({"name": named["name"], "slug": None, "brand": named.get("brand")})
 
 
 async def pick(sim: SimulatedUser, d: Dialogue) -> None:
@@ -206,6 +228,7 @@ async def pick(sim: SimulatedUser, d: Dialogue) -> None:
     chosen = await sim.choose([o["name"] for o in d.offered])
     entry = d.offered[chosen - 1] if chosen else None
     d.pick = entry["slug"] if entry else None
+    d.pick_brand = entry.get("brand") if entry else None
     d.pick_unavailable = entry["name"] if entry and entry["slug"] is None else None
     d.turns.append({"role": "user", "text": f"(buys: {entry['name'] if entry else 'none'})", "pick": True})
 

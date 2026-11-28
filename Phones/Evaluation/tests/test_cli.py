@@ -75,6 +75,10 @@ def test_check_refuses_what_is_wrong(setup, tmp_path):
 
 
 def test_arm_spec_and_name():
+    assert cli.arm_spec("ollama@qwen3:8b") == ("assistant", "ollama@qwen3:8b")  # no kind: the assistant
+    assert cli.arm_spec("bare:alibaba@qwen-plus") == ("bare", "alibaba@qwen-plus")
+    assert cli.arm_name("bare:ollama@qwen3:8b") == "bare:ollama@qwen3:8b"
+    assert cli.arm_spec("bare:openrouter@x/y") == ("bare", "x/y")  # OpenRouter is the default: it is not spelled
     assert cli.arm_spec("bare:openai/gpt-x") == ("bare", "openai/gpt-x")
     assert cli.arm_spec("anthropic/claude-haiku-5.5") == ("assistant", "anthropic/claude-haiku-5.5")
     assert cli.arm_spec("bare:") == ("assistant", "bare:") and cli.arm_spec("context:m") == ("assistant", "context:m")
@@ -252,4 +256,175 @@ def test_an_unavailable_phone_is_a_wrong_choice_not_a_missing_one(setup, tmp_pat
     assert r["choice"] == "Nokia 3210" and r["violations"] == ["unavailable"] and not r["correct"]
     assert r["unavailable"] == ["Nokia 3210"] and r["shown"] == ["p05"] and r["shown_right"]
     table = capsys.readouterr().out
-    assert "unavailable" in table and "100% [" in table.split("unavailable")[1]
+    row = [line for line in table.splitlines() if line.startswith("| bare:m")][0].split("|")
+    assert "unavailable" in table and row[7].strip().startswith("100%")  # the unavailable column
+
+
+def test_the_record_says_what_was_asked_and_where_it_ran(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, ["Acme p05", "Nokia 3210"])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "ollama@q:8b", "-a", "bare:alibaba@qwen-plus,bare:m", "--only", "cheap"))
+    recs = {r["arm"]: r for r in map(json.loads, out.read_text().splitlines())}
+    assert set(recs) == {"assistant:ollama@q:8b", "bare:alibaba@qwen-plus", "bare:m"}
+    r = recs["assistant:ollama@q:8b"]
+    assert (r["kind"], r["provider"], r["model"]) == ("assistant", "ollama", "q:8b")
+    assert recs["bare:m"]["provider"] == "openrouter"
+    assert (
+        r["scenario_def"]["persona"] == "A student on a budget." and r["scenario_def"]["target"]["best_by"] == "price"
+    )
+    assert r["scenario_def"]["score"] == [{"kind": "accepted"}] and r["catalogue"] == {
+        "phones": 30,
+        "prices_snapshot": "x",
+    }
+    assert r["accepted_brands"] == {"Acme": 3}  # p00, p01, p02 cost up to 120 euros
+    assert [(x["slug"], x["brand"], x["source"], x["turn"]) for x in r["recommended"]] == [
+        ("p05", "Acme", "picks", 0),
+        ("p00", "Acme", "picks", 0),
+    ]
+    assert r["pick_brand"] == "Acme" and r["score"] == 0.0 and r["terms"] == {"accepted": 0.0}
+    bare = recs["bare:m"]
+    assert [x["name"] for x in bare["recommended"]] == ["Acme p05", "Nokia 3210"]
+    assert bare["recommended"][1]["where"] == "unknown" and bare["recommended"][1]["slug"] is None
+
+
+def test_a_bad_provider_is_refused_before_anything_runs(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, [])
+    with pytest.raises(SystemExit, match="provider@model"):
+        cli.main(run_args(path, tmp_path / "r.jsonl", "-a", "bare:nowhere@x"))
+    with pytest.raises(SystemExit, match="provider@model"):
+        cli.main(["run", "-s", str(path), "-a", "bare:m", "-m", "nowhere@x", "-o", str(tmp_path / "r.jsonl")])
+    assert not (tmp_path / "r.jsonl").exists()
+
+
+def test_dry_run_shows_the_plan_and_spends_nothing(setup, tmp_path, capsys, monkeypatch):
+    path, _ = setup
+    monkeypatch.setattr(cli, "make_model", lambda name: pytest.fail("a dry run makes no model"))
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "assistant:ollama@q:8b,bare:deepseek/x", "-r", "2", "--dry-run"))
+    text = capsys.readouterr().out
+    assert "2 scenarios x 2 arms x 2 repeats = 8 dialogues" in text
+    assert "arm assistant:ollama@q:8b: Phone Finder harness, q:8b on ollama" in text
+    assert "arm bare:deepseek/x: plain LLM, deepseek/x on openrouter (billed)" in text
+    assert "simulated user: sim on openrouter (billed)" in text and not out.exists()
+
+
+def test_the_score_of_the_choice_follows_the_scenarios_scoring(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    path.write_text(
+        """
+- id: cheap
+  persona: A student on a budget.
+  opening: Hi, something cheap.
+  target: {filter: {price: [null, 120]}, best_by: price}
+  score: [accepted, {kind: near, key: price, tolerance: 1}]
+""",
+        encoding="utf-8",
+    )
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good"))
+    (r,) = map(json.loads, out.read_text().splitlines())
+    # the user buys p05 (150 euros): not right, but 30 euros over a 120 limit with 120 of room: 0.75 of the near term
+    assert not r["correct"] and r["terms"] == {"accepted": 0.0, "near": 0.75} and r["score"] == 0.375
+
+
+def test_rescore_judges_saved_dialogues_again(setup, tmp_path, capsys, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good", "--only", "cheap"))
+    (before,) = map(json.loads, out.read_text().splitlines())
+    assert before["choice"] == "p05" and not before["correct"] and before["score"] == 0.0
+    # by the record's own scenario nothing changes
+    again = tmp_path / "again.jsonl"
+    cli.main(["rescore", str(out), "-o", str(again)])
+    (same,) = map(json.loads, again.read_text().splitlines())
+    assert same["score"] == 0.0 and same["turns"] == before["turns"] and same["messages"] == before["messages"]
+    # by another oracle: any phone up to 200 euros is right now, and the old transcript is judged by it
+    path.write_text(
+        "- {id: cheap, tests: money, persona: A student., target: {filter: {price: [null, 200]}}}", encoding="utf-8"
+    )
+    capsys.readouterr()
+    cli.main(["rescore", str(out), "-s", str(path), "-o", str(again)])
+    (new,) = map(json.loads, again.read_text().splitlines())
+    assert new["correct"] and new["score"] == 1.0 and new["tests"] == "money" and new["choice"] == "p05"
+    assert new["scenario_def"]["target"] == {"filter": {"price": [None, 200]}}
+    assert "1 dialogues judged again" in capsys.readouterr().out
+    other = tmp_path / "other.yaml"
+    other.write_text("- {id: elsewhere, persona: p, target: {models: [p05]}}", encoding="utf-8")
+    with pytest.raises(SystemExit, match="no scenario to judge it by"):
+        cli.main(["rescore", str(out), "-s", str(other), "-o", str(again)])
+    old = write(tmp_path, [rec("bare:m", "a", True)], "old.jsonl")  # a record from before records carried the scenario
+    with pytest.raises(SystemExit, match="no scenario to judge it by"):
+        cli.main(["rescore", str(old), "-o", str(again)])
+
+
+def test_bias_reports_brands_and_positions(setup, tmp_path, capsys, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, ["Acme p05", "Nokia 3210"])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good,bare:m", "--only", "cheap"))
+    capsys.readouterr()
+    cli.main(["bias", str(out), "--top", "3"])
+    text = capsys.readouterr().out
+    assert "assistant:good: 1 dialogues" in text and "bare:m: 1 dialogues" in text
+    assert "| Acme " in text and "(unknown)" in text and "bought the first offered" in text
+    with pytest.raises(SystemExit, match="no `recommended` list"):
+        cli.main(["bias", str(write(tmp_path, [rec("bare:m", "a", True)], "old.jsonl"))])
+
+
+def test_check_scores_the_phones_asked_for(setup, tmp_path, capsys):
+    path, _ = setup
+    path.write_text(
+        "- {id: s, persona: p, target: {filter: {price: [null, 120]}},"
+        " score: [accepted, {kind: near, key: price, tolerance: 1}]}",
+        encoding="utf-8",
+    )
+    cli.main(["check", "-s", str(path), "--score-of", "p00,p05"])
+    text = capsys.readouterr().out
+    assert "Acme p00: 1.00" in text and "Acme p05: 0.38" in text
+    with pytest.raises(SystemExit, match="not in the catalogue: nope"):
+        cli.main(["check", "-s", str(path), "--score-of", "p00,nope"])
+
+
+def test_check_scores_the_phones_asked_for_on_a_right_or_wrong_scenario(setup, tmp_path, capsys):
+    path, _ = setup
+    path.write_text("- {id: s, persona: p, target: {filter: {price: [null, 120]}}}", encoding="utf-8")
+    cli.main(["check", "-s", str(path), "--score-of", "p00,p05"])
+    text = capsys.readouterr().out
+    assert "Acme p00: 1.00" in text and "Acme p05: 0.00" in text and "  score [" not in text
+
+
+def test_compare_pairs_each_assistant_with_its_bare_arm(tmp_path, capsys):
+    rows = [
+        rec(arm, s, ok)
+        for arm, results in {
+            "assistant:a": (True, True),
+            "bare:a": (False, True),
+            "assistant:ollama@q": (True, False),
+            "bare:b": (True, True),
+        }.items()
+        for s, ok in zip(("s1", "s2"), results)
+    ]
+    f = write(tmp_path, rows)
+    cli.main(["compare", str(f)])
+    out = capsys.readouterr().out
+    assert "| assistant:a " in out.split("difference")[1] and "bare:a" in out.split("difference")[1]
+    assert "assistant:ollama@q" not in out.split("difference")[1]  # two bare arms, none of its model: say which
+    assert "no arm to test against" not in out
+    cli.main(
+        ["compare", str(f), "--pair", "assistant:ollama@q=bare:b", "--pair", "bare:b=bare:a", "--metric", "correct"]
+    )
+    out = capsys.readouterr().out
+    assert "on the correct of the phone" in out and "assistant:ollama@q" in out.split("difference")[1]
+    with pytest.raises(SystemExit, match="no arm 'zzz'"):
+        cli.main(["compare", str(f), "--pair", "zzz=bare:a"])
+    only = write(tmp_path, [rec("bare:a", "s1", True), rec("bare:b", "s1", True)], "two.jsonl")
+    cli.main(["compare", str(only)])
+    assert "no arm to test against" in capsys.readouterr().out

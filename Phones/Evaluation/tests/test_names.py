@@ -100,3 +100,12 @@ def test_load(tmp_path):
     m = names.load(tmp_path, {"iphone16": 700.0})
     assert m.match("iPhone 16").where == "catalogue" and m.match("Galaxy A17").where == "dataset"
     assert m.match("Galaxy A17 5G").where == "dataset"
+
+
+def test_a_match_knows_the_brand_whatever_its_place(matcher):
+    assert matcher.match("Galaxy A17 5G").brand == "Samsung"  # a phone of the catalogue
+    assert matcher.match("Nokia 3210").brand == "Nokia" and matcher.match("Nokia 3210").where == "dataset"
+    assert (
+        matcher.match("Samsung Galaxy S3").brand == "Samsung" and matcher.match("Samsung Galaxy S3").where == "unknown"
+    )
+    assert matcher.match("Pixel 2").brand is None  # a brand the dataset does not hold, and none written
