@@ -1,5 +1,5 @@
 """
-Writes every JSON Schema in schema/ from the Pydantic models (parsers/library_models.py).
+Writes every JSON Schema in schema/ from the Pydantic models (parsers/*_models.py).
 
     uv run python -m src.schemas            # write schema/*.schema.json
     uv run python -m src.schemas --check    # fail if schema/ is out of date
@@ -13,12 +13,14 @@ from pathlib import Path
 from pydantic.json_schema import GenerateJsonSchema
 
 from .parsers.base_models import Model
-from .parsers.library_models import DOCUMENTS
+from .parsers.library_models import DOCUMENTS as LIBRARY
+from .parsers.pages_models import DOCUMENTS as PAGES
 from .scraper.config import DATA
 
 ROOT = DATA.parent  # Datasheets/
 SCHEMA_DIR = ROOT / "schema"
 SCHEMA_ID = "urn:notebookcheck-datasheets:{}"
+DOCUMENTS = {**LIBRARY, **PAGES}
 
 
 class NoNullSchema(GenerateJsonSchema):

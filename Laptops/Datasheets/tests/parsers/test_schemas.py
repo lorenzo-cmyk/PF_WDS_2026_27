@@ -3,7 +3,7 @@
 # pylint: disable=missing-function-docstring  # the test names say what they check
 
 from src import schemas
-from src.parsers.library_models import DOCUMENTS
+from src.schemas import DOCUMENTS
 
 
 def test_every_document_has_a_schema_file_that_is_up_to_date():
@@ -21,7 +21,7 @@ def test_schemas_main_writes_then_checks(monkeypatch, tmp_path, capsys):
     assert schemas.main(["--check"]) == 1  # nothing written yet
     assert "out of date" in capsys.readouterr().out
     assert schemas.main([]) == 0
-    assert len(list((tmp_path / "schema").glob("*.json"))) == 1
+    assert len(list((tmp_path / "schema").glob("*.json"))) == 2
     assert schemas.main(["--check"]) == 0
     monkeypatch.setattr("sys.argv", ["schemas", "--check"])
     assert schemas.main() == 0

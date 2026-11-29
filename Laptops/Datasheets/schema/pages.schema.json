@@ -1,0 +1,1258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:notebookcheck-datasheets:page:1",
+  "$defs": {
+    "ArticleLink": {
+      "additionalProperties": false,
+      "description": "A linked article under 'More articles related to this device'.",
+      "properties": {
+        "type": {
+          "description": "'News', 'Review' ...; empty when the page gives none",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "url"
+      ],
+      "title": "ArticleLink",
+      "type": "object"
+    },
+    "Author": {
+      "additionalProperties": false,
+      "description": "The byline of the page's intro.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Author",
+      "type": "object"
+    },
+    "Battery": {
+      "additionalProperties": false,
+      "description": "The Battery element, read.",
+      "properties": {
+        "wh": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "chemistry": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "cells": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "title": "Battery",
+      "type": "object"
+    },
+    "Block": {
+      "additionalProperties": false,
+      "description": "A heading or paragraph of the page's own text.",
+      "properties": {
+        "tag": {
+          "enum": [
+            "h2",
+            "h3",
+            "p"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/Link"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "tag",
+        "text"
+      ],
+      "title": "Block",
+      "type": "object"
+    },
+    "Cpu": {
+      "additionalProperties": false,
+      "description": "The Processor element, read.",
+      "properties": {
+        "name": {
+          "description": "the linked name",
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "description": "the number in the CPU page's address",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "cores": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "threads": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_ghz": {
+          "description": "the highest clock the text gives",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "pl1_w": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "pl2_w": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "title": "Cpu",
+      "type": "object"
+    },
+    "Dimensions": {
+      "additionalProperties": false,
+      "description": "The Size element, read (millimetres).",
+      "properties": {
+        "height_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "width_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "depth_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "height_mm",
+        "width_mm",
+        "depth_mm"
+      ],
+      "title": "Dimensions",
+      "type": "object"
+    },
+    "Display": {
+      "additionalProperties": false,
+      "description": "The Display element, read.",
+      "properties": {
+        "diagonal_inches": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "aspect_ratio": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "width_px": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height_px": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "ppi": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "panel": {
+          "description": "IPS, OLED, TN, VA ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "glossy": {
+          "type": "boolean"
+        },
+        "refresh_hz": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "title": "Display",
+      "type": "object"
+    },
+    "Drive": {
+      "additionalProperties": false,
+      "description": "One line of the Storage element.",
+      "properties": {
+        "text": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "size_gb": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "free_gb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Drive",
+      "type": "object"
+    },
+    "Gpu": {
+      "additionalProperties": false,
+      "description": "The Graphics adapter element, read.",
+      "properties": {
+        "name": {
+          "description": "the linked name, else the text before a comma",
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "vram_gb": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "core_mhz": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "memory_mhz": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "tdp_w": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "title": "Gpu",
+      "type": "object"
+    },
+    "Image": {
+      "additionalProperties": false,
+      "description": "A picture of the page: the teaser, the photo beside the specifications, a gallery photo.",
+      "properties": {
+        "kind": {
+          "description": "teaser: the intro block's; photo: beside the specifications; gallery: the photo strip",
+          "enum": [
+            "teaser",
+            "photo",
+            "gallery"
+          ],
+          "type": "string"
+        },
+        "url": {
+          "description": "what the picture links to (absolute), else its src",
+          "minLength": 1,
+          "type": "string"
+        },
+        "thumbnail": {
+          "description": "the img src (absolute), when it differs",
+          "minLength": 1,
+          "type": "string"
+        },
+        "srcset": {
+          "description": "the picture's source URLs (absolute), 1x then 2x",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "full_resolution": {
+          "description": "the 'full resolution' link (absolute)",
+          "minLength": 1,
+          "type": "string"
+        },
+        "alt": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "caption": {
+          "description": "the figcaption or the link's data-caption",
+          "minLength": 1,
+          "type": "string"
+        },
+        "credit": {
+          "description": "the 'ⓘ source' label on the picture",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "title": "Image",
+      "type": "object"
+    },
+    "ImageInfo": {
+      "additionalProperties": false,
+      "description": "An image the schema.org blocks name.",
+      "properties": {
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "width": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "ImageInfo",
+      "type": "object"
+    },
+    "Indicator": {
+      "additionalProperties": false,
+      "description": "The little bar the page draws next to a memory or storage size.",
+      "properties": {
+        "fill_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "how much of the bar is coloured",
+          "ge": 0,
+          "le": 100
+        },
+        "color": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "title": "Indicator",
+      "type": "object"
+    },
+    "Intro": {
+      "additionalProperties": false,
+      "description": "The header of a page with an intro block (the newer pages).",
+      "properties": {
+        "text": {
+          "description": "the intro text under the title",
+          "minLength": 1,
+          "type": "string"
+        },
+        "author": {
+          "$ref": "#/$defs/Author"
+        },
+        "published": {
+          "description": "the <time datetime> (UTC offset kept)",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+          "type": "string"
+        },
+        "translations": {
+          "items": {
+            "$ref": "#/$defs/Translation"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Intro",
+      "type": "object"
+    },
+    "Link": {
+      "additionalProperties": false,
+      "description": "A link as written: the address is kept as the page has it (often relative).",
+      "properties": {
+        "text": {
+          "description": "the link text; empty for an image or an empty anchor",
+          "type": "string"
+        },
+        "url": {
+          "description": "the href as written",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "url"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "Price": {
+      "additionalProperties": false,
+      "description": "The Price element, read.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0
+        },
+        "currency": {
+          "description": "as written: 'Euro', 'EUR', 'USD' ...",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "title": "Price",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "The sidecar of the saved page (data/pages/<id>.json).",
+      "properties": {
+        "source": {
+          "enum": [
+            "live",
+            "wayback"
+          ],
+          "type": "string"
+        },
+        "downloaded_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|\\+00:00)$",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "bytes": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "snapshot": {
+          "description": "the Wayback capture, when it came from there",
+          "minLength": 1,
+          "type": "string"
+        },
+        "snapshot_url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "live_note": {
+          "description": "why the site was not used",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "downloaded_at",
+        "sha256",
+        "bytes"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Ram": {
+      "additionalProperties": false,
+      "description": "The Memory element, read.",
+      "properties": {
+        "size_gb": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "type": {
+          "description": "'DDR5', 'LPDDR5x'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "speed_mts": {
+          "description": "'DDR5-5200' or '5200 MT/s'",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "soldered": {
+          "description": "true for onboard/soldered memory",
+          "type": "boolean"
+        }
+      },
+      "title": "Ram",
+      "type": "object"
+    },
+    "Related": {
+      "additionalProperties": false,
+      "description": "What the page links to.",
+      "properties": {
+        "device_name": {
+          "description": "the device named on that block",
+          "minLength": 1,
+          "type": "string"
+        },
+        "series_name": {
+          "description": "the series, as written in parentheses",
+          "minLength": 1,
+          "type": "string"
+        },
+        "series": {
+          "$ref": "#/$defs/Link",
+          "description": "the series link, when it has one"
+        },
+        "articles": {
+          "items": {
+            "$ref": "#/$defs/ArticleLink"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "articles_more": {
+          "description": "true when the list ends with '...'",
+          "type": "boolean"
+        },
+        "related_articles": {
+          "items": {
+            "$ref": "#/$defs/RelatedArticle"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "similar_devices": {
+          "items": {
+            "$ref": "#/$defs/SimilarDevice"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Related",
+      "type": "object"
+    },
+    "RelatedArticle": {
+      "additionalProperties": false,
+      "description": "A line of 'Related Articles'.",
+      "properties": {
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "page_type": {
+          "description": "'Magazine @'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "language": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "url"
+      ],
+      "title": "RelatedArticle",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "description": "A review listed on the page: Notebookcheck's own, or another site's.",
+      "properties": {
+        "section": {
+          "description": "own: Notebookcheck's; external: other sites; foreign: listed under 'Foreign Reviews'",
+          "enum": [
+            "own",
+            "external",
+            "foreign"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "description": "the review's address, when the page links it",
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "description": "the site ('PC Mag'); 'Notebookcheck' for own",
+          "minLength": 1,
+          "type": "string"
+        },
+        "rating_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0,
+          "le": 100
+        },
+        "language_icon": {
+          "description": "the lang_s_<n>.gif of the flag",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "language": {
+          "description": "the flag's alt, when it has one",
+          "minLength": 1,
+          "type": "string"
+        },
+        "translate_url": {
+          "description": "the Google Translate link",
+          "minLength": 1,
+          "type": "string"
+        },
+        "translate_from": {
+          "description": "'DA' of 'DA→EN'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "description": "'Single Review', 'Comparison', 'User Review'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "availability": {
+          "description": "'online available'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "length": {
+          "description": "'Short', 'Very Long' ...",
+          "minLength": 1,
+          "type": "string"
+        },
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "text": {
+          "description": "the excerpt",
+          "minLength": 1,
+          "type": "string"
+        },
+        "verdict": {
+          "description": "the 'Positive: ... Negative: ...' summary",
+          "minLength": 1,
+          "type": "string"
+        },
+        "source_detail": {
+          "description": "the italic note next to the source: a '4/5' score, a video id",
+          "minLength": 1,
+          "type": "string"
+        },
+        "archive_url": {
+          "description": "the 'Archive.org version' link",
+          "minLength": 1,
+          "type": "string"
+        },
+        "ratings": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "ge": 0
+          },
+          "description": "'Rating: Total score: 80% price: 70% ...'",
+          "type": "object"
+        },
+        "video": {
+          "description": "the embedded video's address",
+          "minLength": 1,
+          "type": "string"
+        },
+        "other": {
+          "description": "lines that were not placed in a field",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "section"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "Score": {
+      "additionalProperties": false,
+      "description": "The average score of the page ('Average Score: 88.18% - very good').",
+      "properties": {
+        "average_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0,
+          "le": 100
+        },
+        "label": {
+          "description": "'very good'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "votes": {
+          "description": "'Average of 31 scores'",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reviews": {
+          "description": "'from 54 reviews'",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ratings": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "ge": 0
+          },
+          "description": "the line under it: price, performance, features, display, mobility...",
+          "type": "object"
+        },
+        "ratings_text": {
+          "description": "that line as written",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "average_percent"
+      ],
+      "title": "Score",
+      "type": "object"
+    },
+    "Series": {
+      "additionalProperties": false,
+      "description": "The series link of the specifications header.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "title": "Series",
+      "type": "object"
+    },
+    "SimilarDevice": {
+      "additionalProperties": false,
+      "description": "A device the page suggests ('Devices with the same GPU').",
+      "properties": {
+        "group": {
+          "description": "the sentence above the list, as written",
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "specs": {
+          "description": "the grey line under the name",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "group",
+        "name",
+        "url"
+      ],
+      "title": "SimilarDevice",
+      "type": "object"
+    },
+    "SpecElement": {
+      "additionalProperties": false,
+      "description": "One label/value pair of the specifications block, exactly as written.",
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "description": "the value as text: spaces collapsed, <br> as a newline, the indicator bar dropped; empty when the value is only a link (Amazon)",
+          "type": "string"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/Link"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "indicators": {
+          "items": {
+            "$ref": "#/$defs/Indicator"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "text"
+      ],
+      "title": "SpecElement",
+      "type": "object"
+    },
+    "Specs": {
+      "additionalProperties": false,
+      "description": "The specifications block: header, every label/value pair as written, and the typed reading\nof the common ones (each present only when the text could be read).",
+      "properties": {
+        "header": {
+          "description": "the header line (device name, series in parentheses)",
+          "minLength": 1,
+          "type": "string"
+        },
+        "series": {
+          "$ref": "#/$defs/Series"
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/SpecElement"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "cpu": {
+          "$ref": "#/$defs/Cpu"
+        },
+        "gpu": {
+          "$ref": "#/$defs/Gpu"
+        },
+        "ram": {
+          "$ref": "#/$defs/Ram"
+        },
+        "storage": {
+          "items": {
+            "$ref": "#/$defs/Drive"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "display": {
+          "$ref": "#/$defs/Display"
+        },
+        "battery": {
+          "$ref": "#/$defs/Battery"
+        },
+        "weight_kg": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "power_supply_g": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "dimensions": {
+          "$ref": "#/$defs/Dimensions"
+        },
+        "os": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "price": {
+          "$ref": "#/$defs/Price"
+        },
+        "amazon_price": {
+          "description": "the Amazon element's text, '$1,299.00'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "amazon_url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "released": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "bluetooth": {
+          "description": "the version after 'Bluetooth', '5.3'",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "header",
+        "elements"
+      ],
+      "title": "Specs",
+      "type": "object"
+    },
+    "StructuredData": {
+      "additionalProperties": false,
+      "description": "The schema.org blocks of the page (<script type=application/ld+json>: Article, Product).",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "headline": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "brand": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "description": {
+          "description": "the page's summary sentence",
+          "minLength": 1,
+          "type": "string"
+        },
+        "language": {
+          "description": "inLanguage",
+          "minLength": 1,
+          "type": "string"
+        },
+        "published": {
+          "description": "datePublished",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+          "type": "string"
+        },
+        "modified": {
+          "description": "dateModified",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+          "type": "string"
+        },
+        "author": {
+          "$ref": "#/$defs/Author"
+        },
+        "author_same_as": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "thumbnail_url": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/ImageInfo"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "rating_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0
+        },
+        "rating_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0
+        },
+        "best_rating": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0
+        },
+        "worst_rating": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0
+        },
+        "reviewed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "itemReviewed as the page gives it",
+          "ge": 0
+        }
+      },
+      "title": "StructuredData",
+      "type": "object"
+    },
+    "Translation": {
+      "additionalProperties": false,
+      "description": "The same page in another language edition of the site.",
+      "properties": {
+        "language": {
+          "description": "the hreflang",
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "language",
+        "url"
+      ],
+      "title": "Translation",
+      "type": "object"
+    },
+    "Unplaced": {
+      "additionalProperties": false,
+      "description": "Text of the page that no field took (the parser reports these).",
+      "properties": {
+        "where": {
+          "description": "the element it sits in, e.g. 'div.foo > p'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "where",
+        "text"
+      ],
+      "title": "Unplaced",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One notebook's page of Notebookcheck.",
+  "properties": {
+    "_schema": {
+      "const": "notebookcheck.page/1",
+      "type": "string"
+    },
+    "snapshot": {
+      "description": "the day the page was downloaded",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "id": {
+      "description": "the number in the page's address (Name.<id>.0.html)",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "url": {
+      "pattern": "^https://www\\.notebookcheck\\.net/[^/\\s]+\\.[0-9]+\\.0\\.html$",
+      "type": "string"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "title": {
+      "description": "the h1",
+      "minLength": 1,
+      "type": "string"
+    },
+    "spec_id": {
+      "description": "the number the page's comparison button uses (nbcompare_addSpecs)",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "intro": {
+      "$ref": "#/$defs/Intro"
+    },
+    "images": {
+      "items": {
+        "$ref": "#/$defs/Image"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "pros": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "cons": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "description": {
+      "description": "the page's own text above the specifications (not the comment)",
+      "items": {
+        "$ref": "#/$defs/Block"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "specs": {
+      "$ref": "#/$defs/Specs"
+    },
+    "score": {
+      "$ref": "#/$defs/Score"
+    },
+    "structured_data": {
+      "$ref": "#/$defs/StructuredData"
+    },
+    "reviews": {
+      "items": {
+        "$ref": "#/$defs/Review"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "comment": {
+      "description": "the 'Comment' section under the reviews, as written",
+      "items": {
+        "$ref": "#/$defs/Block"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "related": {
+      "$ref": "#/$defs/Related"
+    },
+    "unplaced": {
+      "description": "text no field took; absent when the page was read completely",
+      "items": {
+        "$ref": "#/$defs/Unplaced"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_schema",
+    "snapshot",
+    "id",
+    "url",
+    "provenance",
+    "title",
+    "specs"
+  ],
+  "title": "notebookcheck.page/1",
+  "type": "object"
+}

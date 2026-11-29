@@ -12,7 +12,8 @@ a review by manufacturer and series, and the page of each notebook that is asked
 turns the index into one document per entry (`data/parsed/library.jsonl`), and `../Prices/`
 matches the idealo notebooks to those entries and lists the pages worth downloading
 (`pages.tsv`, see Prices' README): only what idealo sells, unlike the phone project, which dumped
-the whole of GSMArena first. There is no parser for a notebook's page yet.
+the whole of GSMArena first. A second parser turns each saved notebook page into one document
+(`data/parsed/pages.jsonl`): the specifications as written and typed, the reviews, the scores.
 
 ```
 Datasheets/
@@ -40,6 +41,14 @@ Datasheets/
     parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
       library.py           the library index -> library.jsonl, validated with library_models.py
       library_models.py    the Pydantic model of an entry (the JSON Schema comes from it)
+      pages.py             the notebook pages -> pages.jsonl: orchestration, intro, images,
+                           score, structured data, the text blocks, the checks, the command
+      pages_specs.py       the specifications block: rows as written, typed reading, rebuild()
+      pages_reviews.py     the reviews listed on a page, line by line
+      pages_related.py     article lists, related articles, suggested devices
+      pagetools.py         helpers shared by those (numbers, dates, taking text as placed)
+      htmltree.py          a small forgiving HTML tree (standard library) with placed-text marks
+      pages_models.py      the Pydantic model of a page document
       base_models.py       shared base model and field types
     schemas.py             writes schema/ from the models (--check: fail if out of date)
   schema/                  JSON Schemas of every output document (generated)
@@ -141,6 +150,8 @@ about 80 minutes, a page being 100-200 KB.
 
 ```sh
 uv run python -m src.parsers.library     # the library index -> data/parsed/library.jsonl
+uv run python -m src.parsers.pages       # the saved notebook pages -> data/parsed/pages.jsonl
+uv run python -m src.parsers.pages 1244083 603237   # only these pages, writes nothing (a check)
 uv run python -m src.schemas --check     # schema/ is up to date?
 ```
 
@@ -169,6 +180,80 @@ before the model came out, so the matching uses it only as a lower bound.
 Exit status: 0 if all is well, 1 if validation failed (nothing written) or a problem was reported
 (the file is written): the page does not match its sha256, a paragraph links to a page of the site
 and is not an entry, an id is listed twice, an entry has no date.
+
+**`pages.jsonl`** has one document per saved notebook page (`_schema: notebookcheck.page/1`), in
+id order. A page has two layouts: the older one (title, a photo, the specifications) and a newer
+one (252 of the 765) that opens with an intro block. Both then hold the specifications, the
+average score, the reviews, a 'Comment' on the CPU and GPU, links to related articles and to
+similar devices. What a document holds:
+
+- `id`, `url`, `snapshot` (the day it was downloaded), `provenance` (the sidecar: `source`,
+  `downloaded_at`, `sha256`, `bytes`, and the Wayback `snapshot`/`snapshot_url`/`live_note` when
+  it came from there), `title` (the h1), `spec_id` (the number of the page's comparison button).
+- `intro` (newer pages): the summary `text`, `author`, `published`, `translations` (the other
+  language editions). `pros`/`cons`. `description`: the page's own paragraphs above the
+  specifications.
+- `images`: `teaser`, `photo` (beside the specifications) and `gallery`, with absolute `url`,
+  `thumbnail`, `srcset`, `full_resolution`, `alt`, `caption`, `credit`.
+- `specs`: `header` (device and series), `series` (name, id, url), **`elements`**, the rows of
+  the block exactly as written: `label` (`Processor`, `Graphics adapter`, `Memory`, `Display`,
+  `Storage`, `Connections`, `Networking`, `Size`, `Battery`, `Operating System`, `Camera`,
+  `Additional features`, `Weight`, `Price`, `Links`, and on some pages `Mainboard`, `Soundcard`,
+  `Amazon`, `Charging`, `Released`), `text` (spaces collapsed, `<br>` a newline), `links` (text
+  and address as written) and `indicators` (the little bar next to a memory or storage size:
+  fill and colour). Next to them the typed reading of the common rows, each present only when
+  the text could be read: `cpu` (name, id, url, cores, threads, `max_ghz`, `pl1_w`, `pl2_w`),
+  `gpu` (name, id, url, `vram_gb`, `core_mhz`, `memory_mhz`, `tdp_w`), `ram` (`size_gb`, `type`,
+  `speed_mts`, `soldered`), `storage` (a drive per line: `text`, `size_gb`, `free_gb`),
+  `display` (inches, aspect ratio, pixels, ppi, panel, glossy, refresh), `battery` (Wh,
+  chemistry, cells), `weight_kg`, `power_supply_g`, `dimensions` (mm), `os`, `price` (amount,
+  currency as written), `amazon_price`/`amazon_url`, `released`, `bluetooth`. The typed values are
+  extras: the row's text is always there.
+- `score` (average percent, label, votes, reviews, and the sub-scores line `ratings` with the
+  line as written), `structured_data` (the schema.org blocks: `published`, `modified`,
+  `description`, `author`, `images`, the rating).
+- `reviews`: Notebookcheck's own (`own`), other sites' (`external`) and `foreign` ones, each with
+  `title`, `url`, `source`, `rating_percent`, the flag (`language_icon`, `language`), the
+  Translate link, `kind`/`availability`/`length`/`date` (dates are month first on the page and
+  written ISO here), `text` (the excerpt), `verdict` (Positive/Negative summary), `ratings`,
+  `video`, `archive_url`; a line that fits none of these goes to `other`.
+- `comment`: the 'Comment' section under the reviews (CPU/GPU notes), paragraph by paragraph with
+  its links. `related`: `device_name`, `series`/`series_name`, `articles` (news and reviews
+  linked), `related_articles`, `similar_devices` (the sentence above the list as `group`, name,
+  url, id, the grey specs line).
+- `unplaced`: text no field took; absent when the page was read completely.
+
+**Nothing silently dropped.** The parse is lossless by construction and checked three ways, for
+every page, each time the command runs:
+
+1. *The specifications are rebuilt* (`pages_specs.rebuild`, as the idealo specs parser does): the
+   header and every `label`/`text` of the document, written back, must equal the text of the
+   page's own markup read independently of the tree (regular expressions, not the parser), and
+   the addresses of the links (in order) and the number of indicator bars must match.
+2. *Every text node of the content* (the page's main column and the 'devices like this' list)
+   is either taken by a field (the parser marks what it uses: whatever is left lands in
+   `unplaced`) or is a structural word (`Specifications`, `Foreign Reviews`, `Source:`...).
+3. *The document is searched for the text of the page*: a text of the content that is not found
+   in the document's strings (numbers and dates compared as typed, short codes such as `DE→EN`
+   or `80%` allowed to be split) is a problem. This catches a field filled from the wrong place.
+
+What is not kept is the site's, not the notebook's: menus, footer, the ad slots, the social
+buttons, the ajax lists of news (`introa_*`, loaded by script and empty in the saved page), the
+scripts and styles, and the price-comparison widget (loaded by script, empty in the page).
+
+On the 2026-11-29 pages: **765 pages, 11,480 specification rows**, every row kept, **0 text
+unplaced, 0 review lines in `other`, 0 specifications that do not rebuild, 0 validation errors**.
+6,307 reviews (237 own, 3,726 external, 2,344 foreign; 3,440 with a rating, 924 with a video, 686
+with a verdict). 1,724 images (251 teasers, 1,050 photos, 423 gallery pictures), 762 pages with at
+least one. Typed fields found where the row exists: cpu, gpu 765/765, ram 762/762, display
+764/764, storage 739/739 (a drive's size only where the text gives one: 249 of 739),
+weight 761/761, dimensions 759/759, battery 755/756 (the one without is `6900 mAh`), price
+340/341 (the one without reads `0 2100`). Values are kept as the page has them, mistakes included
+(a `1.00 inch` display, `DDR55` memory).
+
+Exit status: 0 if all is well, 1 if validation failed (nothing written) or problems were
+reported (the file is written): a page that does not match its sha256 or cannot be parsed, a
+specifications block that does not rebuild, text not placed or not found in the document.
 
 ## How the scraper works
 
@@ -222,6 +307,7 @@ provenance file just means the page is downloaded again.
 | `library/sorting-by-manufacturer.html` | the raw library index, bytes as received (decompressed) |
 | `library/sorting-by-manufacturer.json` | provenance: `source` (`live`/`wayback`), `snapshot` (the capture, for Wayback), `live_note` (why the site was not used), `downloaded_at`, `sha256`, `bytes`, `notebooks_found` (the page's headline figure, not the number of its entries) |
 | `parsed/library.jsonl` | one document per entry of the index (see Parsers) |
+| `parsed/pages.jsonl` | one document per saved notebook page: specifications, reviews, scores (see Parsers) |
 | `pages/<id>.html` | the raw page of a notebook, bytes as received (decompressed) |
 | `pages/<id>.json` | provenance: `id`, `url`, `source` (`live`/`wayback`), `snapshot`, `snapshot_url`, `live_note` and `wayback_skipped` (as for the index), `downloaded_at`, `sha256`, `bytes` |
 | `failed.tsv` | the pages that could not be had as of the last run: `failed_at`, `id`, `reason` (removed when none is failing) |
@@ -246,7 +332,6 @@ level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
 
 - **No proxy list is kept in this repository**; `--socks5` and `proxycheck` are tested against
   fake proxies only, not against real ones.
-- **No parser for a notebook's page yet**, and its pictures are not downloaded (the page links
-  them under `uploads/`). The 765 pages of the 2026-11-29 matching are saved (0 failed).
+- **The pictures are not downloaded** (the page's `images` give their addresses). The 765 pages of the 2026-11-29 matching are saved (0 failed).
 - **A notebook's page may not be the whole story**: it holds the specifications and links to the
   reviews, which are other pages and are not downloaded.
