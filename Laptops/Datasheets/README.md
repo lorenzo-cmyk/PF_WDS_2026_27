@@ -1,0 +1,160 @@
+# Datasheets
+
+Part of the `notebookcheck-datasheets` repository. A local snapshot of the raw pages of
+[Notebookcheck](https://www.notebookcheck.net), kept byte-for-byte so that parsing can be redone
+without new requests. It is the laptop counterpart of the `Datasheets/` subproject of
+`gsmarena-datasheets` and reuses its structure and its network code: the SOCKS5 proxy support, the
+polite transport, the Wayback Machine fallback, the standalone proxy checker.
+
+**Where it is now: the first step.** The scraper retrieves one page and nothing else: the Notebook
+Library index, <https://www.notebookcheck.net/Sorting-by-manufacturer.2670.0.html>, the list of
+every notebook with a review by manufacturer and series. What to read from it (and then from each
+notebook's own page) comes next; there are no parsers yet.
+
+```
+Datasheets/
+  src/
+    scraper/               downloads the snapshot (standard library only)
+      __main__.py          the entry point: uv run python -m src.scraper COMMAND
+      cli.py               arguments, wiring, exit statuses
+      discover.py          `discover`: the library index -> data/library/
+      status.py            `status`: what is saved
+      net.py               the sources and their policy (the site, Wayback, other)
+      transport.py         one request: pacing, retries, proxies, gzip/zstd bodies
+      socks5.py            SOCKS5 client, proxy list, urllib handlers
+      rules.py             the Wayback acceptance rule
+      checks.py            what is the library index / a block page
+      store.py             atomic writes, provenance sidecars
+      config.py            endpoints, paths, delays, headers
+      errors.py            the exceptions that end a run
+      util.py              log, time and hash helpers
+    proxycheck/            standalone helper (not part of the scraper): keep only the proxies
+                           of a list that work end to end, TLS certificate check included
+                           (uv run python -m src.proxycheck FILE)
+  tests/                   pytest suite (offline: scripted transports, a fake SOCKS5 server)
+  data/                    the snapshot (not in git, see Output)
+```
+
+Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+),
+started as a module from `Datasheets/`. The scraper and proxycheck use only the standard library
+(the parsers to come will need Pydantic).
+
+## Scraper
+
+```sh
+uv run python -m src.scraper discover        # the library index -> data/library/
+uv run python -m src.scraper status          # what is saved, from where
+```
+
+A saved page is never downloaded again unless you pass `--refresh` (the old one is replaced only
+when the new download succeeds). Progress goes to stderr.
+
+### Global options
+
+They go before or after the command (`--offline discover` or `discover --offline`).
+
+| Option | Effect |
+|---|---|
+| `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. |
+| `--wayback-only` | Never contact notebookcheck.net: the page comes from the Wayback Machine only. Not allowed with `--no-wayback`. |
+| `--no-wayback` | Never contact the Wayback Machine: the page comes straight from the site. Not allowed with `--wayback-only`. |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. See "Proxies". `uv run python -m src.proxycheck FILE` prunes a list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.notebookcheck.net:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (`-o/--output`, `-t/--timeout`, `--tls-timeout`, `-b/--batch`, `--target`, `--tcp-only`). |
+
+### `discover`
+
+Downloads the library index and saves it as received, with a provenance sidecar.
+
+1. The page is requested from notebookcheck.net (through the `--socks5` proxies, if given).
+2. If the site blocks us (HTTP 403/429, a challenge page), fails (HTTP 5xx, after retries) or
+   answers something that is not the library index, the **Wayback Machine** is used instead (not
+   with `--no-wayback`): the newest of the last 3 captures that is the page, with its age kept in
+   the provenance (`snapshot`, and why the site was not used in `live_note`; captures that were
+   skipped are named in `wayback_skipped`).
+3. With `--wayback-only`, step 1 is skipped.
+
+If the site is blocking us and Wayback has nothing usable, the page is left for later and the
+command exits with status 2.
+
+### Exit status
+
+| Status | Meaning |
+|---|---|
+| 0 | Done. |
+| 1 | Fatal error: no source gave a valid file, or contradictory flags or a malformed `--socks5` (a plain usage error of the argument parser exits with 2). |
+| 2 | Rate-limited (HTTP 429 from the Wayback Machine, or the site blocking us with no capture to use), every `--socks5` proxy dropped: re-run later. |
+| 3 | `--offline` needed a file that is not saved. |
+| 130 | Interrupted (Ctrl-C). Saved files are kept. |
+
+## How the scraper works
+
+**Layers.** `cli` builds a `Net` over a `Transport` over an optional `ProxyPool`, and hands it to
+the command. A layer only knows the ones below it. `Transport` sends one request politely; `Net`
+knows the sources (which server, which headers, what a block looks like, what to do when a source
+refuses); `discover` decides what to ask for and in which order; `rules`, `checks` and `store`
+are plain functions with no network.
+
+**The page.** The library index is big (about 5.8 MB, 17,753 notebooks on 2026-11-29). It is
+recognised by its title (*Sorting by manufacturer*) and the *N notebooks found* line it carries;
+the count is kept in the provenance. A block or challenge page ("Just a moment", "Too Many
+Requests", "Access denied", "Attention Required") is small and recognised by its words.
+
+**Politeness and retries.** One request at a time, throttled per kind of server (the site at
+least 6 s apart, the Wayback index 2 s, its archive 4.5 s, with a little jitter). HTTP 5xx, and
+network errors without `--socks5`, are retried with a 15 s, 30 s, ... backoff (4 attempts for the
+site and Wayback pages, 2 for the Wayback index, which is only a lookup). Other HTTP errors are
+not retried.
+
+**Bodies.** The site is asked for gzip. The Wayback Machine replays a capture with the encoding
+the site used when it was archived, whatever was asked: the newest captures of this page are
+`zstd`, older ones `gzip`. gzip is always decoded; zstd where the standard library has it (Python
+3.14+). On an older Python a zstd capture is reported as unreadable and the next capture is tried.
+
+**Blocks.** A block is per IP. Without proxies a block ends the live attempts (the Wayback
+fallback takes over, or the run ends with status 2). With `--socks5` it swaps the proxy (after a
+30 s pause, so the whole list is not burnt in seconds) and asks again.
+
+**Proxies (`--socks5`).** The standard library has no SOCKS5, so `socks5.py` implements the client
+(no-auth and user/password) and plugs it into urllib; the proxy resolves host names. One proxy is
+used at a time, in order. A network error is charged to the proxy and the request is retried at
+once, on the same proxy the first time and on the next one once it is dropped. A proxy is dropped
+immediately if it cannot be reached within 2.5 s, refuses the handshake, or fails the TLS
+certificate check (a proxy that intercepts HTTPS is never trusted, and certificate verification is
+never switched off); otherwise after two failed requests in a row. A dropped proxy is never used
+again. These retries do not use up the request's attempts, so a run ends only when no proxy is
+left (status 2). A proxy that answers CONNECT with "network/host unreachable", "connection
+refused" or "TTL expired" works, the site does not: it keeps its place. A page that is not the one
+asked for is more likely a proxy returning junk than what the site serves, so the proxy is dropped
+and the request retried on the next one, up to 3 proxies. System proxy variables are ignored.
+
+**Safety.** Every file is written through a `.part` file and renamed, so an interrupted write
+never leaves a partial file. A page is saved only if it passes its check, and an unreadable
+provenance file just means the page is downloaded again.
+
+## Output (`data/`, not in git)
+
+| Path | Contents |
+|---|---|
+| `library/sorting-by-manufacturer.html` | the raw library index, bytes as received (decompressed) |
+| `library/sorting-by-manufacturer.json` | provenance: `source` (`live`/`wayback`), `snapshot` (the capture, for Wayback), `live_note` (why the site was not used), `downloaded_at`, `sha256`, `bytes`, `notebooks_found` |
+
+The snapshot of 2026-11-29: from the site, 5,800,901 bytes, 17,753 notebooks listed (checked: the
+sha256 matches, the page ends with `</body></html>`). The Wayback fallback was run for real once
+against this page, saving nothing: the newest capture (2026-08-01, zstd) decodes, passes the
+check and lists 17,526 notebooks.
+
+## Development
+
+```sh
+uv run black .                  # format
+uv run pylint src tests         # lint: must report nothing
+uv run pytest --cov             # tests; fails below 90 % coverage of src/
+```
+
+The tests never touch the network or `data/`: HTTP is scripted at the transport or `urlopen`
+level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
+
+## Not done yet
+
+- **No proxy list is kept in this repository**; `--socks5` and `proxycheck` are tested against
+  fake proxies only, not against real ones.
+- **No parsers**, and no other page than the library index is fetched.

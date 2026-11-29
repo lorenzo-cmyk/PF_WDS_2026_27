@@ -1,0 +1,48 @@
+[project]
+name = "notebookcheck-datasheets"
+version = "0.1.0"
+description = "Local snapshot of the Notebookcheck pages: a scraper with SOCKS5 proxies and a Wayback Machine fallback, and a proxy checker"
+readme = "README.md"
+requires-python = ">=3.10"
+# The scraper and proxycheck use the standard library only; the parsers (to come) need pydantic.
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "black>=26.1",
+    "pylint>=4.1",
+    "pytest>=9",
+    "pytest-cov>=7.1",
+]
+
+[tool.uv]
+# An application run as modules (`uv run python -m src.scraper ...`), not an installable package.
+package = false
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.black]
+line-length = 100
+target-version = ["py310"]
+
+[tool.pylint.main]
+ignore = [".venv"]
+
+[tool.pylint.format]
+max-line-length = 100
+max-module-lines = 1000  # the project's limit per file
+
+[tool.pylint."messages control"]
+# Pydantic models are data containers: few or no methods by design
+disable = ["too-few-public-methods"]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90  # `uv run pytest --cov` fails below this
+show_missing = true
+skip_covered = true

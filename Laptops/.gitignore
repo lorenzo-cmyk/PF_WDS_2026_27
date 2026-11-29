@@ -14,6 +14,10 @@ __pycache__/
 .env
 .env.local
 
+# --- Datasheets ---------------------------------------------------------------------------------
+# Downloaded snapshot (raw pages, provenance files, proxy lists): not source code
+/Datasheets/data/
+
 # --- Prices -------------------------------------------------------------------------------------
 # Downloaded snapshot (raw pages, manifest, Chrome profile): not source code
 /Prices/data/
