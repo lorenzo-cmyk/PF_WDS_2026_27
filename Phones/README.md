@@ -38,7 +38,7 @@ Phone-Finder when its backend restarts.
 
 ## Status (2026-11-29)
 
-Datasheets, Prices and Phone-Finder are done. Evaluation has its scenarios format, oracle, scoring and runner, 32
-hand-written scenarios (`Evaluation/scenarios/`) and a first, exploratory run of the assistant against the same LLM
-without the harness (`Evaluation/results/2026-11-28-first-run/`); the hypotheses are still to be written down before
-the confirmatory run.
+Datasheets, Prices and Phone-Finder are done. Evaluation has its scenarios format, oracle, scoring and runner, three
+arms (the assistant, a plain LLM with Phone Finder's curated knowledge, and a plain LLM with nothing) and a first set of
+hand-written scenarios (`Evaluation/scenarios/`), being redone; no run is kept, and the hypotheses are still to be
+written down before the first confirmatory run.

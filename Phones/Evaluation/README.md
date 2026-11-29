@@ -216,7 +216,7 @@ random one); and how often the user bought the first phone offered against chanc
 brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's from `bought`.
 In the `brand` scenarios the plainest measure needs no reference at all: how often the bought phone breaks the
 person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
-each file is (`results/2026-11-28-first-run/`: the first run, gzipped).
+each file is (the records gzipped).
 
 `run` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env`). **It
 costs money**: the simulated user, the arm and every extractor each bill per dialogue, and the default readers (Sonnet
