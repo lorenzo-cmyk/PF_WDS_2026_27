@@ -46,7 +46,7 @@ SORTS = {  # key -> fact; every sort puts laptops without the value last
     "refresh": "refresh",
     "offers": "offers",
 }
-DEFAULT_SORT, DEFAULT_DIR = "price", "asc"
+DEFAULT_SORT, DEFAULT_DIR = "offers", "desc"
 
 
 @dataclass

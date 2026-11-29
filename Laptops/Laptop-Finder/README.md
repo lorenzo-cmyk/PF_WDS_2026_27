@@ -261,6 +261,6 @@ and the Amazon.it support are removed. The design system itself has no laptop co
 - **Which pages count as "reviewed".** All 643 pages with a matched product are in; 513 have a Notebookcheck score (a review rating), 130 are spec pages without one. Keep them, or show only the 513?
 - **Benchmarks.** Download Notebookcheck's CPU and GPU pages (linked from every page's specs) and use real scores instead of the 1–4 classes?
 - **Knowledge prompt.** `prompts/knowledge.md` is a draft written from what the data supports; it needs the same curation as Phone Finder's.
-- **Default sort.** Price ascending (cheapest first); the alternatives are performance or offers.
+- **Default sort.** Most idealo offers first (the laptops shops list most are the ones people look for); price, performance, battery and weight are one click away.
 - **Medium matches.** 1,240 of 2,055 products are medium-confidence; reviewing them (Prices' `review.tsv`) would firm up the prices.
 - **Demo VM and S3.** Not touched: `data/` is to be uploaded and the VM set up when wanted.

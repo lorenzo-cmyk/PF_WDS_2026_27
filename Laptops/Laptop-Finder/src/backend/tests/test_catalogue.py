@@ -39,12 +39,13 @@ def test_the_catalogue_is_every_datasheet(catalogue):
     assert catalogue.systems == ["ChromeOS", "macOS", "Windows"] and catalogue.snapshot == "2026-11-29"
 
 
-def test_default_search_is_cheapest_first_and_everything(catalogue):
+def test_default_search_is_most_offers_first_and_everything(catalogue):
     r = C.search(catalogue, C.Query())
     assert r["total"] == r["catalogueSize"] == N and r["pageCount"] == 1 and r["perPage"] == 24
-    prices = [catalogue.by_slug[s].facts["price"] for s in slugs(r)]
-    assert prices == sorted(prices) and prices[0] == 299 and r["didYouMean"] is None
-    assert r["items"][0]["cells"]["price"] == "€299"
+    offers = [catalogue.by_slug[s].rec["idealo"]["offers"] for s in slugs(r)]
+    assert offers == sorted(offers, reverse=True) and r["didYouMean"] is None
+    cheapest = C.search(catalogue, C.Query(sort="price", dir="asc"))
+    assert cheapest["items"][0]["cells"]["price"] == "€299"
 
 
 def test_each_filter_narrows(catalogue):

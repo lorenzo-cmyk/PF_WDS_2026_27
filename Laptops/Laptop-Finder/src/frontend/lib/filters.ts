@@ -53,8 +53,8 @@ export const DEFAULTS: Filters = {
   cpu: "any",
   gpu: "any",
   f: [],
-  sort: "price",
-  dir: "asc",
+  sort: "offers",
+  dir: "desc",
 };
 
 export const CPU_CLASSES: Record<string, string> = { "1": "Basic", "2": "Mainstream", "3": "Performance", "4": "Top" };
@@ -150,7 +150,7 @@ function parseRange(s: string | null, d: Range): Range {
 const list = (s: string | null) => (s ? s.split(",").filter(Boolean) : []);
 
 export function parse(sp: URLSearchParams): Filters {
-  const dir = sp.get("dir") === "desc" ? "desc" : "asc";
+  const dir = sp.get("dir") ? (sp.get("dir") === "desc" ? "desc" : "asc") : sp.get("sort") ? "asc" : DEFAULTS.dir;
   return {
     q: sp.get("q") || "",
     price: parseRange(sp.get("price"), DEFAULTS.price),
@@ -167,7 +167,7 @@ export function parse(sp: URLSearchParams): Filters {
     cpu: sp.get("cpu") || "any",
     gpu: sp.get("gpu") || "any",
     f: list(sp.get("f")),
-    sort: sp.get("sort") || "price",
+    sort: sp.get("sort") || DEFAULTS.sort,
     dir,
   };
 }

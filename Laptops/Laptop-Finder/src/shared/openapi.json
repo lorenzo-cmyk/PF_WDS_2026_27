@@ -269,7 +269,7 @@
       "required": false,
       "schema": {
        "type": "string",
-       "default": "price",
+       "default": "offers",
        "title": "Sort"
       }
      },
@@ -280,7 +280,7 @@
       "schema": {
        "type": "string",
        "pattern": "^(asc|desc)$",
-       "default": "asc",
+       "default": "desc",
        "title": "Dir"
       }
      },
