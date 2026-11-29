@@ -8,7 +8,9 @@ parsers read the saved pages into typed JSON Lines and never touch them.
 This is the notebook version of the `Prices/` subproject of `gsmarena-datasheets` (smartphones):
 the scraper, the store, the plan and the product/page/slice parsers are the same code, with the
 category changed; the description parser is new (notebooks have a labelled list of specs), and
-sponsored tiles are handled (see below). There is no matching stage yet.
+sponsored tiles are handled (see below). The matching stage is new too, and points the other way
+round: the idealo products are the catalogue, and they are matched to the entries of Notebookcheck's
+library (`../Datasheets/`), to find which of Notebookcheck's pages are worth downloading.
 
 ```
 Prices/
@@ -28,9 +30,20 @@ Prices/
     specs.py        the description under the title ("Notebook AI, 16 Pollici, WUXGA, ...") <-> fields
     models.py       Pydantic models of the three documents (the JSON Schemas come from them)
     text.py         Italian numbers, whitespace
+  src/matching/
+    cli.py          `uv run python -m src.matching`: match, apply overrides, validate, write
+    match.py        decides per product: matched, ambiguous or unmatched
+    score.py        an entry's fit to a product: the name, then the facts both sides give
+    pool.py         the Notebookcheck side: the library's notebooks, reduced to what is compared
+    names.py        names as tokens; 'Gen 6' is 'g6', 'V 16' is 'v16'; brand words stripped
+    overrides.py    reads overrides.tsv
+    documents.py    what a match document says about a decision
+    models.py       the match document (the JSON Schema comes from it)
+  overrides.tsv     matches decided by a person (in git)
   src/common/       what the stages share
     paths.py        where the files are
     files.py        writing files all or nothing, the newest snapshot folder, JSON Lines
+    tables.py       the cells and the text of the CSV table
     documents.py    pruning, validating with the model, reporting
     logs.py         the logging setup the command lines call (stderr, once)
     errors.py       InputError: a missing input, turned into an exit by the command lines
@@ -98,6 +111,106 @@ never reported complete.
 | `--chrome PATH` | Chrome executable (or `CHROME_PATH`); default: the first of `google-chrome-stable`, `google-chrome`, `chromium`, `chromium-browser` on `PATH` |
 | `--cdp-url URL` | attach to a Chrome you started (`--remote-debugging-port`) instead of launching one |
 | `--headless` | no window — idealo answers 403, kept for other sites/tests only |
+
+## Matching to Notebookcheck
+
+```sh
+uv run python -m src.matching                          # the latest parsed snapshot
+uv run python -m src.matching --snapshot 2026-11-29
+```
+
+Offline: reads `data/parsed/<date>/products.jsonl` and `../Datasheets/data/parsed/library.jsonl`
+(the parsed Notebookcheck library: `uv run python -m src.parsers.library` in `Datasheets/`; the two
+subprojects meet at that file, not at imports), and writes `matches.jsonl` (one document per product,
+`schema/match.schema.json`), `matches.csv` (the same as a table, with the idealo name, link and
+price next to the Notebookcheck entry and its link) and `review.tsv` next to them.
+
+**The direction.** The phone project dumped the whole of GSMArena and matched the two. Here only the
+Notebookcheck pages of notebooks that idealo sells are wanted, so the matches are what plans the
+download: many idealo products (a notebook in several memory sizes, colours and retail codes) point
+at one Notebookcheck page, and most Notebookcheck entries are no product's.
+
+**What is compared.** The pool is the library's notebooks: every entry but phones, tablets and
+watches, listed from 2022 on (the library's date is when an entry was listed, never before the model
+came out). A product is scored against the entries of its brand (`GigaByte` is `Gigabyte` and
+`Aorus`):
+
+- *name* (`score.py`): how much of the entry's name the product's name holds. A word with a digit
+  (`e14`, `g6`, `16`) or one that names many models in the library (`yoga`, `elitebook`) counts 1,
+  another word half. What the product's name lacks of the entry's costs the same; model-like words
+  the product has and the entry does not cost 0.7; an order code or a platform suffix the product
+  lacks (`21M3002KGE`, `15AMN7`, Lenovo's bare `AMN`) costs only 0.3; a year, `Intel`, a memory size
+  cost nothing. Spellings of one thing are made equal first (`Gen 6`, `Gen6` and `G6`; `V 16` and
+  `V16`; `Book 5` and `Book5`; `13.8` and `13,8`; `2-in-1`), and the configuration after a comma
+  in Notebookcheck's name (`Lenovo IdeaPad 3 15ITL6, i3-1115G4`) is dropped. A retail code in both
+  names is +3; codes that are the start of one another (`GU605` and `GU605CW`, `1WH` and
+  `1WH93FRC64AH`) are the same word, worth +1.5, unless the longer only adds a letter (`PHN16`
+  and `PHN16S` are two models).
+- *facts both sides give*: screen size (within 0.5", +1.5 if within 0.15"; a conflict is −3),
+  processor and graphics (+1.5 and +1 when they name the same chip, −1 and −0.5 when not:
+  Notebookcheck reviewed one configuration of a model and idealo lists them all, so these are soft
+  facts; `M5`, `M5 Pro` and `M5 Max`, and `RTX 5070` and `5070 Ti`, are different chips), weight
+  (±12%). And of the names themselves, which a model does not change: the *generation* (`G4` and
+  `G5`, HP's `G1i` and `G1a`, and the one a Lenovo platform ends with: `15IRX10` is Gen 10), the
+  short *model word* (`L14` and `T14`, `M5` and `M6`, `Laptop 6` and `Laptop 7`, `EliteBook 6` and
+  `ProBook 4`), the *model number* (`460` and `465`, `5550` and `5531`), the *model code* (`B5605`
+  and `B5602CBA`: the number names the model, so `TMP416` is Acer's `P416`, and `…000` writes a
+  whole family), a *year* if both have one (−1.5), and *whose platform* it is: Lenovo's `IRU` and
+  HP's `G1i` are Intel's, `AMN` and `G1a` AMD's, an `(Intel)` in the name too, against the
+  product's processor (−2.5).
+- A fact only one side gives is not counted. Every figure that went into a score is kept in the
+  document as `facts`, `left_over`, `missing` and `code`.
+
+**`status`**: an entry that a model-keeping fact rules out (screen size, generation, model word or
+number, code, platform, year: the *hard* facts) is never offered, whatever else fits; of the others
+the best is `matched` when its name is good (at least 1.5, the codes both names have counting) and
+its score at least 3, and it beats the first rival by 1. A rival is an entry that is another model
+(a second review of the same one, a configuration of it, `UX5406` and `UX5406 Core Ultra 9`, are
+not) with a name no more than 1 worse than the best's. A name that is the whole of the entry's, with
+at most a code or a platform missing, is a match without the score (a processor that Notebookcheck
+did not review is no reason). `confidence` is `high` when the entry's whole name is in the product's,
+the score is at least 6, the name 2.5, the lead 2 and no fact disagrees at all. `ambiguous` is a
+close call (the best entries are in `candidates`); `unmatched` has `reason` `no_candidate` (no entry
+of the brand shares a word, as for brands Notebookcheck does not have) or `low_score` (the entries
+that came close are another model: they are kept in `candidates`, and in `review.tsv` when they
+scored 3 or more). The facts choose between names, they do not make one: two 14-inch notebooks with
+the same chip agree on every fact, so a poor name is never a match.
+
+**Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`,
+`notebookcheck_id` (the number in the page's address) or `none`, a note. It always wins, and keeps
+the answer across snapshots. Work through `review.tsv` (ambiguous products and near misses), add
+lines, run again.
+
+**On the 2026-11-29 snapshot** (3,078 products against 4,055 notebooks of the library):
+
+| | products | |
+|---|---|---|
+| matched | 2,056 | 834 high confidence, 1,222 medium |
+| ambiguous | 325 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
+| unmatched | 697 | 36 from brands Notebookcheck does not list (Captiva, Ninkear, Medion, ...); the rest have a near entry that is another generation, size, platform or line |
+
+The 2,056 matched products point at **644 distinct Notebookcheck pages**; the best two candidates of
+the ambiguous products add 174 more (818 together), against 14,502 entries in the library. Apple's
+243 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 586, 318,
+265 and 153 of 964, 377, 483 and 234.
+
+**How far to believe it.** There is no ground truth, so the figures that were *not* used to
+choose the match are the check. On the matched products the screen size agrees for 100%, the weight
+for 98%, the processor for 63% and the graphics for 69%; for random notebooks of the same brand
+they agree for 37%, 33%, 5% and 3%. The 834 high-confidence matches agree on every fact; the medium
+ones differ in processor and graphics (39% and 48% agree) because Notebookcheck reviewed another
+configuration of the same model, and agree on everything a model keeps (screen size 100%, weight
+97%). The unmatched and the products that went from ambiguous to unmatched were read by hand:
+their nearest entries are other generations, sizes or lines (`G2i` and `G1i`, `14"` and `13.3"`,
+`Book 6` and `Book 4`, `M6` and `M5 Pro`, `E14 G8` and `G7`). Not checked by hand: every medium
+match, and the choice between two reviews of one model (the newer is taken).
+
+**What was found by reading the ambiguous and unmatched.** The first version matched 1,540 products
+and left 911 ambiguous; reading them showed what the matcher was missing (equivalent entries counted
+as rivals, platform codes that carry a vendor and a generation, codes that are prefixes of one
+another, an exact name rejected for a soft fact) and, from the other side, what it let through (a
+model number or a code that differs, `Laptop 6` for `Laptop 13`, a poor-name entry with good facts).
+Each is now a rule above with a test; a re-run of the matches that are no longer made was read too.
 
 ## Uploading the data
 

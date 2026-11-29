@@ -49,7 +49,7 @@ def test_the_page_is_saved_as_received_with_its_provenance(site, net, data, caps
     )
     assert meta["downloaded_at"].endswith("Z") and "live_note" not in meta
     assert not list(data.library_dir.glob("*.part"))
-    assert "17753 notebooks listed" in capsys.readouterr().err
+    assert "the page announces 17753 notebooks" in capsys.readouterr().err
     assert site.urls() == [INDEX_URL]  # this page and no other
 
 

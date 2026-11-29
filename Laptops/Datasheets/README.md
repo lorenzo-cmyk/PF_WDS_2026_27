@@ -6,10 +6,12 @@ without new requests. It is the laptop counterpart of the `Datasheets/` subproje
 `gsmarena-datasheets` and reuses its structure and its network code: the SOCKS5 proxy support, the
 polite transport, the Wayback Machine fallback, the standalone proxy checker.
 
-**Where it is now: the first step.** The scraper retrieves one page and nothing else: the Notebook
-Library index, <https://www.notebookcheck.net/Sorting-by-manufacturer.2670.0.html>, the list of
-every notebook with a review by manufacturer and series. What to read from it (and then from each
-notebook's own page) comes next; there are no parsers yet.
+**Where it is now.** The scraper retrieves one page and nothing else: the Notebook Library index,
+<https://www.notebookcheck.net/Sorting-by-manufacturer.2670.0.html>, the list of every device with
+a review by manufacturer and series. A parser turns it into one document per entry
+(`data/parsed/library.jsonl`), and `../Prices/` matches the idealo notebooks to those entries: the
+notebook's own pages are to be downloaded only for what idealo sells (see Prices' README), unlike
+the phone project, which dumped the whole of GSMArena first.
 
 ```
 Datasheets/
@@ -31,13 +33,19 @@ Datasheets/
     proxycheck/            standalone helper (not part of the scraper): keep only the proxies
                            of a list that work end to end, TLS certificate check included
                            (uv run python -m src.proxycheck FILE)
+    parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
+      library.py           the library index -> library.jsonl, validated with library_models.py
+      library_models.py    the Pydantic model of an entry (the JSON Schema comes from it)
+      base_models.py       shared base model and field types
+    schemas.py             writes schema/ from the models (--check: fail if out of date)
+  schema/                  JSON Schemas of every output document (generated)
   tests/                   pytest suite (offline: scripted transports, a fake SOCKS5 server)
   data/                    the snapshot (not in git, see Output)
 ```
 
 Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+),
-started as a module from `Datasheets/`. The scraper and proxycheck use only the standard library
-(the parsers to come will need Pydantic).
+started as a module from `Datasheets/`. The scraper and proxycheck use only the standard library;
+the parsers need Pydantic.
 
 ## Scraper
 
@@ -85,6 +93,39 @@ command exits with status 2.
 | 3 | `--offline` needed a file that is not saved. |
 | 130 | Interrupted (Ctrl-C). Saved files are kept. |
 
+## Parsers
+
+```sh
+uv run python -m src.parsers.library     # the library index -> data/parsed/library.jsonl
+uv run python -m src.schemas --check     # schema/ is up to date?
+```
+
+Offline (they never contact any endpoint). Every document is validated with its Pydantic model
+before anything is written; a field the page does not give is omitted, never null.
+
+**`library.jsonl`** has one document per entry of the index: `id` (the number in the page's
+address, `Name.<id>.0.html`) and `url`, `name`, `manufacturer`, `series` (name, and id and url when
+the heading links anywhere), `category` (as written: `Gaming`, `Office`, `Convertible`,
+`Multimedia`, `Subnotebook`, `Workstation`, `Netbook`, `Handheld / UMPC`, `Desktop`, but also
+`Smartphone`, `Tablet`, `Smartwatch`: the library holds every device that was reviewed), `date`
+(the date under the name), `display_inches`, `gpu`, `cpu` (as written, with the architecture:
+`Raptor Lake-H i7-13620H`), `weight_kg`, `rating_percent`, `reviews`, `ratings`. A value the page
+calls `unknown` is absent. The details line is `date, screen, graphics, processor, weight`, with
+the commas inside parentheses kept (`Mendocino (Zen 2, Ryzen 7020) R3 7320U`); an item that cannot
+be told to be the graphics or the processor is kept in `other`.
+
+On the 2026-11-29 page: **14,502 entries** from 125 manufacturers (3,975 phones, 573 tablets, 5
+watches; 9,920 notebooks and the like), every one a link to a page of its own, no id listed twice,
+no paragraph of the page left unread. About 10,000 of the entries are notebooks, 4,055 of them
+listed from 2022 on. The page's own headline, "17753 notebooks found", is a figure of the whole
+site: **the page lists 14,502 of them**, so `notebooks_found` in the provenance is not the number
+of entries. The date of an entry is when it was listed (a 2018 notebook can show 2026), never
+before the model came out, so the matching uses it only as a lower bound.
+
+Exit status: 0 if all is well, 1 if validation failed (nothing written) or a problem was reported
+(the file is written): the page does not match its sha256, a paragraph links to a page of the site
+and is not an entry, an id is listed twice, an entry has no date.
+
 ## How the scraper works
 
 **Layers.** `cli` builds a `Net` over a `Transport` over an optional `ProxyPool`, and hands it to
@@ -93,7 +134,7 @@ knows the sources (which server, which headers, what a block looks like, what to
 refuses); `discover` decides what to ask for and in which order; `rules`, `checks` and `store`
 are plain functions with no network.
 
-**The page.** The library index is big (about 5.8 MB, 17,753 notebooks on 2026-11-29). It is
+**The page.** The library index is big (about 5.8 MB, 14,502 entries on 2026-11-29). It is
 recognised by its title (*Sorting by manufacturer*) and the *N notebooks found* line it carries;
 the count is kept in the provenance. A block or challenge page ("Just a moment", "Too Many
 Requests", "Access denied", "Attention Required") is small and recognised by its words.
@@ -135,12 +176,13 @@ provenance file just means the page is downloaded again.
 | Path | Contents |
 |---|---|
 | `library/sorting-by-manufacturer.html` | the raw library index, bytes as received (decompressed) |
-| `library/sorting-by-manufacturer.json` | provenance: `source` (`live`/`wayback`), `snapshot` (the capture, for Wayback), `live_note` (why the site was not used), `downloaded_at`, `sha256`, `bytes`, `notebooks_found` |
+| `library/sorting-by-manufacturer.json` | provenance: `source` (`live`/`wayback`), `snapshot` (the capture, for Wayback), `live_note` (why the site was not used), `downloaded_at`, `sha256`, `bytes`, `notebooks_found` (the page's headline figure, not the number of its entries) |
+| `parsed/library.jsonl` | one document per entry of the index (see Parsers) |
 
-The snapshot of 2026-11-29: from the site, 5,800,901 bytes, 17,753 notebooks listed (checked: the
-sha256 matches, the page ends with `</body></html>`). The Wayback fallback was run for real once
+The snapshot of 2026-11-29: from the site, 5,800,901 bytes (checked: the sha256 matches, the page
+ends with `</body></html>`), 14,502 entries under a headline of 17,753. The Wayback fallback was run for real once
 against this page, saving nothing: the newest capture (2026-08-01, zstd) decodes, passes the
-check and lists 17,526 notebooks.
+check and announces 17,526 notebooks.
 
 ## Development
 
@@ -157,4 +199,5 @@ level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
 
 - **No proxy list is kept in this repository**; `--socks5` and `proxycheck` are tested against
   fake proxies only, not against real ones.
-- **No parsers**, and no other page than the library index is fetched.
+- **No other page than the library index is fetched**, and there is no parser for a notebook's own
+  page yet: which pages to download comes from the matching in `../Prices/`.

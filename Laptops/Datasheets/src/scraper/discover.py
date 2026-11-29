@@ -130,7 +130,7 @@ def cmd_discover(net: Net, args) -> None:
     write_meta(meta_file, meta)
     where = f"wayback capture of {meta['snapshot'][:10]}" if meta["source"] == "wayback" else "site"
     logger.info(
-        "saved %s: %d KB from the %s, %s notebooks listed",
+        "saved %s: %d KB from the %s, the page announces %s notebooks",
         page.relative_to(DATA.parent),
         len(data) // 1024,
         where,

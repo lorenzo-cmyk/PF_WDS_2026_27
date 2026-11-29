@@ -32,7 +32,7 @@ def test_a_page_from_the_site(net, data, capsys):
         },
     )
     out = run(net, capsys)
-    assert "saved 2026-11-29 from the site (4 KB, 17753 notebooks listed)" in out
+    assert "saved 2026-11-29 from the site (4 KB, the page announces 17753 notebooks)" in out
     assert "Wayback" not in out
 
 

@@ -22,7 +22,7 @@ def cmd_status(_net: Net, _args) -> None:
     source = meta.get("source", "live")
     origin = f"Wayback capture of {meta['snapshot'][:10]}" if source == "wayback" else "the site"
     logger.info(
-        "library index: saved %s from %s (%d KB, %s notebooks listed), %s",
+        "library index: saved %s from %s (%d KB, the page announces %s notebooks), %s",
         meta.get("downloaded_at", "?")[:10],
         origin,
         meta.get("bytes", 0) // 1024,

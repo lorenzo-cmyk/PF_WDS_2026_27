@@ -1,0 +1,3 @@
+# Matches decided by a person: idealo_id <TAB> notebookcheck_id or "none" <TAB> note.
+# An override always wins over the algorithm (see README, "Matching to Notebookcheck"). Work through
+# data/parsed/<snapshot>/review.tsv and add lines here, then run `uv run python -m src.matching` again.

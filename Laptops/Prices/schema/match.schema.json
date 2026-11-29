@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:idealo-prices:match:1",
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "description": "A Notebookcheck entry that came close.",
+      "properties": {
+        "nbc_id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "pattern": "^https://www\\.notebookcheck\\.net/[^/\\s]+\\.[0-9]+\\.0\\.html$",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "score": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "nbc_id",
+        "url",
+        "name",
+        "score"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "description": "One figure both sides give, and whether they fit.",
+      "properties": {
+        "name": {
+          "enum": [
+            "inches",
+            "cpu",
+            "gpu",
+            "weight",
+            "generation",
+            "year",
+            "model",
+            "number",
+            "code",
+            "vendor"
+          ],
+          "type": "string"
+        },
+        "idealo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "what idealo says"
+        },
+        "notebookcheck": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "what Notebookcheck says"
+        },
+        "agrees": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "idealo",
+        "notebookcheck",
+        "agrees"
+      ],
+      "title": "Fact",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What the matching says about one idealo product.",
+  "properties": {
+    "_schema": {
+      "const": "idealo.match/1",
+      "type": "string"
+    },
+    "snapshot": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "idealo_id": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "name": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "brand": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "matched",
+        "ambiguous",
+        "unmatched"
+      ],
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "algorithm",
+        "override"
+      ],
+      "type": "string"
+    },
+    "nbc_id": {
+      "description": "the entry's number, when matched",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "url": {
+      "description": "the entry's page on Notebookcheck, when matched",
+      "pattern": "^https://www\\.notebookcheck\\.net/[^/\\s]+\\.[0-9]+\\.0\\.html$",
+      "type": "string"
+    },
+    "nbc_name": {
+      "description": "the entry's name in the library",
+      "minLength": 1,
+      "type": "string"
+    },
+    "nbc_date": {
+      "description": "the date the library shows for it",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "confidence": {
+      "description": "high: the entry's whole name is in the product's, the score is high, the next entry is far behind and no fact disagrees",
+      "enum": [
+        "high",
+        "medium"
+      ],
+      "type": "string"
+    },
+    "score": {
+      "description": "of the matched entry, or of the best one",
+      "type": "number"
+    },
+    "name_points": {
+      "description": "the part of the score that is the name",
+      "type": "number"
+    },
+    "margin": {
+      "description": "the score's lead over the first entry with another name",
+      "type": "number"
+    },
+    "left_over": {
+      "description": "model words of the product's name that are not the entry's",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "missing": {
+      "description": "words of the entry's name that the product's name lacks",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "code": {
+      "description": "retail or order codes that both names have",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "facts": {
+      "description": "what was compared with the matched (or best) entry",
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "candidates": {
+      "description": "the other entries that came close, best first",
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "reason": {
+      "description": "unmatched: no entry of the brand shares a word, or none fits",
+      "enum": [
+        "no_candidate",
+        "low_score"
+      ],
+      "type": "string"
+    },
+    "note": {
+      "description": "the override's note",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "_schema",
+    "snapshot",
+    "idealo_id",
+    "name",
+    "brand",
+    "status",
+    "method"
+  ],
+  "title": "idealo.match/1",
+  "type": "object"
+}

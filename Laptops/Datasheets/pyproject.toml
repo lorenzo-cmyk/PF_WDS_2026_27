@@ -1,11 +1,11 @@
 [project]
 name = "notebookcheck-datasheets"
 version = "0.1.0"
-description = "Local snapshot of the Notebookcheck pages: a scraper with SOCKS5 proxies and a Wayback Machine fallback, and a proxy checker"
+description = "Local snapshot of the Notebookcheck pages: a scraper with SOCKS5 proxies and a Wayback Machine fallback, a proxy checker, and offline parsers"
 readme = "README.md"
 requires-python = ">=3.10"
-# The scraper and proxycheck use the standard library only; the parsers (to come) need pydantic.
-dependencies = []
+# The scraper and proxycheck use the standard library only; the parsers need pydantic.
+dependencies = ["pydantic>=2.14,<3"]
 
 [dependency-groups]
 dev = [

@@ -1,5 +1,6 @@
 """
-Writes every JSON Schema in schema/ from the Pydantic models (parsers/models.py).
+Writes every JSON Schema in schema/ from the Pydantic models (parsers/models.py,
+matching/models.py).
 
     uv run python -m src.schemas            # write schema/*.schema.json
     uv run python -m src.schemas --check    # fail if schema/ is out of date
@@ -14,6 +15,7 @@ from pydantic.json_schema import GenerateJsonSchema
 
 from .common.base_models import Model
 from .common.paths import ROOT
+from .matching.models import DOCUMENTS as MATCH_DOCUMENTS
 from .parsers.models import DOCUMENTS
 
 SCHEMA_DIR = ROOT / "schema"
@@ -54,7 +56,7 @@ def schema_files() -> dict[Path, str]:
         SCHEMA_DIR
         / f"{file}.schema.json": json.dumps(json_schema(model), indent=2, ensure_ascii=False)
         + "\n"
-        for file, model in DOCUMENTS.values()
+        for file, model in (*DOCUMENTS.values(), *MATCH_DOCUMENTS.values())
     }
 
 
