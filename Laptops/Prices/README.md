@@ -181,12 +181,13 @@ the same chip agree on every fact, so a poor name is never a match.
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`,
 `notebookcheck_id` (the number in the page's address) or `none`, a note. It always wins, and keeps
 the answer across snapshots. Work through `review.tsv` (ambiguous products and near misses), add
-lines, run again. The nine in the file are the 2026-11-29 review: the `ThinkBook Plus G6 Rollable`
+lines, run again. The sixteen in the file are the 2026-11-29 review: the `ThinkBook Plus G6 Rollable`
 (its screen is 14" folded, 16.7" unrolled) and the `Yoga 7 14` of code 83JQ (Notebookcheck's
 `Yoga 7 2-in-1 14ILL10`, with the same chip, graphics and weight) are the same notebooks under a
 name or a screen size the matcher cannot read; a `Legion 7 Pro 16` (83F5) is another configuration
 of the reviewed `Legion Pro 7 16IAX10H`; two `ThinkBook 14 2-in-1 G6` are not the clamshell they
-were matched to, and Notebookcheck has no page for them. A screen of the library under 9" that is
+were matched to, and Notebookcheck has no page for them; seven `Surface Laptop 6 13.5` have none
+either (it has the later `Surface Laptop 13`). A screen of the library under 9" that is
 not a handheld is a typing error of the page (`HP EliteBook 865 G11` is 1.0") and is not used.
 
 **On the 2026-11-29 snapshot** (3,078 products against 4,055 notebooks of the library):
@@ -194,11 +195,12 @@ not a handheld is a typing error of the page (`HP EliteBook 865 G11` is 1.0") an
 | | products | |
 |---|---|---|
 | matched | 2,082 | 835 high confidence, 1,240 medium, 7 decided by a person |
-| ambiguous | 300 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
-| unmatched | 696 | 36 from brands Notebookcheck does not list (Captiva, Ninkear, Medion, ...); the rest have a near entry that is another generation, size, platform or line |
+| ambiguous | 293 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
+| unmatched | 703 | 36 from brands Notebookcheck does not list (Captiva, Ninkear, Medion, ...); the rest have a near entry that is another generation, size, platform or line |
 
 The 2,082 matched products point at **653 distinct Notebookcheck pages**; the best two candidates of
-the ambiguous products add 160 more (813 together), against 14,502 entries in the library. Apple's
+the ambiguous products add 112 more (765 together; only candidates that scored 3 or more, and the
+alternatives offered are the entries that are another model before a second review of the best), against 14,502 entries in the library. Apple's
 243 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 613, 318,
 267 and 149 of 964, 377, 483 and 234.
 
@@ -220,7 +222,7 @@ another, an exact name rejected for a soft fact) and, from the other side, what 
 model number or a code that differs, `Laptop 6` for `Laptop 13`, a poor-name entry with good facts).
 Each is now a rule above with a test; a re-run of the matches that are no longer made was read too.
 
-**Final review of the unmatched** (before the datasheets are downloaded). All 696 were grouped by
+**Final review of the unmatched** (before the datasheets are downloaded). All of the then 696 were grouped by
 family and read, and the ones whose name fits an entry but a fact rules it out were listed with the
 fact. Almost all are what they look like: 2025-26 generations that Notebookcheck has not reviewed
 (ThinkPad L14/L16/T16/P16s Gen 5-7, `EliteBook 8 G2i`, `ProBook 4 G1a 16` when only the 14 is there,

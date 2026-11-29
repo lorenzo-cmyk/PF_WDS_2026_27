@@ -152,7 +152,15 @@ def test_pages_counts_the_distinct_entries():
     docs = [
         {"status": "matched", "nbc_id": 1},
         {"status": "matched", "nbc_id": 1},
-        {"status": "ambiguous", "candidates": [{"nbc_id": 1}, {"nbc_id": 2}, {"nbc_id": 3}]},
-        {"status": "unmatched", "candidates": [{"nbc_id": 9}]},
+        {
+            "status": "ambiguous",
+            "candidates": [
+                {"nbc_id": 1, "score": 5.0},
+                {"nbc_id": 2, "score": 4.0},
+                {"nbc_id": 3, "score": 3.5},
+            ],
+        },
+        {"status": "ambiguous", "candidates": [{"nbc_id": 4, "score": 2.8}]},  # too far off
+        {"status": "unmatched", "candidates": [{"nbc_id": 9, "score": 4.0}]},
     ]
     assert cli.pages(docs) == ({1}, {2})  # the best two of an ambiguous product, not yet matched

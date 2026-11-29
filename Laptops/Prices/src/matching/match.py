@@ -178,4 +178,7 @@ class Matcher:
             return Decision(
                 "matched", best, others[: KEPT - 1], margin, "high" if high else "medium"
             )
-        return Decision("ambiguous", best, others[: KEPT - 1], margin, None)
+        # what is offered besides the best are the entries that are another model, then the rest:
+        # a second review of the best is no alternative, and the pages to download come from here
+        alternatives = rivals + [c for c in others if c not in rivals]
+        return Decision("ambiguous", best, alternatives[: KEPT - 1], margin, None)

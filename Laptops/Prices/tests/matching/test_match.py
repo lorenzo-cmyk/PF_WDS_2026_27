@@ -54,6 +54,15 @@ def test_two_different_models_close_together_are_ambiguous():
     assert len(decision.others) >= 1 and decision.confidence is None
 
 
+def test_an_ambiguous_product_is_offered_the_other_model_before_a_copy_of_the_best():
+    first = notebook(1, "Lenovo ThinkPad E14 G6 IAX")
+    copy = notebook(3, "Lenovo ThinkPad E14 G6 IAX, i5")  # a second review of the first
+    other = notebook(2, "Lenovo ThinkPad E14 G6 IML")
+    decision = decide(product(name="Lenovo ThinkPad E14 G6"), first, copy, other)
+    assert decision.status == "ambiguous"
+    assert decision.others[0].notebook.nbc_id == 2  # the one a person has to choose it from
+
+
 def test_a_good_score_with_a_poor_name_is_not_a_match():
     """The facts choose between names; they do not make one: every fact of a Legion agrees with a
     Yoga (screen, processor, weight), and the name has a word that is the other's."""

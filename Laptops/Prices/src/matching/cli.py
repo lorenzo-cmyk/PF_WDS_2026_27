@@ -48,7 +48,8 @@ logger = logging.getLogger(__name__)
 
 OVERRIDES_FILE = ROOT / "overrides.tsv"
 SCHEMA = "idealo.match/1"
-REVIEW_FROM = 3.0  # an unmatched product is reviewed when its best entry scored at least this
+REVIEW_FROM = 3.0  # an unmatched product is reviewed, and an ambiguous one is downloaded, when its
+# entry scored at least this
 
 
 def match_doc(snapshot: str, product: dict, decision: Decision) -> dict:
@@ -183,10 +184,15 @@ def write(docs: list[dict], review: list[str], directory: Path, csv_text: str = 
 
 def pages(docs: list[dict]) -> tuple[set[int], set[int]]:
     """The Notebookcheck pages the matches point at: (those of matched products, and those of
-    the best candidates of ambiguous ones that are not among the first)."""
+    the best two candidates of ambiguous ones, when they scored at least REVIEW_FROM, that are
+    not among the first)."""
     matched = {d["nbc_id"] for d in docs if d["status"] == "matched"}
     close = {
-        c["nbc_id"] for d in docs if d["status"] == "ambiguous" for c in d.get("candidates", [])[:2]
+        c["nbc_id"]
+        for d in docs
+        if d["status"] == "ambiguous"
+        for c in d.get("candidates", [])[:2]
+        if c["score"] >= REVIEW_FROM
     }
     return matched, close - matched
 
