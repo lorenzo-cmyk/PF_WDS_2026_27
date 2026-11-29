@@ -129,3 +129,20 @@ def test_the_bare_llm_samples_like_the_assistant(matcher):
     iface = llm_arms.LLMInterface(TestModel(), "m", reader(matcher, {"phones": []}), TODAY)
     assert iface.agent.model_settings == {"temperature": TEMPERATURE}
     assert llm_arms.LLMInterface("test", "m", reader(matcher, {"phones": []}), TODAY).agent.model_settings is None
+
+
+def test_the_context_arm_holds_the_catalogue_and_the_bare_prompts_shared_sections(small):
+    from phonefinder.agent import SYSTEM_PROMPT
+
+    table = llm_arms.catalogue_table(catalogue(small))
+    assert '- Acme b (2025): 6.5", 180 g, 5,000 mAh, 120 Hz, 33 W wired, 5G, NFC. Prices: €200' in table
+    text = llm_arms.context_instructions(TODAY, table)
+    assert "Today is 2026-11-23." in text and "## The catalogue" in text and table in text
+    assert "no tools and no live data: everything you say about a phone comes from what you know" not in text
+    assert llm_arms.drift(SYSTEM_PROMPT, text) == []  # the same instructions as the bare arm's, but for what it knows
+    model, seen = scripted("Hello.")
+    iface = llm_arms.LLMInterface(
+        model, "m", reader(K and names.Matcher([], {}), {"phones": []}), TODAY, kind="context", instructions=text
+    )
+    asyncio.run(iface.step("Hi"))
+    assert iface.name == "context:m" and "## The catalogue" in seen[0].instructions

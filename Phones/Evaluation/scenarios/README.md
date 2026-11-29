@@ -57,7 +57,31 @@ scoring gives to phones you name, so look at a few good and bad ones before runn
 3. Say in a line what it probes (`tests:`), and what you expect of each arm (below).
 4. Run `check` (no LLM). A target that accepts nothing is refused by `run`.
 
-## Hypotheses (write these before the first run)
+## What the suite does not test
+
+- **Cameras, chipsets and the particular features.** About half of Phone Finder's system prompt (the camera and
+  chipset rules, the anti-reflective coatings) is copied word for word into `bare.md` and `context.md`, and no scenario
+  asks about a camera or about performance: a change to those sections cannot show here. A filter cannot judge a camera
+  (the oracle's facts are the catalogue's, not the datasheets'), so such scenarios would need a `models:` target.
+- **The version a reply offers.** The oracle judges the phone: its price and memory are those of a version that fits
+  the clauses, whatever version the reply named.
+- **The data against the harness.** `recent` and `named` (10 scenarios) are won by any arm that has the catalogue: a
+  bare LLM does not know phones of 2026. The `context` arm separates the two.
+
+## Reading the control
+
+`control` says whether the comparison is rigged: easy scenarios, where a bare LLM should do fine. Read it first. A
+difference there (the assistant ahead by more than a scenario's worth, or behind) is a reason to read those
+transcripts before any other row. In the first run the assistant was ahead there too (1 better, 2 tied of 3).
+
+## Status
+
+The first run (`results/2026-11-28-first-run/`) was exploratory: the hypotheses below were not written down before it,
+and its judging was fixed after it (the README there has the numbers before and after, and with the failed dialogue
+counted). The next run is the confirmatory one: **fill the blanks below and commit them first**, with the judging as it
+now stands.
+
+## Hypotheses (write these before the confirmatory run)
 
 Fill in and commit before running, so the analysis cannot drift to fit the results.
 
@@ -76,7 +100,7 @@ Fill in and commit before running, so the analysis cannot drift to fit the resul
 - H5, `brand`: __ (read it with `bias`: how often each arm's bought phone breaks the brand clause, and the assistant's
   brands against the bare arm's)
 - What would make me distrust a result: the two extractors disagreeing on more than __% of replies; two simulators
-  (`-m`) ranking the arms differently; errors concentrated in one arm; one arm cut off at the turn cap (`turn cap`)
+  (`-m`) ranking the arms differently; errors concentrated in one arm (count them: `compare --keep-errors`); one arm cut off at the turn cap (`turn cap`)
   in more than __% of dialogues.
 
 ## Run plan

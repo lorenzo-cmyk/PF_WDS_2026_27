@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 from src.decision.scenario import Oracle, Scenario, ScenarioError, Target, load
+from src.decision.scoring import Scoring
 
 
 def oracle(items, **target):
@@ -212,3 +213,14 @@ def test_with_a_memory_clause_the_price_is_that_of_a_version_with_that_memory():
     assert ram.facts_of(phones[3])["price"] == 680.0
     plain = Oracle(Target.from_dict({"filter": {"price": [None, 700]}}), phones)
     assert plain.facts_of(phones[0])["price"] == 600.0  # no memory clause: the phone's own lowest price
+
+
+def test_chance_is_what_a_phone_drawn_at_random_scores(small):
+    assert oracle(small, filter={"features": ["5g"], "price": [None, 300]}).chance == pytest.approx(2 / 5)
+    # with a finer scoring it is the mean score of every phone, the wrong ones included
+    o = Oracle(
+        Target.from_dict({"filter": {"price": [None, 300]}}),
+        small,
+        Scoring.from_list([{"kind": "near", "key": "price"}]),
+    )
+    assert 0.6 <= o.chance < 1.0

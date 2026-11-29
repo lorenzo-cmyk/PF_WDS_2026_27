@@ -224,6 +224,7 @@ class Oracle:
         self.accepted = sorted((self.by_slug[s] for s in chosen), key=slug)
         self.rank = self._ranking()
         self._spans: dict[str, tuple[float, float]] = {}
+        self._chance: float | None = None
         try:
             self.scoring.check(self)
         except ScoringError as e:
@@ -316,6 +317,15 @@ class Oracle:
         if s is None or s not in self.by_slug:
             return 0.0, {}
         return self.scoring.evaluate(self, self.by_slug[s])
+
+    @property
+    def chance(self) -> float:
+        """What a phone drawn at random from the whole catalogue scores: the floor an interface has to beat, which
+        differs a lot between scenarios (a few right phones among hundreds, or dozens)."""
+        if self._chance is None:
+            scores = [self.scoring.evaluate(self, it)[0] for it in self.by_slug.values()]
+            self._chance = sum(scores) / len(scores) if scores else 0.0
+        return self._chance
 
     def judge(self, s: str | None) -> Outcome:
         out = Outcome(slug=s, size=len(self.accepted))

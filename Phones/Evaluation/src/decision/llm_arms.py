@@ -47,6 +47,56 @@ def bare_instructions(today: dt.date) -> str:
     return BARE.replace("{today}", today.isoformat())
 
 
+CONTEXT = (Path(__file__).parent / "prompts" / "context.md").read_text(encoding="utf-8")
+SWITCH_NAMES = {"5g": "5G", "nfc": "NFC", "esim": "eSIM", "wireless": "wireless charging", "jack": "3.5 mm jack",
+                "card": "microSD", "ip68": "IP68", "oled": "OLED"}  # fmt: skip
+
+
+def catalogue_table(cat) -> str:
+    """The whole catalogue as the context arm reads it: a line per phone with the facts the oracle judges by (the
+    same ones the assistant's `phones` table holds, not the full datasheets), the switches it has and each version's
+    price on idealo.it (the assistant's `skus` table; its Amazon.it extra is left out, the bare arm is told idealo
+    too). Only what is known is written."""
+    lines = []
+    for ph in sorted(cat.phones, key=lambda p: p.rec["name"]):
+        f = ph.facts
+        bits = [
+            f"{f['screen']:g}\"" if f.get("screen") else None,
+            f"{f['weight']:g} g" if f.get("weight") else None,
+            f"{f['battery']:,} mAh" if f.get("battery") else None,
+            f"{f['refresh']} Hz" if f.get("refresh") else None,
+            f"{f['charging']:g} W wired" if f.get("charging") else None,
+            f"chip {f['vendor']}" if f.get("vendor") else None,
+            ", ".join(name for key, name in SWITCH_NAMES.items() if f.get(key)) or None,
+        ]
+        versions: dict[str, float] = {}
+        for sku in getattr(ph.price, "skus", ()) or ():
+            if sku.memory:
+                ram, sto = sku.memory
+                label = (f"{ram:g}/" if ram else "") + (f"{sto / 1024:g} TB" if sto >= 1024 else f"{sto:g} GB")
+            else:
+                continue  # idealo's listing of the model as a whole: its price is the phone's own, below
+            versions[label] = min(sku.amount, versions.get(label, sku.amount))
+        price = "; ".join(f"{label} €{amount:.0f}" for label, amount in versions.items())
+        price = price or (f"€{f['price']:.0f}" if f.get("price") else "no price")
+        lines.append(f"- {ph.rec['name']} ({f.get('year')}): {', '.join(b for b in bits if b)}. Prices: {price}")
+    return "\n".join(lines)
+
+
+def context_instructions(today: dt.date, table: str) -> str:
+    """The bare LLM's instructions with what it knows swapped for the whole catalogue: what the comparison with the
+    assistant then leaves is the tools, the components and the way of asking, not who has the facts."""
+    head, rest = BARE.split("## What you know", 1)
+    tail = rest.split("## How to work", 1)[1]
+    text = head + CONTEXT + "## The catalogue\n\n" + table + "\n\n## How to work" + tail
+    return text.replace("{today}", today.isoformat())
+
+
+def context_version() -> str:
+    """A hash of what the context arm adds to the bare instructions (the catalogue itself is the snapshot's)."""
+    return hashlib.sha256(CONTEXT.encode()).hexdigest()[:12]
+
+
 def bare_version() -> str:
     """A hash of the bare LLM's instructions: records of different versions are not comparable."""
     return hashlib.sha256(BARE.encode()).hexdigest()[:12]
@@ -131,13 +181,23 @@ class MentionReader:
 
 
 class LLMInterface:
-    def __init__(self, model: Model | str, model_name: str, reader: MentionReader, today: dt.date):
-        self.name = f"bare:{model_name}"
+    def __init__(
+        self,
+        model: Model | str,
+        model_name: str,
+        reader: MentionReader,
+        today: dt.date,
+        *,
+        kind: str = "bare",
+        instructions: str | None = None,
+    ):
+        """`kind` is the arm's (`bare`, or `context`: the same LLM with the catalogue in its `instructions`)."""
+        self.name = f"{kind}:{model_name}"
         self.reader = reader
         # the same sampling as Phone Finder's assistant: temperature 0 unless the model takes none
         self.agent = Agent(
             model,
-            instructions=bare_instructions(today),
+            instructions=instructions if instructions is not None else bare_instructions(today),
             model_settings=sampling_settings(model) if not isinstance(model, str) else None,
         )
         self.history: list[ModelMessage] = []

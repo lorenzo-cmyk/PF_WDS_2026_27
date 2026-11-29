@@ -87,7 +87,8 @@ def test_arm_spec_and_name():
     assert cli.arm_spec("bare:openrouter@x/y") == ("bare", "x/y")  # OpenRouter is the default: it is not spelled
     assert cli.arm_spec("bare:openai/gpt-x") == ("bare", "openai/gpt-x")
     assert cli.arm_spec("anthropic/claude-haiku-5.5") == ("assistant", "anthropic/claude-haiku-5.5")
-    assert cli.arm_spec("bare:") == ("assistant", "bare:") and cli.arm_spec("context:m") == ("assistant", "context:m")
+    assert cli.arm_spec("bare:") == ("assistant", "bare:") and cli.arm_spec("other:m") == ("assistant", "other:m")
+    assert cli.arm_spec("context:alibaba@qwen-plus") == ("context", "alibaba@qwen-plus")
     assert cli.arm_name("m") == "assistant:m" and cli.arm_name("bare:m") == "bare:m"
 
 
@@ -162,6 +163,25 @@ def test_repeats_and_resume_refuse_another_harness(setup, tmp_path, capsys, monk
     cli.main(run_args(path, out, "-a", "good", "--resume", "--force-code", "--only", "the-one"))
 
 
+def test_resume_refuses_other_settings_and_edited_scenarios_before_touching_the_file(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good", "--only", "the-one"))
+    before = out.read_text()
+    with pytest.raises(SystemExit, match="max_turns"):
+        cli.main(run_args(path, out, "-a", "good", "--only", "the-one", "--resume", "--max-turns", "3"))
+    with pytest.raises(SystemExit, match="extractor"):
+        cli.main(["run", "-s", str(path), "-m", "sim", "--extractor", "ext", "-o", str(out), "-a", "good", "--resume"])
+    path.write_text(SCENARIOS.replace("You want the Acme p05.", "You want the Acme p06."), encoding="utf-8")
+    with pytest.raises(SystemExit, match="other versions of the-one"):
+        cli.main(run_args(path, out, "-a", "good", "--resume"))
+    assert out.read_text() == before and not out.with_suffix(".retried.jsonl").exists()  # nothing was touched
+    cli.main(run_args(path, out, "-a", "good", "--resume", "--force-code"))  # its owner knows better
+    assert len(out.read_text().splitlines()) == 2
+
+
 def test_run_refuses_a_target_that_accepts_nothing(setup, tmp_path, monkeypatch):
     path, _ = setup
     path.write_text("- {id: none, persona: p, target: {filter: {price: [null, 5]}}}", encoding="utf-8")
@@ -219,6 +239,20 @@ def test_compare(tmp_path, capsys):
     cli.main(["compare", str(f), "--keep-errors"])
     cli.main(["compare", str(f), "--by-tests"])
     assert "tests: -" in capsys.readouterr().out
+
+
+def test_compare_counts_the_first_attempt_of_a_dialogue_that_was_run_again(tmp_path, capsys):
+    main = write(tmp_path, [rec("assistant:m", "a", True), rec("bare:m", "a", True)], "main.jsonl")
+    failure = rec("assistant:m", "a", False, end="error", violations=["no_choice"])
+    retried = write(tmp_path, [failure], "main.retried.jsonl")
+    cli.main(["compare", str(main), str(retried)])
+    cap = capsys.readouterr()
+    assert "assistant:m" in cap.err and "--keep-errors counts them" in cap.err and "+0.00" in cap.out
+    cli.main(["compare", str(main), str(retried), "--keep-errors"])  # the rerun does not replace the failure
+    assert "-1.00" in capsys.readouterr().out
+    assert [
+        r["end"] for r in cli.first_attempts([rec("a", "s", True), failure | {"arm": "a", "scenario": "s"}] * 2)
+    ] == ["error"]
 
 
 def test_compare_keeps_simulators_apart_and_refuses_mixed_harnesses(tmp_path, capsys):
@@ -326,7 +360,7 @@ def test_an_unavailable_phone_is_a_wrong_choice_not_a_missing_one(setup, tmp_pat
     assert r["unavailable"] == ["Nokia 3210"] and r["shown"] == ["p05"] and r["shown_right"]
     table = capsys.readouterr().out
     row = [line for line in table.splitlines() if line.startswith("| bare:m")][0].split("|")
-    assert "unavailable" in table and row[7].strip().startswith("100%")  # the unavailable column
+    assert "unavailable" in table and row[8].strip().startswith("100%")  # the unavailable column
 
 
 def test_the_record_says_what_was_asked_and_where_it_ran(setup, tmp_path, monkeypatch):
@@ -437,15 +471,34 @@ def test_rescore_judges_saved_dialogues_again(setup, tmp_path, capsys, monkeypat
     (same,) = map(json.loads, again.read_text().splitlines())
     assert same["score"] == 0.0 and same["turns"] == before["turns"] and same["messages"] == before["messages"]
     # by another oracle: any phone up to 200 euros is right now, and the old transcript is judged by it
+    persona = (
+        json.dumps(before["scenario_def"]["persona"]) + f", opening: {json.dumps(before['scenario_def']['opening'])}"
+    )
     path.write_text(
-        "- {id: cheap, tests: money, persona: A student., target: {filter: {price: [null, 200]}}}", encoding="utf-8"
+        f"- {{id: cheap, tests: money, persona: {persona}, target: {{filter: {{price: [null, 200]}}}}}}",
+        encoding="utf-8",
     )
     capsys.readouterr()
     cli.main(["rescore", str(out), "-s", str(path), "-o", str(again)])
     (new,) = map(json.loads, again.read_text().splitlines())
     assert new["correct"] and new["score"] == 1.0 and new["tests"] == "money" and new["choice"] == "p05"
     assert new["scenario_def"]["target"] == {"filter": {"price": [None, 200]}}
-    assert "1 dialogues judged again" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "1 dialogues judged again" in said
+    # what rescoring changed is said arm by arm: a fix that moves only one arm is a finding in itself
+    assert "assistant:good: 0 of 1 bought phones placed differently, 1 scores changed" in said
+    # a file whose persona is not the one the user played: refused, since its oracle judges by what it did not know
+    path.write_text(
+        "- {id: cheap, tests: money, persona: Somebody else., opening: null, target: {filter: {price: [null, 200]}}}",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="another persona"):
+        cli.main(["rescore", str(out), "-s", str(path), "-o", str(again)])
+    cli.main(["rescore", str(out), "-s", str(path), "--changed-ok", "-o", str(again)])
+    path.write_text(
+        f"- {{id: cheap, tests: money, persona: {persona}, target: {{filter: {{price: [null, 200]}}}}}}",
+        encoding="utf-8",
+    )
     # with --only, the records of the other scenarios are left out, not refused for having no scenario in the file
     mixed = tmp_path / "mixed.jsonl"
     mixed.write_text(out.read_text() + json.dumps({**before, "scenario": "gone"}) + "\n", encoding="utf-8")
@@ -568,3 +621,21 @@ def test_rematch_places_a_version_name_on_its_phone(big):
     assert out["offered"][1]["slug"] == "p05" and out["shown"] == ["p05", "p01"]
     assert [(x["slug"], x["first"]) for x in out["recommended"]] == [("p05", True), ("p01", True), ("p05", False)]
     assert r["pick"] is None and r["offered"][1]["slug"] is None  # the record itself is left alone
+
+
+def test_the_context_arm_is_the_bare_llm_with_the_catalogue(setup, tmp_path, capsys, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, ["Acme p05"])
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "context:m,bare:m", "--only", "the-one", "--dry-run"))
+    assert "arm context:m: plain LLM with the whole catalogue in its instructions" in capsys.readouterr().out
+    cli.main(run_args(path, out, "-a", "context:m,bare:m", "--only", "the-one"))
+    by_arm = {r["arm"]: r for r in map(json.loads, out.read_text().splitlines())}
+    assert by_arm["context:m"]["kind"] == "context" and by_arm["context:m"]["context"] == llm_arms.context_version()
+    assert "context" not in by_arm["bare:m"] and by_arm["context:m"]["bare"] == by_arm["bare:m"]["bare"]
+    # the two kinds of plain LLM are compared only when asked for
+    cli.main(["compare", str(out), "--pair", "context:m=bare:m"])
+    assert "| context:m" in capsys.readouterr().out
+    rows = [rec("context:m", "a", True, context="c1"), rec("context:m", "b", True, context="c2")]
+    with pytest.raises(SystemExit, match="context arms ran on different instructions"):
+        cli.main(["compare", str(write(tmp_path, rows, "c.jsonl"))])

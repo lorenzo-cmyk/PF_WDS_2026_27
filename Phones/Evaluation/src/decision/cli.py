@@ -15,8 +15,10 @@ import asyncio
 import datetime as dt
 import json
 import sys
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
+from typing import Sequence
 
 from . import dialogue, models, report, simuser
 from .scenario import Oracle, Scenario, ScenarioError, load as load_scenarios, slug
@@ -27,7 +29,7 @@ SCENARIOS = ROOT / "scenarios" / "scenarios.yaml"
 SIMULATOR = "anthropic/claude-opus-5.5"  # the simulated user's model by default (OpenRouter id)
 # Read every reply for the phones it names: the first model's list counts, the others check it.
 MENTION_EXTRACTORS = "anthropic/claude-sonnet-5.5,anthropic/claude-opus-5.5"
-KINDS = ("assistant", "bare")  # with Phone Finder's harness, and without
+KINDS = ("assistant", "bare", "context")  # with Phone Finder's harness; without; without but with the catalogue
 
 
 def git_version() -> str | None:
@@ -176,14 +178,42 @@ def _write_records(path: Path, records: list[dict]) -> None:
         f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in records)
 
 
+SAME_ON_RESUME = ("max_turns", "extractor")  # run options that change what a dialogue is: a resumed file keeps them
+
+
+def changed_scenarios(defs: dict[str, dict | None], scenarios: Sequence[Scenario]) -> list[str]:
+    """The scenarios whose definition is not the one the records of `defs` (by scenario id) were played with: a
+    persona, opening, style, target or score edited since."""
+
+    def canon(d) -> str:
+        return json.dumps(d, sort_keys=True, default=str)
+
+    return sorted(
+        s.id
+        for s in scenarios
+        if s.id in defs and defs[s.id] is not None and canon(defs[s.id]) != canon(s.definition())
+    )
+
+
 class Recorder:
     """Writes each record the moment it is done, so a run cut short keeps what it finished, and says so on stderr.
 
     With `resume`, an existing file is kept: `skip` holds the keys of the records that succeeded, for the command to
     skip, and the records that failed move to `<name>.retried.jsonl` (what they cost stays on record) so they run
-    again. The sidecar `.meta.json` lists every start."""
+    again. The sidecar `.meta.json` lists every start. A file is resumed only by the same harness, the same
+    `--max-turns` and readers of replies, and scenarios that are as they were (`force` resumes anyway); nothing is
+    touched before that is checked."""
 
-    def __init__(self, path: Path, args, harness: dict, *, resume: bool = False, force: bool = False):
+    def __init__(
+        self,
+        path: Path,
+        args,
+        harness: dict,
+        *,
+        resume: bool = False,
+        force: bool = False,
+        scenarios: Sequence[Scenario] = (),
+    ):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path, self.total, self.done = path, 0, 0
         self.skip: set = set()
@@ -199,23 +229,41 @@ class Recorder:
             kept, retried = [], []
             for r in read_records([path]):
                 (retried if failed(r) else kept).append(r)
+            meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+            if not force:
+                self._refuse_other_run(path, meta, start, harness, kept, scenarios)
             if retried:
                 with open(path.with_suffix(".retried.jsonl"), "a", encoding="utf-8") as f:
                     f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in retried)
             _write_records(path, kept)
             self.skip = {(r["arm"], r["simulator"], r["scenario"], r.get("repeat", 0)) for r in kept}
-            meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-            if meta.get("harness") and meta["harness"] != harness and not force:
-                raise SystemExit(
-                    f"{path} was started with another harness {meta['harness']}, this one is {harness}: "
-                    "start a new file (or --force-code to resume anyway)"
-                )
             meta.setdefault("resumed", []).append({**start, "kept": len(kept), "retried": len(retried)})
             print(f"resuming {path}: {len(kept)} kept, {len(retried)} failed ones to run again", file=sys.stderr)
         else:
             path.write_text("", encoding="utf-8")
             meta = start
         meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    @staticmethod
+    def _refuse_other_run(path: Path, meta: dict, start: dict, harness: dict, kept: list[dict], scenarios) -> None:
+        if meta.get("harness") and meta["harness"] != harness:
+            raise SystemExit(
+                f"{path} was started with another harness {meta['harness']}, this one is {harness}: "
+                "start a new file (or --force-code to resume anyway)"
+            )
+        for key in SAME_ON_RESUME:
+            was, now = (meta.get("args") or {}).get(key), start["args"].get(key)
+            if was is not None and was != now:
+                raise SystemExit(
+                    f"{path} was started with {key} = {was}, this run has {now}: dialogues of two kinds in one "
+                    "file are not comparable (start a new file, or --force-code to resume anyway)"
+                )
+        changed = changed_scenarios({r["scenario"]: r.get("scenario_def") for r in kept}, scenarios)
+        if changed:
+            raise SystemExit(
+                f"{path} holds dialogues played with other versions of {', '.join(changed)} (persona, opening, "
+                "style, target or score edited since): start a new file, or --force-code to resume anyway"
+            )
 
     def add(self, record: dict, label: str) -> dict:
         with open(self.path, "a", encoding="utf-8") as f:
@@ -255,6 +303,7 @@ def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[st
         outcome["choice"], outcome["violations"] = unavailable, ["unavailable"]
     shown_best = o.choose(shown)
     return outcome | {
+        "chance": round(o.chance, 4),
         "ranked": bool(o.target.best_by),
         "shown_right": any(o.judge(s).correct for s in shown),
         "shown_best": shown_best,
@@ -298,7 +347,7 @@ def check_bare_prompt(a, arms: list[str]) -> None:
 
     from .llm_arms import drift
 
-    if a.force_code or not any(arm_spec(s)[0] == "bare" for s in arms):
+    if a.force_code or not any(arm_spec(s)[0] in ("bare", "context") for s in arms):
         return
     stale = drift(SYSTEM_PROMPT)
     if stale:
@@ -348,6 +397,13 @@ def projection(a, arms: list[str], scenarios: list[Scenario], pilot: list[dict])
     return "\n".join([head, *lines, *(f"  note: {n}" for n in notes)])
 
 
+KIND_WORDS = {
+    "assistant": "Phone Finder harness",
+    "bare": "plain LLM",
+    "context": "plain LLM with the whole catalogue in its instructions",
+}
+
+
 def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     """What `run` is about to do, in words: the dialogues, and which provider serves each model."""
 
@@ -361,9 +417,7 @@ def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     ]
     for spec in arms:
         kind, model = arm_spec(spec)
-        rows.append(
-            f"  arm {arm_name(spec)}: {'Phone Finder harness' if kind == 'assistant' else 'plain LLM'}, {where(model)}"
-        )
+        rows.append(f"  arm {arm_name(spec)}: {KIND_WORDS[kind]}, {where(model)}")
     rows.append(f"  simulated user: {where(a.simulator)}")
     rows.append(f"  readers of replies: {'; '.join(where(m) for m in a.extractor)}")
     rows.append(f"  both arms are told today is {today.isoformat()}")
@@ -372,6 +426,7 @@ def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
 
 
 def cmd_run(a) -> None:
+    from . import llm_arms
     from .assistant_arm import AssistantInterface
     from .llm_arms import LLMInterface, MentionReader
 
@@ -398,7 +453,7 @@ def cmd_run(a) -> None:
     matcher = load_matcher(cat, meta)  # every arm's replies are read for the phones they recommend
     gate = asyncio.Semaphore(a.jobs)
     harness = code_id() | {"today": today.isoformat()}  # in every record; a resumed run must keep the same date
-    rec = Recorder(a.out, a, harness, resume=a.resume, force=a.force_code)
+    rec = Recorder(a.out, a, harness, resume=a.resume, force=a.force_code, scenarios=scenarios)
     # Repeat by repeat, scenario by scenario, every arm of a scenario together: a run cut short (no credit left) still
     # holds whole pairs, and `--resume` goes on from there.
     todo = [
@@ -415,6 +470,10 @@ def cmd_run(a) -> None:
         reader = MentionReader(matcher, *(make_model(m) for m in a.extractor))
         if kind == "assistant":
             return AssistantInterface(store, make_model(model_name), model_name, reader, today=today)
+        if kind == "context":
+            table = llm_arms.catalogue_table(cat)
+            instructions = llm_arms.context_instructions(today, table)
+            return LLMInterface(make_model(model_name), model_name, reader, today, kind=kind, instructions=instructions)
         return LLMInterface(make_model(model_name), model_name, reader, today)
 
     async def one(spec, sc, n):
@@ -436,6 +495,7 @@ def cmd_run(a) -> None:
                 "catalogue": {k: meta[k] for k in ("phones", "prices_snapshot")},
                 "extractors": list(a.extractor),
                 **harness,
+                **({"context": llm_arms.context_version()} if kind == "context" else {}),
             }
             try:
                 iface = interface(kind, model_name)
@@ -468,6 +528,11 @@ def cmd_run(a) -> None:
     if pairs:
         print()
         print(report.table(report.PAIRED_COLUMNS, report.paired_rows([r for r in records if not failed(r)], pairs)))
+        if bad := sum(1 for r in records if failed(r)):
+            print(
+                f"({bad} dialogues that ended in an error are in the table above but not in this test: --resume runs "
+                "them again, and `compare --keep-errors` counts them as failures)"
+            )
     sim_cost = sum(r["simulator_usage"].get("cost") or 0 for r in records)
     print(f"\nsimulator ${sim_cost:.4f}")
     print(
@@ -512,6 +577,18 @@ def rematch(r: dict, matcher) -> dict:
     return r
 
 
+def other_persona(played: dict | None, sc: Scenario) -> str | None:
+    """What of a scenario the simulated user was told, if the file's differs from the record's: its persona, opening
+    or style. (The target and the score may differ: judging by another oracle is what rescoring is for.)"""
+    if not played:
+        return None
+    now = sc.definition()
+    for key in ("persona", "opening", "style"):
+        if (played.get(key) or None) != (now.get(key) or None) and not (key == "style" and not played.get(key)):
+            return key
+    return None
+
+
 def cmd_rescore(a) -> None:
     """Judge saved dialogues again: the user's choice is in the record, so another oracle, scoring or name matcher
     costs nothing (the names the interfaces wrote are placed again, see `rematch`). The scenario is the file's (`-s`),
@@ -522,9 +599,11 @@ def cmd_rescore(a) -> None:
     from_file = {s.id: s for s in select(a)} if given else {}
     oracle_of: dict[str, tuple[Scenario, Oracle]] = {}
     out, stale = [], set()
+    changed: dict[str, list[int]] = {}  # per arm: dialogues judged, whose bought phone changed, whose score changed
     for r in read_records(a.inputs):
         if "correct" not in r or (a.only and r["scenario"] not in a.only):
             continue
+        before = r
         r = rematch(r, matcher)
         sc = from_file.get(r["scenario"])
         if sc is None:
@@ -535,9 +614,18 @@ def cmd_rescore(a) -> None:
         if key not in oracle_of:
             oracle_of[key] = (sc, oracles(cat, [sc])[sc.id])
         sc, o = oracle_of[key]
+        if given and not a.changed_ok and (other := other_persona(r.get("scenario_def"), sc)):
+            raise SystemExit(
+                f"{r['arm']} on {r['scenario']}: the dialogue was played with another {other} than the file's: its "
+                "simulated user did not know what this oracle judges by (--changed-ok judges anyway)"
+            )
         if (r.get("catalogue") or {}).get("prices_snapshot") not in (None, meta["prices_snapshot"]):
             stale.add(r["catalogue"]["prices_snapshot"])
         r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []))}
+        row = changed.setdefault(r["arm"], [0, 0, 0])
+        row[0] += 1
+        row[1] += (before.get("pick"), before.get("pick_unavailable")) != (r.get("pick"), r.get("pick_unavailable"))
+        row[2] += abs(float(before.get("score") or 0) - r["score"]) > 1e-9
         out.append(
             {
                 **r,
@@ -554,6 +642,10 @@ def cmd_rescore(a) -> None:
         )
     _write_records(a.out, out)
     print(f"{len(out)} dialogues judged again -> {a.out}\n")
+    # A fix that only helps one arm is a finding about the matcher or the oracle, not about the arms: look here first.
+    for arm, (n, picks, scores) in sorted(changed.items()):
+        print(f"{arm}: {picks} of {n} bought phones placed differently, {scores} scores changed")
+    print()
     print(report.table(report.COLUMNS, report.summary_rows(out)))
 
 
@@ -586,8 +678,10 @@ def short_model(name: str) -> str:
 def comparable(a) -> list[dict]:
     """The judged records of `a.inputs`, checked for what would bias a comparison:
 
-    - dialogues that ended in an error are left out (`--keep-errors` keeps them) and counted on stderr;
-    - an arm run with more than one simulated user becomes one arm per simulator (`arm@simulator`);
+    - dialogues that ended in an error are left out and counted on stderr, arm by arm (`--keep-errors` keeps them:
+      a failure of the harness is a result of the harness, so the number reported should count it). A failed dialogue
+      that `--resume` ran again is in `<name>.retried.jsonl`: give that file too, with `--keep-errors`, and the
+      first attempt counts in place of the second;
     - records of different harness versions (the repository's, or Phone Finder's system prompt) are refused, and so
       are bare arms of different instructions and records of different simulated users (`--mixed-code` allows them);
     - the same arm, scenario and repeat twice is refused."""
@@ -595,12 +689,22 @@ def comparable(a) -> list[dict]:
     errored = [r for r in records if failed(r)]
     if errored and not a.keep_errors:
         records = [r for r in records if not failed(r)]
-        print(f"left out {len(errored)} dialogues that ended in an error; --keep-errors keeps them", file=sys.stderr)
+        arms = ", ".join(f"{n} of {m}" for m, n in sorted(Counter(r["arm"] for r in errored).items()))
+        print(
+            f"left out {len(errored)} dialogues that ended in an error ({arms}); they are failures of their arm: "
+            "--keep-errors counts them",
+            file=sys.stderr,
+        )
+    if a.keep_errors:
+        records = first_attempts(records)
     versions = {(r.get("code"), r.get("prompt")) for r in records if r["arm"].startswith("assistant")}
     if len(versions) > 1 and not a.mixed_code:
         shown = "; ".join(f"code {c}, prompt {p}" for c, p in sorted(versions, key=str))
         raise SystemExit(f"the records come from different harness versions ({shown}): --mixed-code compares anyway")
-    bares = {r.get("bare") for r in records if r["arm"].startswith("bare")}
+    contexts = {r.get("context") for r in records if r["arm"].startswith("context")}
+    if len(contexts) > 1 and not a.mixed_code:
+        raise SystemExit(f"the context arms ran on different instructions ({', '.join(sorted(map(str, contexts)))})")
+    bares = {r.get("bare") for r in records if r["arm"].startswith(("bare", "context"))}
     if len(bares) > 1 and not a.mixed_code:
         shown = ", ".join(sorted(map(str, bares)))
         raise SystemExit(f"the bare arms ran on different instructions ({shown}): --mixed-code compares anyway")
@@ -624,6 +728,23 @@ def comparable(a) -> list[dict]:
             raise SystemExit(f"{r['arm']} on {r['scenario']} (repeat {k[2]}) appears twice: pass each run once")
         seen.add(k)
     return records
+
+
+def first_attempts(records: list[dict]) -> list[dict]:
+    """With the failed dialogues counted, a dialogue that failed and was run again (its first attempt is in the
+    `.retried.jsonl` file) counts once, as the failure it first was: running it again until it works would measure
+    the harness on its good days."""
+    failures = {(r["arm"], r.get("simulator"), r["scenario"], r.get("repeat", 0)) for r in records if failed(r)}
+    first, out = set(), []
+    for r in records:
+        k = (r["arm"], r.get("simulator"), r["scenario"], r.get("repeat", 0))
+        if k in failures and not failed(r):
+            continue  # the rerun of a failed dialogue
+        if k in first and failed(r):
+            continue  # the same failure twice
+        first.add(k)
+        out.append(r)
+    return out
 
 
 def pairs_of(a, arms: list[str]) -> list[tuple[str, str]]:
@@ -693,7 +814,8 @@ def parser() -> argparse.ArgumentParser:
         type=lambda v: v.split(","),
         action="append",
         required=True,
-        help="kind:model, kind assistant (Phone Finder's harness, the default) or bare (a plain LLM); the model is "
+        help="kind:model, kind assistant (Phone Finder's harness, the default), bare (a plain LLM) or context (a plain "
+        "LLM with the whole catalogue in its instructions: the harness against merely having the data); the model is "
         "an OpenRouter id or provider@model (ollama@qwen3:8b, alibaba@qwen-plus); repeat -a or separate with commas",
     )
     s.add_argument(
@@ -739,7 +861,12 @@ def parser() -> argparse.ArgumentParser:
     )
     s.add_argument("--metric", choices=("score", "correct"), default="score", help="what the paired test compares")
     s.add_argument("--common", action="store_true", help="only the scenarios every arm ran")
-    s.add_argument("--keep-errors", action="store_true", help="count dialogues that ended in an error as results")
+    s.add_argument(
+        "--keep-errors",
+        action="store_true",
+        help="count dialogues that ended in an error as failures (with the .retried.jsonl file too: the first attempt "
+        "counts, not the rerun)",
+    )
     s.add_argument("--by-tests", action="store_true", help="one more table per `tests` label of the scenarios")
     s.add_argument("--mixed-code", action="store_true", help="compare records of different harness versions")
     s.set_defaults(fn=cmd_compare)
@@ -747,6 +874,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("inputs", type=Path, nargs="+")
     s.add_argument("-s", "--scenarios", type=Path, default=None, help="judge by this file (default: each record's own)")
     s.add_argument("--only", type=lambda v: v.split(","), help="only the records of these scenario ids")
+    s.add_argument(
+        "--changed-ok",
+        action="store_true",
+        help="judge by a file whose persona, opening or style differs from the one the dialogue was played with",
+    )
     s.add_argument("-o", "--out", type=Path, required=True)
     s.set_defaults(fn=cmd_rescore)
     s = sub.add_parser("bias", help="the brands an arm recommends and buys, against what the oracle accepts")

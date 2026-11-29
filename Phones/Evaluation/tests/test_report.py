@@ -55,15 +55,24 @@ def test_summary_rows_put_the_harness_first():
         ]
     )
     assert [r[0] for r in rows] == ["assistant:m", "bare:m"]
-    assert rows[0][3].startswith("100%") and rows[0][4].startswith("100%") and rows[0][5].startswith("100%")
+    assert rows[0][4].startswith("100%") and rows[0][5].startswith("100%") and rows[0][6].startswith("100%")
     assert rows[0][2] == "1.00"
-    assert rows[0][8] == "3"
+    assert rows[0][9] == "3"
     # the user bought a right phone in half the dialogues, though a right one was shown in both
-    assert rows[1][3].startswith("50%") and rows[1][4].startswith("100%") and rows[1][7].startswith("50%")
+    assert rows[1][4].startswith("50%") and rows[1][5].startswith("100%") and rows[1][8].startswith("50%")
     assert rows[1][2] == "0.50"  # a record with no score scores 1 if right, else 0
-    assert report.summary_rows([rec("b", "s", False, shown_right=True)])[0][4].startswith("100%")
-    assert rows[1][11] == "0.0100" and report.summary_rows([rec("x", "s", True, cost=None)])[0][11] == "-"
-    assert report.summary_rows([rec("x", "s", True)])[0][5] == "-"  # nothing ranks: no best phone to report
+    assert report.summary_rows([rec("b", "s", False, shown_right=True)])[0][5].startswith("100%")
+    assert rows[1][12] == "0.0100" and report.summary_rows([rec("x", "s", True, cost=None)])[0][12] == "-"
+    assert report.summary_rows([rec("x", "s", True)])[0][6] == "-"  # nothing ranks: no best phone to report
+
+
+def test_summary_rows_show_the_score_a_random_phone_would_earn():
+    rows = report.summary_rows(
+        [rec("a", "s1", True, chance=0.1), rec("a", "s2", False, chance=0.3), rec("b", "s1", True)]
+    )
+    assert report.COLUMNS[3] == "chance"
+    assert rows[0][3] == "0.20"
+    assert rows[1][3] == "-"  # records from before the chance was kept
 
 
 def test_summary_rows_count_the_dialogues_cut_off_at_the_turn_cap():
@@ -75,8 +84,8 @@ def test_summary_rows_count_the_dialogues_cut_off_at_the_turn_cap():
             rec("bare:m", "s2", True),  # a record with no `end` was not cut off
         ]
     )
-    assert report.COLUMNS[10] == "turn cap"
-    assert rows[0][10].startswith("50%") and rows[1][10].startswith("0%")
+    assert report.COLUMNS[11] == "turn cap"
+    assert rows[0][11].startswith("50%") and rows[1][11].startswith("0%")
 
 
 def test_paired_rows_are_by_scenario():
@@ -184,7 +193,7 @@ def test_unavailable_is_its_own_column():
     rows = report.summary_rows(
         [rec("bare:m", "s1", False, violations=["unavailable"]), rec("bare:m", "s2", False, violations=["no_choice"])]
     )
-    assert rows[0][6].startswith("50%") and rows[0][7].startswith("50%")
+    assert rows[0][7].startswith("50%") and rows[0][8].startswith("50%")
 
 
 def test_why_wrong_rows_group_the_broken_clauses():
@@ -202,3 +211,11 @@ def test_why_wrong_rows_group_the_broken_clauses():
     assert assistant["wrong"] == "0 of 1" and assistant["price"] == "-"
     assert bare["wrong"] == "3 of 4" and bare["price"] == "67%" and bare["features"] == "33%"
     assert bare["specs"] == "33%" and bare["not sold here"] == "33%" and bare["no phone"] == "0%"
+
+
+def test_mention_rows_say_how_many_replies_could_not_be_read():
+    ok = {"type": "mentions", "named": [{"where": "catalogue"}]}
+    lost = {"type": "mentions", "named": [], "error": "ModelHTTPError()"}
+    turns = [{"role": "interface", "events": [ok]}, {"role": "interface", "events": [lost]}]
+    row = report.mention_rows([{"arm": "bare:m", "turns": turns}])[0]
+    assert report.MENTION_COLUMNS[-1] == "reply not read" and row[-1].startswith("50%")

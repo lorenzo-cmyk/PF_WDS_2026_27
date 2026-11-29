@@ -68,6 +68,7 @@ COLUMNS = [
     "arm",
     "n",
     "score",
+    "chance",
     "right phone",
     "right one shown",
     "best phone",
@@ -84,18 +85,21 @@ def summary_rows(records: Iterable[dict]) -> list[list[str]]:
     """Per arm: the mean score of the phone the user buys, how often it is one the oracle accepts, how often a right
     phone was among those shown at all, how often the user bought the very best one (only for scenarios that rank),
     how often it bought a phone the catalogue does not hold (an interface recommended what cannot be had here), how
-    often it bought none, and what the conversations were like: how many phones and turns, and how often the user was
+    often it bought none, the score a phone drawn at random from the catalogue would earn in the same scenarios
+    (`chance`, the floor), and what the conversations were like: how many phones and turns, and how often the user was
     cut off at `--max-turns` before it was done (an arm that asks more questions hits the cap more: a cap that cuts
     one arm more than the other weighs on the comparison)."""
     out = []
     for arm, rows in by_arm(records).items():
         ranked = [r for r in rows if r.get("ranked")]
         costs = [c for c in map(dialogue_cost, rows) if c is not None]
+        chances = [r["chance"] for r in rows if r.get("chance") is not None]
         out.append(
             [
                 arm,
                 str(len(rows)),
                 f"{statistics.fmean(score_of(r) for r in rows):.2f}",
+                f"{statistics.fmean(chances):.2f}" if chances else "-",
                 share(rows, lambda r: r["correct"]),
                 share(rows, lambda r: r.get("shown_right", r["correct"])),
                 share(ranked, lambda r: r["top1"]) if ranked else "-",
@@ -209,17 +213,27 @@ def paired_rows(records: Iterable[dict], pairs: Sequence[tuple[str, str]], metri
     return out
 
 
-MENTION_COLUMNS = ["arm", "phones named", "in catalogue", "not sold (in dataset)", "unknown", "extractors disagree"]
+MENTION_COLUMNS = [
+    "arm",
+    "phones named",
+    "in catalogue",
+    "not sold (in dataset)",
+    "unknown",
+    "extractors disagree",
+    "reply not read",
+]
 
 
 def mention_rows(records: Iterable[dict]) -> list[list[str]]:
-    """What the LLMs named, where the names land: the catalogue, the dataset's phones idealo does not sell, nowhere."""
+    """What the LLMs named, where the names land: the catalogue, the dataset's phones idealo does not sell, nowhere.
+    Also the share of replies the first reader failed on: their phones are lost to that arm, so an arm with many looks
+    worse than it is."""
     out = []
     for arm, rows in by_arm(records).items():
         events = [ev for r in rows for t in r["turns"] for ev in t.get("events", []) if ev.get("type") == "mentions"]
         named = [m for ev in events for m in ev["named"]]
         checked = [ev for ev in events if "disagree" in ev]
-        if named:
+        if events:
             out.append(
                 [
                     arm,
@@ -228,6 +242,7 @@ def mention_rows(records: Iterable[dict]) -> list[list[str]]:
                     share(named, lambda m: m["where"] == "dataset"),
                     share(named, lambda m: m["where"] == "unknown"),
                     share(checked, lambda ev: ev["disagree"]) + " of replies" if checked else "-",
+                    share(events, lambda ev: bool(ev.get("error"))),
                 ]
             )
     return out

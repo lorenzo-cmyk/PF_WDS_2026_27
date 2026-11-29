@@ -4,12 +4,19 @@ Part of the `gsmarena-datasheets` repository. The measurements: **does Phone Fin
 person to the right phone, compared with the same LLM without it?**
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
-simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Two kinds of
+simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Three kinds of
 arm, on any model:
 
 - `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it (tools, read-only store, components);
 - `bare:<model>`: the same kind of LLM as a chat with no tools and no data, at the same sampling as the assistant
-  (temperature 0, unless the model takes none).
+  (temperature 0, unless the model takes none);
+- `context:<model>`: the bare arm with the whole catalogue in its instructions (every phone's facts and the price of
+  each version, about 26,000 tokens): it has the data but not the tools, the cards or the way of asking. **It is what
+  tells the harness apart from merely having the facts**: `assistant` against `bare` measures both together, and a
+  gain over `bare` might be only that the data is there. Compare `assistant:X` with `context:X` (the harness over the
+  data) and `context:X` with `bare:X` (the data alone) with `compare --pair`; neither is a default pair, to keep the
+  headline one test. It sees the facts the oracle judges by, not the full datasheets (cameras, chips), and idealo's
+  prices, not the Amazon.it extra.
 
 **The bare arm's instructions are matched.** `src/decision/prompts/bare.md` is Phone Finder's system prompt without
 what needs the tools and the data: the same scope (phones announced 2023 to 2026, sold on idealo.it, a buyer in
@@ -125,21 +132,28 @@ uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml
 
 `run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
-`--max-turns`, `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
+`--max-turns` (default 8: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
 bill; nothing runs), `--cost-from RUN.jsonl` (with `--dry-run`: what the run would cost, from an earlier run's cost
 per dialogue), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
-`<name>.retried.jsonl`). It ends with the table, the paired comparison and where the conversations are. Dialogues run
+`<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns` and readers of
+replies, and scenarios as they were when its dialogues were played (a persona, opening, style, target or score edited
+since is refused, and nothing is touched: `--force-code` resumes anyway). It ends with the table, the paired comparison and where the conversations are. Dialogues run
 repeat by repeat and scenario by scenario, every arm of a scenario together, so a run cut short (out of credit) still
 holds whole pairs and `--resume` goes on from there.
 
 - **Extractors**: after each reply, models list the phones it recommends (the same for every arm, the assistant
-  included). `--extractor a,b` runs them all on every reply: the first one's list counts, and the others are checks;
+  included; a reply the first model failed on is counted in `reply not read`, and its phones are lost to the
+  arm). `--extractor a,b` runs them all on every reply: the first one's list counts, and the others are checks;
   the summary says in what share of replies they disagreed. The default is Sonnet 5.5, checked by Opus 5.5.
 - **Versions**: a run records the repository's version, a hash of Phone Finder's system prompt (the assistant arm
   runs it unchanged), of the bare arm's instructions (`bare`) and of the simulated user's (`simuser`). `--resume`
   refuses a file started with other versions (`--force-code`), and `compare` refuses records of different harnesses,
   of bare arms with different instructions or of different simulated users (`--mixed-code`).
-- **`compare`** leaves out dialogues that ended in an error (`--keep-errors` keeps them), turns an arm run with more
+- **`compare`** leaves out dialogues that ended in an error and says, arm by arm, how many (`--keep-errors` counts them as
+  failures, which they are: an assistant whose tool call is refused four times has failed the user, and running it
+  again until it works measures the harness on its good days. A dialogue `--resume` ran again has its first attempt in
+  `<name>.retried.jsonl`: `compare run.jsonl run.retried.jsonl --keep-errors` counts that one in place of the
+  rerun), turns an arm run with more
   than one simulator into one arm per simulator (`arm@simulator`), and tests arms against each other, paired by
   scenario. Which pairs: by default each `assistant:` arm against the `bare:` arm of the same model, and only that,
   since arms of different models would compare the models too; `--pair ARM=BASELINE` (repeatable) names other pairs
@@ -154,7 +168,9 @@ holds whole pairs and `--resume` goes on from there.
   `compare` says why the bought phones were wrong: of the wrong choices, the share that break the price, a spec, a
   feature, the year, the brand or chip, that are not the named model, are not sold here, or are no phone at all. The same holds for each label of
   `--by-tests`, which has 3 to 8 scenarios: its results are descriptive, and only the whole suite can be significant.
-  The per-arm table's Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
+  The per-arm table has a `chance` column: the score a phone drawn at random from the catalogue would earn in the same
+  scenarios (about 0.03 in the suite: the floor, which differs a lot between scenarios, from 1 right phone in 655 to
+  64). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
   share of dialogues cut off at `--max-turns` before the user was done (the user still chooses among what it was
   shown). A cap that cuts one arm more than the other, as it may an assistant that asks many questions in the
   `reticent` scenarios, weighs on the comparison: raise `--max-turns` and run again.
@@ -176,7 +192,12 @@ holds whole pairs and `--resume` goes on from there.
 
 A `.meta.json` says when and with what code the run started. **`rescore`** judges saved dialogues again by the
 scenarios of a file (or each record's own) and writes a new file: the user's choice is in the record, so a new
-oracle or scoring costs no LLM call. **`bias`** prints, for each arm, the brands it recommended against the brands
+oracle, scoring or name matcher costs no LLM call. It refuses a file whose persona, opening or style is not the one the
+simulated user played (the oracle would judge by what the user never knew: `--changed-ok` judges anyway), and says,
+arm by arm, how many bought phones the matcher placed differently and how many scores changed: **a fix that moves one arm
+and not the other is a finding about the matcher or the oracle, not about the arms; look at that line before any
+table** (the matcher only ever promotes a name to a catalogue phone, so it cannot show a false match: read the
+bought phones of the arm it did not move as well). **`bias`** prints, for each arm, the brands it recommended against the brands
 it would have recommended if it drew from the phones the oracle accepts, each as likely as its score (`expected`,
 `ratio`: in a right-or-wrong scenario a draw at random), and the brands the user bought; then each assistant against
 the bare arm of the same model (`--pair`, `--baseline` name others), brand by brand, on the scenarios both ran: the
