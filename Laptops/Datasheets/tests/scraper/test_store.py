@@ -46,3 +46,12 @@ def test_an_unreadable_provenance_is_none(tmp_path, content):
     if content is not None:
         path.write_text(content, encoding="utf-8")
     assert store.read_meta(path) is None
+
+
+def test_failed_pages_round_trip_and_the_file_goes_when_nothing_fails(data):
+    assert not store.read_failed()
+    failed = {7: {"failed_at": "2026-11-29T10:00:00Z", "id": 7, "reason": "HTTP 404\twith a tab"}}
+    store.write_failed(failed)
+    assert store.read_failed()[7]["reason"] == "HTTP 404 with a tab"
+    store.write_failed({})
+    assert not data.failed.exists() and not store.read_failed()

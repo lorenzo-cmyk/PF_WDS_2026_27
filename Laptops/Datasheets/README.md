@@ -6,12 +6,13 @@ without new requests. It is the laptop counterpart of the `Datasheets/` subproje
 `gsmarena-datasheets` and reuses its structure and its network code: the SOCKS5 proxy support, the
 polite transport, the Wayback Machine fallback, the standalone proxy checker.
 
-**Where it is now.** The scraper retrieves one page and nothing else: the Notebook Library index,
+**Where it is now.** The scraper retrieves two kinds of page: the Notebook Library index,
 <https://www.notebookcheck.net/Sorting-by-manufacturer.2670.0.html>, the list of every device with
-a review by manufacturer and series. A parser turns it into one document per entry
-(`data/parsed/library.jsonl`), and `../Prices/` matches the idealo notebooks to those entries: the
-notebook's own pages are to be downloaded only for what idealo sells (see Prices' README), unlike
-the phone project, which dumped the whole of GSMArena first.
+a review by manufacturer and series, and the page of each notebook that is asked for. A parser
+turns the index into one document per entry (`data/parsed/library.jsonl`), and `../Prices/`
+matches the idealo notebooks to those entries and lists the pages worth downloading
+(`pages.tsv`, see Prices' README): only what idealo sells, unlike the phone project, which dumped
+the whole of GSMArena first. There is no parser for a notebook's page yet.
 
 ```
 Datasheets/
@@ -20,8 +21,10 @@ Datasheets/
       __main__.py          the entry point: uv run python -m src.scraper COMMAND
       cli.py               arguments, wiring, exit statuses
       discover.py          `discover`: the library index -> data/library/
+      pages.py             `pages`: the page of each notebook asked for -> data/pages/
       status.py            `status`: what is saved
-      net.py               the sources and their policy (the site, Wayback, other)
+      net.py               the sources and their policy (the site, Wayback, other); the
+                           site-then-Wayback rule both commands use
       transport.py         one request: pacing, retries, proxies, gzip/zstd bodies
       socks5.py            SOCKS5 client, proxy list, urllib handlers
       rules.py             the Wayback acceptance rule
@@ -31,8 +34,8 @@ Datasheets/
       errors.py            the exceptions that end a run
       util.py              log, time and hash helpers
     proxycheck/            standalone helper (not part of the scraper): keep only the proxies
-                           of a list that work end to end, TLS certificate check included
-                           (uv run python -m src.proxycheck FILE)
+                           of a list that work end to end, TLS certificate check included, and optionally a real page
+                           (uv run python -m src.proxycheck FILE [--fetch URL])
     parsers/               offline parsers of the saved pages -> data/parsed/*.jsonl
       library.py           the library index -> library.jsonl, validated with library_models.py
       library_models.py    the Pydantic model of an entry (the JSON Schema comes from it)
@@ -51,6 +54,7 @@ the parsers need Pydantic.
 
 ```sh
 uv run python -m src.scraper discover        # the library index -> data/library/
+uv run python -m src.scraper pages FILE      # the pages a list names -> data/pages/
 uv run python -m src.scraper status          # what is saved, from where
 ```
 
@@ -66,7 +70,7 @@ They go before or after the command (`--offline discover` or `discover --offline
 | `--offline` | Never contact any endpoint; work only from files already saved. A command that needs a file that is not saved stops with status 3. |
 | `--wayback-only` | Never contact notebookcheck.net: the page comes from the Wayback Machine only. Not allowed with `--no-wayback`. |
 | `--no-wayback` | Never contact the Wayback Machine: the page comes straight from the site. Not allowed with `--wayback-only`. |
-| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. See "Proxies". `uv run python -m src.proxycheck FILE` prunes a list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.notebookcheck.net:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS (`-o/--output`, `-t/--timeout`, `--tls-timeout`, `-b/--batch`, `--target`, `--tcp-only`). |
+| `--socks5 FILE\|LIST` | Send all traffic through SOCKS5 proxies: a file with one `[user:pass@]host[:port]` per line (`#` comments and blank lines allowed, an optional `scheme://` is ignored, IPv6 as `[::1]:1080`) or a comma/space-separated list. The port defaults to 1080. See "Proxies". `uv run python -m src.proxycheck FILE` prunes a list to the proxies that work end to end, 256 at a time: TCP connection, SOCKS5 tunnel to www.notebookcheck.net:443, and a TLS handshake whose certificate verifies, which drops the proxies that intercept HTTPS; with `--fetch URL` (a notebook's page) the proxies that pass are also asked for that page and kept only if the real page comes back, which drops those the site blocks and those that return junk (`-o/--output`, `-t/--timeout`, `--tls-timeout`, `-b/--batch`, `--target`, `--tcp-only`, `--fetch`, `--fetch-timeout`). |
 
 ### `discover`
 
@@ -83,13 +87,44 @@ Downloads the library index and saves it as received, with a provenance sidecar.
 If the site is blocking us and Wayback has nothing usable, the page is left for later and the
 command exits with status 2.
 
+### `pages`
+
+```sh
+uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv --socks5 proxies.txt
+uv run python -m src.scraper pages 815767 https://www.notebookcheck.net/Acemagic-AX15.815767.0.html
+```
+
+Downloads the page of each notebook named and saves it as received (`data/pages/<id>.html`) with a
+provenance sidecar (`<id>.json`). A target is a page address, its number (the id in
+`Name.815767.0.html`: the site redirects any name to the real one) or a file listing them, the
+first tab-separated column of each line (`#` comments and blank lines are skipped). There is no
+default list: the library has 14,502 entries and only the ones idealo sells are wanted, which is
+what Prices' `pages.tsv` lists, the pages of the matched products first.
+
+1. A page is requested from notebookcheck.net (through the `--socks5` proxies, if given). It must
+   say it is that notebook's page: its canonical link carries the id asked for (an address the
+   site no longer knows is redirected to another notebook's page, which is not saved).
+2. If the site blocks us, fails, or serves something else, the newest of the last 3 **Wayback
+   Machine** captures that is that page is used (not with `--no-wayback`), with its age in the
+   provenance, as for the index. With `--wayback-only`, step 1 is skipped. A site that blocks
+   us keeps blocking for the rest of the run unless `--socks5` swaps the proxy: the remaining
+   pages then come from Wayback, or are left for later.
+3. A page that cannot be had is named in `data/failed.tsv` (id and reason) and the run goes on; a
+   later success removes it. A page that needed the site while it was blocking us, with no
+   capture to use, is *left for later*: not a failure, and the run ends with status 2.
+
+Saved pages are skipped, so the same command resumes where it stopped; `--refresh` downloads them
+again (the old page is replaced only by a new one that passes), `--limit N` stops after N pages.
+At the site's pacing (6 s between requests, a little jitter) the 765 pages of the matching take
+about 80 minutes, a page being 100-200 KB.
+
 ### Exit status
 
 | Status | Meaning |
 |---|---|
 | 0 | Done. |
 | 1 | Fatal error: no source gave a valid file, or contradictory flags or a malformed `--socks5` (a plain usage error of the argument parser exits with 2). |
-| 2 | Rate-limited (HTTP 429 from the Wayback Machine, or the site blocking us with no capture to use), every `--socks5` proxy dropped: re-run later. |
+| 2 | Rate-limited (HTTP 429 from the Wayback Machine, or the site blocking us with no capture to use, pages left for later), every `--socks5` proxy dropped: re-run later. |
 | 3 | `--offline` needed a file that is not saved. |
 | 130 | Interrupted (Ctrl-C). Saved files are kept. |
 
@@ -178,6 +213,9 @@ provenance file just means the page is downloaded again.
 | `library/sorting-by-manufacturer.html` | the raw library index, bytes as received (decompressed) |
 | `library/sorting-by-manufacturer.json` | provenance: `source` (`live`/`wayback`), `snapshot` (the capture, for Wayback), `live_note` (why the site was not used), `downloaded_at`, `sha256`, `bytes`, `notebooks_found` (the page's headline figure, not the number of its entries) |
 | `parsed/library.jsonl` | one document per entry of the index (see Parsers) |
+| `pages/<id>.html` | the raw page of a notebook, bytes as received (decompressed) |
+| `pages/<id>.json` | provenance: `id`, `url`, `source` (`live`/`wayback`), `snapshot`, `snapshot_url`, `live_note` and `wayback_skipped` (as for the index), `downloaded_at`, `sha256`, `bytes` |
+| `failed.tsv` | the pages that could not be had as of the last run: `failed_at`, `id`, `reason` (removed when none is failing) |
 
 The snapshot of 2026-11-29: from the site, 5,800,901 bytes (checked: the sha256 matches, the page
 ends with `</body></html>`), 14,502 entries under a headline of 17,753. The Wayback fallback was run for real once
@@ -199,5 +237,8 @@ level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
 
 - **No proxy list is kept in this repository**; `--socks5` and `proxycheck` are tested against
   fake proxies only, not against real ones.
-- **No other page than the library index is fetched**, and there is no parser for a notebook's own
-  page yet: which pages to download comes from the matching in `../Prices/`.
+- **No parser for a notebook's page yet**, and its pictures are not downloaded (the page links
+  them under `uploads/`). Only 4 pages have been fetched, as a test of the command: the real run
+  waits for the proxy list.
+- **A notebook's page may not be the whole story**: it holds the specifications and links to the
+  reviews, which are other pages and are not downloaded.

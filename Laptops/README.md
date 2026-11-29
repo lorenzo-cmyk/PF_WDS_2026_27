@@ -5,7 +5,7 @@ reproducible snapshots of the sources, parsed offline into validated JSON Lines.
 
 | Subproject | What |
 |---|---|
-| [`Datasheets/`](Datasheets/README.md) | notebookcheck.net: raw snapshot of its pages with SOCKS5 proxy support and a Wayback Machine fallback, a proxy checker. So far one page, the Notebook Library index, parsed into one document per entry |
+| [`Datasheets/`](Datasheets/README.md) | notebookcheck.net: raw snapshot of its pages with SOCKS5 proxy support and a Wayback Machine fallback, a proxy checker. The Notebook Library index, parsed into one document per entry, and a command that downloads the pages of the notebooks the matching names |
 | [`Prices/`](Prices/README.md) | idealo.it notebook catalogue (<https://www.idealo.it/cat/3751/notebook.html>): raw HTML snapshot, parsers to typed JSON Lines, and the matching of its products to Notebookcheck's library, which says which Notebookcheck pages to download |
 
 `Prices/` reuses the scraper and parsers of the smartphone project's `Prices/` (same site, same

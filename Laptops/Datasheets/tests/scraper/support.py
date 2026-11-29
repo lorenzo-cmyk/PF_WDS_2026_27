@@ -196,6 +196,15 @@ def library_page(count: int | str = 3, title: str = "Sorting by manufacturer") -
     )
 
 
+def notebook_page(nbc_id: int = 815767, name: str = "Acemagic-AX15") -> str:
+    """A tiny notebook page: a heading, and the canonical address it says it has."""
+    return (
+        f"<html><head><title>{name} - Notebookcheck Reviews Collection</title>"
+        f'<link rel="canonical" href="https://www.notebookcheck.net/{name}.{nbc_id}.0.html">'
+        f"</head><body><h1>{name}</h1><h2>Specifications</h2></body></html>"
+    )
+
+
 def closed_port() -> int:
     """A local TCP port nobody listens on (connecting to it is refused at once)."""
     with socket.socket() as sock:

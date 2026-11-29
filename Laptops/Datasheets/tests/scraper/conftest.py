@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.scraper import cli, config, discover, status, transport
+from src.scraper import cli, config, discover, pages, status, store, transport
 from src.scraper.net import Net
 
 # the autouse network guard lives in support.py (shared with the proxycheck tests)
@@ -15,7 +15,7 @@ from .support import FakeClock, FakeTransport
 from .support import block_network_fixture, stderr_logging_fixture  # pylint: disable=unused-import
 
 # every module that imported a path from config.py by name: they all get the temporary one
-PATH_MODULES = (config, cli, discover, status)
+PATH_MODULES = (config, cli, discover, pages, status, store)
 
 
 @pytest.fixture(name="clock", autouse=True)
@@ -32,7 +32,12 @@ def data_fixture(tmp_path, monkeypatch):
     """A temporary `data/` folder; every path the scraper knows points into it, in every test
     (so that no test can read or write the real, git-ignored one)."""
     root = tmp_path / "data"
-    paths = {"DATA": root, "LIBRARY_DIR": root / "library"}
+    paths = {
+        "DATA": root,
+        "LIBRARY_DIR": root / "library",
+        "PAGES_DIR": root / "pages",
+        "FAILED_TSV": root / "failed.tsv",
+    }
     for module in PATH_MODULES:
         for name, value in paths.items():
             if hasattr(module, name):
@@ -40,6 +45,8 @@ def data_fixture(tmp_path, monkeypatch):
     return SimpleNamespace(
         root=root,
         library_dir=paths["LIBRARY_DIR"],
+        pages_dir=paths["PAGES_DIR"],
+        failed=paths["FAILED_TSV"],
         page=paths["LIBRARY_DIR"] / f"{config.INDEX_FILE}.html",
         meta=paths["LIBRARY_DIR"] / f"{config.INDEX_FILE}.json",
     )

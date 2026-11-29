@@ -207,7 +207,18 @@ def test_the_options_reach_the_check(monkeypatch, tmp_path):
     path = write_list(tmp_path, "a.test:1", "b.test:2")
     run(monkeypatch, path, "-b", "7", "-t", "1.5", "--tls-timeout", "3", "--target", "x.test")
     assert calls == [
-        (2, 7, {"target": ("x.test", 443), "timeout": 1.5, "tls_timeout": 3.0, "tcp_only": False})
+        (
+            2,
+            7,
+            {
+                "target": ("x.test", 443),
+                "timeout": 1.5,
+                "tls_timeout": 3.0,
+                "tcp_only": False,
+                "fetch": None,
+                "fetch_timeout": check.FETCH_TIMEOUT,
+            },
+        )
     ]
 
 
@@ -220,3 +231,52 @@ def test_running_the_module_exits_with_the_status_of_main(monkeypatch, tmp_path)
         with pytest.raises(SystemExit) as stop:
             runpy.run_module("src.proxycheck", run_name="__main__")
     assert stop.value.code == 0
+
+
+URL = "https://www.notebookcheck.net/Acemagic-AX15.815767.0.html"
+
+
+def test_parse_fetch_wants_the_https_address_of_a_notebook_page():
+    """Parse fetch wants the https address of a notebook page."""
+    assert cli.parse_fetch(URL) == URL
+    for value in (
+        "http://www.notebookcheck.net/Acemagic-AX15.815767.0.html",
+        "https://www.notebookcheck.net/Sorting-by-manufacturer.html",
+        "815767",
+        "https:///x.1.0.html",
+    ):
+        with pytest.raises(argparse.ArgumentTypeError, match="notebook's page"):
+            cli.parse_fetch(value)
+
+
+def test_fetch_is_off_by_default_and_has_its_own_timeout():
+    """Fetch is off by default and has its own timeout."""
+    args = cli.build_parser().parse_args(["list.txt"])
+    assert args.fetch is None and args.fetch_timeout == check.FETCH_TIMEOUT
+    args = cli.build_parser().parse_args(["list.txt", "--fetch", URL, "--fetch-timeout", "5"])
+    assert args.fetch == URL and args.fetch_timeout == 5
+
+
+def test_fetch_checks_the_page_through_the_proxies_that_pass_and_tunnels_to_its_host(
+    monkeypatch, tmp_path, capsys
+):
+    """Fetch checks the page through the proxies that pass and tunnels to its host."""
+    seen = {}
+
+    def fake_check_all(proxies, _batch, **options):
+        seen.update(options)
+        return {proxies[0]: "ok", proxies[1]: "page"}
+
+    monkeypatch.setattr(cli, "check_all", fake_check_all)
+    path = write_list(tmp_path, "a.test:1", "b.test:2")
+    out = tmp_path / "valid.txt"
+    assert run(monkeypatch, path, "-o", out, "--fetch", URL) == 0
+    assert seen["fetch"] == URL and seen["target"] == ("www.notebookcheck.net", 443)
+    assert out.read_text(encoding="utf-8") == "a.test:1\n"
+    assert "1 at page" in capsys.readouterr().err
+
+
+def test_fetch_and_tcp_only_exclude_each_other(monkeypatch, tmp_path):
+    """Fetch and tcp only exclude each other."""
+    with pytest.raises(SystemExit, match="exclude each other"):
+        run(monkeypatch, write_list(tmp_path, "a.test:1"), "--fetch", URL, "--tcp-only")

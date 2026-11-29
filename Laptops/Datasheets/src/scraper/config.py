@@ -22,6 +22,8 @@ WAYBACK_RAW = "https://web.archive.org/web/{ts}id_/{url}"  # id_ = bytes as arch
 # The snapshot: Datasheets/data/ (not in git)
 DATA = Path(__file__).resolve().parents[2] / "data"
 LIBRARY_DIR = DATA / "library"
+PAGES_DIR = DATA / "pages"  # a notebook's page: <id>.html, its provenance <id>.json
+FAILED_TSV = DATA / "failed.tsv"  # the pages that could not be had, as of the last run
 INDEX_FILE = "sorting-by-manufacturer"  # the page is saved as <name>.html, its provenance as .json
 
 # seconds between two requests to the same kind of server

@@ -1,5 +1,6 @@
 """The command line: arguments, the network stack the flags build, and the exit statuses."""
 
+# pylint: disable=missing-function-docstring  # the test names say what they check
 import runpy
 import sys
 
@@ -173,3 +174,12 @@ def test_running_the_package_as_a_module_calls_main(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["scraper", "status"])
     runpy.run_module("src.scraper", run_name="__main__")
     assert "library index" in capsys.readouterr().err
+
+
+def test_pages_arguments_and_defaults():
+    args = parse("pages", "a.tsv", "815767", "--limit", "5", "--refresh", "--offline")
+    assert args.targets == ["a.tsv", "815767"] and args.limit == 5 and args.refresh is True
+    assert args.offline is True
+    assert parse("pages", "1").limit is None and parse("pages", "1").refresh is False
+    with pytest.raises(SystemExit):  # a target is required: there is no default list
+        parse("pages")

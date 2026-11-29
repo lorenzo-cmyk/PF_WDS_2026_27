@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib.error import HTTPError
@@ -17,7 +18,7 @@ from .checks import is_blocked
 from .config import ARCHIVE_HEADERS, CDX, LIVE_HEADERS, LIVE_TIMEOUT, WAYBACK_RAW
 from .errors import LiveBlocked, Unavailable, WaybackRateLimited
 from .transport import Transport
-from .util import text
+from .util import iso, text
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +130,72 @@ class Net:
             if e.code == 429:
                 raise WaybackRateLimited() from e
             raise Unavailable(f"wayback HTTP {e.code}") from e
+
+    def capture(
+        self, url: str, tries: int, problem_of: Callable[[str, datetime], str | None]
+    ) -> tuple[bytes, dict]:
+        """The newest Wayback capture of `url` that is usable, with its provenance.
+
+        The newest `tries` captures are tried, newest first; one that cannot be had, or that
+        `problem_of(html, taken)` says is not the page (it returns why), is skipped and named in
+        `wayback_skipped`. Raises Unavailable, with every reason, if none is usable."""
+        captures = self.captures(url, tries)
+        if not captures:
+            raise Unavailable("no wayback capture")
+        skipped: list[str] = []
+        for captured in captures:
+            try:
+                data, final = self.wayback(url, captured.strftime("%Y%m%d%H%M%S"))
+            except Unavailable as error:
+                skipped.append(f"capture {iso(captured)}: {error}")
+                continue
+            served = re.search(r"/web/(\d{14})id_/", final)
+            if served:  # Wayback may serve a neighbouring capture: that is the one to check
+                captured = datetime.strptime(served.group(1), "%Y%m%d%H%M%S").replace(
+                    tzinfo=timezone.utc
+                )
+            problem = problem_of(text(data), captured)
+            if problem:
+                skipped.append(problem)
+                continue
+            meta = {
+                "url": url,
+                "source": "wayback",
+                "snapshot": iso(captured),
+                "snapshot_url": final.replace("id_/", "/", 1),
+            }
+            if skipped:
+                meta["wayback_skipped"] = skipped
+            return data, meta
+        raise Unavailable("; ".join(skipped))
+
+    def live_or_wayback(
+        self, label: str, live: Callable[[], tuple[bytes, dict]],
+        wayback: Callable[[], tuple[bytes, dict]],
+    ) -> tuple[bytes, dict]:  # fmt: skip
+        """Get a page: from the site (`live()`), and when that does not work from Wayback
+        (`wayback()`); both return (page, provenance). A page from Wayback says in `live_note`
+        why the site was not used. `label` names the page in what is left for later.
+
+        Raises LiveBlocked if the site is blocking us and Wayback cannot help (it is not
+        allowed, or has nothing), Unavailable if nothing gave the page."""
+        if self.wayback_only:
+            data, meta = wayback()
+            return data, {**meta, "live_note": "--wayback-only"}
+        try:
+            return live()
+        except (LiveBlocked, Unavailable) as site:
+            note = str(site) or "notebookcheck is blocking us"
+            if self.no_wayback:
+                raise
+            logger.warning("    live page not available (%s): trying Wayback", note)
+            try:
+                data, meta = wayback()
+            except Unavailable as archive:
+                if isinstance(site, LiveBlocked):  # the page can wait: a later run may get through
+                    raise LiveBlocked(f"{label} ({archive})") from archive
+                raise Unavailable(f"{note}; wayback: {archive}") from archive
+            return data, {**meta, "live_note": note}
 
     # --- other sites ---
     def web(self, url: str) -> bytes:

@@ -12,6 +12,8 @@ writes in data/parsed/<snapshot>/:
     matches.csv     the same as a table: the idealo product (name, url, price) next to its page
     review.tsv      the products a person should look at: ambiguous, or with a close entry but
                     too low a score; add the answer to overrides.tsv
+    pages.tsv       the Notebookcheck pages to download: those of the matched products, then the
+                    close candidates of the ambiguous ones (Datasheets: `pages FILE`)
 
 The direction is the opposite of the phone project's: the products are the catalogue, and the
 matches say which Notebookcheck pages are worth downloading (`pages` in the report).
@@ -170,14 +172,37 @@ def _row(doc: dict, product: dict) -> dict:
     }
 
 
-def write(docs: list[dict], review: list[str], directory: Path, csv_text: str = "") -> None:
-    """Write the three files, all or none."""
+def page_rows(docs: list[dict]) -> list[str]:
+    """TSV lines of the pages to download, `# url, id, why, products, name`: the matched ones
+    first (the ones the most products point at first), then the candidates of the ambiguous."""
+    matched, close = pages(docs)
+    names, urls, products = {}, {}, Counter()
+    for doc in docs:
+        if doc["status"] == "matched":
+            products[doc["nbc_id"]] += 1
+            names[doc["nbc_id"]], urls[doc["nbc_id"]] = doc["nbc_name"], doc["url"]
+        for candidate in doc.get("candidates", []):
+            names.setdefault(candidate["nbc_id"], candidate["name"])
+            urls.setdefault(candidate["nbc_id"], candidate["url"])
+    rows = ["# url\tnbc_id\twhy\tproducts\tname"]
+    ordered = sorted(matched, key=lambda i: (-products[i], i)) + sorted(close)
+    for nbc_id in ordered:
+        why = "matched" if nbc_id in matched else "candidate"
+        rows.append(f"{urls[nbc_id]}\t{nbc_id}\t{why}\t{products[nbc_id]}\t{cell(names[nbc_id])}")
+    return rows
+
+
+def write(
+    docs: list[dict], review: list[str], directory: Path, csv_text: str = "", pages_rows=()
+) -> None:
+    """Write the files, all or none."""
     directory.mkdir(parents=True, exist_ok=True)
     write_all(
         {
             directory / "matches.jsonl": jsonl(docs),
             directory / "review.tsv": "\n".join(review) + "\n",
             directory / "matches.csv": csv_text,
+            directory / "pages.tsv": "\n".join(pages_rows or ["# url"]) + "\n",
         }
     )
 
@@ -272,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
     if report_validation(errors, "Pydantic model"):
         logger.error("%d documents failed validation: nothing written", len(errors))
         return 1
-    write(docs, review_rows(docs), directory, table(docs, products))
+    write(docs, review_rows(docs), directory, table(docs, products), page_rows(docs))
     print(f"written to {directory.relative_to(ROOT)}/")
     logger.info("wrote %d match documents to %s", len(docs), directory)
     report(docs)

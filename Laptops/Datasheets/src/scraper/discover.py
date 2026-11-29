@@ -16,12 +16,9 @@ provenance sidecar (.json): where it came from, when, its sha256, the notebooks 
 from __future__ import annotations
 
 import logging
-import re
-from datetime import datetime, timezone
-
 from .checks import is_library_index, notebook_count
 from .config import CAPTURE_TRIES, DATA, INDEX_FILE, INDEX_URL, LIBRARY_DIR
-from .errors import LiveBlocked, Unavailable
+from .errors import Unavailable
 from .net import Net
 from .rules import capture_problem
 from .store import read_meta, write_atomic, write_meta
@@ -42,65 +39,17 @@ def from_live(net: Net) -> tuple[bytes, dict]:
 
 
 def from_wayback(net: Net) -> tuple[bytes, dict]:
-    """The newest Wayback capture of the library index that is usable, with its provenance.
-
-    The newest CAPTURE_TRIES captures are tried, newest first; one that cannot be had or is
-    not the page is skipped (and named in `wayback_skipped`). Raises Unavailable, with every
-    reason, if none is usable."""
-    captures = net.captures(INDEX_URL, CAPTURE_TRIES)
-    if not captures:
-        raise Unavailable("no wayback capture")
-    skipped: list[str] = []
-    for captured in captures:
-        try:
-            data, final = net.wayback(INDEX_URL, captured.strftime("%Y%m%d%H%M%S"))
-        except Unavailable as e:
-            skipped.append(f"capture {iso(captured)}: {e}")
-            continue
-        served = re.search(r"/web/(\d{14})id_/", final)
-        if served:  # Wayback may serve a neighbouring capture: that is the one to check
-            captured = datetime.strptime(served.group(1), "%Y%m%d%H%M%S").replace(
-                tzinfo=timezone.utc
-            )
-        problem = capture_problem(text(data), captured)
-        if problem:
-            skipped.append(problem)
-            continue
-        meta = {
-            "url": INDEX_URL,
-            "source": "wayback",
-            "snapshot": iso(captured),
-            "snapshot_url": final.replace("id_/", "/", 1),
-        }
-        if skipped:
-            meta["wayback_skipped"] = skipped
-        return data, meta
-    raise Unavailable("; ".join(skipped))
+    """The newest Wayback capture of the library index that is usable, with its provenance
+    (see Net.capture)."""
+    return net.capture(INDEX_URL, CAPTURE_TRIES, capture_problem)
 
 
 def fetch_index(net: Net) -> tuple[bytes, dict]:
-    """Get the library index: from the site, and when that does not work from Wayback.
-
-    Returns (page, provenance); a page from Wayback says in `live_note` why the site was not
-    used. Raises LiveBlocked if the site is blocking us and Wayback cannot help (it is not
-    allowed, or has nothing), Unavailable if nothing gave the page."""
-    if net.wayback_only:
-        data, meta = from_wayback(net)
-        return data, {**meta, "live_note": "--wayback-only"}
-    try:
-        return from_live(net)
-    except (LiveBlocked, Unavailable) as live:
-        note = str(live) or "notebookcheck is blocking us"
-        if net.no_wayback:
-            raise
-        logger.warning("    live page not available (%s): trying Wayback", note)
-        try:
-            data, meta = from_wayback(net)
-        except Unavailable as wayback:
-            if isinstance(live, LiveBlocked):  # the page can wait: a later run may get through
-                raise LiveBlocked(f"the library index ({wayback})") from wayback
-            raise Unavailable(f"{note}; wayback: {wayback}") from wayback
-        return data, {**meta, "live_note": note}
+    """Get the library index: from the site, and when that does not work from Wayback
+    (see Net.live_or_wayback)."""
+    return net.live_or_wayback(
+        "the library index", lambda: from_live(net), lambda: from_wayback(net)
+    )
 
 
 def is_saved() -> bool:

@@ -1,6 +1,8 @@
 """Reading a proxy list and running the steps of the check on each proxy."""
 
+import socket
 import ssl
+import threading
 from contextlib import nullcontext
 
 import pytest
@@ -9,7 +11,7 @@ from src.proxycheck import check
 from src.scraper.socks5 import Proxy
 
 from ..scraper.fake_socks import FakeSocks5Server
-from ..scraper.support import closed_port
+from ..scraper.support import closed_port, notebook_page
 
 
 class FakeContext:
@@ -176,3 +178,101 @@ def test_check_all_with_real_listeners_in_parallel(capsys):
         results = check.check_all([first.proxy, dead, second.proxy], tcp_only=True)
     assert [results[first.proxy], results[dead], results[second.proxy]] == ["ok", "tcp", "ok"]
     assert "batch 1/1: 2 of 3 passed" in capsys.readouterr().err
+
+
+URL = "https://www.notebookcheck.net/Acemagic-AX15.815767.0.html"
+
+
+def served(response: bytes):
+    """The client end of a connection whose server reads one request and answers `response`."""
+    client, server = socket.socketpair()
+
+    def answer():
+        """Read the request, send the answer, hang up."""
+        with server:
+            server.recv(65536)
+            server.sendall(response)
+
+    threading.Thread(target=answer, daemon=True).start()
+    return client
+
+
+def http(body: str, status: str = "200 OK") -> bytes:
+    """An HTTP/1.1 answer that closes the connection after `body`."""
+    return f"HTTP/1.1 {status}\r\nConnection: close\r\n\r\n{body}".encode()
+
+
+def test_fetch_accepts_the_page_asked_for():
+    """Fetch accepts the page asked for."""
+    with served(http(notebook_page(815767))) as sock:
+        assert check.fetch_problem(sock, URL, 5) is None
+
+
+def test_fetch_asks_for_the_page_as_the_scraper_does():
+    """Fetch asks for the page as the scraper does."""
+    client, server = socket.socketpair()
+    with client, server:
+        server.sendall(http(notebook_page(815767)))
+        check.fetch_problem(client, URL, 5)
+        request = server.recv(65536).decode()
+    assert request.startswith("GET /Acemagic-AX15.815767.0.html HTTP/1.1")
+    assert "Host: www.notebookcheck.net" in request and "Mozilla/5.0" in request
+    assert "Accept-Encoding: identity" in request  # the page as it is, not gzipped
+
+
+@pytest.mark.parametrize(
+    ("response", "problem"),
+    [
+        (http("<html>Forbidden</html>", "403 Forbidden"), "HTTP 403"),
+        (http("<html><title>Just a moment...</title></html>"), "a block page"),
+        (http(notebook_page(900001)), "not the page asked for (900001)"),
+        (http("<html>a proxy's login wall</html>"), "not the page asked for (None)"),
+        (b"", "RemoteDisconnected"),
+        (b"not http at all\r\n\r\n", "BadStatusLine"),
+    ],
+)
+def test_fetch_says_why_what_came_back_is_not_the_page(response, problem):
+    """Fetch says why what came back is not the page."""
+    with served(response) as sock:
+        assert problem in check.fetch_problem(sock, URL, 5)
+
+
+def test_fetch_gives_up_on_a_proxy_that_stalls():
+    """Fetch gives up on a proxy that stalls."""
+    client, server = socket.socketpair()  # the server end never answers
+    with client, server:
+        assert "timed out" in check.fetch_problem(client, URL, 0.2)
+
+
+def test_a_proxy_whose_page_is_wrong_stops_at_page(tls, monkeypatch):
+    """A proxy whose page is wrong stops at page."""
+    tls()
+    monkeypatch.setattr(check, "fetch_problem", lambda *_: "HTTP 403")
+    with FakeSocks5Server() as server:
+        assert check.check(server.proxy, fetch=URL) == "page"
+
+
+def test_a_proxy_that_gets_the_page_is_ok_and_the_fetch_follows_the_handshake(tls, monkeypatch):
+    """A proxy that gets the page is ok and the fetch follows the handshake."""
+    tls()
+    seen = []
+    monkeypatch.setattr(check, "fetch_problem", lambda tls_, url, t: seen.append((url, t)))
+    with FakeSocks5Server() as server:
+        assert check.check(server.proxy, fetch=URL, fetch_timeout=7) == "ok"
+    assert seen == [(URL, 7)]
+
+
+def test_the_page_is_not_asked_for_when_an_earlier_step_failed(tls, monkeypatch):
+    """The page is not asked for when an earlier step failed."""
+    tls(ssl.SSLCertVerificationError("self-signed certificate"))
+    monkeypatch.setattr(check, "fetch_problem", lambda *_: pytest.fail("asked for the page"))
+    with FakeSocks5Server() as server:
+        assert check.check(server.proxy, fetch=URL) == "tls-cert"
+
+
+def test_fetch_gives_up_on_a_proxy_that_drips_the_page(monkeypatch):
+    """Fetch gives up on a proxy that drips the page."""
+    clock = iter([0.0, 100.0, 200.0, 300.0])  # the deadline is past after the first chunk
+    monkeypatch.setattr(check.time, "monotonic", lambda: next(clock))
+    with served(http("x" * 200_000)) as sock:
+        assert check.fetch_problem(sock, URL, 5) == "too slow or too big"

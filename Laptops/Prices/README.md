@@ -123,7 +123,7 @@ Offline: reads `data/parsed/<date>/products.jsonl` and `../Datasheets/data/parse
 (the parsed Notebookcheck library: `uv run python -m src.parsers.library` in `Datasheets/`; the two
 subprojects meet at that file, not at imports), and writes `matches.jsonl` (one document per product,
 `schema/match.schema.json`), `matches.csv` (the same as a table, with the idealo name, link and
-price next to the Notebookcheck entry and its link) and `review.tsv` next to them.
+price next to the Notebookcheck entry and its link) and `review.tsv` and `pages.tsv` next to them.
 
 **The direction.** The phone project dumped the whole of GSMArena and matched the two. Here only the
 Notebookcheck pages of notebooks that idealo sells are wanted, so the matches are what plans the
@@ -235,6 +235,12 @@ Dell's `DDC15250`; and, the other way, ten Acer matches made to another variant 
 with no variant to tell them apart (`MSI Thin 15 B13` against five `B13`/`B12` entries), and the
 5 Lenovo `Legion 7a`/`Yoga 7a` products that are now ambiguous because a `Legion 7` and a
 `Legion 7a` of the same size are both in the library.
+
+**`pages.tsv`** (written next to `matches.jsonl`) lists the Notebookcheck pages to download:
+`# url, nbc_id, why, products, name`, the pages of matched products first (the ones the most
+products point at first), then `candidate` pages (the best two entries of the ambiguous products
+that scored 3 or more). On 2026-11-29: 653 + 112 = 765 pages. `Datasheets` reads it as it is:
+`uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv`.
 
 ## Uploading the data
 

@@ -14,10 +14,11 @@ import logging
 import sys
 from collections.abc import Callable
 
-from .config import LIBRARY_DIR
+from .config import LIBRARY_DIR, PAGES_DIR
 from .discover import cmd_discover
 from .errors import LiveBlocked, Offline, ProxiesExhausted, Unavailable, WaybackRateLimited
 from .net import Net
+from .pages import cmd_pages
 from .socks5 import ProxyPool, load_proxies
 from .status import cmd_status
 from .transport import Transport
@@ -30,6 +31,7 @@ Local snapshot of the raw Notebookcheck pages. Python 3.10+; this scraper uses t
 library only. The deliverable is the bytes exactly as served.
 
     discover   download the Notebook Library index           -> data/library/
+    pages      download the pages of the notebooks named     -> data/pages/
     status     what is saved
 
 A saved file is never downloaded again unless you pass --refresh. The global flags
@@ -39,6 +41,7 @@ See README.md.
 
 COMMANDS: dict[str, Callable[[Net, argparse.Namespace], None]] = {
     "discover": cmd_discover,
+    "pages": cmd_pages,
     "status": cmd_status,
 }
 
@@ -93,6 +96,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="download it again; the saved page is replaced only when the new download succeeds",
     )
+    p = command("pages", "download the page of each notebook named -> data/pages/")
+    p.add_argument(
+        "targets",
+        nargs="+",
+        metavar="TARGET",
+        help="a notebook page address, its number (815767 in Name.815767.0.html), or a file "
+        "listing them, one per line (the first tab-separated column; # comments ok), such as "
+        "Prices' pages.tsv",
+    )
+    p.add_argument("--limit", type=int, metavar="N", help="download at most N pages this run")
+    p.add_argument(
+        "--refresh",
+        action="store_true",
+        help="download the pages again; a saved page is replaced only when the new one is here",
+    )
     command("status", "what is saved and where it came from")
     return ap
 
@@ -119,6 +137,7 @@ def main(argv: list[str] | None = None) -> None:
     configure_logging()
     args = build_parser().parse_args(argv)
     LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
+    PAGES_DIR.mkdir(parents=True, exist_ok=True)
     net = build_net(args)
     try:
         COMMANDS[args.cmd](net, args)

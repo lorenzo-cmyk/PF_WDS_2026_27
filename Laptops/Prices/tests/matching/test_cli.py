@@ -164,3 +164,24 @@ def test_pages_counts_the_distinct_entries():
         {"status": "unmatched", "candidates": [{"nbc_id": 9, "score": 4.0}]},
     ]
     assert cli.pages(docs) == ({1}, {2})  # the best two of an ambiguous product, not yet matched
+
+
+def test_page_rows_list_the_matched_pages_first_then_the_candidates():
+    def candidate(nbc_id):
+        return {"nbc_id": nbc_id, "url": f"https://www.notebookcheck.net/N{nbc_id}.{nbc_id}.0.html",
+                "name": f"N {nbc_id}", "score": 4.0}  # fmt: skip
+
+    docs = [
+        {"status": "matched", "nbc_id": 5, "nbc_name": "N 5", "url": candidate(5)["url"]},
+        {"status": "matched", "nbc_id": 2, "nbc_name": "N 2", "url": candidate(2)["url"]},
+        {"status": "matched", "nbc_id": 2, "nbc_name": "N 2", "url": candidate(2)["url"]},
+        {"status": "ambiguous", "candidates": [candidate(9), candidate(5), candidate(7)]},
+    ]
+    rows = cli.page_rows(docs)
+    assert rows[0].startswith("# url")  # a comment: Datasheets skips it
+    assert [row.split("\t")[1:4] for row in rows[1:]] == [
+        ["2", "matched", "2"],  # the page the most products point at first
+        ["5", "matched", "1"],
+        ["9", "candidate", "0"],  # only the best two of the ambiguous, and not a matched page again
+    ]
+    assert rows[1].split("\t")[0] == "https://www.notebookcheck.net/N2.2.0.html"
