@@ -63,6 +63,7 @@ def code_id() -> dict:
         "prompt": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:12],
         "bare": bare_version(),
         "simuser": simuser.version(),
+        "render": dialogue.RENDER_VERSION,
     }
 
 
@@ -165,6 +166,17 @@ def failed(r: dict) -> bool:
     return r.get("end") == "error"
 
 
+def interface_failure(r: dict) -> bool:
+    """A dialogue that ended because the interface failed the user (its answer was an error: a refused tool call, a turn
+    over the time limit, an unreachable model): what a person using the chat would have met, so it counts against the
+    arm. Not one the infrastructure cut short (credit, rate limits) or the simulated user or the run itself crashed on.
+    """
+    if not failed(r):
+        return False
+    errors = [t.get("error") for t in r.get("turns", []) if t.get("role") == "interface" and t.get("error")]
+    return bool(errors) and not any(dialogue.busy(e) for e in errors)
+
+
 def read_records(paths: list[Path]) -> list[dict]:
     out = []
     for path in paths:
@@ -178,7 +190,11 @@ def _write_records(path: Path, records: list[dict]) -> None:
         f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in records)
 
 
-SAME_ON_RESUME = ("max_turns", "extractor")  # run options that change what a dialogue is: a resumed file keeps them
+SAME_ON_RESUME = (
+    "max_turns",
+    "extractor",
+    "turn_timeout",
+)  # run options that change what a dialogue is: a resumed file keeps them
 
 
 def changed_scenarios(defs: dict[str, dict | None], scenarios: Sequence[Scenario]) -> list[str]:
@@ -426,7 +442,9 @@ def cmd_run(a) -> None:
 
     import phonefinder.agent
 
-    # Waits for rate limits are not the model's time: the web app's per-turn limit is lifted for the run.
+    # A user waits no longer than the web app lets a turn run: the app's limit is the run's (a turn that exceeds it is
+    # an error the user sees, and a failure of the interface), unless `--turn-timeout` says another.
+    a.turn_timeout = a.turn_timeout or phonefinder.agent.TURN_TIMEOUT_S
     phonefinder.agent.TURN_TIMEOUT_S = a.turn_timeout
     arms = parse_arms(a)
     cat, meta = load_catalogue()
@@ -513,14 +531,14 @@ def cmd_run(a) -> None:
     if named:
         print()
         print(report.table(report.MENTION_COLUMNS, named))
-    pairs = report.auto_pairs(sorted({r["arm"] for r in records if not failed(r)}))
+    pairs = report.auto_pairs(sorted({r["arm"] for r in records if not failed(r) or interface_failure(r)}))
     if pairs:
         print()
-        print(report.table(report.PAIRED_COLUMNS, report.paired_rows([r for r in records if not failed(r)], pairs)))
-        if bad := sum(1 for r in records if failed(r)):
+        counted = [r for r in records if not failed(r) or interface_failure(r)]
+        print(report.table(report.PAIRED_COLUMNS, report.paired_rows(counted, pairs)))
+        if bad := sum(1 for r in records if failed(r) and not interface_failure(r)):
             print(
-                f"({bad} dialogues that ended in an error are in the table above but not in this test: --resume runs "
-                "them again, and `compare --keep-errors` counts them as failures)"
+                f"({bad} dialogues that the infrastructure or the simulator cut short are not in this test: --resume runs them again)"
             )
     sim_cost = sum(r["simulator_usage"].get("cost") or 0 for r in records)
     print(f"\nsimulator ${sim_cost:.4f}")
@@ -664,28 +682,54 @@ def short_model(name: str) -> str:
     return name.rsplit("/", 1)[-1]
 
 
+def with_first_attempts(inputs: list[Path]) -> list[Path]:
+    """The files, and next to each the `.retried.jsonl` of what a resumed run ran again (the first attempts)."""
+    paths = list(inputs)
+    for path in inputs:
+        sibling = path.with_suffix(".retried.jsonl")
+        if not path.name.endswith(".retried.jsonl") and sibling.exists() and sibling not in paths:
+            paths.append(sibling)
+    return paths
+
+
+def settle_errors(a, records: list[dict]) -> list[dict]:
+    """Which dialogues that ended in an error count: the interface's failures (default), every error
+    (`--keep-errors`) or none (`--drop-errors`); the others are left out and said on stderr. A dialogue that failed and
+    was run again counts once, as the failure it first was."""
+    errored = [r for r in records if failed(r)]
+    counted = (lambda r: False) if a.drop_errors else (lambda r: True) if a.keep_errors else interface_failure
+    left = [r for r in errored if not counted(r)]
+    if left:
+        records = [r for r in records if r not in left]
+        arms = ", ".join(f"{n} of {m}" for m, n in sorted(Counter(r["arm"] for r in left).items()))
+        print(
+            f"left out {len(left)} dialogues that ended in an error that is not the interface's ({arms}): "
+            "--keep-errors counts them too, --drop-errors leaves out the interface's failures as well",
+            file=sys.stderr,
+        )
+    return first_attempts(records) if len(left) < len(errored) else records
+
+
 def comparable(a) -> list[dict]:
     """The judged records of `a.inputs`, checked for what would bias a comparison:
 
-    - dialogues that ended in an error are left out and counted on stderr, arm by arm (`--keep-errors` keeps them:
-      a failure of the harness is a result of the harness, so the number reported should count it). A failed dialogue
-      that `--resume` ran again is in `<name>.retried.jsonl`: give that file too, with `--keep-errors`, and the
-      first attempt counts in place of the second;
+    - a dialogue that ended because the interface failed the user (a refused tool call, a turn over the time limit, an
+      unreachable model: `interface_failure`) counts as a failure of its arm, with no phone bought; one the
+      infrastructure or the simulated user cut short is left out, and so is the number said on stderr, arm by arm
+      (`--keep-errors` counts every error, `--drop-errors` none). A failed dialogue that `--resume` ran again has its
+      first attempt in `<name>.retried.jsonl`, read together with `<name>.jsonl`: the first attempt counts in place of
+      the rerun, which would measure the interface on its good days;
     - records of different harness versions (the repository's, or Phone Finder's system prompt) are refused, and so
       are bare arms of different instructions and records of different simulated users (`--mixed-code` allows them);
     - the same arm, scenario and repeat twice is refused."""
-    records = [r for r in read_records(a.inputs) if "correct" in r]
-    errored = [r for r in records if failed(r)]
-    if errored and not a.keep_errors:
-        records = [r for r in records if not failed(r)]
-        arms = ", ".join(f"{n} of {m}" for m, n in sorted(Counter(r["arm"] for r in errored).items()))
-        print(
-            f"left out {len(errored)} dialogues that ended in an error ({arms}); they are failures of their arm: "
-            "--keep-errors counts them",
-            file=sys.stderr,
+    records = settle_errors(a, [r for r in read_records(with_first_attempts(a.inputs)) if "correct" in r])
+    renders = {r.get("render") for r in records}
+    if len(renders) > 1 and not a.mixed_code:
+        raise SystemExit(
+            "the records come from different renderings of what the simulated user sees "
+            f"({', '.join(sorted(map(str, renders)))}; None: a run before it was recorded): "
+            "--mixed-code compares anyway"
         )
-    if a.keep_errors:
-        records = first_attempts(records)
     versions = {(r.get("code"), r.get("prompt")) for r in records if r["arm"].startswith("assistant")}
     if len(versions) > 1 and not a.mixed_code:
         shown = "; ".join(f"code {c}, prompt {p}" for c, p in sorted(versions, key=str))
@@ -819,7 +863,13 @@ def parser() -> argparse.ArgumentParser:
         help="with --dry-run: project the run's cost from the cost per dialogue of an earlier run (a pilot)",
     )
     s.add_argument("--max-turns", type=int, default=dialogue.MAX_TURNS)
-    s.add_argument("--turn-timeout", type=float, default=600.0, help="seconds per assistant turn (the app: 90)")
+    s.add_argument(
+        "--turn-timeout",
+        type=float,
+        default=None,
+        help="seconds per assistant turn (default: the web app's, PHONE_FINDER_TURN_TIMEOUT, 90): a turn that takes "
+        "longer is an error the user sees",
+    )
     s.add_argument(
         "--today",
         type=dt.date.fromisoformat,
@@ -849,8 +899,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--keep-errors",
         action="store_true",
-        help="count dialogues that ended in an error as failures (with the .retried.jsonl file too: the first attempt "
-        "counts, not the rerun)",
+        help="count every dialogue that ended in an error as a failure (default: those the interface failed the user "
+        "in; the infrastructure's and the simulator's are left out)",
+    )
+    s.add_argument(
+        "--drop-errors",
+        action="store_true",
+        help="leave out every dialogue that ended in an error, the interface's too",
     )
     s.add_argument("--by-tests", action="store_true", help="one more table per `tests` label of the scenarios")
     s.add_argument("--mixed-code", action="store_true", help="compare records of different harness versions")

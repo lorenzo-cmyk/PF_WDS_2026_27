@@ -12,17 +12,10 @@ import datetime as dt
 from phonefinder.agent import Assistant, Conversation, RunResult
 from phonefinder.store import Store
 
-from .dialogue import Step
+from .dialogue import Step, busy
 from .simuser import RETRIES, RETRY_WAIT_S, dump_messages, new_messages
 
 STREAM_ONLY = ("typing", "text", "done")  # events that carry no content of their own
-# The assistant turns a provider error into an error event; these mean "short of credit or busy for now", which the
-# other arms retry (simuser.run_with_retry), so this one does too.
-BUSY = ("ModelQuotaExceededError", "ModelRateLimitError", "status_code: 402", "status_code: 429")
-
-
-def busy(error: str | None) -> bool:
-    return bool(error) and any(b in error for b in BUSY)
 
 
 class AssistantInterface:
@@ -53,6 +46,9 @@ class AssistantInterface:
             await self.sleep(min(RETRY_WAIT_S, RETRY_WAIT_S * (attempt + 1) / 2))
         self.log = new_messages(self.log, self.conv.messages)
         ui = [e for e in events if e["type"] not in STREAM_ONLY]
+        for e in events:  # the quick replies under the answer: a user sees them and may tap one
+            if e["type"] == "done" and e.get("suggestions"):
+                ui.append({"type": "followups", "items": list(e["suggestions"])})
         for e in ui:
             if e["type"] == "picks":
                 self.last_picks = [i["slug"] for i in e["items"]]

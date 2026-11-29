@@ -35,6 +35,12 @@ and its judging was fixed after the results were seen (below). Read its numbers 
 scenario and arm, one reader of replies (no second model to check it), one simulated user, `--max-turns 6` (the default
 is 8: the cap cut 13% of the bare arm's dialogues and 3% of the assistant's).
 
+It also differs from the chat a person uses in two ways that the code has since fixed, so a later run is not comparable
+with it: the assistant's turns could run for 600 seconds (the web app's limit is 90), and the simulated user was shown
+each phone with facts a card does not show (weight, 5G, NFC) and without the chipset, memory and cameras it does, and
+never saw the quick replies or the versions widget (`render` in `src/decision/dialogue.py`, version `ui-2`; these
+records have none).
+
 ## Fixes made after the run (judging only, both arms alike)
 
 1. A reply naming the version the user buys ("Samsung Galaxy A27 (6 GB RAM / 128 GB)") was taken for a phone not
@@ -50,28 +56,28 @@ changed) and none of the bare arm's (2 scores changed, by fix 2, both from right
 because of how that arm writes is legitimate, but it was found by auditing the assistant's failures: the bare arm's
 right answers were not audited with the same care.
 
-## Results, three ways
+## Results, four readings
 
-The same dialogues, three readings of them (paired by scenario on the score, `compare`; sign-flip test):
+The same dialogues, four readings of them (paired by scenario on the score, `compare`; sign-flip test):
 
-| reading | scenarios | assistant | bare | difference [95% CI] | better / worse / tied | p |
-| --- | --- | --- | --- | --- | --- | --- |
-| as judged during the run (`main.jsonl`) | 32 | 0.68 | 0.55 | +0.14 [-0.10, +0.38] | 11 / 6 / 15 | 0.33 |
-| the same, without `apple-watch-owner` | 31 | 0.70 | 0.56 | +0.14 [-0.11, +0.38] | 11 / 6 / 14 | 0.33 |
-| judged again with both fixes (`main.rescored.jsonl`) | 31 | 0.87 | 0.50 | +0.37 [+0.13, +0.59] | 15 / 3 / 13 | 0.008 |
-| the same, the failed dialogue counted (below) | 31 | 0.83 | 0.50 | +0.33 [+0.08, +0.57] | 15 / 4 / 12 | 0.019 |
+| reading | `compare` of the unzipped files | scenarios | assistant | bare | difference [95% CI] | better / worse / tied | p |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| as judged during the run | `main.jsonl --drop-errors` | 32 | 0.68 | 0.55 | +0.14 [-0.10, +0.38] | 11 / 6 / 15 | 0.33 |
+| the same, the failed dialogue counted | `main.jsonl` | 32 | 0.65 | 0.55 | +0.10 [-0.14, +0.36] | 11 / 7 / 14 | 0.48 |
+| judged again with both fixes | `main.rescored.jsonl --drop-errors` | 31 | 0.87 | 0.50 | +0.37 [+0.13, +0.59] | 15 / 3 / 13 | 0.008 |
+| the same, the failed dialogue counted | `main.rescored.jsonl main.retried.jsonl` | 31 | 0.83 | 0.50 | +0.33 [+0.08, +0.57] | 15 / 4 / 12 | 0.019 |
 
-(`batch3.log` printed +0.14, p = 0.33 too, on 31 scenarios: the assistant's failed dialogue was still in the file and
-`run` leaves failed ones out of its test. Counting the failed dialogue in the first row too, `compare main.jsonl
-main.retried.jsonl --keep-errors`, gives +0.10 [-0.14, +0.36], p = 0.48.) The difference rests on the two fixes:
-without them it is not significant. The fixes look right in themselves, but a confirmatory run has to find the
-difference again with the judging fixed beforehand.
+(`compare` reads `main.retried.jsonl` next to `main.jsonl` by itself; the rescored file has none, so it is named.
+`batch3.log` printed +0.14, p = 0.33 too, on 31 scenarios: the assistant's failed dialogue was still in the file and
+`run` leaves failed ones out of its test.) The difference rests on the two fixes: without them it is not significant.
+The fixes look right in themselves, but a confirmatory run has to find the difference again with the judging fixed
+beforehand.
 
 **The failed dialogue.** One assistant dialogue (`midrange-no-xiaomi`) ended in an error (`show_picks` refused its
 `more_filters` four times: the model passed a JSON string where an object is expected) and was run again; the rerun
 is in `main.jsonl` and the failure in `main.retried.jsonl`. A dialogue that fails is a failure of the harness, and
-`compare` leaves it out unless `--keep-errors` is given (with both files, the first attempt counts, not the rerun):
-the last row above.
+`compare` counts it as a failure of the assistant and reads its first attempt from `main.retried.jsonl` in place of
+the rerun (`--drop-errors` leaves it out): the "failed dialogue counted" rows above.
 
 **Chance.** A phone drawn at random from the catalogue scores 0.03 on average in these scenarios (`chance` column),
 so both arms are far above the floor.

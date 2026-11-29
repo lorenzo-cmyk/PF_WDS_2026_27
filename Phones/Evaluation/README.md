@@ -125,7 +125,8 @@ uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml
 
 `run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
-`--max-turns` (default 8: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
+`--turn-timeout` (default: the web app's, `PHONE_FINDER_TURN_TIMEOUT`, 90 s: a turn that takes longer is an error the
+user sees, and a failure of the assistant), `--max-turns` (default 8: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
 bill; nothing runs), `--cost-from RUN.jsonl` (with `--dry-run`: what the run would cost, from an earlier run's cost
 per dialogue), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
 `<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns` and readers of
@@ -141,12 +142,14 @@ holds whole pairs and `--resume` goes on from there.
 - **Versions**: a run records the repository's version, a hash of Phone Finder's system prompt (the assistant arm
   runs it unchanged), of the bare arm's instructions (`bare`) and of the simulated user's (`simuser`). `--resume`
   refuses a file started with other versions (`--force-code`), and `compare` refuses records of different harnesses,
-  of bare arms with different instructions or of different simulated users (`--mixed-code`).
-- **`compare`** leaves out dialogues that ended in an error and says, arm by arm, how many (`--keep-errors` counts them as
-  failures, which they are: an assistant whose tool call is refused four times has failed the user, and running it
-  again until it works measures the harness on its good days. A dialogue `--resume` ran again has its first attempt in
-  `<name>.retried.jsonl`: `compare run.jsonl run.retried.jsonl --keep-errors` counts that one in place of the
-  rerun), turns an arm run with more
+  of bare arms with different instructions, of different simulated users or of different renderings of what the user sees
+  (`render`, below: `--mixed-code`).
+- **`compare`** counts a dialogue that ended because the interface failed the user (a refused tool call, a turn over the
+  time limit, an unreachable model) as a failure of its arm, with no phone bought: that is what a person using the chat
+  would have met, and running it again until it works measures the harness on its good days. A dialogue `--resume` ran
+  again has its first attempt in `<name>.retried.jsonl`, which `compare` reads next to `<name>.jsonl`: the first attempt
+  counts in place of the rerun. Errors that are not the interface's (credit, rate limits, a crash of the simulated user)
+  are left out and said, arm by arm (`--keep-errors` counts every error, `--drop-errors` none). It turns an arm run with more
   than one simulator into one arm per simulator (`arm@simulator`), and tests arms against each other, paired by
   scenario. Which pairs: by default each `assistant:` arm against the `bare:` arm of the same model, and only that,
   since arms of different models would compare the models too; `--pair ARM=BASELINE` (repeatable) names other pairs
@@ -216,8 +219,12 @@ user (`-m`), and both arms on a local model (`ollama@...`, free).
   that make a score.
 - `simuser.py`: the simulated user, an LLM playing the persona in the scenario's style; it talks, ends with `DONE`,
   and then says which of the phones shown it buys.
-- `dialogue.py`: the conversation. The user reads the interface's events rendered as text (each phone with its
-  price and key specs, a question's options) and answers in words, controls included.
+- `dialogue.py`: the conversation. **The user is shown what a person sees in the chat**: each component rendered from
+  the same data the frontend draws it from (a phone card's date, price, status and rows: chipset, memory, cameras,
+  battery, screen, plus the assistant's note; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
+  charts) and the quick replies under the answer, and answers in words, controls included. What a
+  card does not show (weight, 5G, NFC) the user does not see, so it cannot object to it unless the assistant says it.
+  `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.
 - `assistant_arm.py`, `llm_arms.py`: the two arms (`prompts/bare.md`: the bare arm's instructions); `names.py` places the phone names an LLM writes on the catalogue
   (the brand is kept: "Xiaomi 15" is never the OnePlus 15).
 - `models.py`: a model by `provider@model`, with the retries long runs need.
