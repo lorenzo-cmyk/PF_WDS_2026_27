@@ -17,6 +17,7 @@ import hashlib
 import time
 from pathlib import Path
 
+from phonefinder import agent as phone_finder
 from phonefinder.agent import sampling_settings
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
@@ -25,9 +26,12 @@ from pydantic_ai.models import Model
 
 from .dialogue import Step
 from .names import Matcher
-from .simuser import Usage, dump_messages, run_with_retry, usage_of
+from .simuser import Usage, dump_messages, new_messages, run_with_retry, usage_of
 
-REPLY_MAX_TOKENS = 8000  # thinking models spend part of it before replying
+# The assistant's own limits, so that no arm has more room than another: the output of a reply (thinking models spend
+# part of it before replying), the history it is sent (`trim_history`: whole turns, as many as the assistant keeps) and,
+# read when a turn runs, the seconds a turn may take (the app's, or `--turn-timeout`).
+REPLY_MAX_TOKENS = phone_finder.MAX_OUTPUT_TOKENS
 EXTRACT_MAX_TOKENS = 2000
 OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
@@ -38,6 +42,8 @@ SHARED = (
     ("- **Relevant sensors only:**", "### Chipsets"),
     ("- **Raw performance", "## Particular features"),
     ("## Particular features", None),
+    ("- When a question is ambiguous", "\n"),  # two bullets of "How to work" and "Talking to the user" that need
+    ("- Numbers with units and a space", "\n"),  # no change: one line each
 )
 
 
@@ -140,7 +146,8 @@ class LLMInterface:
             instructions=bare_instructions(today),
             model_settings=sampling_settings(model) if not isinstance(model, str) else None,
         )
-        self.history: list[ModelMessage] = []
+        self.history: list[ModelMessage] = []  # what is sent: trimmed as the assistant's is
+        self.log: list[ModelMessage] = []  # every message of the conversation, kept whole
 
     @property
     def extractor_usage(self) -> Usage:
@@ -150,11 +157,16 @@ class LLMInterface:
         t = time.monotonic()
         try:
             res = await run_with_retry(
-                self.agent, text, message_history=self.history, model_settings={"max_tokens": REPLY_MAX_TOKENS}
+                self.agent,
+                text,
+                timeout=phone_finder.TURN_TIMEOUT_S,
+                message_history=self.history,
+                model_settings={"max_tokens": REPLY_MAX_TOKENS},
             )
         except Exception as e:  # pylint: disable=broad-exception-caught  # the dialogue records it and stops
             return Step("", [{"type": "error", "message": str(e)}], error=repr(e), seconds=time.monotonic() - t)
-        self.history = res.all_messages()
+        self.log = new_messages(self.log, res.all_messages())
+        self.history = phone_finder.trim_history(res.all_messages())
         reply = res.output.strip()
         u = usage_of(res, time.monotonic() - t)
         mentions = await self.reader.read(reply)
@@ -167,4 +179,4 @@ class LLMInterface:
         return Step(reply, [mentions] if mentions else [], usage, [], None, u.seconds)
 
     def messages(self) -> dict:
-        return {"interface": dump_messages(self.history), "extractor": dump_messages(self.reader.log)}
+        return {"interface": dump_messages(self.log), "extractor": dump_messages(self.reader.log)}

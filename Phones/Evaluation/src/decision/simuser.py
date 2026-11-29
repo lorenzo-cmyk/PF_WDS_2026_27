@@ -112,12 +112,13 @@ class Usage:
         self.seconds += other.seconds
 
 
-async def run_with_retry(agent: Agent, prompt: str, sleep=asyncio.sleep, **kw: Any):
+async def run_with_retry(agent: Agent, prompt: str, sleep=asyncio.sleep, timeout: float | None = None, **kw: Any):
     """agent.run, waiting and trying again when the provider says the account is busy or short of credit for
-    the requests in flight (402, 429)."""
+    the requests in flight (402, 429). With `timeout`, each attempt may run that many seconds (the wait between
+    attempts is not counted) and then raises TimeoutError."""
     for attempt in range(RETRIES + 1):
         try:
-            return await agent.run(prompt, **kw)
+            return await asyncio.wait_for(agent.run(prompt, **kw), timeout)
         except ModelHTTPError as e:
             if e.status_code not in (402, 429) or attempt == RETRIES:
                 raise

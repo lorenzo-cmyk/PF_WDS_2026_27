@@ -538,7 +538,8 @@ def cmd_run(a) -> None:
         print(report.table(report.PAIRED_COLUMNS, report.paired_rows(counted, pairs)))
         if bad := sum(1 for r in records if failed(r) and not interface_failure(r)):
             print(
-                f"({bad} dialogues that the infrastructure or the simulator cut short are not in this test: --resume runs them again)"
+                f"({bad} dialogues that the infrastructure or the simulator cut short are not in this test: "
+                "--resume runs them again)"
             )
     sim_cost = sum(r["simulator_usage"].get("cost") or 0 for r in records)
     print(f"\nsimulator ${sim_cost:.4f}")

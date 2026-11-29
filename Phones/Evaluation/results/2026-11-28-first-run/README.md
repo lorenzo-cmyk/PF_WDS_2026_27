@@ -36,7 +36,8 @@ scenario and arm, one reader of replies (no second model to check it), one simul
 is 8: the cap cut 13% of the bare arm's dialogues and 3% of the assistant's).
 
 It also differs from the chat a person uses in two ways that the code has since fixed, so a later run is not comparable
-with it: the assistant's turns could run for 600 seconds (the web app's limit is 90), and the simulated user was shown
+with it: the assistant's turns could run for 600 seconds (the web app's limit is 90) and the bare arm's had no limit but the
+HTTP timeout, with an 8,000-token output cap against the assistant's 16,000, and the simulated user was shown
 each phone with facts a card does not show (weight, 5G, NFC) and without the chipset, memory and cameras it does, and
 never saw the quick replies or the versions widget (`render` in `src/decision/dialogue.py`, version `ui-2`; these
 records have none).

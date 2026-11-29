@@ -59,6 +59,13 @@ def test_the_bare_prompt_holds_phone_finders_shared_sections_word_for_word():
     assert llm_arms.drift(SYSTEM_PROMPT) == []
     changed = SYSTEM_PROMPT.replace("Unisoc chipsets", "MediaTek Helio chipsets")
     assert llm_arms.drift(changed) == ["- **Raw performance"]
+    # two bullets the prompts share verbatim outside those sections are guarded too
+    assert llm_arms.drift(SYSTEM_PROMPT.replace("Euros as €279", "Euros as 279 EUR")) == [
+        "- Numbers with units and a space"
+    ]
+    assert llm_arms.drift(SYSTEM_PROMPT.replace("a few words; ask only", "a sentence; ask only")) == [
+        "- When a question is ambiguous"
+    ]
     assert llm_arms.drift("no such sections") == [s for s, _ in llm_arms.SHARED]
     assert llm_arms.section("a  b\n  c", "a", None) == "a b c"  # spacing and indentation do not count
 
@@ -86,6 +93,36 @@ def test_bare_llm_interface(matcher):
     assert iface.extractor_usage.requests == 1 and st.usage["requests"] == 1
     asyncio.run(iface.step("Thanks"))
     assert len(iface.history) == 4 and set(iface.messages()) == {"interface", "extractor"}
+
+
+def test_the_bare_llm_has_the_assistants_limits(matcher, monkeypatch):
+    from phonefinder import agent
+
+    assert llm_arms.REPLY_MAX_TOKENS == agent.MAX_OUTPUT_TOKENS
+    model, seen = scripted("Hello.")
+    iface = llm_arms.LLMInterface(model, "m", reader(matcher, {"phones": []}), TODAY)
+    asyncio.run(iface.step("Hi"))
+    assert seen[0].model_settings["max_tokens"] == agent.MAX_OUTPUT_TOKENS
+
+    async def slow(messages, info):
+        await asyncio.sleep(5)
+        return ModelResponse(parts=[TextPart("Late.")])
+
+    monkeypatch.setattr(agent, "TURN_TIMEOUT_S", 0.05)  # a turn over the app's limit is an error the user sees
+    st = asyncio.run(llm_arms.LLMInterface(FunctionModel(slow), "m", reader(matcher, {"phones": []}), TODAY).step("Hi"))
+    assert st.error == "TimeoutError()" and st.events[0]["type"] == "error"
+
+
+def test_the_bare_llm_is_sent_the_history_the_assistant_keeps(matcher):
+    from phonefinder import agent
+
+    model, seen = scripted("Fine.")
+    iface = llm_arms.LLMInterface(model, "m", reader(matcher, {"phones": []}), TODAY)
+    for i in range(agent.MAX_KEPT_TURNS + 3):
+        asyncio.run(iface.step(f"turn {i}"))
+    assert len(iface.history) == 2 * agent.MAX_KEPT_TURNS  # the oldest turns are not resent...
+    assert len(iface.log) == 2 * (agent.MAX_KEPT_TURNS + 3)  # ...and the record keeps them all
+    assert len(iface.messages()["interface"]) == len(iface.log)
 
 
 def test_bare_llm_error(matcher):

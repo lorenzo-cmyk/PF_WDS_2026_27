@@ -9,7 +9,9 @@ arm, on any model:
 
 - `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it (tools, read-only store, components);
 - `bare:<model>`: the same kind of LLM as a chat with no tools and no data, at the same sampling as the assistant
-  (temperature 0, unless the model takes none).
+  (temperature 0, unless the model takes none), with the assistant's limits: the same output cap, the same history
+  (whole turns, as many as the assistant keeps) and the same time a turn may take (the web app's 90 s: a slower reply
+  is an error the user sees, and a failure of the arm).
 
 **The bare arm's instructions are matched.** `src/decision/prompts/bare.md` is Phone Finder's system prompt without
 what needs the tools and the data: the same scope (phones announced 2023 to 2026, sold on idealo.it, a buyer in
