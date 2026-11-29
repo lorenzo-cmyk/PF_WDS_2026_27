@@ -1,0 +1,45 @@
+{
+  "name": "laptop-finder-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "tokens": "node scripts/gen-tokens.mjs",
+    "predev": "npm run tokens",
+    "dev": "node scripts/run.mjs dev",
+    "prebuild": "npm run tokens",
+    "build": "node scripts/run.mjs build",
+    "start": "node scripts/run.mjs start",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write . ../shared ../backend/laptopfinder ../../README.md",
+    "format:check": "prettier --check . ../shared ../backend/laptopfinder ../../README.md",
+    "pretest": "npm run tokens",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run coverage",
+    "api-types": "openapi-typescript ../shared/openapi.json -o lib/api-schema.d.ts"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^3.2.7",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "eslint-config-prettier": "^10.1.8",
+    "jsdom": "^31.0.1",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5",
+    "vitest": "^3.2.7"
+  }
+}
