@@ -1,0 +1,19 @@
+# One section per subproject, plus what every one of them shares.
+
+# --- Everywhere ---------------------------------------------------------------------------------
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+# Tooling caches and reports
+.coverage
+.pytest_cache/
+.ruff_cache/
+# Settings with secrets (an .env.example is kept)
+.env
+.env.local
+
+# --- Prices -------------------------------------------------------------------------------------
+# Downloaded snapshot (raw pages, manifest, Chrome profile): not source code
+/Prices/data/
