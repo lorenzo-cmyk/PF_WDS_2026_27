@@ -9,7 +9,7 @@ a pattern being right.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field
 
@@ -228,6 +228,9 @@ class Score(Model):
     """The average score of the page ('Average Score: 88.18% - very good')."""
 
     average_percent: Percent
+    name: Text | None = Field(
+        None, description="the device name in the score box, when it differs from the title"
+    )
     label: Text | None = Field(None, description="'very good'")
     votes: Annotated[int, Field(ge=0)] | None = Field(None, description="'Average of 31 scores'")
     reviews: Annotated[int, Field(ge=0)] | None = Field(None, description="'from 54 reviews'")
@@ -264,6 +267,12 @@ class StructuredData(Model):
     best_rating: NonNeg | None = None
     worst_rating: NonNeg | None = None
     reviewed: NonNeg | None = Field(None, description="itemReviewed as the page gives it")
+    blocks: Annotated[list[Any], Field(min_length=1)] | None = Field(
+        None,
+        description="every <script type=application/ld+json> block of the page, parsed and "
+        "otherwise unchanged and in order (the fields above are read from the first block that "
+        "has each); a block that is not valid JSON is not here but is reported as a problem",
+    )
 
 
 class Review(Model):
@@ -302,15 +311,15 @@ class ArticleLink(Model):
     """A linked article under 'More articles related to this device'."""
 
     type: str = Field(description="'News', 'Review' ...; empty when the page gives none")
-    title: Text
-    url: Text
+    title: Text = Field(description="the link text; the line's text when it has no link")
+    url: Text | None = Field(None, description="absent when the line has no link")
 
 
 class RelatedArticle(Model):
     """A line of 'Related Articles'."""
 
-    title: Text
-    url: Text
+    title: Text = Field(description="the link text; the line's text when it has no link")
+    url: Text | None = Field(None, description="absent when the line has no link")
     page_type: Text | None = Field(None, description="'Magazine @'")
     date: SnapshotDate | None = None
     language: Text | None = None
@@ -319,9 +328,11 @@ class RelatedArticle(Model):
 class SimilarDevice(Model):
     """A device the page suggests ('Devices with the same GPU')."""
 
-    group: Text = Field(description="the sentence above the list, as written")
-    name: Text
-    url: Text
+    group: Text | None = Field(
+        None, description="the sentence above the list, as written; absent when there is none"
+    )
+    name: Text = Field(description="the link text; the entry's text when it has no link")
+    url: Text | None = Field(None, description="absent when the entry has no link")
     id: PosInt | None = None
     specs: Text | None = Field(None, description="the grey line under the name")
 

@@ -239,3 +239,51 @@ def test_the_summary_counts_where_the_pages_came_from(site, net, capsys):
     assert "1 pages from the site, 0 from Wayback, 0 failed, 0 left for later" in (
         capsys.readouterr().err
     )
+
+
+def test_a_number_is_a_page_even_when_a_file_of_that_name_exists(tmp_path, monkeypatch):
+    (tmp_path / "815767").write_text(f"{OTHER}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert [i for i, _ in pages.targets_from_args(["815767"])] == [815767]
+
+
+def test_finish_cleans_the_part_files_of_an_interrupted_write_and_snapshots_failures(data):
+    data.pages_dir.mkdir(parents=True, exist_ok=True)
+    (data.pages_dir / "5.html.part").write_bytes(b"half")
+    state = pages.PagesRun()
+    state.failed[5] = {"failed_at": "t", "id": 5, "reason": "r"}
+    state.finish()
+    assert not list(data.pages_dir.glob("*.part")) and set(read_failed()) == {5}
+
+
+def test_finish_leaves_part_files_while_a_worker_is_still_writing(data, monkeypatch):
+    data.pages_dir.mkdir(parents=True, exist_ok=True)
+    (data.pages_dir / "5.html.part").write_bytes(b"half")
+    monkeypatch.setattr(pages, "workers_alive", lambda: True)
+    pages.PagesRun().finish()
+    assert (data.pages_dir / "5.html.part").exists()
+
+
+def test_finish_writes_failed_tsv_while_a_worker_records_failures(data):
+    import threading  # pylint: disable=import-outside-toplevel
+
+    state = pages.PagesRun()
+    stop = threading.Event()
+
+    def churn():
+        n = 0
+        while not stop.is_set():
+            with state.lock:
+                state.failed.pop(n - 100, None)
+                state.failed[n] = {"failed_at": "t", "id": n, "reason": "r"}
+            n += 1
+
+    thread = threading.Thread(target=churn)
+    thread.start()
+    try:
+        for _ in range(20):
+            state.finish()  # iterating the live dict would raise "changed size during iteration"
+    finally:
+        stop.set()
+        thread.join()
+    assert data.failed.exists()

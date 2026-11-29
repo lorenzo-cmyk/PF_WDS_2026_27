@@ -161,7 +161,18 @@ came out). A product is scored against the entries of its brand (`GigaByte` is `
   whole family), the *variant* (the number after the dash: `TMP215-75` and `TMP215-55` are two
   models, `AG16-71` and `AG16-71P` one), a *year* if both have one (−1.5), and *whose platform* it is: Lenovo's `IRU` and
   HP's `G1i` are Intel's, `AMN` and `G1a` AMD's, an `(Intel)` in the name too, against the
-  product's processor (−2.5).
+  product's processor (−2.5). Three more are only ever a conflict, and a hard one: the *product
+  line* (`Pro`, `Max`, `Plus`, `Premium`, `360` that one name has and the other has not, unless a
+  code both names have says it is one notebook; or a line word of each: `ZBook Fury` and `ZBook X`,
+  `Thin` and `Katana`, `Vector` and `Raider`; after a processor, `Ryzen AI 7 PRO`, these words are
+  the chip's, not the model's), the *platform* (the product's processor is AMD's, Intel's or
+  Qualcomm's and Notebookcheck's `cpu` is another's, when both names have a code that says which
+  platform it is, ASUS's `G814PM` and `G814JZR`, Acer's `-I51` and `-Q51T`, and the two do not belong
+  together; a name with no such code, Dell's `Pro 15 Essential` on Intel and on AMD, leaves the
+  processor soft, and so do Dell codes that differ in the last digit, `PB16255` and `PB16250`: one
+  chassis) and the *size* a Lenovo platform code carries (`16AHP9` is for a 16" screen). A prefix
+  code is the same word as the longer one (`b12v` and `b12ve`), but is never worth more than the
+  entry that has the very code.
 - A fact only one side gives is not counted. Every figure that went into a score is kept in the
   document as `facts`, `left_over`, `missing` and `code`.
 
@@ -170,7 +181,7 @@ number, code, variant, platform, year: the *hard* facts) is never offered, whate
 the best is `matched` when its name is good (at least 1.5, the codes both names have counting) and
 its score at least 3, and it beats the first rival by 1. A rival is an entry that is another model
 (a second review of the same one, a configuration of it, `UX5406` and `UX5406 Core Ultra 9`, are
-not) with a name no more than 1 worse than the best's. A name that is the whole of the entry's, with
+not; the platforms of Lenovo, `14APH9` and `16AHP9`, `15ABR8` and `15IRH10`, are two models) with a name no more than 1 worse than the best's. A name that is the whole of the entry's, with
 at most a code or a platform missing, is a match without the score (a processor that Notebookcheck
 did not review is no reason). `confidence` is `high` when the entry's whole name is in the product's,
 the score is at least 6, the name 2.5, the lead 2 and no fact disagrees at all. `ambiguous` is a
@@ -196,26 +207,46 @@ not a handheld is a typing error of the page (`HP EliteBook 865 G11` is 1.0") an
 
 | | products | |
 |---|---|---|
-| matched | 2,082 | 835 high confidence, 1,240 medium, 7 decided by a person |
-| ambiguous | 293 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
-| unmatched | 703 | 36 from brands Notebookcheck does not list (Captiva, Ninkear, Medion, ...); the rest have a near entry that is another generation, size, platform or line |
+| matched | 2,055 | 837 high confidence, 1,211 medium, 7 decided by a person |
+| ambiguous | 298 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
+| unmatched | 725 | 36 with `no_candidate`: 29 from brands Notebookcheck does not list (Captiva, Ninkear, Ankermann, GPD, ...), 5 Medion (Notebookcheck lists Medion: Erazer products are matched) and 2 ASUS; the rest have a near entry that is another generation, size, platform or line |
 
-The 2,082 matched products point at **653 distinct Notebookcheck pages**; the best two candidates of
-the ambiguous products add 112 more (765 together; only candidates that scored 3 or more, and the
+The 2,055 matched products point at **643 distinct Notebookcheck pages**; the best two candidates of
+the ambiguous products add 128 more (771 together; only candidates that scored 3 or more, and the
 alternatives offered are the entries that are another model before a second review of the best), against 14,502 entries in the library. Apple's
-243 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 613, 318,
-267 and 149 of 964, 377, 483 and 234.
+243 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 571, 303,
+260 and 148 of 964, 377, 483 and 234.
 
 **How far to believe it.** There is no ground truth, so the figures that were *not* used to
 choose the match are the check. On the matched products the screen size agrees for 100%, the weight
-for 98%, the processor for 63% and the graphics for 70%; for random notebooks of the same brand
-they agree for 37%, 33%, 5% and 3%. The 835 high-confidence matches agree on every fact; the medium
-ones differ in processor and graphics (40% and 50% agree) because Notebookcheck reviewed another
+for 98%, the processor for 64% and the graphics for 70%; for random notebooks of the same brand
+they agree for 37%, 33%, 5% and 3%. The 837 high-confidence matches agree on every fact; the medium
+ones differ in processor and graphics (41% and 50% agree) because Notebookcheck reviewed another
 configuration of the same model, and agree on everything a model keeps (screen size 100%, weight
 97%). The unmatched and the products that went from ambiguous to unmatched were read by hand:
 their nearest entries are other generations, sizes or lines (`G2i` and `G1i`, `14"` and `13.3"`,
-`Book 6` and `Book 4`, `M6` and `M5 Pro`, `E14 G8` and `G7`). Not checked by hand: every medium
-match, and the choice between two reviews of one model (the newer is taken).
+`Book 6` and `Book 4`, `M6` and `M5 Pro`, `E14 G8` and `G7`). Not checked by hand: the choice between two reviews of one model (the newer is taken), and the
+1,211 medium matches that the review below did not change.
+
+**Second review (2026-11-29, after an independent check).** Every answer the re-run changed was
+read: 29 matched became unmatched, 41 ambiguous, 34 pointed to another entry; 39 ambiguous and 4
+unmatched became matched. Found: matches across vendors (an AMD ROG Strix G18 `G814PM` on the
+Intel `G814JZR`, Zenbook `UX3480AA` on the Snapdragon `UX3480QA`, Vivobook S16 `M3607GA` on
+`S3607QA`, ExpertBook `BM1503CDA` on `B1503CVA`, Acer `SFSP14-I51` on `-Q51T`): the 17 ASUS and Acer ones whose
+names carry a platform code are refused; the 94 left are the same marketing name on two platforms (Dell
+`Pro 15 Essential`, Surface Laptop 7, Lenovo `E14 G5`, Medion Erazer) and stay matches with a
+processor that disagrees, which is fine for the page. Product lines taken for one another: 8
+`ZBook Fury G1i 16` on `ZBook X G1i 16` (Notebookcheck has no Fury 16), `Thin 15` on `Katana 15`,
+`Vector 16` on `Raider 16`, `Dell Pro Max 14` on `Pro 14`, `Galaxy Book 3 15` on `Book3 360 15`,
+`Book5 Pro 360` on the one without `360`: refused or moved to the right line. Lenovo's size and
+platform words counted as configuration (a 14" `Yoga 7` on a `16AHP9`, `IdeaPad Slim 3 16` on a
+`15IRH10`): the size decides now, and the 40 products whose platforms cannot be told apart (`Slim 3
+15`, `LOQ 15`, `Legion 5 15`: only the machine type tells `15IRX9` from `15IRX10`, and the library
+does not hold it) are ambiguous, no longer the newest. The `Pro` of `Ryzen 5 230 Pro` hid the model
+word of `Dell Pro 16 Plus PB16255`, matched to the consumer `Dell 16 Plus`; it is now `Dell Pro 16
+Plus PB16250`. Left as they are: `Titan 18 HX Dragon Edition` on `Titan 18 HX AI` (same code
+family), Dell's Intel and AMD pairs of one chassis, and the `Chromebook CX3402CBA`, now unmatched
+(the library has only the `Plus`).
 
 **What was found by reading the ambiguous and unmatched.** The first version matched 1,540 products
 and left 911 ambiguous; reading them showed what the matcher was missing (equivalent entries counted
@@ -289,7 +320,9 @@ failure. So the catalogue is read in slices that each fit:
 - **Years.** Only the notebooks introduced in 2023–2026 (the "Introduzione sul mercato" filter)
   are wanted: 3,080 products on 2026-11-29 (used products hidden).
 - **Brands.** One slice per brand ("Produttore") with the four years selected: 30 brands on
-  2026-11-29, which add up to exactly the 3,080 of the four years. A brand announcing more than
+  2026-11-29, which add up to exactly the 3,080 tiles of the four years (3,078 distinct products: two,
+  `210622314` of HP and `206341923` of Lenovo, are listed twice in their slice, the listing shifting
+  between two page loads; `products.jsonl` has each once). A brand announcing more than
   the capacity is split further, one slice per year.
 - **Capacity: 503, not 504.** Page 1 sometimes carries a sponsored tile that takes one of its 36
   places (see Parsers), so a slice fits when it announces at most 503 products.

@@ -57,45 +57,83 @@ def line_text_peek(nodes: list[Node | Text]) -> str:
     return clean("".join(parts))
 
 
-def place_meta(review: dict, found: re.Match) -> None:
+class Lines:
+    """Where the lines of one review go: its fields, `other` (lines no field could take, as
+    written), and the problems found. A line whose field is already taken is never written over
+    it: it is kept in `other` and reported."""
+
+    def __init__(self, review: dict, problems: list[str]) -> None:
+        """Start with the review being filled and the list the problems go to."""
+        self.review = review
+        self.other: list[str] = []
+        self.problems = problems
+
+    def put(self, fields: dict, text: str) -> None:
+        """Set the fields, unless one is already set: then the line goes to `other`."""
+        taken = sorted(k for k in fields if k in self.review)
+        if taken:
+            self.collision(taken, text)
+        else:
+            self.review.update(fields)
+
+    def collision(self, taken: list[str], text: str) -> None:
+        """Keep a line whose fields are taken, and say so."""
+        self.other.append(text)
+        self.problems.append(
+            f"review {self.review.get('title', '?')!r}: a second {'/'.join(taken)} line "
+            f"kept in `other`: {text[:60]!r}"
+        )
+
+
+def place_meta(lines: Lines, found: re.Match, text: str) -> None:
     """'Single Review, online available, Short, Date: 06/25/2026'."""
-    review.update({k: v for k, v in found.groupdict().items() if v and k != "date"})
+    fields = {k: v for k, v in found.groupdict().items() if v and k != "date"}
     if iso := iso_date(found.group("date")):
-        review["date"] = iso
+        fields["date"] = iso
+    lines.put(fields, text)
 
 
-def place_line(review: dict, other: list[str], texts: list[str], index: int, nodes: list) -> None:
+def place_line(lines: Lines, texts: list[str], index: int, nodes: list) -> None:
     """One line of a review: a field, or the excerpt."""
+    review, other = lines.review, lines.other
     text = line_text_peek(nodes)
     if index == 0:
         place_title(review, nodes, other)
     elif text.startswith("Source:"):
-        place_source(review, nodes, other)
+        place_source(lines, nodes)
     elif found := META_RE.match(text):
-        place_meta(review, found)
+        place_meta(lines, found, text)
         line_text(nodes)
     elif found := TOTAL_RE.match(text):
-        review["ratings"] = {
-            name.strip().lower().replace(" score", ""): number(value)
-            for name, value in RATING_RE.findall(found.group("items"))
-        }
+        lines.put(
+            {
+                "ratings": {
+                    name.strip().lower().replace(" score", ""): number(value)
+                    for name, value in RATING_RE.findall(found.group("items"))
+                }
+            },
+            text,
+        )
         line_text(nodes)
     elif len(nodes) == 1 and isinstance(nodes[0], Node) and nodes[0].tag == "i":
-        review["verdict"] = "\n".join(
-            clean(part) for part in a_text(nodes[0]).split("\n") if clean(part)
-        )
+        verdict = "\n".join(clean(part) for part in a_text(nodes[0]).split("\n") if clean(part))
+        lines.put({"verdict": verdict}, verdict)
         mark(nodes[0])
     else:
         texts.append(line_text(nodes))
 
 
-def parse_review(element: Node, section: str) -> dict:
-    """One review: every line is placed in a field or kept in `other`."""
+def parse_review(element: Node, section: str, problems: list[str] | None = None) -> dict:
+    """One review: every line is placed in a field or kept in `other`; `problems` (if given)
+    gets what could not be placed without writing over a field."""
     review: dict = {"section": section}
-    other: list[str] = []
+    lines = Lines(review, [] if problems is None else problems)
+    other = lines.other
     rating = element.find("span", "rating")
     if rating is not None and (found := first(NUM, words(rating))):
         review["rating_percent"] = number(found.group(1))
+        if not re.fullmatch(r"\d+(?:\.\d+)?\s*%", words(rating)):
+            other.append(words(rating))  # more than a percentage: the rest is kept as written
     video = element.find("iframe")
     if video is not None and video.attrs.get("src"):
         review["video"] = video.attrs["src"]
@@ -103,7 +141,7 @@ def parse_review(element: Node, section: str) -> dict:
     for index, nodes in enumerate(split_lines(element)):
         nodes = [n for n in nodes if n is not rating]
         if any(not isinstance(n, Text) or n.text.strip() for n in nodes):
-            place_line(review, other, texts, index, nodes)
+            place_line(lines, texts, index, nodes)
         else:
             for node in nodes:
                 take(node)
@@ -134,54 +172,50 @@ def place_title(review: dict, nodes: list[Node | Text], other: list[str]) -> Non
             other.append(words(node))
 
 
-def place_translation(review: dict, node: Node) -> None:
-    """The 'DA→EN' link (its address can be empty)."""
-    if node.attrs.get("href"):
-        review["translate_url"] = node.attrs["href"]
-    if language := words(node).split("→", maxsplit=1)[0]:
-        review["translate_from"] = language
-
-
-def place_flag(review: dict, node: Node) -> None:
-    """The language flag: its icon number and, when it has one, its name."""
-    if icon := first(r"lang_s_(\d+)\.", node.attrs.get("src", "")):
-        review["language_icon"] = int(icon.group(1))
-    if alt := clean(node.attrs.get("alt", "")):
-        review["language"] = alt
-
-
-def place_source_node(review: dict, node: Node, other: list[str]) -> None:
-    """One element of the 'Source:' line."""
+def place_source_node(lines: Lines, node: Node) -> None:
+    """One element of the 'Source:' line: a field, or `other` when the field is taken."""
+    review = lines.review
     href = node.attrs.get("href", "")
+    text = words(node)
     if node.tag == "a" and clean(a_text(node)).endswith("→EN"):
-        place_translation(review, node)
+        fields = {"translate_url": href} if href else {}
+        if language := text.split("→", maxsplit=1)[0]:
+            fields["translate_from"] = language
+        lines.put(fields, text)
     elif node.tag == "a" and "web.archive.org" in href:
-        review["archive_url"] = href
+        lines.put({"archive_url": href}, text)
         take(node)
     elif node.tag == "a" and "source" not in review:
-        review["source"] = words(node)
+        review["source"] = text
         if href:
             review["url"] = href
     elif node.tag == "img":
-        place_flag(review, node)
+        fields = {}
+        if icon := first(r"lang_s_(\d+)\.", node.attrs.get("src", "")):
+            fields["language_icon"] = int(icon.group(1))
+        if alt := clean(node.attrs.get("alt", "")):
+            fields["language"] = alt
+        lines.put(fields, f"<img {node.attrs.get('src', '')}>")
     elif node.tag == "i":
-        review["source_detail"] = words(node)
+        lines.put({"source_detail": text}, text)
     else:
-        other.append(words(node))
+        lines.other.append(text)
 
 
-def place_source(review: dict, nodes: list[Node | Text], other: list[str]) -> None:
+def place_source(lines: Lines, nodes: list[Node | Text]) -> None:
     """'Source: <a>name</a> <img flag> <a>DA→EN</a>'."""
     for node in nodes:
         if isinstance(node, Text):
             node.placed = True
             if clean(node.text) not in ("", "Source:", "-"):
-                other.append(clean(node.text))
+                lines.other.append(clean(node.text))
         else:
-            place_source_node(review, node, other)
+            place_source_node(lines, node)
 
 
-def parse_reviews(content: Node, order: dict[int, int]) -> list[dict]:
+def parse_reviews(
+    content: Node, order: dict[int, int], problems: list[str] | None = None
+) -> list[dict]:
     """The reviews of the page, Notebookcheck's own first, as listed."""
     foreign = [
         order[id(h)] for h in content.find_all("h3") if clean(a_text(h)) == "Foreign Reviews"
@@ -197,5 +231,5 @@ def parse_reviews(content: Node, order: dict[int, int]) -> list[dict]:
             section = "foreign"
         else:
             section = "external"
-        reviews.append(parse_review(element, section))
+        reviews.append(parse_review(element, section, problems))
     return reviews

@@ -183,3 +183,18 @@ def test_pages_arguments_and_defaults():
     assert parse("pages", "1").limit is None and parse("pages", "1").refresh is False
     with pytest.raises(SystemExit):  # a target is required: there is no default list
         parse("pages")
+
+
+@pytest.mark.parametrize("value", ["-1", "0", "x"])
+def test_limit_must_be_a_positive_number(value, capsys):
+    with pytest.raises(SystemExit) as stop:
+        cli.build_parser().parse_args(["pages", "1", "--limit", value])
+    assert stop.value.code == 2 and "--limit" in capsys.readouterr().err
+    assert cli.build_parser().parse_args(["pages", "1", "--limit", "3"]).limit == 3
+
+
+def test_a_file_that_cannot_be_written_ends_with_status_1(failing, capsys):
+    failing(OSError("disk full"))
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["status"])
+    assert stop.value.code == 1 and "disk full" in capsys.readouterr().err

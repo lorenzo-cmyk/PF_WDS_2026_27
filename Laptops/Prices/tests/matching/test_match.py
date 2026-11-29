@@ -72,7 +72,9 @@ def test_a_good_score_with_a_poor_name_is_not_a_match():
     yoga = notebook(7, "Lenovo Yoga Slim 5 16", inches=16.0, weight_kg=1.9)
     matcher = Matcher([yoga, *fillers], [prod])
     candidate = matcher.score_one(prod, yoga)
-    assert candidate.score >= match.ACCEPT and candidate.name_points < match.NAME_MATCH
+    assert candidate.name_points < match.NAME_MATCH
+    # 'Legion' and 'Yoga' are two lines, which is a hard conflict, not a cost the facts outweigh
+    assert [f.name for f in candidate.hard_conflicts] == ["line"]
     assert matcher.decide(prod).status != "matched"
 
 
@@ -193,3 +195,91 @@ def test_an_entry_with_a_much_worse_name_is_no_rival_however_well_its_facts_fit(
     assert ranked[2].name_quality < ranked[1].name_quality - match.RIVAL_NAME_GAP
     decision = matcher.decide(prod)
     assert decision.status == "matched" and decision.margin is None
+
+
+# --- platform words are other hardware; lines of a family are other models ----------------------
+
+
+def lenovo(nbc_id, name, **kwargs):
+    return notebook(nbc_id, name, cpu=None, weight_kg=None, **kwargs)
+
+
+def test_config_words_do_not_include_the_platform_with_the_screen_size():
+    for word in ("16ahp9", "15irx10", "14q8x9", "15abr8", "iru", "amn"):
+        assert not match.config_word(word)
+    for word in ("83dk006bge", "21m3002kge", "2025", "16gb", "i7", "ultra"):
+        assert match.config_word(word)  # an order code, a year, a size, a chip
+
+
+def test_two_platforms_of_one_lenovo_model_are_rivals_and_the_product_is_ambiguous():
+    first = lenovo(1, "Lenovo IdeaPad Slim 3 15ABR8", inches=15.6)
+    second = lenovo(2, "Lenovo IdeaPad Slim 3 15IRH10", inches=15.6, date="2026-03-01")
+    prod = product(name="Lenovo IdeaPad Slim 3 15 (2023)", processor=None, inches=15.6, weight=None)
+    matcher = Matcher([first, second], [prod])
+    ranked = matcher.candidates(prod)
+    assert not matcher.same_model(ranked[0], ranked[1])
+    decision = matcher.decide(prod)
+    assert (
+        decision.status == "ambiguous" and decision.margin == 0
+    )  # not the newest, not the lowest id
+    assert {c.notebook.nbc_id for c in [decision.best, *decision.others]} == {1, 2}
+
+
+def test_the_screen_size_of_the_product_picks_between_the_platforms():
+    fourteen = lenovo(1, "Lenovo Yoga 7 14APH9", inches=14.0)
+    sixteen = lenovo(2, "Lenovo Yoga 7 16AHP9", inches=14.0)  # Notebookcheck lists 14" for it
+    prod = product(name="Lenovo Yoga 7 14 83DK006BGE", processor=None, inches=14, weight=None)
+    decision = decide(prod, sixteen, fourteen)
+    assert decision.status == "matched" and decision.best.notebook.nbc_id == 1
+    assert decision.margin is None  # the 16" one is not even offered: its size says another model
+    only = decide(prod, sixteen)
+    assert only.status == "unmatched"
+
+
+def test_a_second_review_of_the_same_platform_is_still_not_a_rival():
+    old = lenovo(1, "Lenovo LOQ 15IRX10", inches=15.6)
+    again = lenovo(2, "Lenovo LOQ 15IRX10 83JE0005FR", inches=15.6, date="2026-06-01")
+    prod = product(name="Lenovo LOQ 15IRX10", processor=None, inches=15.6, weight=None)
+    matcher = Matcher([old, again], [prod])
+    ranked = matcher.candidates(prod)
+    assert matcher.same_model(ranked[0], ranked[1])  # an order code is configuration
+    assert matcher.decide(prod).status == "matched"
+
+
+def test_the_pro_of_a_ryzen_pro_does_not_make_the_consumer_laptop_the_match():
+    consumer = notebook(1, "Dell 16 Plus", "Dell", inches=16.0, cpu=None, weight_kg=None)
+    business = notebook(
+        2, "Dell Pro 16 Plus PB16250", "Dell", inches=16.0, cpu=None, weight_kg=None
+    )
+    other = [notebook(10 + i, f"Dell Pro {i + 14} Max", "Dell", inches=14.0 + i) for i in range(4)]
+    prod = product(
+        name="Dell Pro 16 Plus BTO601_PB16255_EMEA",
+        brand="Dell",
+        processor="AMD Ryzen 5 230 Pro",
+        inches=16,
+        weight=None,
+    )
+    decision = decide(prod, consumer, business, *other)
+    assert decision.status == "matched" and decision.best.notebook.nbc_id == 2  # 16255 ~ 16250
+    assert decide(prod, consumer, *other).status != "matched"
+
+
+def test_zbook_fury_is_not_the_zbook_x_and_thin_is_not_katana():
+    entries = [
+        notebook(1, "HP ZBook X G1i 16", "HP", inches=16.0, cpu=None),
+        notebook(2, "HP ZBook Fury G1i 18", "HP", inches=18.0, cpu=None),
+        notebook(3, "HP ZBook Fury G1a 16", "HP", inches=16.0, cpu=None),
+        notebook(4, "HP ZBook Fury 16 G11", "HP", inches=16.0, cpu=None),
+        *[notebook(40 + i, f"HP ZBook Fury {i} G11", "HP", cpu=None) for i in range(3)],
+    ]  # 'fury' names models in the library: it is a line word
+    fury = product(name="HP ZBook Fury G1i 16", brand="HP", processor=None, inches=16, weight=None)
+    assert decide(fury, *entries).status == "unmatched"  # no Fury G1i 16 on Notebookcheck
+    msi = [
+        notebook(10, "MSI Katana 15 B12VEK", "MSI", inches=15.6, cpu=None),
+        notebook(11, "MSI Thin 15 B12VE", "MSI", inches=15.6, cpu=None),
+        *[notebook(20 + i, f"MSI Katana {i + 15} B13V", "MSI", cpu=None) for i in range(4)],
+        *[notebook(30 + i, f"MSI Thin {i + 15} B13V", "MSI", cpu=None) for i in range(4)],
+    ]
+    thin = product(name="MSI Thin 15 B12V", brand="MSI", processor=None, inches=15.6, weight=None)
+    decision = decide(thin, *msi)
+    assert decision.status == "matched" and decision.best.notebook.nbc_id == 11  # b12v ~ b12ve

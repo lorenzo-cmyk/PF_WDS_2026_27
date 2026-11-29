@@ -28,7 +28,7 @@ from .checks import canonical_id, is_notebook_page, page_id
 from .config import BASE, CAPTURE_TRIES, DATA, FAILED_TSV, PAGES_DIR
 from .errors import LiveBlocked, ProxiesExhausted, Unavailable
 from .net import Net
-from .parallel import net_for, run_parallel
+from .parallel import net_for, run_parallel, workers_alive
 from .rules import page_capture_problem
 from .store import read_failed, read_meta, write_atomic, write_failed, write_meta
 from .util import iso, sha256, text, utcnow
@@ -59,7 +59,7 @@ def targets_from_args(items: list[str]) -> list[tuple[int, str]]:
     raw: list[str] = []
     for item in items:
         path = Path(item)
-        if path.is_file():
+        if not item.strip().isdigit() and path.is_file():  # a number is a page, never a file
             raw += [
                 line.split("\t")[0]
                 for line in path.read_text(encoding="utf-8").splitlines()
@@ -169,11 +169,16 @@ class PagesRun:
             self.stats["failed"],
             self.stats["deferred"],
         )
-        write_failed(self.failed)
-        if self.failed:
+        with self.lock:  # a worker may still be recording an outcome
+            failed = dict(self.failed)
+        write_failed(failed)
+        if failed:
             logger.warning(
-                "%d page(s) failing, see %s", len(self.failed), FAILED_TSV.relative_to(DATA.parent)
+                "%d page(s) failing, see %s", len(failed), FAILED_TSV.relative_to(DATA.parent)
             )
+        if not workers_alive():  # an interrupted write leaves a .part: nobody is writing now
+            for part in PAGES_DIR.glob("*.part"):
+                part.unlink(missing_ok=True)
 
 
 def cmd_pages(net: Net, args) -> None:
@@ -185,7 +190,7 @@ def cmd_pages(net: Net, args) -> None:
     if not targets:
         raise Unavailable("no page to download: name addresses, numbers or a list of them")
     pending = [(i, u) for i, u in targets if args.refresh or not is_saved(i)]
-    todo = pending[: args.limit] if args.limit else pending
+    todo = pending[: args.limit] if args.limit is not None else pending
     logger.info(
         "%d pages, %d saved, %d pending, working on %d",
         len(targets),

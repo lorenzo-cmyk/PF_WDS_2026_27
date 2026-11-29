@@ -2,6 +2,7 @@
 
 # pylint: disable=missing-function-docstring
 
+import http.client
 import io
 import json
 import urllib.error
@@ -11,8 +12,8 @@ import pytest
 from src.scraper import cli, images
 from src.scraper.cli import EXIT_ERROR, EXIT_OK
 
-JPEG = b"\xff\xd8\xff\xe0" + b"x" * 100
-PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 100
+JPEG = b"\xff\xd8\xff\xe0" + b"x" * 100 + b"\xff\xd9"
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 100 + b"\x00\x00\x00\x00IEND\xaeB`\x82"
 BIG = "https://cdn.idealo.com/folder/Product/1/0/1/s10_produktbild_gross/a.jpg"
 SMALL = "https://cdn.idealo.com/folder/Product/1/0/1/s10_produktbild_mittelgross/a.jpg"
 
@@ -20,8 +21,10 @@ SMALL = "https://cdn.idealo.com/folder/Product/1/0/1/s10_produktbild_mittelgross
 class Response:
     """What urlopen returns: a context manager with read() and headers."""
 
-    def __init__(self, body, kind="image/jpeg"):
+    def __init__(self, body, kind="image/jpeg", length=None):
         self.body, self.headers = body, {"Content-Type": kind}
+        if length is not None:
+            self.headers["Content-Length"] = str(length)
 
     def __enter__(self):
         return self
@@ -45,7 +48,7 @@ class Opener:
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if isinstance(answer, BaseException):
             raise answer
-        return Response(answer)
+        return answer if isinstance(answer, Response) else Response(answer)
 
 
 def http_error(code):
@@ -143,7 +146,7 @@ def test_a_product_without_a_picture_is_counted_not_asked_for(tmp_path):
     ("answer", "reason"),
     [
         (http_error(404), "HTTP 404"),
-        (http_error(403), "HTTP 403"),
+        (http_error(410), "HTTP 410"),
         (b"<html>x</html>", "not a picture"),
     ],
 )
@@ -179,6 +182,87 @@ def test_server_errors_and_network_errors_are_retried_then_given_up(tmp_path):
     assert len(stuck.urls) == 3  # the first try and one per wait
     counts = images.fetch_images([product(1)], tmp_path, delay=0, opener=stuck, waits=())
     assert counts["failed"] == 1
+
+
+@pytest.mark.parametrize("code", [403, 429])
+def test_a_throttled_request_is_retried_then_given_up(code):
+    opener = Opener(http_error(code), http_error(code), JPEG)
+    assert images.download(BIG, opener, waits=(1, 1))[0] == JPEG
+    stuck = Opener(http_error(code))
+    with pytest.raises(images.Missing, match=f"HTTP {code}"):
+        images.download(BIG, stuck, waits=(1, 1))
+    assert len(stuck.urls) == 3  # bounded: the first try and one per wait
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        http.client.IncompleteRead(b"x", 100),
+        http.client.RemoteDisconnected("closed without a response"),
+        ConnectionResetError("reset"),
+    ],
+)
+def test_a_connection_that_drops_is_retried_and_does_not_end_the_run(tmp_path, error):
+    assert images.download(BIG, Opener(error, JPEG), waits=(1,))[0] == JPEG
+    counts = images.fetch_images(
+        [product(1), product(2)], tmp_path, delay=0, opener=Opener(error, error, JPEG), waits=(1,)
+    )
+    assert counts["failed"] == 1 and counts["saved"] == 1  # the run goes on to the next picture
+
+
+def test_a_body_shorter_than_the_server_said_is_retried():
+    short = Response(JPEG[:50], length=len(JPEG))
+    assert (
+        images.download(BIG, Opener(short, Response(JPEG, length=len(JPEG))), waits=(1,))[0] == JPEG
+    )
+    with pytest.raises(images.Missing, match="truncated: 50 of 106 bytes"):
+        images.download(BIG, Opener(short), waits=(1,))
+
+
+@pytest.mark.parametrize(
+    "data", [JPEG[:-2], PNG[:-4], b"GIF89a....", b"RIFF\x10\x00\x00\x00WEBPVP8 "]
+)
+def test_a_picture_cut_short_is_never_saved(tmp_path, data):
+    assert not images.is_complete(data)
+    counts = images.fetch_images([product(1)], tmp_path, delay=0, opener=Opener(data), waits=())
+    assert counts["failed"] == 1 and not (tmp_path / "1.jpg").exists()
+    assert "truncated" in (tmp_path / "failed.tsv").read_text(encoding="utf-8")
+
+
+def test_whole_pictures_are_complete():
+    assert images.is_complete(JPEG) and images.is_complete(JPEG + b"\x00\x00")
+    assert images.is_complete(PNG) and images.is_complete(b"GIF89a..;")
+    assert images.is_complete(b"RIFF\x08\x00\x00\x00WEBPVP8 ")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://cdn.idealo.com/a.jpg",
+        "https://evil.example/cdn.idealo.com/a.jpg",
+        "https://cdn.idealo.com.evil.example/a.jpg",
+        "file:///etc/passwd",
+    ],
+)
+def test_only_https_cdn_idealo_com_is_fetched(url):
+    opener = Opener(JPEG)
+    with pytest.raises(images.Missing, match="not an https://cdn.idealo.com address"):
+        images.download(url, opener, waits=())
+    assert not opener.urls
+
+
+def test_a_saved_picture_that_disagrees_with_its_provenance_is_downloaded_again(tmp_path):
+    opener = Opener(JPEG)
+    images.fetch_images([product(7)], tmp_path, delay=0, opener=opener)
+    assert images.saved(tmp_path, 7, BIG)
+    (tmp_path / "7.jpg").write_bytes(JPEG[:50])  # cut short: bytes and sha256 differ
+    assert not images.saved(tmp_path, 7, BIG)
+    images.fetch_images([product(7)], tmp_path, delay=0, opener=opener)
+    assert len(opener.urls) == 2 and (tmp_path / "7.jpg").read_bytes() == JPEG
+    (tmp_path / "7.jpg").write_bytes(b"y" * len(JPEG))  # same size, other bytes
+    assert not images.saved(tmp_path, 7, BIG)
+    (tmp_path / "7.json").write_text("[]", encoding="utf-8")
+    assert not images.saved(tmp_path, 7, BIG)
 
 
 def test_a_client_error_is_not_retried():

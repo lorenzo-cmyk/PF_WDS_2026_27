@@ -47,7 +47,10 @@
             "number",
             "code",
             "variant",
-            "vendor"
+            "vendor",
+            "line",
+            "platform",
+            "size"
           ],
           "type": "string"
         },

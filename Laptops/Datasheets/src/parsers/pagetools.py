@@ -49,6 +49,18 @@ def words(node: Node, sep: str = "") -> str:
     return clean(sep.join(parts)) if sep else clean("".join(parts))
 
 
+def words_except(node: Node, *skipped: Node | None) -> str:
+    """The cleaned text of a node without the text of the `skipped` nodes (None is ignored),
+    taking all of it as placed; the skipped ones are left for the caller."""
+    inside = {id(t) for other in skipped if other is not None for t in other.texts()}
+    parts = []
+    for text in node.texts():
+        if id(text) not in inside:
+            text.placed = True
+            parts.append(text.text)
+    return clean("".join(parts))
+
+
 def take(node: Node | Text) -> None:
     """Take a node (text or element) as placed."""
     if isinstance(node, Text):
@@ -64,7 +76,7 @@ def a_text(anchor: Node) -> str:
 
 def link_of(anchor: Node) -> dict:
     """{'text', 'url'} of an `a` element."""
-    return {"text": words(anchor), "url": anchor.attrs["href"]}
+    return {"text": words(anchor), "url": anchor.attrs.get("href", "")}
 
 
 def page_id(url: str) -> int | None:

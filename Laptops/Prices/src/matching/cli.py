@@ -19,9 +19,14 @@ The direction is the opposite of the phone project's: the products are the catal
 matches say which Notebookcheck pages are worth downloading (`pages` in the report).
 
 Every document is validated before anything is written. Exit status: 0 if all is well, 1 if
-validation failed (nothing written) or an override names an entry that is not in the library
-(files written). Products that are ambiguous or unmatched do not change it: that is the review
-list, and Notebookcheck has reviewed only a part of what idealo sells.
+validation failed (nothing written) or an override names an entry that is not in the library's
+pool (files written, and the algorithm's answer is used for that product). Products that are
+ambiguous or unmatched do not change it: that is the review list, and Notebookcheck has reviewed
+only a part of what idealo sells. An override that no longer fits (its product is not in the
+snapshot, its entry has a conflict a model does not change, or the algorithm now matches the
+product to another entry that scores a point better, or matches a product the override says has
+no page) is printed as a warning and listed in review.tsv as `override_<kind>`; it does not change
+the exit status, and the override still wins.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ import json
 import logging
 import sys
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..common.documents import prune, report_validation, validate as validate_documents
@@ -50,8 +56,45 @@ logger = logging.getLogger(__name__)
 
 OVERRIDES_FILE = ROOT / "overrides.tsv"
 SCHEMA = "idealo.match/1"
+STRONG = 1.0  # an override whose entry scores this much less than the algorithm's match is flagged
 REVIEW_FROM = 3.0  # an unmatched product is reviewed, and an ambiguous one is downloaded, when its
 # entry scored at least this
+
+
+@dataclass(frozen=True)
+class Finding:
+    """What is wrong with an override, now: `kind` is outside_pool (its entry is not in the
+    pool), not_in_snapshot, conflict (its entry differs in something a model keeps) or disagrees
+    (the algorithm says otherwise, clearly)."""
+
+    idealo_id: int
+    kind: str
+    text: str
+    name: str = ""
+
+
+def audit_override(
+    product: dict, override: Override, decision: Decision, scored: Candidate | None
+) -> Finding | None:
+    """Does the person's answer still agree with the algorithm's? None when it does."""
+    pid, name = product["id"], product["name"]
+    best = decision.best if decision.status == "matched" else None
+    if override.nbc_id is None:
+        if best:
+            text = (
+                f"says no page, the algorithm matches {best.notebook.nbc_id} {best.notebook.name}"
+            )
+            return Finding(pid, "disagrees", f"{text} ({best.score})", name)
+        return None
+    if scored and scored.hard_conflicts:
+        facts = ", ".join(f"{f.name} {f.idealo} / {f.notebookcheck}" for f in scored.hard_conflicts)
+        return Finding(pid, "conflict", f"entry {override.nbc_id} conflicts: {facts}", name)
+    if best and scored and best.notebook.nbc_id != override.nbc_id:
+        if best.score - scored.score >= STRONG:
+            text = f"entry {override.nbc_id} scores {scored.score}, the algorithm matches"
+            text += f" {best.notebook.nbc_id} {best.notebook.name} ({best.score})"
+            return Finding(pid, "disagrees", text, name)
+    return None
 
 
 def match_doc(snapshot: str, product: dict, decision: Decision) -> dict:
@@ -90,12 +133,14 @@ def override_doc(
     return doc
 
 
-def build(
+def build(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     snapshot: str, products: list[dict], matcher: Matcher, by_id: dict[int, Notebook],
-    overrides: dict[int, Override],
+    overrides: dict[int, Override], findings: list[Finding] | None = None,
 ) -> tuple[list[dict], list[str]]:  # fmt: skip
-    """`by_id`: the pool's entries by number. -> (documents, problems)."""
+    """`by_id`: the pool's entries by number. -> (documents, problems). The overrides that no longer
+    fit are added to `findings` when it is given (see `audit_override`)."""
     docs, problems = [], []
+    found = findings if findings is not None else []
     for product in products:
         decision = matcher.decide(product)
         override = overrides.get(product["id"])
@@ -103,14 +148,20 @@ def build(
             docs.append(match_doc(snapshot, product, decision))
         elif override.nbc_id is None:
             docs.append(override_doc(snapshot, product, override, None, None))
+            found.append(audit_override(product, override, decision, None))
         elif override.nbc_id in by_id:
             notebook = by_id[override.nbc_id]
             scored = matcher.score_one(product, notebook)
             docs.append(override_doc(snapshot, product, override, notebook, scored))
+            found.append(audit_override(product, override, decision, scored))
         else:
             logger.warning("override %s: no library entry %s", product["id"], override.nbc_id)
             problems.append(f"override {product['id']}: no library entry {override.nbc_id}")
+            text = f"entry {override.nbc_id} is not in the pool: the algorithm's answer is used"
+            found.append(Finding(product["id"], "outside_pool", text, product["name"]))
             docs.append(match_doc(snapshot, product, decision))
+    if findings is not None:
+        findings[:] = [f for f in found if f]
     return [prune(d, set()) for d in docs], problems
 
 
@@ -119,8 +170,9 @@ def validate(docs: list[dict]) -> tuple[list[dict], list[str]]:
     return validate_documents(docs, DOCUMENTS["matches"][1], "match")
 
 
-def review_rows(docs: list[dict]) -> list[str]:
-    """TSV lines of what a person should look at."""
+def review_rows(docs: list[dict], findings: list[Finding] | None = None) -> list[str]:
+    """TSV lines of what a person should look at: the close calls, then the overrides that no
+    longer fit (status `override_<kind>`, the text in the `best` column)."""
     rows = ["idealo_id\tname\tstatus\tbest\tscore\tnext\tscore"]
     for doc in docs:
         if doc["method"] == "override" or doc["status"] == "matched":
@@ -132,6 +184,9 @@ def review_rows(docs: list[dict]) -> list[str]:
         for candidate in close[:2]:
             cells += [f"{candidate['nbc_id']} {candidate['name']}", str(candidate["score"])]
         rows.append("\t".join(cells))
+    for finding in findings or []:
+        kind, text = f"override_{finding.kind}", cell(finding.text)
+        rows.append(f"{finding.idealo_id}\t{cell(finding.name)}\t{kind}\t{text}")
     return rows
 
 
@@ -284,20 +339,24 @@ def main(argv: list[str] | None = None) -> int:
         overrides = load_overrides(args.overrides)
     except OverridesError as error:
         raise SystemExit(str(error)) from error
-    for unknown in sorted(set(overrides) - {p["id"] for p in products}):
-        print(f"note: override {unknown} is for a product not in {directory.name}")
-        logger.warning("override %s is for a product not in %s", unknown, directory.name)
+    findings = [
+        Finding(unknown, "not_in_snapshot", f"is for a product not in {directory.name}")
+        for unknown in sorted(set(overrides) - {p["id"] for p in products})
+    ]
     matcher = Matcher(pool, products)
     docs, problems = build(
-        directory.name, products, matcher, {n.nbc_id: n for n in pool}, overrides
+        directory.name, products, matcher, {n.nbc_id: n for n in pool}, overrides, findings
     )
     for problem in problems:
         print("problem:", problem)
+    for finding in findings:
+        print(f"warning: override {finding.idealo_id} ({finding.kind}): {finding.text}")
+        logger.warning("override %s (%s): %s", finding.idealo_id, finding.kind, finding.text)
     docs, errors = validate(docs)
     if report_validation(errors, "Pydantic model"):
         logger.error("%d documents failed validation: nothing written", len(errors))
         return 1
-    write(docs, review_rows(docs), directory, table(docs, products), page_rows(docs))
+    write(docs, review_rows(docs, findings), directory, table(docs, products), page_rows(docs))
     print(f"written to {directory.relative_to(ROOT)}/")
     logger.info("wrote %d match documents to %s", len(docs), directory)
     report(docs)

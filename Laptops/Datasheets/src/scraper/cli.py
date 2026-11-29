@@ -70,6 +70,17 @@ GLOBAL_FLAGS = {
 }
 
 
+def positive_int(value: str) -> int:
+    """An argparse type: an integer of at least 1 (a negative --limit would slice from the end)."""
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the argument parser of the commands."""
     ap = argparse.ArgumentParser(
@@ -105,7 +116,9 @@ def build_parser() -> argparse.ArgumentParser:
         "listing them, one per line (the first tab-separated column; # comments ok), such as "
         "Prices' pages.tsv",
     )
-    p.add_argument("--limit", type=int, metavar="N", help="download at most N pages this run")
+    p.add_argument(
+        "--limit", type=positive_int, metavar="N", help="download at most N pages this run"
+    )
     p.add_argument(
         "--workers",
         type=int,
@@ -182,6 +195,9 @@ def main(argv: list[str] | None = None) -> None:
         logger.error("--offline: stopped before requesting %s", e.args[0])
         sys.exit(3)
     except Unavailable as e:
+        logger.error("%s", e)
+        sys.exit(1)
+    except OSError as e:  # a file that cannot be written (disk full, permissions)
         logger.error("%s", e)
         sys.exit(1)
     except KeyboardInterrupt:

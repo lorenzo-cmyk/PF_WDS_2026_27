@@ -29,6 +29,10 @@ def tokens(text: str) -> list[str]:
     'Pro+' -> ['pro', 'plus']."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
     ascii_text = re.sub(r"(?<=\d)[.,](?=\d)", "", ascii_text)  # '13.8' and '13,8' are '138'
+    # 'Full HD+' and 'Full HD Plus' name a resolution, not a model line
+    ascii_text = re.sub(
+        r"\b(hd|fhd|qhd|uhd|wuxga|wqxga|wqhd|2k|4k)\s*(?:\+|plus\b)", r"\1 ", ascii_text
+    )
     ascii_text = re.sub(r"\b2[- ]?in[- ]?1\b", "2in1", ascii_text)  # one word, not a number
     ascii_text = re.sub(
         r"\bgen[- ]?(\d+)\b", r"g\1", ascii_text

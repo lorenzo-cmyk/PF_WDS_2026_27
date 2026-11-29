@@ -19,6 +19,7 @@ from .score import (
     CODE_MISSING_COST,
     CONFIG_BASES,
     GPU_VARIANTS,
+    LENOVO_SIZE_RE,
     MODEL_WORD_NAMES,
     STOP,
     TRAILING_NUMBER_RE,
@@ -64,9 +65,10 @@ def manufacturer_key(name: str) -> str:
 
 def config_word(word: str) -> bool:
     """A word that says how a notebook is configured, not which model it is: an order code, a year,
-    a size, a chip. A platform ('IRU', '15AMN7') is not one: it is other hardware."""
+    a size, a chip. A platform ('IRU', '15AMN7', '16AHP9') is not one: it is other hardware, and
+    the screen size is in it."""
     return (
-        is_code(word)
+        (is_code(word) and not LENOVO_SIZE_RE.match(word))
         or is_memory(word)
         or bool(YEAR_RE.match(word) or CHIP_WORD_RE.match(word))
         or word in STOP

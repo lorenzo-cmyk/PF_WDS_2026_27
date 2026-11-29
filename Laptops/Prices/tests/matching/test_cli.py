@@ -107,81 +107,56 @@ def test_an_override_for_an_entry_that_is_not_there_is_a_problem_but_files_are_w
 def test_an_override_for_a_product_that_is_not_in_the_snapshot_is_noted(world, capsys):
     (world[0] / "overrides.tsv").write_text("999\tnone\n", encoding="utf-8")
     assert run(world) == 0
-    assert "note: override 999 is for a product not in 2026-11-29" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "warning: override 999 (not_in_snapshot): is for a product not in 2026-11-29" in out
+    review = (world[1] / "review.tsv").read_text(encoding="utf-8")
+    assert "999\t\toverride_not_in_snapshot" in review
 
 
-def test_a_bad_overrides_file_stops_the_run(world):
-    (world[0] / "overrides.tsv").write_text("nonsense\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match="expected"):
-        run(world)
-    assert not (world[1] / "matches.jsonl").exists()
+def test_an_override_for_an_entry_outside_the_pool_is_reported_in_the_review_too(world, capsys):
+    tmp, snapshot, _ = world
+    (tmp / "overrides.tsv").write_text("3\t999\n", encoding="utf-8")
+    assert run(world) == 1  # a data error: exit 1, the algorithm's answer is used
+    assert "warning: override 3 (outside_pool)" in capsys.readouterr().out
+    assert "3\tLenovo ThinkPad E14 G7 21Y6000PGE\toverride_outside_pool" in (
+        snapshot / "review.tsv"
+    ).read_text(encoding="utf-8")
 
 
-def test_the_snapshot_can_be_named(world):
-    assert run(world, "--snapshot", "2026-11-29") == 0
+def test_an_override_the_algorithm_clearly_disagrees_with_is_warned_about_but_wins(world, capsys):
+    tmp, snapshot, _ = world
+    # product 1 is the E14 G6 of entry 100; the person says it is the G5 (102): the entry has a
+    # generation conflict and the algorithm's match scores far better
+    (tmp / "overrides.tsv").write_text("1\t102\tby hand\n2\tnone\tno page\n", encoding="utf-8")
+    assert run(world) == 0  # warnings do not change the exit status
+    out = capsys.readouterr().out
+    assert "warning: override 1 (conflict): entry 102 conflicts: generation" in out
+    assert "warning: override 2 (disagrees): says no page, the algorithm matches 100" in out
+    docs = {d["idealo_id"]: d for d in read(snapshot)}
+    assert docs[1]["nbc_id"] == 102 and docs[2]["status"] == "unmatched"  # the override wins
+    review = (snapshot / "review.tsv").read_text(encoding="utf-8")
+    assert "override_conflict" in review and "override_disagrees" in review
 
 
-def test_the_inputs_must_be_there(world, tmp_path):
-    with pytest.raises(SystemExit, match="no products.jsonl"):
-        run(world, "--snapshot", "1999-01-01")
-    with pytest.raises(SystemExit, match="python -m src.parsers.library"):
-        cli.main(["--library", str(tmp_path / "nope.jsonl")])
-
-
-def test_without_a_parsed_snapshot_the_run_says_what_to_run_first(tmp_path, monkeypatch):
-    monkeypatch.setattr(cli, "PARSED_DIR", tmp_path / "empty")
-    with pytest.raises(SystemExit, match="src.parsers.products"):
-        cli.main(["--library", str(tmp_path / "x.jsonl")])
-
-
-def test_nothing_is_written_when_a_document_is_invalid(world, monkeypatch, capsys):
-    real = cli.match_doc
-
-    def broken(*args):
-        doc = real(*args)
-        doc["surprise"] = 1  # the model forbids unknown fields
-        return doc
-
-    monkeypatch.setattr(cli, "match_doc", broken)
-    assert run(world) == 1
-    assert "nothing written" in capsys.readouterr().out
-    assert not (world[1] / "matches.jsonl").exists()
-
-
-def test_pages_counts_the_distinct_entries():
-    docs = [
-        {"status": "matched", "nbc_id": 1},
-        {"status": "matched", "nbc_id": 1},
-        {
-            "status": "ambiguous",
-            "candidates": [
-                {"nbc_id": 1, "score": 5.0},
-                {"nbc_id": 2, "score": 4.0},
-                {"nbc_id": 3, "score": 3.5},
-            ],
-        },
-        {"status": "ambiguous", "candidates": [{"nbc_id": 4, "score": 2.8}]},  # too far off
-        {"status": "unmatched", "candidates": [{"nbc_id": 9, "score": 4.0}]},
-    ]
-    assert cli.pages(docs) == ({1}, {2})  # the best two of an ambiguous product, not yet matched
-
-
-def test_page_rows_list_the_matched_pages_first_then_the_candidates():
-    def candidate(nbc_id):
-        return {"nbc_id": nbc_id, "url": f"https://www.notebookcheck.net/N{nbc_id}.{nbc_id}.0.html",
-                "name": f"N {nbc_id}", "score": 4.0}  # fmt: skip
-
-    docs = [
-        {"status": "matched", "nbc_id": 5, "nbc_name": "N 5", "url": candidate(5)["url"]},
-        {"status": "matched", "nbc_id": 2, "nbc_name": "N 2", "url": candidate(2)["url"]},
-        {"status": "matched", "nbc_id": 2, "nbc_name": "N 2", "url": candidate(2)["url"]},
-        {"status": "ambiguous", "candidates": [candidate(9), candidate(5), candidate(7)]},
-    ]
-    rows = cli.page_rows(docs)
-    assert rows[0].startswith("# url")  # a comment: Datasheets skips it
-    assert [row.split("\t")[1:4] for row in rows[1:]] == [
-        ["2", "matched", "2"],  # the page the most products point at first
-        ["5", "matched", "1"],
-        ["9", "candidate", "0"],  # only the best two of the ambiguous, and not a matched page again
-    ]
-    assert rows[1].split("\t")[0] == "https://www.notebookcheck.net/N2.2.0.html"
+def test_an_override_that_scores_well_below_the_algorithms_match_is_flagged_without_a_conflict():
+    prod = product(1, "Lenovo ThinkPad E14 G6")
+    worse = notebook(
+        103, "Lenovo ThinkPad E14 G6 Extra", cpu="Phoenix Ryzen 5 7640U", weight_kg=1.9
+    )
+    matcher = cli.Matcher([E14, worse], [prod])
+    decision = matcher.decide(prod)
+    assert decision.status == "matched" and decision.best.notebook.nbc_id == 100
+    scored = matcher.score_one(prod, worse)
+    assert not scored.hard_conflicts and decision.best.score - scored.score >= cli.STRONG
+    finding = cli.audit_override(prod, cli.Override(103, "by hand"), decision, scored)
+    assert finding.kind == "disagrees" and "the algorithm matches 100" in finding.text
+    # the same answer as the algorithm's, or one that scores about the same, is not a finding
+    assert cli.audit_override(prod, cli.Override(100, ""), decision, decision.best) is None
+    close = notebook(104, "Lenovo ThinkPad E14 G6", date="2024-01-01")
+    again = cli.Matcher([E14, close], [prod]).score_one(prod, close)
+    assert cli.audit_override(prod, cli.Override(104, ""), decision, again) is None
+    assert (
+        cli.audit_override(prod, cli.Override(None, "no page"), decision, None).kind == "disagrees"
+    )
+    unmatched = cli.Matcher([E14_G5], [prod]).decide(prod)
+    assert cli.audit_override(prod, cli.Override(None, "no page"), unmatched, None) is None

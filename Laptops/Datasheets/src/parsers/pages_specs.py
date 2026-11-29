@@ -9,11 +9,13 @@ from __future__ import annotations
 import re
 
 from .htmltree import Node, Text, clean
-from .pagetools import NUM, a_text, first, number, page_id, iso_date, squash, words
+from .pagetools import NUM, a_text, first, number, page_id, iso_date, words
 
 
 def element_text(value: Node) -> tuple[str, list[dict]]:
-    """The text of a value (<br> as a newline, the indicator bars dropped) and its indicators."""
+    """The text of a value and its indicators. Only the spaces are normalised (each run, no-break
+    ones too, becomes one space, the ends of a line are trimmed): the words and the punctuation
+    are as written, `<br>` is a newline, the indicator bars are dropped."""
     lines: list[list[str]] = [[]]
     indicators = []
 
@@ -30,10 +32,7 @@ def element_text(value: Node) -> tuple[str, list[dict]]:
                 walk(child)
 
     walk(value)
-    out = []
-    for line in lines:
-        text = re.sub(r"\s+,", ",", clean("".join(line)))
-        out.append(text)
+    out = [clean("".join(line)) for line in lines]
     while out and not out[-1]:
         out.pop()
     return "\n".join(out), indicators
@@ -81,6 +80,11 @@ def value_descendants(value: Node):
             yield from child.descendants()
 
 
+def is_unknown(text: str) -> bool:
+    """True for the placeholder the page writes when it has no value ('unknown', '-')."""
+    return clean(text).lower() in ("unknown", "-", "?", "n/a")
+
+
 def typed_cpu(row: dict) -> dict:
     """Processor: name, cores, clocks, power limits."""
     text = row["text"]
@@ -92,11 +96,13 @@ def typed_cpu(row: dict) -> dict:
         if page_id(link["url"]):
             out["id"] = page_id(link["url"])
     else:
-        name = re.split(r"\s+\d+c/\d+t|, ", text, maxsplit=1)[0].strip()
+        name = re.split(r"\s+\d+c(?:/\d+t)?\b|, ", text, maxsplit=1)[0].strip()
         if name:
             out["name"] = name
-    if found := first(r"(\d+)c/(\d+)t", text):
-        out["cores"], out["threads"] = int(found.group(1)), int(found.group(2))
+    if found := first(r"(\d+)c(?:/(\d+)t)?\b", text):  # '12c/24t'; '12c' alone gives the cores
+        out["cores"] = int(found.group(1))
+        if found.group(2):
+            out["threads"] = int(found.group(2))
     clocks = [float(g) for g in re.findall(NUM + r"\s*GHz", text)]
     if clocks:
         out["max_ghz"] = number(str(max(clocks)))
@@ -138,10 +144,14 @@ def typed_ram(row: dict) -> dict:
     out: dict = {}
     if found := first(r"^" + NUM + r"\s*GB", text):
         out["size_gb"] = number(found.group(1))
-    if found := first(r"\b((?:LP)?DDR\d\w*?)(?:-\d+)?\b", text, re.I):
-        out["type"] = found.group(1)
-    if found := first(r"DDR\d\w*-(\d{3,5})|(\d{3,5})\s*MT/s", text, re.I):
-        out["speed_mts"] = int(found.group(1) or found.group(2))
+    # as written: 'DDR5', 'LPDDR5x', 'DDR-5600' (no generation: type 'DDR'), 'LPD4X-4266'
+    typed = first(r"\b((?:LP|L)?DDR\d*\w*?|LPD\d\w*?)(?:-(\d{3,5}))?\b", text, re.I)
+    if typed:
+        out["type"] = typed.group(1)
+    if typed and typed.group(2):
+        out["speed_mts"] = int(typed.group(2))
+    elif found := first(r"(\d{3,5})\s*MT/s", text, re.I):
+        out["speed_mts"] = int(found.group(1))
     if first(r"onboard|soldered", text, re.I):
         out["soldered"] = True
     return out
@@ -220,13 +230,36 @@ def typed_size(row: dict) -> dict:
     return {"dimensions": dict(zip(names, map(number, found.groups())))}
 
 
+def price_amount(written: str) -> int | float | None:
+    """The amount of a written price, or None when it cannot be told without guessing.
+
+    The 342 prices of the 765 pages are whole numbers written without a separator ('1800 Euro'),
+    but two have one: '1.069 Euro' (a thousands point, the way Europe writes 1069) and '4.75 Euro'
+    (a laptop at 4 euros 75, or 4750 with its zeros lost: unknowable). The rule: a separator
+    followed by exactly three digits is a thousands separator (cents have two digits, so it
+    cannot be a decimal point); with both kinds ('1,299.50' or '1.299,50') the last one is the
+    decimal point; any other single separator ('4.75', '4,5') is ambiguous and gives no amount,
+    never a guess that could be 1000 times off. The text is always kept as written."""
+    if re.fullmatch(r"\d+", written):
+        return int(written)
+    both = re.fullmatch(r"(\d{1,3}(?:([.,])\d{3})+)([.,])(\d{1,2})", written)
+    if both and both.group(2) != both.group(3):
+        return number(both.group(1).replace(both.group(2), "") + "." + both.group(4))
+    if (
+        re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", written)
+        and len(set(re.findall(r"[.,]", written))) == 1
+    ):
+        return int(re.sub(r"[.,]", "", written))
+    return None
+
+
 def typed_price(row: dict) -> dict:
-    """Price: an amount and the currency as written."""
+    """Price: an amount and the currency as written (see `price_amount`)."""
     found = first(r"^([\d.,]+)\s*([A-Za-z$€£]+)$", row["text"])
-    amount = found.group(1).replace(",", "") if found else ""
-    if found and re.fullmatch(r"\d+(?:\.\d+)?", amount):
-        return {"price": {"amount": number(amount), "currency": found.group(2)}}
-    return {}
+    amount = price_amount(found.group(1)) if found else None
+    if amount is None:
+        return {}
+    return {"price": {"amount": amount, "currency": found.group(2)}}
 
 
 def typed_amazon(row: dict) -> dict:
@@ -261,18 +294,26 @@ READERS = {
 }
 
 
-def typed_specs(rows: list[dict]) -> dict:
-    """The typed reading of the common rows (only what the text lets us read; the first row of
-    a label is the one read)."""
+def typed_specs(rows: list[dict], problems: list[str] | None = None) -> dict:
+    """The typed reading of the common rows, only what the text lets us read: a row that says
+    'unknown' is not typed; the drives of every Storage row are listed; for any other label the
+    first row is the one read, and a second row with that label (a collision: the document has
+    one typed value) is reported in `problems`."""
     out: dict = {}
     for label in dict.fromkeys(row["label"] for row in rows):
-        if label in READERS:
-            row = next(r for r in rows if r["label"] == label)
-            out.update({key: value for key, value in READERS[label](row).items() if value})
+        if label not in READERS:
+            continue
+        same = [r for r in rows if r["label"] == label and not is_unknown(r["text"])]
+        if label == "Storage":
+            same = [{**same[0], "text": "\n".join(r["text"] for r in same)}] if same else []
+        elif len(same) > 1 and problems is not None:
+            problems.append(f"{len(same)} {label!r} rows: only the first is typed")
+        if same:
+            out.update({key: value for key, value in READERS[label](same[0]).items() if value})
     return out
 
 
-def parse_specs(block: Node) -> dict:
+def parse_specs(block: Node, problems: list[str] | None = None) -> dict:
     """The specifications block: header, rows as written, typed reading."""
     header_node = block.find("div", "specs_header")
     header = words(header_node)
@@ -284,7 +325,7 @@ def parse_specs(block: Node) -> dict:
             series["id"] = page_id(anchor.attrs["href"])
         specs["series"] = series
     specs["elements"] = spec_elements(block)
-    specs.update(typed_specs(specs["elements"]))
+    specs.update(typed_specs(specs["elements"], problems))
     return specs
 
 
@@ -297,23 +338,33 @@ def rebuild(specs: dict) -> str:
     return "\n".join(parts)
 
 
-def block_text(source: str) -> tuple[str, list[str], int]:
-    """The specifications block read straight from the markup, not through the tree:
-    its text, the addresses of its links and the number of indicator bars."""
+def lines_of(text: str) -> list[str]:
+    """Text as lines: the spaces of each line collapsed (see `element_text`), empty lines gone.
+    Words, punctuation and the breaks between lines are compared as they are."""
+    return [line for line in (clean(part) for part in text.split("\n")) if line]
+
+
+def block_text(source: str) -> tuple[list[str], list[str], int]:
+    """The specifications block read straight from the markup, not through the tree: its lines
+    (a `<br>` or a `div` starts one; nothing else separates words, so a space the page lacks is
+    not added), the addresses of its links and the number of indicator bars."""
     start = source.find('<div class="specs_whole')
     end = source.find('<p style="font-size:1px', start)
     raw = source[start:end]
     links = [m[1] for m in re.findall(r"<a\s[^>]*href=([\"'])(.*?)\1", raw)]
     bars = len(re.findall(r'class="specs_indicator"', raw))
     raw = re.sub(r'<div class="specs_indicator">.*?</div></div>', "", raw, flags=re.S)
-    return squash(re.sub(r"<[^>]+>", " ", raw)), links, bars
+    raw = re.sub(r"<br\s*/?>|</?div\b[^>]*>", "\n", raw)
+    return lines_of(re.sub(r"<[^>]+>", "", raw)), links, bars
 
 
 def check_specs(specs: dict, source: str) -> list[str]:
-    """Problems found comparing the document's block with the page's own."""
+    """Problems found comparing the document's block with the page's own: the text (words,
+    their spacing as far as `element_text` normalises it, and line breaks), the addresses of the
+    links and the number of indicator bars."""
     text, links, bars = block_text(source)
     problems = []
-    if squash(rebuild(specs)) != text:
+    if lines_of(rebuild(specs)) != text:
         problems.append("the specifications do not rebuild from the document")
     linked = [specs["series"]["url"]] if "series" in specs else []
     linked += [link["url"] for r in specs["elements"] for link in r.get("links", [])]

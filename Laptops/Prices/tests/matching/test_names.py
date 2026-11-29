@@ -78,3 +78,11 @@ def test_is_platform(word, platform):
 def test_is_memory():
     assert is_memory("512gb") and is_memory("1tb") and is_memory("8mb")
     assert not is_memory("512") and not is_memory("gb")
+
+
+def test_a_resolution_with_a_plus_is_not_a_model_line():
+    assert tokens('Dell Pro 14 Essential 14" Full HD+ Intel') == tokens(
+        'Dell Pro 14 Essential 14" Full HD Intel'
+    )
+    assert "plus" not in tokens("ASUS TUF A16 FHD+ 165Hz")
+    assert "plus" in tokens("Dell Pro 16 Plus") and "plus" in tokens("Galaxy Book4 Pro+")

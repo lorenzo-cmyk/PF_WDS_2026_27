@@ -10,18 +10,20 @@ as served, next to a provenance file:
 
 The CDN (`cdn.idealo.com`) is plain storage, not the Akamai-protected site: no browser is needed,
 and a pause between requests is enough. A saved picture is not downloaded again unless the product's
-address changed or `--refresh` is given; the old file is replaced only when the new download is
-a real image. A product whose picture cannot be had is named in data/images/failed.tsv and the run
+address changed, its file no longer matches its provenance (size, sha256) or `--refresh` is given;
+the old file is replaced only when the new download is a real image. A product whose picture cannot be had is named in data/images/failed.tsv and the run
 goes on.
 """
 
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import logging
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -41,7 +43,9 @@ HEADERS = {
     "Referer": "https://www.idealo.it/",
 }
 TIMEOUT = 30  # seconds a socket may stay silent
-RETRY_WAITS = (5, 15, 45)  # seconds before each retry of a request that failed (HTTP 5xx, network)
+RETRY_WAITS = (5, 15, 45)  # seconds before each retry of a request that failed (see RETRIED)
+RETRIED_CODES = frozenset({403, 429})  # the CDN throttles with these: wait, then try again
+CDN_HOST = "cdn.idealo.com"  # the only host a picture is fetched from
 DELAY_SECONDS = 0.3  # between two downloads
 MAX_BYTES = 5_000_000  # a product picture is a few KB; more is not one
 FAILED_NAME = "failed.tsv"
@@ -69,6 +73,27 @@ def is_image(data: bytes) -> bool:
     )
 
 
+def is_complete(data: bytes) -> bool:
+    """Tell whether a picture that starts like one also ends like one: a JPEG with its end marker
+    (padding zeros after it are allowed), a PNG with its IEND chunk, a GIF with its trailer, a WebP
+    as long as its header says. A download cut short is none of these."""
+    if data[:3] == b"\xff\xd8\xff":
+        return data.rstrip(b"\x00").endswith(b"\xff\xd9")
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return data[-8:-4] == b"IEND"
+    if data[:3] == b"GIF":
+        return data.endswith(b"\x3b")
+    if data[:4] == b"RIFF":
+        return int.from_bytes(data[4:8], "little") + 8 == len(data)
+    return False
+
+
+def on_cdn(url: str) -> bool:
+    """Tell whether `url` is an https address on the idealo CDN."""
+    parts = urllib.parse.urlsplit(url)
+    return parts.scheme == "https" and parts.hostname == CDN_HOST
+
+
 def extension_of(data: bytes) -> str:
     """The file extension of a picture, from what it starts with."""
     if data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -83,27 +108,37 @@ def extension_of(data: bytes) -> str:
 def download(
     url: str, opener: Opener | None = None, waits: tuple[int, ...] = RETRY_WAITS
 ) -> tuple[bytes, str]:
-    """The picture at `url` and its content type. HTTP 5xx and network errors are retried after
-    each of `waits` seconds; any other HTTP error, or something that is not a picture, raises
-    Missing. `opener` is urlopen unless a test gives another."""
+    """The picture at `url` and its content type. HTTP 403, 429 and 5xx, network errors (a
+    connection that drops mid-body included) and a body shorter than the server said or cut short
+    are retried after each of `waits` seconds; any other HTTP error, an address that is not
+    https://cdn.idealo.com, or something that is not a picture, raises Missing. `opener` is
+    urlopen unless a test gives another."""
+    if not on_cdn(url):
+        raise Missing(f"not an https://{CDN_HOST} address")
     opener = opener or urllib.request.urlopen
     for attempt in range(len(waits) + 1):
         try:
             with opener(urllib.request.Request(url, headers=HEADERS), timeout=TIMEOUT) as response:
                 data = response.read(MAX_BYTES + 1)
                 kind = response.headers.get("Content-Type", "")
+                length = response.headers.get("Content-Length", "")
         except urllib.error.HTTPError as error:
-            if error.code < 500:
+            if error.code < 500 and error.code not in RETRIED_CODES:
                 raise Missing(f"HTTP {error.code}") from error
             why = f"HTTP {error.code}"
-        except (urllib.error.URLError, OSError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
             why = f"{type(error).__name__}: {error}"
         else:
             if len(data) > MAX_BYTES:
                 raise Missing("more than 5 MB: not a product picture")
             if not is_image(data):
                 raise Missing("not a picture")
-            return data, kind
+            if length.isdigit() and int(length) != len(data):
+                why = f"truncated: {len(data)} of {length} bytes"
+            elif not is_complete(data):
+                why = "truncated: the picture ends early"
+            else:
+                return data, kind
         if attempt < len(waits):
             logger.warning("    %s: retrying in %d s", why, waits[attempt])
             time.sleep(waits[attempt])
@@ -111,16 +146,18 @@ def download(
 
 
 def saved(directory: Path, product_id: int, url: str) -> bool:
-    """Tell whether the product's picture is saved, from this address."""
+    """Tell whether the product's picture is saved, from this address, and is what its provenance
+    says (its size and sha256): a file that was cut short or changed is not saved."""
     meta = directory / f"{product_id}.json"
     try:
         info = json.loads(meta.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = (directory / f"{product_id}.{info.get('extension', 'jpg')}").read_bytes()
+    except (OSError, ValueError, AttributeError):
         return False
     return (
-        isinstance(info, dict)
-        and info.get("url") == url
-        and (directory / f"{product_id}.{info.get('extension', 'jpg')}").is_file()
+        info.get("url") == url
+        and info.get("bytes") == len(data)
+        and info.get("sha256") == hashlib.sha256(data).hexdigest()
     )
 
 
@@ -181,7 +218,7 @@ def to_download(
     return todo, counts
 
 
-def fetch_images(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+def fetch_images(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
     products: list[dict],
     directory: Path,
     *,

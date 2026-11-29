@@ -11,18 +11,19 @@
           "type": "string"
         },
         "title": {
+          "description": "the link text; the line's text when it has no link",
           "minLength": 1,
           "type": "string"
         },
         "url": {
+          "description": "absent when the line has no link",
           "minLength": 1,
           "type": "string"
         }
       },
       "required": [
         "type",
-        "title",
-        "url"
+        "title"
       ],
       "title": "ArticleLink",
       "type": "object"
@@ -581,10 +582,12 @@
       "description": "A line of 'Related Articles'.",
       "properties": {
         "title": {
+          "description": "the link text; the line's text when it has no link",
           "minLength": 1,
           "type": "string"
         },
         "url": {
+          "description": "absent when the line has no link",
           "minLength": 1,
           "type": "string"
         },
@@ -603,8 +606,7 @@
         }
       },
       "required": [
-        "title",
-        "url"
+        "title"
       ],
       "title": "RelatedArticle",
       "type": "object"
@@ -759,6 +761,11 @@
           "ge": 0,
           "le": 100
         },
+        "name": {
+          "description": "the device name in the score box, when it differs from the title",
+          "minLength": 1,
+          "type": "string"
+        },
         "label": {
           "description": "'very good'",
           "minLength": 1,
@@ -830,15 +837,17 @@
       "description": "A device the page suggests ('Devices with the same GPU').",
       "properties": {
         "group": {
-          "description": "the sentence above the list, as written",
+          "description": "the sentence above the list, as written; absent when there is none",
           "minLength": 1,
           "type": "string"
         },
         "name": {
+          "description": "the link text; the entry's text when it has no link",
           "minLength": 1,
           "type": "string"
         },
         "url": {
+          "description": "absent when the entry has no link",
           "minLength": 1,
           "type": "string"
         },
@@ -853,9 +862,7 @@
         }
       },
       "required": [
-        "group",
-        "name",
-        "url"
+        "name"
       ],
       "title": "SimilarDevice",
       "type": "object"
@@ -1092,6 +1099,12 @@
           ],
           "description": "itemReviewed as the page gives it",
           "ge": 0
+        },
+        "blocks": {
+          "description": "every <script type=application/ld+json> block of the page, parsed and otherwise unchanged and in order (the fields above are read from the first block that has each); a block that is not valid JSON is not here but is reported as a problem",
+          "items": {},
+          "minItems": 1,
+          "type": "array"
         }
       },
       "title": "StructuredData",

@@ -314,7 +314,8 @@ def test_a_year_is_not_a_model_number():
 
 def test_the_hard_conflicts_are_the_facts_a_model_does_not_change():
     assert score.HARD == {
-        "inches", "generation", "model", "number", "code", "variant", "vendor", "year"
+        "inches", "generation", "model", "number", "code", "variant", "vendor", "year",
+        "line", "platform", "size",
     }  # fmt: skip
     candidate = fit(product(), notebook(inches=16.0, cpu="Raptor Lake-H i7-13620H"))
     assert [f.name for f in candidate.conflicts] == ["inches", "cpu"]
@@ -474,3 +475,182 @@ def test_the_letters_round_a_variant_do_not_make_another_one():
     assert _acer("TravelMate P4 (P416-52)", "TravelMate P4 TMP416-52")["variant"] is True
     assert _acer("Aspire Go 16 AG16-71", "Aspire Go 16 AG16-71P")["variant"] is True
     assert "variant" not in _acer("Aspire 3", "Aspire 3 A315-59")  # a name without one says nothing
+
+
+# --- the platform, the product line, the screen size a platform code carries -----------------
+
+
+def conflicts_of(candidate):
+    return {f.name for f in candidate.hard_conflicts}
+
+
+@pytest.mark.parametrize(
+    "cpu, tokens_",
+    [
+        ("Raptor Lake-HX i9-14900HX", "intel"),
+        ("Meteor Lake-U Ultra 7 155U", "intel"),
+        ("Lunar Lake Core Ultra 7 256V", "intel"),
+        ("Hawk Point (Zen 4/4c) R7 260", "amd"),
+        ("Strix / Gorgon Point Ryzen AI 9 HX PRO 475", "amd"),
+        ("Snapdragon X SD X1-26-100", "qualcomm"),
+        ("Snapdragon X2 X2E-78-100", "qualcomm"),
+        ("Apple M5", None),
+        (None, None),
+    ],
+)
+def test_whose_processor_notebookchecks_cpu_names(cpu, tokens_):
+    assert score.cpu_vendor(cpu) == tokens_
+
+
+@pytest.mark.parametrize(
+    "name, processor, entry, cpu",
+    [
+        (  # an AMD ROG Strix is not the Intel one that has another code
+            "ASUS ROG Strix G18 G814PM-S9012W", "AMD Ryzen 9 7945HX",
+            "Asus ROG Strix G18 G814JZR", "Raptor Lake-HX i9-14900HX",
+        ),
+        (  # a Snapdragon Zenbook and an Intel one
+            "ASUS Zenbook 14 OLED UX3480AA-U1008W", "Intel Core Ultra 5 226V",
+            "Asus Zenbook 14 UX3480QA", "Snapdragon X SD X1-26-100",
+        ),
+        (  # Vivobook S16: M3607 is AMD's, S3607 Snapdragon's
+            "ASUS Vivobook S16 M3607GA-OLED012WZ", "AMD Ryzen 7 260",
+            "Asus Vivobook S16 S3607QA", "Snapdragon X SD X1-26-100",
+        ),
+        (  # the ExpertBook the other way round
+            "ASUS ExpertBook B1 BM1503CDA-NJ0033X", "AMD Ryzen 5 7535U",
+            "Asus ExpertBook B1 B1503CVA", "Raptor Lake-U i5-1335U",
+        ),
+        (  # Acer writes the platform after the dash
+            "Acer Swift Spin 14 AI SFSP14-I51", "Intel Core Ultra 5 226V",
+            "Acer Swift Spin 14 AI SFSP14-Q51T", "Snapdragon X2 X2E-78-100",
+        ),
+    ],
+)  # fmt: skip
+def test_a_product_of_one_platform_is_not_the_notebook_of_another_with_a_code_of_its_own(
+    name, processor, entry, cpu
+):
+    brand = name.split()[0]
+    prod = product(name=name, brand=brand, processor=processor, inches=None, weight=None)
+    candidate = fit(prod, notebook(name=entry, manufacturer=brand, cpu=cpu, inches=None))
+    assert "platform" in conflicts_of(candidate)
+    assert candidate.hard_conflicts  # not an entry to offer, whatever else fits
+
+
+def test_the_same_code_or_a_family_of_codes_is_no_platform_conflict():
+    prod = product(name="ASUS ROG Strix G18 G814JZR-S6082W", brand="Asus", processor="AMD Ryzen 9")
+    same = fit(prod, notebook(name="Asus ROG Strix G18 G814JZR", cpu="Raptor Lake-HX i9-14900HX"))
+    assert "platform" not in conflicts_of(same)  # the code is there: the processor is soft
+    # Dell's PB16255 (AMD) and PB16250 (Intel) are one chassis: last digit only
+    dell = product(
+        name="Dell Pro 16 Plus BTO601_PB16255_EMEA", brand="Dell", processor="AMD Ryzen 5 230"
+    )
+    entry = notebook(name="Dell Pro 16 Plus PB16250", manufacturer="Dell", cpu="Arrow Lake Ultra 7")
+    candidate = fit(dell, entry)
+    assert "platform" not in conflicts_of(candidate) and facts_of(candidate)["code"] is True
+    assert score.same_family("pb16255", "pb16250")
+    assert not score.same_family("pb16255", "pb16265")  # another model
+    assert not score.same_family("tmp416", "tmp415")  # three digits: a model number
+
+
+def test_a_marketing_name_without_codes_sold_on_two_platforms_stays_soft():
+    """Dell Pro 15 Essential comes with Intel and with AMD: the processor is not a hard fact."""
+    prod = product(
+        name="Dell Pro 15 Essential F5TCW", brand="Dell", processor="Intel Core 5 120U", weight=None
+    )
+    entry = notebook(name="Dell Pro 15 Essential", manufacturer="Dell", cpu="Mendocino (Zen 2) R5")
+    candidate = fit(prod, entry)
+    assert facts_of(candidate)["cpu"] is False or "cpu" not in facts_of(candidate)
+    assert not candidate.hard_conflicts
+
+
+@pytest.mark.parametrize(
+    "ours, theirs",
+    [
+        ("HP ZBook Fury G1i 16", "HP ZBook X G1i 16"),
+        ("MSI Thin 15 B12V", "MSI Katana 15 B12VEK"),
+        ("MSI Vector 16 HX AI A2XWJG-885IT", "MSI Raider 16 HX AI A2XWJG"),
+        ("Dell Pro Max 14 Premium TVY31", "Dell Pro 14 Premium"),
+        ("Samsung Galaxy Book 3 15", "Samsung Galaxy Book3 360 15"),
+        ("Lenovo Legion 5 Pro 16", "Lenovo Legion 5 16"),
+    ],
+)
+def test_two_lines_of_one_family_conflict_however_well_the_rest_fits(ours, theirs):
+    brand = ours.split()[0]
+    vocabulary = VOCABULARY | {"fury", "thin", "katana", "vector", "raider", "zbook", "max"}
+    prod = product(name=ours, brand=brand, processor=None, inches=None, weight=None)
+    candidate = fit(prod, notebook(name=theirs, manufacturer=brand, cpu=None), vocabulary)
+    assert "line" in conflicts_of(candidate)
+
+
+def test_a_line_word_is_the_chips_after_the_processor_and_a_shared_code_says_one_notebook():
+    base = product(name="Lenovo ThinkPad T14s G6 Ryzen AI 7 PRO 360 14", processor=None)
+    assert score.model_part(score.words_of(base["name"], BRANDS)) == ["thinkpad", "t14s", "g6"]
+    entry = notebook(name="Lenovo ThinkPad T14s G6", cpu=None)
+    assert "line" not in conflicts_of(fit(base, entry))  # 'PRO' belongs to the Ryzen
+    # Acer's Chromebook Plus 514 CB514-3H is the Chromebook 514 CB514-3H: the code is the same
+    prod = product(name="Acer Chromebook 514 CB514-3H", brand="Acer", processor=None)
+    plus = notebook(name="Acer Chromebook Plus 514 CB514-3H", manufacturer="Acer", cpu=None)
+    assert "line" not in conflicts_of(fit(prod, plus))
+    # but Gram and Gram Pro do not share a code, only the start of one
+    gram = product(name="LG Gram 17Z90S-G.AD7CG", brand="LG", processor=None)
+    pro = notebook(name="LG gram Pro 17Z90SP", manufacturer="LG", cpu=None)
+    assert "line" in conflicts_of(fit(gram, pro, VOCABULARY | {"gram"}))
+
+
+def test_the_pro_of_the_processor_does_not_hide_the_pro_of_the_model():
+    """'Dell Pro 16 Plus' with a 'Ryzen 5 230 Pro': the Pro is in the name before any chip."""
+    prod = product(
+        name="Dell Pro 16 Plus BTO601_PB16255_EMEA", brand="Dell", processor="AMD Ryzen 5 230 Pro"
+    )
+    own = score.own_words(prod)
+    assert "pro" in own  # the processor says it ...
+    assert "pro" not in score.model_own(
+        own, score.words_of(prod["name"], BRANDS)
+    )  # ... not the name
+    vocabulary = VOCABULARY | {"pro", "plus"}
+    consumer = fit(
+        prod, notebook(name="Dell 16 Plus", manufacturer="Dell", cpu=None, inches=None), vocabulary
+    )
+    assert "pro" in consumer.left_over and "line" in conflicts_of(consumer)
+    business = fit(
+        prod,
+        notebook(name="Dell Pro 16 Plus PB16250", manufacturer="Dell", cpu=None, inches=None),
+        vocabulary,
+    )
+    assert not business.hard_conflicts and business.score > consumer.score
+    chip_name = product(
+        name="Lenovo ThinkPad P16s Gen 4 Ryzen AI 9 HX PRO 370",
+        processor="AMD Ryzen AI 9 HX PRO 370",
+    )
+    assert "pro" in score.model_own(
+        score.own_words(chip_name), score.words_of(chip_name["name"], BRANDS)
+    )
+
+
+def test_a_lenovo_platform_code_carries_the_screen_size():
+    prod = product(name="Lenovo Yoga 7 14 83DK006BGE", processor=None, inches=14, weight=None)
+    sixteen = fit(prod, notebook(name="Lenovo Yoga 7 16AHP9", inches=14.0, cpu=None))
+    assert "size" in conflicts_of(sixteen)  # Notebookcheck lists 14" for it: the name says 16
+    fourteen = fit(prod, notebook(name="Lenovo Yoga 7 14APH9", inches=14.0, cpu=None))
+    assert "size" not in conflicts_of(fourteen)
+    big = product(name="Lenovo IdeaPad Slim 3 15", processor=None, inches=15.6, weight=None)
+    assert "size" not in conflicts_of(
+        fit(big, notebook(name="Lenovo IdeaPad Slim 3 15ABR8", cpu=None))
+    )
+
+
+def test_codes_that_are_the_start_of_one_another_msi_style():
+    ours, theirs, aligned = score.align_codes({"b12v"}, {"b12ve"})
+    assert ours == theirs == {"b12ve"} and aligned == ["b12ve"]  # one letter more is enough ...
+    assert score.align_codes({"phn16"}, {"phn16s"})[2] == []  # ... after letters only, not digits
+    assert score.align_codes({"g835lx"}, {"g835lxg"})[2] == []  # two letters: another model
+    exact = fit(
+        product(name="ASUS Zephyrus G16 GU605MI-QR045", brand="Asus", processor=None),
+        notebook(name="Asus ROG Zephyrus G16 GU605MI", cpu=None),
+    )
+    family = fit(
+        product(name="ASUS Zephyrus G16 GU605MI-QR045", brand="Asus", processor=None),
+        notebook(name="Asus ROG Zephyrus G16 GU605M", cpu=None),
+    )
+    assert exact.score > family.score  # the entry with the very code beats the family's

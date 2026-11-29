@@ -111,7 +111,9 @@ def test_the_specifications_are_kept_as_written_with_a_typed_reading(apple):
         "Memory",
     ]
     memory = row(doc, "Memory")
-    assert memory["text"] == "16 GB, LPDDR5x-9600, onboard"  # the bar is not text
+    assert (
+        memory["text"] == "16 GB , LPDDR5x-9600, onboard"
+    )  # the bar is not text; the space before it stays
     assert memory["indicators"] == [{"fill_percent": 100, "color": "#00ff00"}]
     assert row(doc, "Camera")["text"] == "Webcam: 12 MP Center Stage\nPrimary Camera: 12 MPix"
     assert specs["cpu"] == {
@@ -128,7 +130,7 @@ def test_the_specifications_are_kept_as_written_with_a_typed_reading(apple):
     assert specs["gpu"]["tdp_w"] == 16.5
     assert specs["ram"] == {"size_gb": 16, "type": "LPDDR5x", "speed_mts": 9600, "soldered": True}
     assert specs["storage"] == [
-        {"text": "Apple SSD AP0512Z, 512 GB, 440 GB free", "size_gb": 512, "free_gb": 440}
+        {"text": "Apple SSD AP0512Z, 512 GB , 440 GB free", "size_gb": 512, "free_gb": 440}
     ]
     assert specs["display"] == {
         "diagonal_inches": 13.6,
@@ -482,3 +484,398 @@ def test_the_model_changes_nothing_and_rejects_nulls(apple):
     doc = copy.deepcopy(apple[0])
     doc["score"]["average_percent"] = "88.18"  # coerced to a float by the model: changed
     assert "changed by the model" in pages.validate([doc])[1][0]
+
+
+# ---- a page that is built here ---------------------------------------------------------------
+
+SPECS = (
+    '<h2>Specifications</h2><div class="specs_whole "><div class="specs_header">X</div>{rows}</div>'
+    '<p style="font-size:1px"></p>'
+)
+
+
+def row_html(label, value):
+    return f'<div class="specs_element"><div class="specs">{label}</div><div>{value}</div></div>'
+
+
+def make_page(body="", rows=None, head=""):
+    """A minimal page: the content, a title, the specifications block, then `body`."""
+    rows = row_html("Weight", "1 kg") if rows is None else rows
+    return (
+        f'<html><head>{head}</head><body><div id="content"><h1>X</h1>'
+        f"{SPECS.format(rows=rows)}{body}</div></body></html>"
+    )
+
+
+def parse(source, page_id=5, meta=None):
+    return pages.parse_page(source, meta or META, url(page_id))
+
+
+RELATED = '<div class="tx-nbc2fe-relatedarticles">{}</div>'
+
+
+# ---- 3: a related block that is not what the parser expects -------------------------------------
+
+
+def test_entries_without_a_link_keep_their_text():
+    body = RELATED.format(
+        "<h3>More articles related to this device</h3>"
+        '<div class="linkedart_list">'
+        '<div class="linkedart_line"><div class="linkedart_type">News</div>No link here</div>'
+        '<div class="linkedart_line"><div class="linkedart_type">Test</div>'
+        "<a>No address</a></div></div>"
+        '<ul><li class="related_li"><span class="related_pagetype">Magazine @</span> Plain'
+        ' words <span class="related_date">03/06/2026</span></li></ul>'
+    )
+    doc, problems = parse(make_page(body))
+    assert not problems and "unplaced" not in doc
+    related = doc["related"]
+    assert related["articles"] == [
+        {"type": "News", "title": "No link here"},
+        {"type": "Test", "title": "No address"},
+    ]
+    assert related["related_articles"] == [
+        {"title": "Plain words", "page_type": "Magazine @", "date": "2026-03-06"}
+    ]
+    Page.model_validate(doc)
+
+
+def test_similar_devices_without_a_link_or_a_group_are_kept():
+    body = (
+        '<div class="tx-nbc2fe-pi1">'
+        "<div class='errelated_item'><a href=\"https://www.notebookcheck.net/A.77.0.html\">A</a>"
+        "<span class='errelated_specs'>s1</span></div>"
+        "<p>Devices with <b>the same GPU</b></p>"
+        "<div class='errelated_item'>Just words <span class='errelated_specs'>s2</span></div>"
+        "</div>"
+    )
+    doc, problems = parse(make_page(body))
+    assert not problems and "unplaced" not in doc
+    assert doc["related"]["similar_devices"] == [
+        {"name": "A", "url": "https://www.notebookcheck.net/A.77.0.html", "id": 77, "specs": "s1"},
+        {"group": "Devices with the same GPU", "name": "Just words", "specs": "s2"},
+    ]
+    Page.model_validate(doc)
+
+
+def test_a_series_link_without_an_address_keeps_the_name():
+    body = RELATED.format('<a href="https://www.notebookcheck.net/D.1.0.html">D</a> <a>Series</a>')
+    doc, _ = parse(make_page(body))
+    assert doc["related"]["device_name"] == "D" and doc["related"]["series_name"] == "Series"
+    assert "series" not in doc["related"]
+
+
+def test_a_paragraph_that_is_a_structural_word_is_the_pages_text():
+    body = "<h2>Comment</h2><p>Comment</p><p>Real comment.</p>"
+    doc, problems = parse(make_page(body))
+    assert not problems
+    assert "description" not in doc
+    assert [(b["tag"], b["text"]) for b in doc["comment"]] == [
+        ("p", "Comment"),
+        ("p", "Real comment."),
+    ]
+    assert not pages.is_structure("Comment", htmltree.parse("<p>x</p>").find("p"))
+    assert pages.is_structure("Comment", htmltree.parse("<h2>x</h2>").find("h2"))
+
+
+# ---- 3: the command survives an odd page -------------------------------------------------------
+
+
+@pytest.mark.usefixtures("saved")
+def test_main_names_a_page_it_cannot_parse_and_goes_on(monkeypatch, capsys):
+    real = pages.parse_page
+
+    def parse_page(source, meta, page_url):
+        if page_url.endswith(".603237.0.html"):
+            raise AttributeError("'NoneType' object has no attribute 'texts'")
+        return real(source, meta, page_url)
+
+    monkeypatch.setattr(pages, "parse_page", parse_page)
+    assert pages.main([]) == 1
+    out = capsys.readouterr().out
+    assert "603237.html: not parsed: AttributeError" in out
+    written = (pages.PARSED_DIR / "pages.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["id"] for line in written] == [1244083]  # the others are written
+
+
+@pytest.mark.usefixtures("saved")
+def test_main_reports_a_missing_page_file_and_a_name_that_is_not_an_id(capsys):
+    assert pages.main(["1244083", "999", "abc"]) == 1
+    out = capsys.readouterr().out
+    assert "999.html: no such page" in out and "'abc' is not a page id" in out
+    assert "FileNotFoundError" not in out
+
+
+@pytest.mark.usefixtures("saved")
+def test_main_with_only_missing_files_writes_nothing(capsys):
+    assert pages.main(["999"]) == 1
+    assert "no page could be parsed" in capsys.readouterr().out
+
+
+# ---- 4: prices --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("1800 Euro", {"amount": 1800, "currency": "Euro"}),
+        ("1.069 Euro", {"amount": 1069, "currency": "Euro"}),  # a thousands point
+        ("1,069 USD", {"amount": 1069, "currency": "USD"}),
+        ("1.299.000 Euro", {"amount": 1299000, "currency": "Euro"}),
+        ("1,299.50 USD", {"amount": 1299.5, "currency": "USD"}),
+        ("1.299,50 Euro", {"amount": 1299.5, "currency": "Euro"}),
+        ("4.75 Euro", None),  # 4.75 or 4750 with its zeros lost: no amount, never a guess
+        ("4,5 Euro", None),
+        ("1,299,50 Euro", None),
+        ("0 2100", None),
+    ],
+)
+def test_a_price_with_a_separator_is_read_by_one_rule_or_not_at_all(text, expected):
+    typed = pages_specs.typed_specs([{"label": "Price", "text": text}])
+    assert typed.get("price") == expected
+
+
+# ---- 7: placeholders and partial readings ------------------------------------------------------
+
+
+def test_unknown_is_not_typed_and_partial_readings_are_kept():
+    typed = pages_specs.typed_specs(
+        [
+            {"label": "Processor", "text": "unknown"},
+            {"label": "Operating System", "text": "Unknown"},
+            {"label": "Graphics adapter", "text": "-"},
+        ]
+    )
+    assert not typed
+    cpu = pages_specs.typed_cpu(
+        {"text": "AMD Ryzen AI 9 HX PRO 375 12c 12 x, 65 W PL2 / Short Burst, 50 W PL1"}
+    )
+    assert cpu == {"name": "AMD Ryzen AI 9 HX PRO 375", "cores": 12, "pl1_w": 50, "pl2_w": 65}
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("16 GB , DDR-5600", {"size_gb": 16, "type": "DDR", "speed_mts": 5600}),
+        ("32 GB, DDR5-5200, 2x SO-DIMM", {"size_gb": 32, "type": "DDR5", "speed_mts": 5200}),
+        ("8 GB, LPD4X-4266", {"size_gb": 8, "type": "LPD4X", "speed_mts": 4266}),
+        (
+            "64 GB, LDDR5x-8533, onboard",
+            {"size_gb": 64, "type": "LDDR5x", "speed_mts": 8533, "soldered": True},
+        ),
+        ("16 GB, LPDDR5x-7500", {"size_gb": 16, "type": "LPDDR5x", "speed_mts": 7500}),
+        ("16 GB, 5200 MT/s", {"size_gb": 16, "speed_mts": 5200}),
+        ("16 GB", {"size_gb": 16}),
+    ],
+)
+def test_memory_types_as_written(text, expected):
+    assert pages_specs.typed_ram({"text": text}) == expected
+
+
+def test_a_second_row_of_a_label_is_reported_and_storage_rows_are_all_read():
+    problems = []
+    typed = pages_specs.typed_specs(
+        [
+            {"label": "Memory", "text": "8 GB, DDR4-3200"},
+            {"label": "Memory", "text": "16 GB, DDR5-5200"},
+            {"label": "Storage", "text": "A, 512 GB"},
+            {"label": "Storage", "text": "B, 1 TB"},
+        ],
+        problems,
+    )
+    assert typed["ram"]["size_gb"] == 8
+    assert problems == ["2 'Memory' rows: only the first is typed"]
+    assert [d["size_gb"] for d in typed["storage"]] == [512, 1000]
+
+
+# ---- 6: the text as written -------------------------------------------------------------------
+
+
+def test_a_space_before_a_comma_is_kept_and_a_lost_space_or_line_is_seen():
+    source = make_page(rows=row_html("Connections", "1x jack , Card Reader<br>second<br>line"))
+    doc, problems = parse(source)
+    assert not problems
+    assert row(doc, "Connections")["text"] == "1x jack , Card Reader\nsecond\nline"
+    for change, seen in (
+        (lambda t: t.replace("jack ,", "jack,"), True),  # a space lost
+        (lambda t: t.replace("Card Reader", "CardReader"), True),
+        (lambda t: t.replace("\nsecond", " second"), True),  # a line break lost
+        (lambda t: t.replace("second", "second\n"), False),  # an empty line is no change
+    ):
+        broken = copy.deepcopy(doc["specs"])
+        broken["elements"][0]["text"] = change(broken["elements"][0]["text"])
+        assert bool(pages_specs.check_specs(broken, source)) is seen
+
+
+# ---- 5: the check is position aware, and nothing is written over -------------------------------
+
+REVIEW_TWO_RATINGS = (
+    '<div class="ersingle_erelement"><b>T</b><br>Source: <a href="u">S</a><br>Text<br>'
+    "Single Review, online, Short, Date: 02/03/2024<br>"
+    "<b>Rating:</b> <b>Total score</b>: 80%<br>"
+    "<b>Rating:</b> <b>Total score</b>: 70%<br>"
+    "<i>Positive: a</i><br><i>Positive: b</i><br>"
+    "Single Review, online, Long, Date: 03/04/2025</div>"
+)
+
+
+def test_a_second_ratings_verdict_or_date_line_is_kept_in_other_and_reported():
+    review_problems = []
+    review = pages_reviews.parse_review(
+        htmltree.parse(REVIEW_TWO_RATINGS).find("div"), "external", review_problems
+    )
+    assert review["ratings"] == {"total": 80} and review["verdict"] == "Positive: a"
+    assert review["date"] == "2024-02-03" and review["length"] == "Short"
+    assert review["other"] == [
+        "Rating: Total score: 70%",
+        "Positive: b",
+        "Single Review, online, Long, Date: 03/04/2025",
+    ]
+    assert len(review_problems) == 3 and "second ratings line" in review_problems[0]
+
+
+def test_the_page_reports_what_a_review_could_not_place():
+    _, problems = parse(make_page(REVIEW_TWO_RATINGS))
+    assert any("second ratings line" in p for p in problems)
+    assert not any("text not in the document" in p for p in problems)  # kept, so nothing lost
+
+
+def test_a_source_line_with_a_second_flag_or_detail_keeps_it_in_other():
+    odd = (
+        '<div class="ersingle_erelement"><b>T</b><br>Source: <a href="u">S</a>'
+        ' <img src="lang_s_1.gif" alt="A"> <img src="lang_s_2.gif" alt="B"> <i>x</i> <i>y</i></div>'
+    )
+    problems = []
+    review = pages_reviews.parse_review(htmltree.parse(odd).find("div"), "external", problems)
+    assert review["language_icon"] == 1 and review["source_detail"] == "x"
+    assert review["other"] == ["<img lang_s_2.gif>", "y"] and len(problems) == 2
+
+
+def two_reviews(first, second):
+    return (
+        f'<div class="ersingle_erelement"><b>One</b><br>{first}</div>'
+        f'<div class="ersingle_erelement"><b>Two</b><br>{second}</div>'
+    )
+
+
+def test_a_text_dropped_from_a_review_is_found_even_when_another_review_has_it():
+    source = make_page(two_reviews("Same words here.", "Same words here."))
+    doc, problems = parse(source)
+    assert not problems
+    parts = pages.find_content(htmltree.parse(source))
+    assert not pages.missing_text(parts, doc)
+    for broken_review in (0, 1):  # the whole-document check was happy with either
+        broken = copy.deepcopy(doc)
+        broken["reviews"][broken_review].pop("text")
+        assert [m["text"] for m in pages.missing_text(parts, broken)] == ["Same words here."]
+
+
+def test_a_text_the_document_has_once_but_the_page_twice_is_a_loss():
+    source = make_page('<div class="ersingle_erelement"><b>T</b><br>Twice<br>Twice</div>')
+    doc, _ = parse(source)
+    doc["reviews"][0]["text"] = "Twice"  # one of them overwritten
+    parts = pages.find_content(htmltree.parse(source))
+    assert [m["text"] for m in pages.missing_text(parts, doc)] == ["Twice"]
+
+
+def test_a_text_in_the_wrong_part_of_the_document_is_found(apple):
+    doc, _, source = apple
+    parts = pages.find_content(htmltree.parse(source))
+    broken = copy.deepcopy(doc)
+    moved = broken["reviews"][1].pop("text")
+    broken["comment"][0]["text"] += " " + moved  # the words are in the document, not in the review
+    assert any(m["text"] == moved for m in pages.missing_text(parts, broken))
+
+
+# ---- 8: structured data ------------------------------------------------------------------------
+
+LD = '<script type="application/ld+json">{}</script>'
+
+
+def test_every_json_ld_block_is_kept_as_it_is():
+    article = {
+        "@type": "Article",
+        "headline": "H",
+        "publisher": {"name": "NBC"},
+        "mainEntityOfPage": "u",
+    }
+    product = {
+        "@type": "Product",
+        "name": "N",
+        "brand": {"name": "B"},
+        "review": {"reviewBody": "r"},
+    }
+    second = {"@type": "Product", "name": "N", "review": {"author": {"name": "A"}}}
+    head = "".join(LD.format(json.dumps(b)) for b in (article, product, second))
+    doc, problems = parse(make_page(head=head))
+    assert not problems
+    data = doc["structured_data"]
+    assert data["blocks"] == [article, product, second]  # in order, nothing dropped
+    assert data["headline"] == "H" and data["brand"] == "B"
+    Page.model_validate(doc)
+
+
+def test_a_json_ld_block_that_is_not_json_is_a_problem():
+    head = LD.format("{not json") + LD.format('{"name": "N"}')
+    doc, problems = parse(make_page(head=head))
+    assert any("not JSON" in p for p in problems)
+    assert doc["structured_data"]["blocks"] == [{"name": "N"}]
+
+
+# ---- the score box names the device -----------------------------------------------------------
+
+
+def test_the_score_box_name_is_kept_when_it_is_not_the_title():
+    box = (
+        '<div class="hreview-aggregate"><span class="item"><span class="fn">Other Name</span>'
+        '</span> <span class="average">80%</span></div>'
+    )
+    doc, problems = parse(make_page(box))
+    assert not problems and doc["score"]["name"] == "Other Name"
+    same, _ = parse(make_page(box.replace("Other Name", "X")))
+    assert "name" not in same["score"]
+
+
+# ---- 10: a page that came from Wayback ---------------------------------------------------------
+
+
+def test_a_page_from_wayback_is_parsed_like_any_other(tmp_path):
+    shutil.copy(FIXTURES / "1244083.html", tmp_path / "1244083.html")
+    raw = (FIXTURES / "1244083.html").read_bytes()
+    meta = {
+        **META,
+        "id": 1244083,
+        "url": url(1244083),
+        "source": "wayback",
+        "snapshot": "2026-08-01T10:00:00Z",
+        "snapshot_url": "https://web.archive.org/web/20260801100000/" + url(1244083),
+        "live_note": "notebookcheck is blocking us",
+        "wayback_skipped": ["capture 2026-09-01T00:00:00Z: not the page"],
+        "sha256": pages.sha256(raw),
+        "bytes": len(raw),
+    }
+    (tmp_path / "1244083.json").write_text(json.dumps(meta), encoding="utf-8")
+    doc, problems = pages.read_page(tmp_path / "1244083.html")
+    assert not problems
+    assert doc["provenance"] == {
+        "source": "wayback",
+        "downloaded_at": META["downloaded_at"],
+        "sha256": meta["sha256"],
+        "bytes": len(raw),
+        "snapshot": meta["snapshot"],
+        "snapshot_url": meta["snapshot_url"],
+        "live_note": meta["live_note"],
+    }
+    Page.model_validate(doc)
+
+
+def test_a_rating_that_is_more_than_a_percentage_keeps_the_rest_in_other():
+    odd = (
+        '<div class="ersingle_erelement"><span class="rating"><span class="average">90, '
+        "performance 90, display 80%</span></span> <b>T</b></div>"
+    )
+    review = pages_reviews.parse_review(htmltree.parse(odd).find("div"), "external")
+    assert review["rating_percent"] == 90
+    assert review["other"] == ["90, performance 90, display 80%"]
+    plain = odd.replace("90, performance 90, display 80%", "85%")
+    assert "other" not in pages_reviews.parse_review(htmltree.parse(plain).find("div"), "external")

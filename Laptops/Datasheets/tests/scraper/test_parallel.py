@@ -3,14 +3,17 @@
 
 # pylint: disable=missing-function-docstring
 
+import os
+import signal
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
 
 from src.scraper import cli, pages, parallel
 from src.scraper.config import BASE
-from src.scraper.errors import ProxiesExhausted
+from src.scraper.errors import Offline, ProxiesExhausted, WaybackRateLimited
 from src.scraper.net import Net
 from src.scraper.socks5 import Proxy
 
@@ -148,3 +151,109 @@ def test_workers_share_out_the_proxies_of_the_list(tmp_path):
     assert [p.host for p in cli.parallel_proxies(args)] == ["a.test", "b.test"]
     one = cli.build_parser().parse_args(["pages", "1"])
     assert not cli.parallel_proxies(one)  # one at a time: the single pool does it
+
+
+@pytest.mark.parametrize(
+    "error",
+    [WaybackRateLimited(), Offline("https://x.test/p"), OSError("disk full"), KeyError("k")],
+)
+def test_a_worker_that_hits_another_exception_stops_every_worker_and_it_is_re_raised(error):
+    started, release = [], threading.Event()
+
+    def fetch(net, item):
+        started.append(item[1])
+        if net.proxy == PROXIES[0]:
+            release.wait(2)
+            raise error
+        release.set()
+        time.sleep(0.05)  # the page this worker is on is ended, no other is begun
+
+    with pytest.raises(type(error)) as caught:
+        parallel.run_parallel(items(50), PROXIES[:2], 2, fetch, Nets())
+    assert caught.value is error
+    assert len(started) < 50  # the others stopped, the work was not run through
+
+
+def test_the_item_of_a_failed_worker_is_given_back():
+    queue_seen = []
+
+    def fetch(_net, item):
+        queue_seen.append(item[1])
+        raise Offline("x")
+
+    with pytest.raises(Offline):
+        parallel.run_parallel(items(3), PROXIES[:1], 1, fetch, Nets())
+    assert queue_seen == [1001]  # one try, then every worker stopped
+
+
+def test_pages_with_workers_re_raises_what_a_worker_hit_and_still_writes_failed_tsv(
+    net, monkeypatch, data
+):
+    def fetch_one(_net, _nbc_id, _url):
+        raise WaybackRateLimited()
+
+    monkeypatch.setattr(pages, "fetch_one", fetch_one)
+    with pytest.raises(WaybackRateLimited):
+        run_pages(net, monkeypatch, ["1", "2", "3"], PROXIES[:2], 2)
+    assert not data.failed.exists()
+
+
+@pytest.mark.parametrize(
+    "error, code", [(WaybackRateLimited(), 2), (Offline("https://x.test/p"), 3), (OSError("x"), 1)]
+)
+def test_cli_gives_a_parallel_run_the_exit_status_of_a_sequential_one(
+    tmp_path, monkeypatch, error, code
+):
+    listing = tmp_path / "p.txt"
+    listing.write_text("a.test:1\nb.test:2\n", encoding="utf-8")
+
+    def fetch_one(_net, _nbc_id, _url):
+        raise error
+
+    monkeypatch.setattr(pages, "fetch_one", fetch_one)
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["pages", "1", "2", "--workers", "2", "--socks5", str(listing)])
+    assert stop.value.code == code
+
+
+def test_offline_with_workers_exits_3_not_every_proxy_dropped(tmp_path):
+    listing = tmp_path / "p.txt"
+    listing.write_text("a.test:1\nb.test:2\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["pages", "1", "2", "--offline", "--workers", "2", "--socks5", str(listing)])
+    assert stop.value.code == 3
+
+
+def test_an_interrupt_lets_the_workers_end_their_page_and_start_no_other(monkeypatch):
+    monkeypatch.setattr(parallel, "GRACE_S", 5)
+    ended = []
+
+    def fetch(_net, item):
+        if item[1] == 1001:
+            time.sleep(0.05)  # the main thread is waiting in join
+            os.kill(os.getpid(), signal.SIGINT)  # Ctrl-C, while this worker is on its page
+        time.sleep(0.2)
+        ended.append(item[1])
+
+    with pytest.raises(KeyboardInterrupt):
+        parallel.run_parallel(items(10), PROXIES[:1], 1, fetch, Nets())
+    assert ended == [1001]  # the page it was on was finished (html and json), no more begun
+    assert not parallel.workers_alive()
+
+
+def test_an_interrupt_waits_only_as_long_as_the_grace(caplog, monkeypatch):
+    monkeypatch.setattr(parallel, "GRACE_S", 0.05)
+    release = threading.Event()
+
+    def fetch(_net, _item):
+        time.sleep(0.05)
+        os.kill(os.getpid(), signal.SIGINT)
+        release.wait(2)
+
+    with caplog.at_level("WARNING"), pytest.raises(KeyboardInterrupt):
+        parallel.run_parallel(items(3), PROXIES[:1], 1, fetch, Nets())
+    assert "still on a page" in caplog.text
+    assert parallel.workers_alive()
+    release.set()
+    time.sleep(0.2)
+    assert not parallel.workers_alive()

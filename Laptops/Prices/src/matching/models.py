@@ -26,6 +26,9 @@ FactName = Literal[
     "code",
     "variant",
     "vendor",
+    "line",
+    "platform",
+    "size",
 ]
 PAGE_URL = r"^https://www\.notebookcheck\.net/[^/\s]+\.[0-9]+\.0\.html$"
 
