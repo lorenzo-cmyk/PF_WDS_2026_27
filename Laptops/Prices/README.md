@@ -22,6 +22,7 @@ Prices/
     browser.py      Chrome through Playwright (the only module that imports it)
     catalog.py      page addresses, filter selections, checks that need no HTML parser
     store.py        a slice folder (page files + manifest.json) and the plan
+    images.py       `images`: the product pictures from idealo's CDN -> data/images/
     config.py       category, years, delays, Chrome
     errors.py       the exceptions that end a run
   src/parsers/
@@ -63,6 +64,7 @@ browser, so there is nothing to `playwright install`.
 ```sh
 uv run python -m src.scraper fetch              # the catalogue -> data/snapshots/YYYY-MM-DD/
 uv run python -m src.scraper status             # slices done / to fetch / cut off
+uv run python -m src.scraper images             # the product pictures -> data/images/
 ```
 
 A Chrome window opens and **must stay open** (closing it stops the run with an error; run the
@@ -242,6 +244,24 @@ products point at first), then `candidate` pages (the best two entries of the am
 that scored 3 or more). On 2026-11-29: 653 + 112 = 765 pages. `Datasheets` reads it as it is:
 `uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv`.
 
+## Pictures
+
+Notebookcheck's pages give no usable photo, so the product picture is idealo's. After the parsers:
+
+```sh
+uv run python -m src.scraper images [--snapshot DATE] [--refresh] [--limit N] [--delay S]
+```
+
+For each product of the parsed snapshot it downloads the larger picture (`image.url_2x`, else
+`image.url`; about 300x250 JPEG, 5-20 KB) from `cdn.idealo.com` and saves it as served in
+`data/images/<idealo id>.jpg`, with `<idealo id>.json` beside it (`url`, `extension`,
+`content_type`, `downloaded_at`, `sha256`, `bytes`). The CDN is plain storage, not the protected
+site: no browser, no proxy, 0.3 s between pictures. A saved picture is skipped unless its address
+changed or `--refresh` is given (the old file is replaced only by a real image: a block page or
+anything not starting like a picture is refused); HTTP 5xx and network errors are retried after
+5, 15 and 45 s. A picture that cannot be had is named in `data/images/failed.tsv` and the run goes
+on; the exit status is 1 if any failed, and running the command again retries them.
+
 ## Uploading the data
 
 `data/` (git ignores it) is kept in an S3 bucket with rclone, under
@@ -334,7 +354,7 @@ tile that the parser does not read, so a change in idealo's markup shows up inst
 What the pages do not hold:
 
 - **The pictures.** The tile has only the address on `cdn.idealo.com` (`image.url`, and `url_2x`
-  from the srcset), so that is what is kept; nothing is downloaded.
+  from the srcset), so that is what `products.jsonl` keeps; `images` (below) downloads them.
 - **`url` of some products.** A few tiles link through a POST form with a session token instead
   of a link; their `url` is absent (the id is always there).
 - **Sellers, shipping, price history.** Only the lowest price and the number of offers: the rest

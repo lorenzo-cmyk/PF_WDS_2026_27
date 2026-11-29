@@ -22,6 +22,7 @@ Datasheets/
       cli.py               arguments, wiring, exit statuses
       discover.py          `discover`: the library index -> data/library/
       pages.py             `pages`: the page of each notebook asked for -> data/pages/
+      parallel.py          `pages --workers N`: N downloads at once, a proxy each
       status.py            `status`: what is saved
       net.py               the sources and their policy (the site, Wayback, other); the
                            site-then-Wayback rule both commands use
@@ -90,7 +91,7 @@ command exits with status 2.
 ### `pages`
 
 ```sh
-uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv --socks5 proxies.txt
+uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv --socks5 proxies.txt --workers 12
 uv run python -m src.scraper pages 815767 https://www.notebookcheck.net/Acemagic-AX15.815767.0.html
 ```
 
@@ -112,6 +113,14 @@ what Prices' `pages.tsv` lists, the pages of the matched products first.
 3. A page that cannot be had is named in `data/failed.tsv` (id and reason) and the run goes on; a
    later success removes it. A page that needed the site while it was blocking us, with no
    capture to use, is *left for later*: not a failure, and the run ends with status 2.
+
+**`--workers N`** (needs `--socks5`) downloads N pages at once, each worker on a proxy of its own,
+each at the site's pace for its own address (`parallel.py`). When a worker's proxy is dropped
+(dead, or blocked by the site) it takes the next proxy nobody used and asks again for the page it
+was on; the run ends when the work is done or when every worker is out of proxies (status 2, what
+is left is for a later run). Free proxies die within a few hundred requests, so this is how the
+765 pages of the matching were downloaded: 12 workers on 77 checked proxies, 65 replacements, a
+few minutes instead of 80.
 
 Saved pages are skipped, so the same command resumes where it stopped; `--refresh` downloads them
 again (the old page is replaced only by a new one that passes), `--limit N` stops after N pages.
@@ -238,7 +247,6 @@ level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
 - **No proxy list is kept in this repository**; `--socks5` and `proxycheck` are tested against
   fake proxies only, not against real ones.
 - **No parser for a notebook's page yet**, and its pictures are not downloaded (the page links
-  them under `uploads/`). Only 4 pages have been fetched, as a test of the command: the real run
-  waits for the proxy list.
+  them under `uploads/`). The 765 pages of the 2026-11-29 matching are saved (0 failed).
 - **A notebook's page may not be the whole story**: it holds the specifications and links to the
   reviews, which are other pages and are not downloaded.

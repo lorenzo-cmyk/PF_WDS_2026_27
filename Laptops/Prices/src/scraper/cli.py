@@ -9,12 +9,13 @@ from typing import Callable, Sequence
 
 from ..common.files import newest_folder
 from ..common.logs import configure_logging
-from ..common.paths import SNAPSHOTS_DIR
+from ..common.paths import IMAGES_DIR, PARSED_DIR, SNAPSHOTS_DIR
 from . import config
 from .browser import open_chrome
 from .catalog import fits
 from .errors import Blocked, ScraperError
 from .fetch import Fetcher, fetch_catalog
+from .images import DELAY_SECONDS, fetch_images, read_products
 from .store import Snapshot, read_plan
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="attach to a running Chrome instead, e.g. http://localhost:9222",
     )
 
+    images = commands.add_parser(
+        "images", help="save the product pictures of a parsed snapshot from idealo's CDN"
+    )
+    images.add_argument("--snapshot", help="folder of data/parsed/ (default: the latest)")
+    images.add_argument("--refresh", action="store_true", help="download saved pictures again")
+    images.add_argument("--limit", type=_positive_int, metavar="N", help="at most N pictures")
+    images.add_argument(
+        "--delay",
+        type=_not_negative,
+        default=DELAY_SECONDS,
+        metavar="SECONDS",
+        help="pause between pictures (default %(default)s)",
+    )
+
     status = commands.add_parser("status", help="what a snapshot holds and what is missing")
     status.add_argument("--snapshot", help="snapshot name (default: the latest)")
     return parser
@@ -115,6 +130,29 @@ def cmd_fetch(args: argparse.Namespace, browser: BrowserFactory, root: Path) -> 
     return EXIT_OK
 
 
+def cmd_images(args: argparse.Namespace, parsed: Path, images: Path) -> int:
+    """`images`: save the product pictures of a parsed snapshot."""
+    folder = parsed / args.snapshot if args.snapshot else newest_folder(parsed, "products.jsonl")
+    if folder is None or not (folder / "products.jsonl").is_file():
+        print("no parsed snapshot: run `python -m src.parsers.products` first")
+        return EXIT_ERROR
+    counts = fetch_images(
+        read_products(folder / "products.jsonl"),
+        images,
+        refresh=args.refresh,
+        limit=args.limit,
+        delay=args.delay,
+    )
+    logger.info(
+        "done: %d saved, %d already saved, %d failed, %d products without a picture",
+        counts["saved"],
+        counts["already"],
+        counts["failed"],
+        counts["no_picture"],
+    )
+    return EXIT_ERROR if counts["failed"] else EXIT_OK
+
+
 def cmd_status(args: argparse.Namespace, root: Path) -> int:
     """`status`: what a snapshot holds."""
     latest = newest_folder(root, "plan.json")
@@ -153,6 +191,8 @@ def main(
     *,
     browser: BrowserFactory = open_chrome,
     root: Path = SNAPSHOTS_DIR,
+    parsed: Path = PARSED_DIR,
+    images: Path = IMAGES_DIR,
 ) -> int:
     """Run the command line; returns the exit status."""
     configure_logging()
@@ -161,6 +201,8 @@ def main(
     try:
         if args.command == "fetch":
             return cmd_fetch(args, browser, root)
+        if args.command == "images":
+            return cmd_images(args, parsed, images)
         return cmd_status(args, root)
     except ScraperError as error:
         logger.error("%s", error, exc_info=logger.isEnabledFor(logging.DEBUG))

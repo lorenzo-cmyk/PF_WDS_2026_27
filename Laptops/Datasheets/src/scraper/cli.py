@@ -107,6 +107,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--limit", type=int, metavar="N", help="download at most N pages this run")
     p.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        metavar="N",
+        help="download N pages at once, each worker on a proxy of its own (needs --socks5); a "
+        "proxy that dies is replaced by the next unused one (default 1: one at a time)",
+    )
+    p.add_argument(
         "--refresh",
         action="store_true",
         help="download the pages again; a saved page is replaced only when the new one is here",
@@ -132,6 +140,17 @@ def build_net(args: argparse.Namespace) -> Net:
     return Net(transport, wayback_only=args.wayback_only, no_wayback=args.no_wayback)
 
 
+def parallel_proxies(args: argparse.Namespace) -> list:
+    """The proxies the workers of `pages --workers N` share out; exits on a contradiction."""
+    if args.workers < 1:
+        sys.exit("--workers must be at least 1.")
+    if args.workers == 1:
+        return []
+    if not args.socks5:
+        sys.exit("--workers needs --socks5: the workers go through a proxy each.")
+    return load_proxies(args.socks5)  # build_net has already checked that it loads
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run the command line; exits with the status described in the module docstring."""
     configure_logging()
@@ -139,6 +158,8 @@ def main(argv: list[str] | None = None) -> None:
     LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
     PAGES_DIR.mkdir(parents=True, exist_ok=True)
     net = build_net(args)
+    if args.cmd == "pages":
+        args.proxies = parallel_proxies(args)
     try:
         COMMANDS[args.cmd](net, args)
     except WaybackRateLimited:

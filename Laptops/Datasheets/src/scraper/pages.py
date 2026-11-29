@@ -21,12 +21,14 @@ page left for later because the site blocks us (and Wayback has none) ends the r
 from __future__ import annotations
 
 import logging
+import threading
 from pathlib import Path
 
 from .checks import canonical_id, is_notebook_page, page_id
 from .config import BASE, CAPTURE_TRIES, DATA, FAILED_TSV, PAGES_DIR
-from .errors import LiveBlocked, Unavailable
+from .errors import LiveBlocked, ProxiesExhausted, Unavailable
 from .net import Net
+from .parallel import net_for, run_parallel
 from .rules import page_capture_problem
 from .store import read_failed, read_meta, write_atomic, write_failed, write_meta
 from .util import iso, sha256, text, utcnow
@@ -132,24 +134,30 @@ class PagesRun:
         """Start with zero counts and the failures saved by earlier runs."""
         self.stats = {"live": 0, "wayback": 0, "failed": 0, "deferred": 0}
         self.failed = read_failed()  # {page id: latest failure}, as saved by earlier runs
+        self.lock = threading.Lock()  # the workers of a parallel run share these
 
     def page(self, net: Net, tag: str, nbc_id: int, url: str) -> None:
         """Fetch one page and record the outcome; `tag` prefixes its log lines."""
         try:
             source = fetch_one(net, nbc_id, url)
         except LiveBlocked:
-            self.stats["deferred"] += 1
+            with self.lock:
+                self.stats["deferred"] += 1
             why = "no usable wayback capture" + (
                 " (--wayback-only)" if net.wayback_only else ", notebookcheck is blocking us"
             )
             logger.warning("%s: left for later: %s", tag, why)
         except Unavailable as error:
-            self.stats["failed"] += 1
-            self.failed[nbc_id] = {"failed_at": iso(utcnow()), "id": nbc_id, "reason": str(error)}
+            with self.lock:
+                self.stats["failed"] += 1
+                self.failed[nbc_id] = {
+                    "failed_at": iso(utcnow()), "id": nbc_id, "reason": str(error)
+                }  # fmt: skip
             logger.error("%s: FAILED (%s)", tag, error)
         else:
-            self.stats[source] += 1
-            self.failed.pop(nbc_id, None)
+            with self.lock:
+                self.stats[source] += 1
+                self.failed.pop(nbc_id, None)
             logger.info("%s: saved from %s", tag, "the site" if source == "live" else "Wayback")
 
     def finish(self) -> None:
@@ -186,10 +194,25 @@ def cmd_pages(net: Net, args) -> None:
         len(todo),
     )
     run = PagesRun()
+    left = 0
     try:
-        for number, (nbc_id, url) in enumerate(todo, 1):
-            run.page(net, f"  [{number}/{len(todo)}] {nbc_id}", nbc_id, url)
+        if getattr(args, "workers", 1) > 1:
+            left = run_parallel(
+                [(n, i, u) for n, (i, u) in enumerate(todo, 1)],
+                args.proxies,
+                args.workers,
+                lambda worker_net, item: run.page(
+                    worker_net, f"  [{item[0]}/{len(todo)}] {item[1]}", item[1], item[2]
+                ),
+                lambda proxy: net_for(net, proxy),
+            )
+        else:
+            for number, (nbc_id, url) in enumerate(todo, 1):
+                run.page(net, f"  [{number}/{len(todo)}] {nbc_id}", nbc_id, url)
     finally:
         run.finish()
+    if left:
+        logger.warning("%d page(s) not done: every proxy was dropped", left)
+        raise ProxiesExhausted()
     if run.stats["deferred"]:
         raise LiveBlocked(f"{run.stats['deferred']} page(s) left for later")
