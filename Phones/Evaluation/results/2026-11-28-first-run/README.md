@@ -92,7 +92,6 @@ the harness wins `recent` (1.00 against 0.33), `named` (1.00 against 0.38), `con
   there too (1.00 against 0.67, 1 better and 2 tied of 3): three scenarios cannot say, but it is the row to read
   transcripts of first.
 - **`recent` and `named` are won by anything that has the data.** A bare LLM does not know phones of 2026, so these
-  10 scenarios say the assistant has the catalogue, not that its harness is good. The `context` arm (the bare LLM with
-  the catalogue in its instructions, `-a context:<model>`) is what separates the two; this run has none.
+  10 scenarios say the assistant has the catalogue, not that its harness is good.
 - **`unstated` goes the other way**, with a `reticent` user and a turn cap of 6: read those transcripts before
   explaining it (whether the questions cost the assistant turns, or its answers to the `reticent` user were wrong).

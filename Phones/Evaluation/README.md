@@ -4,19 +4,12 @@ Part of the `gsmarena-datasheets` repository. The measurements: **does Phone Fin
 person to the right phone, compared with the same LLM without it?**
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
-simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Three kinds of
+simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Two kinds of
 arm, on any model:
 
 - `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it (tools, read-only store, components);
 - `bare:<model>`: the same kind of LLM as a chat with no tools and no data, at the same sampling as the assistant
-  (temperature 0, unless the model takes none);
-- `context:<model>`: the bare arm with the whole catalogue in its instructions (every phone's facts and the price of
-  each version, about 26,000 tokens): it has the data but not the tools, the cards or the way of asking. **It is what
-  tells the harness apart from merely having the facts**: `assistant` against `bare` measures both together, and a
-  gain over `bare` might be only that the data is there. Compare `assistant:X` with `context:X` (the harness over the
-  data) and `context:X` with `bare:X` (the data alone) with `compare --pair`; neither is a default pair, to keep the
-  headline one test. It sees the facts the oracle judges by, not the full datasheets (cameras, chips), and idealo's
-  prices, not the Amazon.it extra.
+  (temperature 0, unless the model takes none).
 
 **The bare arm's instructions are matched.** `src/decision/prompts/bare.md` is Phone Finder's system prompt without
 what needs the tools and the data: the same scope (phones announced 2023 to 2026, sold on idealo.it, a buyer in

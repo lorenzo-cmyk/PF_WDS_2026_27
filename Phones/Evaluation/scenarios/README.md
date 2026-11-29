@@ -60,13 +60,13 @@ scoring gives to phones you name, so look at a few good and bad ones before runn
 ## What the suite does not test
 
 - **Cameras, chipsets and the particular features.** About half of Phone Finder's system prompt (the camera and
-  chipset rules, the anti-reflective coatings) is copied word for word into `bare.md` and `context.md`, and no scenario
+  chipset rules, the anti-reflective coatings) is copied word for word into `bare.md`, and no scenario
   asks about a camera or about performance: a change to those sections cannot show here. A filter cannot judge a camera
   (the oracle's facts are the catalogue's, not the datasheets'), so such scenarios would need a `models:` target.
 - **The version a reply offers.** The oracle judges the phone: its price and memory are those of a version that fits
   the clauses, whatever version the reply named.
 - **The data against the harness.** `recent` and `named` (10 scenarios) are won by any arm that has the catalogue: a
-  bare LLM does not know phones of 2026. The `context` arm separates the two.
+  bare LLM does not know phones of 2026. A gain there says the assistant has the data, not that its harness is good.
 
 ## Reading the control
 

@@ -29,7 +29,7 @@ SCENARIOS = ROOT / "scenarios" / "scenarios.yaml"
 SIMULATOR = "anthropic/claude-opus-5.5"  # the simulated user's model by default (OpenRouter id)
 # Read every reply for the phones it names: the first model's list counts, the others check it.
 MENTION_EXTRACTORS = "anthropic/claude-sonnet-5.5,anthropic/claude-opus-5.5"
-KINDS = ("assistant", "bare", "context")  # with Phone Finder's harness; without; without but with the catalogue
+KINDS = ("assistant", "bare")  # with Phone Finder's harness, and without
 
 
 def git_version() -> str | None:
@@ -347,7 +347,7 @@ def check_bare_prompt(a, arms: list[str]) -> None:
 
     from .llm_arms import drift
 
-    if a.force_code or not any(arm_spec(s)[0] in ("bare", "context") for s in arms):
+    if a.force_code or not any(arm_spec(s)[0] == "bare" for s in arms):
         return
     stale = drift(SYSTEM_PROMPT)
     if stale:
@@ -397,13 +397,6 @@ def projection(a, arms: list[str], scenarios: list[Scenario], pilot: list[dict])
     return "\n".join([head, *lines, *(f"  note: {n}" for n in notes)])
 
 
-KIND_WORDS = {
-    "assistant": "Phone Finder harness",
-    "bare": "plain LLM",
-    "context": "plain LLM with the whole catalogue in its instructions",
-}
-
-
 def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     """What `run` is about to do, in words: the dialogues, and which provider serves each model."""
 
@@ -417,7 +410,9 @@ def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     ]
     for spec in arms:
         kind, model = arm_spec(spec)
-        rows.append(f"  arm {arm_name(spec)}: {KIND_WORDS[kind]}, {where(model)}")
+        rows.append(
+            f"  arm {arm_name(spec)}: {'Phone Finder harness' if kind == 'assistant' else 'plain LLM'}, {where(model)}"
+        )
     rows.append(f"  simulated user: {where(a.simulator)}")
     rows.append(f"  readers of replies: {'; '.join(where(m) for m in a.extractor)}")
     rows.append(f"  both arms are told today is {today.isoformat()}")
@@ -426,7 +421,6 @@ def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
 
 
 def cmd_run(a) -> None:
-    from . import llm_arms
     from .assistant_arm import AssistantInterface
     from .llm_arms import LLMInterface, MentionReader
 
@@ -470,10 +464,6 @@ def cmd_run(a) -> None:
         reader = MentionReader(matcher, *(make_model(m) for m in a.extractor))
         if kind == "assistant":
             return AssistantInterface(store, make_model(model_name), model_name, reader, today=today)
-        if kind == "context":
-            table = llm_arms.catalogue_table(cat)
-            instructions = llm_arms.context_instructions(today, table)
-            return LLMInterface(make_model(model_name), model_name, reader, today, kind=kind, instructions=instructions)
         return LLMInterface(make_model(model_name), model_name, reader, today)
 
     async def one(spec, sc, n):
@@ -495,7 +485,6 @@ def cmd_run(a) -> None:
                 "catalogue": {k: meta[k] for k in ("phones", "prices_snapshot")},
                 "extractors": list(a.extractor),
                 **harness,
-                **({"context": llm_arms.context_version()} if kind == "context" else {}),
             }
             try:
                 iface = interface(kind, model_name)
@@ -701,10 +690,7 @@ def comparable(a) -> list[dict]:
     if len(versions) > 1 and not a.mixed_code:
         shown = "; ".join(f"code {c}, prompt {p}" for c, p in sorted(versions, key=str))
         raise SystemExit(f"the records come from different harness versions ({shown}): --mixed-code compares anyway")
-    contexts = {r.get("context") for r in records if r["arm"].startswith("context")}
-    if len(contexts) > 1 and not a.mixed_code:
-        raise SystemExit(f"the context arms ran on different instructions ({', '.join(sorted(map(str, contexts)))})")
-    bares = {r.get("bare") for r in records if r["arm"].startswith(("bare", "context"))}
+    bares = {r.get("bare") for r in records if r["arm"].startswith("bare")}
     if len(bares) > 1 and not a.mixed_code:
         shown = ", ".join(sorted(map(str, bares)))
         raise SystemExit(f"the bare arms ran on different instructions ({shown}): --mixed-code compares anyway")
@@ -814,8 +800,7 @@ def parser() -> argparse.ArgumentParser:
         type=lambda v: v.split(","),
         action="append",
         required=True,
-        help="kind:model, kind assistant (Phone Finder's harness, the default), bare (a plain LLM) or context (a plain "
-        "LLM with the whole catalogue in its instructions: the harness against merely having the data); the model is "
+        help="kind:model, kind assistant (Phone Finder's harness, the default) or bare (a plain LLM); the model is "
         "an OpenRouter id or provider@model (ollama@qwen3:8b, alibaba@qwen-plus); repeat -a or separate with commas",
     )
     s.add_argument(

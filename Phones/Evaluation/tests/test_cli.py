@@ -88,7 +88,6 @@ def test_arm_spec_and_name():
     assert cli.arm_spec("bare:openai/gpt-x") == ("bare", "openai/gpt-x")
     assert cli.arm_spec("anthropic/claude-haiku-5.5") == ("assistant", "anthropic/claude-haiku-5.5")
     assert cli.arm_spec("bare:") == ("assistant", "bare:") and cli.arm_spec("other:m") == ("assistant", "other:m")
-    assert cli.arm_spec("context:alibaba@qwen-plus") == ("context", "alibaba@qwen-plus")
     assert cli.arm_name("m") == "assistant:m" and cli.arm_name("bare:m") == "bare:m"
 
 
@@ -621,21 +620,3 @@ def test_rematch_places_a_version_name_on_its_phone(big):
     assert out["offered"][1]["slug"] == "p05" and out["shown"] == ["p05", "p01"]
     assert [(x["slug"], x["first"]) for x in out["recommended"]] == [("p05", True), ("p01", True), ("p05", False)]
     assert r["pick"] is None and r["offered"][1]["slug"] is None  # the record itself is left alone
-
-
-def test_the_context_arm_is_the_bare_llm_with_the_catalogue(setup, tmp_path, capsys, monkeypatch):
-    path, _ = setup
-    fake_models(monkeypatch, ["Acme p05"])
-    out = tmp_path / "r.jsonl"
-    cli.main(run_args(path, out, "-a", "context:m,bare:m", "--only", "the-one", "--dry-run"))
-    assert "arm context:m: plain LLM with the whole catalogue in its instructions" in capsys.readouterr().out
-    cli.main(run_args(path, out, "-a", "context:m,bare:m", "--only", "the-one"))
-    by_arm = {r["arm"]: r for r in map(json.loads, out.read_text().splitlines())}
-    assert by_arm["context:m"]["kind"] == "context" and by_arm["context:m"]["context"] == llm_arms.context_version()
-    assert "context" not in by_arm["bare:m"] and by_arm["context:m"]["bare"] == by_arm["bare:m"]["bare"]
-    # the two kinds of plain LLM are compared only when asked for
-    cli.main(["compare", str(out), "--pair", "context:m=bare:m"])
-    assert "| context:m" in capsys.readouterr().out
-    rows = [rec("context:m", "a", True, context="c1"), rec("context:m", "b", True, context="c2")]
-    with pytest.raises(SystemExit, match="context arms ran on different instructions"):
-        cli.main(["compare", str(write(tmp_path, rows, "c.jsonl"))])
