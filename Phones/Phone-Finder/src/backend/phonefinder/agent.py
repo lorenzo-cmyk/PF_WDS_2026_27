@@ -62,7 +62,13 @@ from .turn import Turn
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text(encoding="utf-8")
+# The system prompt is two files, read in this order: the role and the way of working (`system.md`) and the curated
+# knowledge of phones (`knowledge.md`: the camera and chipset rankings, the particular features), which hold facts
+# no tool returns. Evaluation builds its other arms from the same two parts, so the prompt is not copied anywhere.
+PROMPTS = Path(__file__).parent / "prompts"
+ROLE_PROMPT = (PROMPTS / "system.md").read_text(encoding="utf-8")
+KNOWLEDGE_PROMPT = (PROMPTS / "knowledge.md").read_text(encoding="utf-8")
+SYSTEM_PROMPT = ROLE_PROMPT + KNOWLEDGE_PROMPT
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
 NO_CREDIT = "The assistant is out of credit for now. Search and filters still work."
 LIMITS = {"request_limit": 64, "total_tokens_limit": 256_000}

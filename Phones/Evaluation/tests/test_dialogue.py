@@ -62,20 +62,88 @@ def test_render(cat):
         "Two ideas.",
         [
             {**PICKS, "more": {"count": 40}},
-            {"type": "meter", "slug": "a", "label": "Battery", "sentence": "Mid."},
+            {"type": "meter", "slug": "a", "label": "Battery", "value": "5,000 mAh", "sentence": "Mid."},
             {"type": "chart", "title": "T", "bars": [{"label": "a", "value": 1, "display": "1 W"}]},
-            {"type": "question", "kind": "choice", "question": "Which?", "options": [{"label": "x"}, {"label": "y"}]},
+            {
+                "type": "question",
+                "kind": "choice",
+                "question": "Which?",
+                "options": [{"label": "x"}, {"label": "y", "hint": "cheaper"}],
+            },
             {"type": "question", "kind": "range", "question": "Budget?", "range": {"field": "price"}},
             {"type": "compare", "phones": [{"slug": "c"}]},
+            {"type": "followups", "items": ["Show cheaper", "Compare them"]},
             {"type": "error", "message": "boom"},
         ],
     )
     text = render(cat, step)
-    assert text.startswith("Two ideas.") and "- Acme a, from €199" in text and "- b" not in text.replace("- Acme b", "")
-    assert "(a link shows all 40 matching phones)" in text and "[Meter: where it sits on battery] Mid." in text
-    assert "[Chart: T] a 1 W" in text and "(choose one: x; y)" in text and "(a slider for price)" in text
-    assert "[Comparison table]" in text and "[Error] boom" in text
+    assert text.startswith("Two ideas.") and "- Acme a (Date not listed)\n    big battery" in text
+    assert "(a link shows all 40 matching phones)" in text
+    assert "[Meter: where it sits on battery] Acme a: 5,000 mAh. Mid." in text
+    assert "[Chart: T] a 1 W" in text and "(choose one: x; y (cheaper))" in text and "(a slider for price)" in text
+    assert "[Comparison table: Acme c]" in text and "[Error] boom" in text
+    assert "[Quick replies] Show cheaper | Compare them" in text
     assert render(cat, Step("", [])) == "(no answer)"
+
+
+def shown_phone():
+    """A phone with a card as the catalogue builds one: the rows the frontend draws, and no weight, 5G or NFC."""
+    ph = phone("x", price=325.0, weight=179.0, nfc=True, **{"5g": True})
+    ph.card.update(
+        price="€325",
+        released="March 2026",
+        status="Coming soon",
+        specs={
+            "soc": {"value": "Exynos 1680"},
+            "memory": {"value": "8 GB RAM", "detail": "128 GB storage"},
+            "rearCamera": "50 MP + 12 MP",
+            "battery": {"value": "5,000 mAh", "detail": "45 W wired"},
+            "screen": {"value": '6.7" AMOLED', "detail": "120 Hz"},
+        },
+    )
+    ph.cells = {
+        "released": "Mar 2026",
+        "price": "€325",
+        "battery": "5,000 mAh",
+        "weight": "179 g",
+        "soc": "Exynos 1680",
+    }
+    return ph
+
+
+def test_render_shows_what_the_frontend_shows_and_not_what_the_oracle_judges_by():
+    cat = catalogue([shown_phone()])
+    picks = render(cat, Step("", [{"type": "picks", "items": [{"slug": "x", "note": "good value"}]}]))
+    assert picks == (
+        "[Phone cards]\n- Acme x, €325 (Released March 2026) [Coming soon]\n"
+        "    Chipset: Exynos 1680; Memory: 8 GB RAM (128 GB storage); Rear camera: 50 MP + 12 MP; "
+        'Battery: 5,000 mAh (45 W wired); Screen: 6.7" AMOLED (120 Hz)\n    good value'
+    )
+    assert "179" not in picks and "5G" not in picks and "NFC" not in picks  # a card does not show them
+    table = render(cat, Step("", [{"type": "table", "items": [{"slug": "x"}]}]))
+    assert table == "[Table of phones]\n- Acme x: released Mar 2026, price €325, battery 5,000 mAh, weight 179 g"
+    rows = [
+        {"label": "Price", "values": ["€325", None], "raw": [325.0, None], "better": "low"},
+        {"label": "Weight", "values": ["179 g", "190 g"], "raw": [179.0, 190.0], "better": "low"},
+        {"label": "Battery", "values": ["5,000 mAh", "5,000 mAh"], "raw": [5000, 5000], "better": "high"},
+    ]
+    compare = render(
+        cat, Step("", [{"type": "compare", "phones": [{"slug": "x"}, {"slug": "y"}], "rows": rows, "note": "N."}])
+    )
+    assert compare == (
+        "[Comparison table: Acme x | y]\nPrice: €325 | Not listed\nWeight: 179 g (lower) | 190 g\n"
+        "Battery: 5,000 mAh | 5,000 mAh\nN."
+    )
+    versions = {
+        "type": "versions", "slug": "x", "brand": "Acme", "name": "x",
+        "versions": [{"label": "8/128 GB", "price": "€325", "detail": "1 offer", "listings": [{"name": "L"}],
+                      "amazon": {"price": "€330", "detail": "1 listing"}}, {"label": "Other", "detail": "unknown"}],
+    }  # fmt: skip
+    assert render(cat, Step("", [versions])) == (
+        "[Versions and prices: Acme x]\n8/128 GB: from €325, 1 offer | Amazon.it: from €330, 1 listing\nOther: unknown"
+    )
+    combos = {"type": "combos", "slug": "x", "capabilities": {"LTE CA": 4}}
+    assert "[Network combinations: Acme x] LTE CA: 4" in render(cat, Step("", [combos]))
 
 
 def test_converse_until_done(cat):
@@ -167,6 +235,17 @@ def test_assistant_interface(monkeypatch):
     assert iface.name == "assistant:m/x" and st.text == "Here." and [e["type"] for e in st.events] == ["picks"]
     asyncio.run(iface.step("And?"))
     assert calls[0]["context"] == {"lastPicks": []} and calls[1]["context"] == {"lastPicks": ["a"]}
+
+
+def test_the_quick_replies_under_an_answer_reach_the_user(monkeypatch):
+    fake_assistant(
+        monkeypatch,
+        [([{"type": "text"}, {"type": "done", "suggestions": ["Cheaper?", "Compare"]}], None, "Here.")],
+    )
+    st = asyncio.run(assistant_arm.AssistantInterface(None, None, "m").step("Hi"))
+    assert st.events == [{"type": "followups", "items": ["Cheaper?", "Compare"]}]
+    fake_assistant(monkeypatch, [([{"type": "done", "suggestions": []}], None, "Here.")])
+    assert asyncio.run(assistant_arm.AssistantInterface(None, None, "m").step("Hi")).events == []  # none: nothing shown
 
 
 def test_assistant_interface_retries_a_turn_refused_for_credit(monkeypatch):

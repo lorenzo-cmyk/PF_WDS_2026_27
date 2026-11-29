@@ -120,7 +120,8 @@ def test_run_both_arms_and_resume(setup, tmp_path, capsys, monkeypatch):
     assert len(recs) == 6
     meta = json.loads(out.with_suffix(".meta.json").read_text())
     assert (
-        set(meta["harness"]) == {"code", "prompt", "bare", "simuser", "today"} and len(meta["harness"]["prompt"]) == 12
+        set(meta["harness"]) == {"code", "prompt", "bare", "curated", "simuser", "render", "today"}
+        and len(meta["harness"]["prompt"]) == 12
     )
     by = {(r["arm"], r["scenario"]): r for r in recs}
     good = by["assistant:good", "cheap"]
@@ -409,11 +410,11 @@ def test_dry_run_shows_the_plan_and_spends_nothing(setup, tmp_path, capsys, monk
     text = capsys.readouterr().out
     assert "2 scenarios x 2 arms x 2 repeats = 8 dialogues" in text
     assert "arm assistant:ollama@q:8b: Phone Finder harness, q:8b on ollama" in text
-    assert "arm bare:deepseek/x: plain LLM, deepseek/x on openrouter (billed)" in text
+    assert "arm bare:deepseek/x: plain LLM, nothing else, deepseek/x on openrouter (billed)" in text
     assert "simulated user: sim on openrouter (billed)" in text and not out.exists()
-    assert "both arms are told today is 2026-11-23" in text  # the day of the price snapshot
+    assert "every arm is told today is 2026-11-23" in text  # the day of the price snapshot
     cli.main(run_args(path, out, "-a", "bare:m", "--dry-run", "--today", "2027-03-01"))
-    assert "both arms are told today is 2027-03-01" in capsys.readouterr().out
+    assert "every arm is told today is 2027-03-01" in capsys.readouterr().out
 
 
 def test_both_arms_are_told_the_date_of_the_prices(setup, tmp_path, monkeypatch):
@@ -620,3 +621,99 @@ def test_rematch_places_a_version_name_on_its_phone(big):
     assert out["offered"][1]["slug"] == "p05" and out["shown"] == ["p05", "p01"]
     assert [(x["slug"], x["first"]) for x in out["recommended"]] == [("p05", True), ("p01", True), ("p05", False)]
     assert r["pick"] is None and r["offered"][1]["slug"] is None  # the record itself is left alone
+
+
+def failed_turn(error):
+    return [{"role": "user", "text": "Hi"}, {"role": "interface", "text": "", "events": [], "error": error}]
+
+
+def test_a_failure_of_the_interface_counts_but_one_of_the_infrastructure_does_not(tmp_path, capsys):
+    assert cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("TimeoutError()")))
+    assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("status_code: 429")))
+    assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=[]))  # the run itself crashed
+    assert not cli.interface_failure(rec("assistant:m", "a", True))
+    rows = [
+        rec("assistant:m", "a", False, end="error", turns=failed_turn("TimeoutError()"), violations=["no_choice"]),
+        rec("assistant:m", "b", True),
+        rec("assistant:m", "c", False, end="error", turns=failed_turn("status_code: 402"), violations=["no_choice"]),
+        rec("bare:m", "a", True), rec("bare:m", "b", False), rec("bare:m", "c", True),
+    ]  # fmt: skip
+    f = write(tmp_path, rows)
+    cli.main(["compare", str(f)])  # the timeout counts against the assistant; the credit cut-off is left out
+    cap = capsys.readouterr()
+    assert "1 dialogues that ended in an error that is not the interface's (1 of assistant:m)" in cap.err
+    assert "| assistant:m | bare:m" in cap.out and " 2         | 0.50     | 0.50" in cap.out
+    cli.main(["compare", str(f), "--keep-errors"])
+    assert " 3         | 0.33     | 0.67" in capsys.readouterr().out
+    cli.main(["compare", str(f), "--drop-errors"])
+    assert " 1         | 1.00     | 0.00" in capsys.readouterr().out
+
+
+def test_compare_reads_the_first_attempts_next_to_a_file_by_itself(tmp_path, capsys):
+    main = write(tmp_path, [rec("assistant:m", "a", True), rec("bare:m", "a", True)], "run.jsonl")
+    write(
+        tmp_path,
+        [rec("assistant:m", "a", False, end="error", turns=failed_turn("TimeoutError()"))],
+        "run.retried.jsonl",
+    )
+    cli.main(["compare", str(main)])
+    assert "-1.00" in capsys.readouterr().out  # run.retried.jsonl was read too: the failure, not the rerun, counts
+
+
+def test_compare_refuses_records_the_user_saw_differently(tmp_path):
+    one = write(
+        tmp_path, [rec("assistant:m", "a", True, render="ui-1"), rec("bare:m", "a", True, render="ui-1")], "one.jsonl"
+    )
+    old = write(tmp_path, [rec("assistant:m", "b", True), rec("bare:m", "b", True)], "old.jsonl")
+    with pytest.raises(SystemExit, match="different renderings"):
+        cli.main(["compare", str(one), str(old)])
+    cli.main(["compare", str(one), str(old), "--mixed-code"])
+
+
+def test_a_run_waits_as_long_as_the_app_does(setup, tmp_path, monkeypatch):
+    import phonefinder.agent
+
+    path, _ = setup
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    monkeypatch.setattr(phonefinder.agent, "TURN_TIMEOUT_S", 90.0)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "good", "--only", "the-one"))
+    assert json.loads(out.with_suffix(".meta.json").read_text())["args"]["turn_timeout"] == "90.0"
+    cli.main(
+        run_args(path, out, "-a", "good", "--only", "the-one", "--turn-timeout", "5", "-o", str(tmp_path / "b.jsonl"))
+    )
+    assert phonefinder.agent.TURN_TIMEOUT_S == 5.0
+    with pytest.raises(SystemExit, match="turn_timeout"):  # a file is resumed with the limit it was started with
+        cli.main(run_args(path, out, "-a", "good", "--only", "the-one", "--resume", "--turn-timeout", "5"))
+
+
+def test_the_three_arms_run_together_and_are_compared_in_pairs(setup, tmp_path, capsys, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, ["Acme p05"])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    cli.main(run_args(path, out, "-a", "m,bare-curated-knowledge:m,bare:m", "--only", "the-one", "--dry-run"))
+    plan = capsys.readouterr().out
+    assert "arm bare-curated-knowledge:m: plain LLM with Phone Finder's curated knowledge of phones" in plan
+    cli.main(run_args(path, out, "-a", "m,bare-curated-knowledge:m,bare:m", "--only", "the-one"))
+    by_arm = {r["arm"]: r for r in map(json.loads, out.read_text().splitlines())}
+    assert set(by_arm) == {"assistant:m", "bare-curated-knowledge:m", "bare:m"}
+    curated = by_arm["bare-curated-knowledge:m"]
+    assert curated["kind"] == "bare-curated-knowledge" and curated["curated"] and curated["bare"] != curated["curated"]
+    capsys.readouterr()
+    cli.main(["compare", str(out)])
+    table = capsys.readouterr().out
+    pairs = [tuple(c.strip() for c in line.split("|")[1:3]) for line in table.splitlines() if "difference" not in line]
+    for pair in (
+        ("assistant:m", "bare:m"),
+        ("assistant:m", "bare-curated-knowledge:m"),
+        ("bare-curated-knowledge:m", "bare:m"),
+    ):
+        assert pair in pairs
+    rows = [
+        rec("bare-curated-knowledge:m", "a", True, curated="c1"),
+        rec("bare-curated-knowledge:m", "b", True, curated="c2"),
+    ]
+    with pytest.raises(SystemExit, match="bare-curated-knowledge arms ran on different instructions"):
+        cli.main(["compare", str(write(tmp_path, rows, "c.jsonl"))])

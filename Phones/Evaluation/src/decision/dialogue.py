@@ -59,62 +59,161 @@ def shown_slugs(ev: dict) -> list[str]:
     return []  # a meter places a phone the user asked about; a chart or combos recommend nothing
 
 
-def _specs(f: dict) -> str:
-    """The key facts a card, table row or comparison column shows, in words."""
-    bits = [
-        f'{f["screen"]:g}"' if f.get("screen") else None,
-        f"{f['weight']:g} g" if f.get("weight") else None,
-        f"{f['battery']:,} mAh" if f.get("battery") else None,
-        f"{f['charging']:g} W" if f.get("charging") else None,
-        f"{f['refresh']} Hz" if f.get("refresh") else None,
-        f"{f['ram']:g}/{f['storage']:g} GB" if f.get("ram") and f.get("storage") else None,
-        "5G" if f.get("5g") else None,
-        "NFC" if f.get("nfc") else None,
-    ]
-    return ", ".join(b for b in bits if b)
+# What the simulated user is shown must be what a person sees in the chat: the cards, tables and comparisons the
+# frontend draws from the same catalogue, with the same rows, and the quick replies under the answer. Not the facts the
+# oracle judges by (a card shows no weight, no 5G, no NFC: a user who does not read them there cannot object to them).
+# Bump this when `render` shows the user something else: records of two versions are not comparable.
+RENDER_VERSION = "ui-2"
+SPEC_ROWS = (  # a phone card's rows, as the frontend lists them
+    ("soc", "Chipset"),
+    ("memory", "Memory"),
+    ("rearCamera", "Rear camera"),
+    ("frontCamera", "Front camera"),
+    ("battery", "Battery"),
+    ("screen", "Screen"),
+)
+CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not the chipset, memory, charging or refresh rate)
+    ("released", "released"),
+    ("price", "price"),
+    ("battery", "battery"),
+    ("screen", "screen"),
+    ("weight", "weight"),
+)
+# The provider refusing for credit or load: the infrastructure's, not the interface's, failure.
+BUSY = ("ModelQuotaExceededError", "ModelRateLimitError", "status_code: 402", "status_code: 429")
 
 
-def _phone_line(cat: Catalogue, slug: str, note: str | None = None) -> str:
+def busy(error: str | None) -> bool:
+    return bool(error) and any(b in error for b in BUSY)
+
+
+def _spec(v: Any) -> str:
+    return (
+        f"{v['value']} ({v['detail']})"
+        if isinstance(v, dict) and v.get("detail")
+        else str(v.get("value") if isinstance(v, dict) else v)
+    )
+
+
+def _card(cat: Catalogue, slug: str, note: str | None = None) -> str:
+    """A phone card as the frontend draws it: its date, name, price and status, the note the assistant wrote and the
+    rows the card has."""
     ph = cat.by_slug.get(slug)
     if ph is None:
         return f"- {slug}"
-    price = ph.facts.get("price")
-    head = f"- {ph.rec['name']}" + (f", from €{price:.0f}" if price is not None else "")
-    specs = _specs(ph.facts)
-    return head + (f" ({specs})" if specs else "") + (f": {note}" if note else "")
+    c = ph.card
+    when = (
+        f"Released {c['released']}"
+        if c.get("released")
+        else f"Announced {c['announced']}" if c.get("announced") else "Date not listed"
+    )
+    head = f"- {ph.rec['name']}, {c['price']}" if c.get("price") else f"- {ph.rec['name']}"
+    head += f" ({when})" + (f" [{c['status']}]" if c.get("status") else "")
+    rows = "; ".join(
+        f"{label}: {_spec(c['specs'][key])}" for key, label in SPEC_ROWS if (c.get("specs") or {}).get(key)
+    )
+    return "\n".join([head, *([f"    {rows}"] if rows else []), *([f"    {note}"] if note else [])])
+
+
+def _table_row(cat: Catalogue, item: dict) -> str:
+    ph = cat.by_slug.get(item["slug"])
+    cells = item.get("cells") or (ph.cells if ph else {})
+    name = ph.rec["name"] if ph else item["slug"]
+    return f"- {name}: " + ", ".join(f"{label} {cells[key]}" for key, label in CELLS if cells.get(key))
+
+
+def _name(cat: Catalogue, slug: str) -> str:
+    ph = cat.by_slug.get(slug)
+    return ph.rec["name"] if ph else slug
+
+
+def _picks(cat: Catalogue, ev: dict) -> str:
+    more = ev.get("more") or {}
+    tail = f"\n(a link shows all {more['count']} matching phones)" if more.get("count") else ""
+    lines = "\n".join(_card(cat, i["slug"], i.get("note")) for i in ev["items"])
+    return f"[Phone cards]\n{lines}{tail}"
+
+
+def _best(row: dict) -> int:
+    """The column the comparison marks as better, if one is (the frontend's `best`)."""
+    if not row.get("better") or not row.get("raw"):
+        return -1
+    vals = [x for x in row["raw"] if x is not None]
+    if len(vals) < 2:
+        return -1
+    target = min(vals) if row["better"] == "low" else max(vals)
+    return row["raw"].index(target) if row["raw"].count(target) == 1 else -1
+
+
+def _compare_cells(row: dict) -> str:
+    best, mark = _best(row), "lower" if row.get("better") == "low" else "higher"
+    return " | ".join(
+        ("Not listed" if v in (None, "") else str(v)) + (f" ({mark})" if i == best else "")
+        for i, v in enumerate(row["values"])
+    )
+
+
+def _compare(cat: Catalogue, ev: dict) -> str:
+    names = " | ".join(_name(cat, p["slug"]) for p in ev["phones"])
+    rows = "\n".join(f"{row['label']}: {_compare_cells(row)}" for row in ev.get("rows", []))
+    note = f"\n{ev['note']}" if ev.get("note") else ""
+    return f"[Comparison table: {names}]\n{rows}{note}".rstrip()
+
+
+def _meter(cat: Catalogue, ev: dict) -> str:
+    value = f": {ev['value']}" if ev.get("value") else ""
+    sentence = f". {ev['sentence']}" if ev.get("sentence") else ""
+    return f"[Meter: where it sits on {ev.get('label', '').lower()}] {_name(cat, ev['slug'])}{value}{sentence}"
+
+
+def _combos(cat: Catalogue, ev: dict) -> str:
+    caps = ev.get("capabilities")
+    text = ", ".join(f"{k}: {v}" for k, v in caps.items()) if isinstance(caps, dict) else str(caps)
+    return f"[Network combinations: {_name(cat, ev['slug'])}] {text}"
+
+
+def _question(cat: Catalogue, ev: dict) -> str:
+    q = f"[Question] {ev.get('question', '')}"
+    if ev.get("kind") == "choice":
+        pick = "choose one or more" if ev.get("multiple") else "choose one"
+        options = "; ".join(o["label"] + (f" ({o['hint']})" if o.get("hint") else "") for o in ev.get("options", []))
+        return q + f" ({pick}: {options})"
+    return q + f" (a slider for {(ev.get('range') or {}).get('field', '')})"
+
+
+def _versions(cat: Catalogue, ev: dict) -> str:
+    """Each configuration's line as the page shows it (the products under it open when tapped): its price and detail,
+    and the Amazon.it line where the phone has one."""
+    lines = []
+    for v in ev["versions"]:
+        line = f"{v['label']}: " + (f"from {v['price']}, {v['detail']}" if "price" in v else v["detail"])
+        if "amazon" in v:
+            line += f" | Amazon.it: from {v['amazon']['price']}, {v['amazon']['detail']}"
+        lines.append(line)
+    return f"[Versions and prices: {_name(cat, ev['slug'])}]\n" + "\n".join(lines)
+
+
+# Each component as it appears on the page, by the event that draws it.
+RENDERERS = {
+    "picks": _picks,
+    "table": lambda cat, ev: "[Table of phones]\n" + "\n".join(_table_row(cat, i) for i in ev["items"]),
+    "compare": _compare,
+    "meter": _meter,
+    "versions": _versions,
+    "combos": _combos,
+    "chart": lambda cat, ev: f"[Chart: {ev.get('title', '')}] "
+    + ", ".join(f"{b['label']} {b.get('display', b['value'])}" for b in ev.get("bars", [])),
+    "question": _question,
+    "followups": lambda cat, ev: "[Quick replies] " + " | ".join(ev.get("items", [])),
+    "error": lambda cat, ev: f"[Error] {ev.get('message', '')}",
+}
 
 
 def render(cat: Catalogue, step: Step) -> str:
-    """The interface's answer as the simulated user reads it: the text, then each component in words."""
+    """The interface's answer as the simulated user reads it: the text, then each component as it appears on the page
+    (the same cards, table and comparison rows, the quick replies under the answer)."""
     out = [step.text.strip()] if step.text.strip() else []
-    for ev in step.events:
-        kind = ev.get("type")
-        if kind == "picks":
-            more = ev.get("more") or {}
-            tail = f"\n(a link shows all {more['count']} matching phones)" if more.get("count") else ""
-            lines = "\n".join(_phone_line(cat, i["slug"], i.get("note")) for i in ev["items"])
-            out.append(f"[Phone cards]\n{lines}{tail}")
-        elif kind == "table":
-            out.append("[Table of phones]\n" + "\n".join(_phone_line(cat, i["slug"]) for i in ev["items"]))
-        elif kind == "compare":
-            out.append("[Comparison table]\n" + "\n".join(_phone_line(cat, p["slug"]) for p in ev["phones"]))
-        elif kind == "meter":
-            what = f"[Meter: where it sits on {ev.get('label', '').lower()}]"
-            sentence = f" {ev['sentence']}" if ev.get("sentence") else ""
-            out.append(f"{what}{sentence}\n" + _phone_line(cat, ev["slug"]))
-        elif kind == "chart":
-            bars = ", ".join(f"{b['label']} {b.get('display', b['value'])}" for b in ev.get("bars", []))
-            out.append(f"[Chart: {ev.get('title', '')}] {bars}")
-        elif kind == "question":
-            q = f"[Question] {ev.get('question', '')}"
-            if ev.get("kind") == "choice":
-                pick = "choose one or more" if ev.get("multiple") else "choose one"
-                q += f" ({pick}: " + "; ".join(o["label"] for o in ev.get("options", [])) + ")"
-            else:
-                q += f" (a slider for {(ev.get('range') or {}).get('field', '')})"
-            out.append(q)
-        elif kind == "error":
-            out.append(f"[Error] {ev.get('message', '')}")
+    out += [RENDERERS[ev["type"]](cat, ev) for ev in step.events if ev.get("type") in RENDERERS]
     return "\n\n".join(out) or "(no answer)"
 
 

@@ -129,6 +129,13 @@ def test_auto_pairs_match_the_model_only():
         ("assistant:a", "bare:a"),
         ("assistant:b", "bare:b"),
     ]
+    # with the bare arm that has the curated knowledge too: the harness against both, and the knowledge against nothing
+    three = ["assistant:a", "bare-curated-knowledge:a", "bare:a", "bare:b"]
+    assert report.auto_pairs(three) == [
+        ("assistant:a", "bare:a"),
+        ("assistant:a", "bare-curated-knowledge:a"),
+        ("bare-curated-knowledge:a", "bare:a"),
+    ]
     assert not report.auto_pairs(["assistant:ollama@q", "bare:x"])  # another model: only with --pair
     assert not report.auto_pairs(["assistant:a", "bare:b", "bare:c"])  # which one? name it with --pair
     assert not report.auto_pairs(["bare:a"])

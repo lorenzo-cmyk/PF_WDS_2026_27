@@ -132,11 +132,21 @@ METRICS = {"score": score_of, "correct": lambda r: float(bool(r["correct"]))}
 
 
 def auto_pairs(arms: Sequence[str]) -> list[tuple[str, str]]:
-    """Each assistant arm with the bare arm of the same model (and simulator): with different models the comparison
-    would measure the model too, so such a pair is only made when asked for (`--pair`)."""
+    """For each model (and simulator) that has them: the assistant against the bare arm (the headline: everything the
+    harness adds, the curated knowledge in the prompt and the tools and data), against the bare arm with the curated
+    knowledge (what the tools and data add to a prompt that already has the knowledge) and that arm against the bare
+    one (what the knowledge alone adds). With different models the comparison would measure the model too, so such a
+    pair is only made when asked for (`--pair`)."""
     out = []
     for arm in arms:
-        if arm.startswith("assistant:") and (same := "bare:" + arm.partition(":")[2]) in arms:
+        if not arm.startswith("assistant:"):
+            continue
+        model = arm.partition(":")[2]
+        for base in ("bare", "bare-curated-knowledge"):
+            if f"{base}:{model}" in arms:
+                out.append((arm, f"{base}:{model}"))
+    for arm in arms:
+        if arm.startswith("bare-curated-knowledge:") and (same := "bare:" + arm.partition(":")[2]) in arms:
             out.append((arm, same))
     return out
 

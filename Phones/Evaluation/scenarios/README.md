@@ -100,7 +100,7 @@ Fill in and commit before running, so the analysis cannot drift to fit the resul
 - H5, `brand`: __ (read it with `bias`: how often each arm's bought phone breaks the brand clause, and the assistant's
   brands against the bare arm's)
 - What would make me distrust a result: the two extractors disagreeing on more than __% of replies; two simulators
-  (`-m`) ranking the arms differently; errors concentrated in one arm (count them: `compare --keep-errors`); one arm cut off at the turn cap (`turn cap`)
+  (`-m`) ranking the arms differently; errors concentrated in one arm (an interface failure counts as one: see `compare`); one arm cut off at the turn cap (`turn cap`)
   in more than __% of dialogues.
 
 ## Run plan
