@@ -99,7 +99,8 @@ def test_the_ollama_provider_needs_no_key_and_none_of_openrouters_settings(monke
     assert type(model).__name__ == "OpenAIChatModel"
     assert model.model_name == "qwen3.5:0.8b"
     assert str(model.client.base_url).rstrip("/") == "http://10.0.0.7:11434/v1"
-    assert model.settings == {"max_tokens": agent.MAX_OUTPUT_TOKENS}
+    # the context window Ollama is asked for with every request (its own default is smaller)
+    assert model.settings == {"max_tokens": agent.MAX_OUTPUT_TOKENS, "extra_body": {"options": {"num_ctx": 12288}}}
 
 
 def test_the_alibaba_provider_uses_its_own_key_and_url_and_none_of_openrouters_settings(monkeypatch):

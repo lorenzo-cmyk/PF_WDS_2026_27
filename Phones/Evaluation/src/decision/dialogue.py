@@ -2,22 +2,20 @@
 
 An interface takes the user's turn and answers with text and UI events (Phone Finder's own events: picks, compare,
 table, meter, question, ...). The simulated user cannot see a screen, so it reads the events rendered as text, with
-the key specs a card, table or comparison shows. The phones an interface recommends count as shown, the same rule
-for every arm: the phones of cards, tables and comparisons, and the phones a reply recommends in its text (read by
-the `MentionReader`). A meter, a chart or combos recommend nothing. The profile's choice is the oracle's pick among
-the phones shown; the dialogue records how many there were, to report beside the choice.
+the key specs a card, table or comparison shows, and answers in words, a question's controls included. The phones an
+interface recommends count as shown, the same rule for every arm: the phones of cards, tables and comparisons, and
+the phones a reply recommends in its text (read by the `MentionReader`). A meter, a chart or combos recommend
+nothing. When the conversation ends, the user is asked which of the phones it was offered it buys: that is its choice,
+which the oracle judges. It is offered every phone an interface recommended, by name only (what the interface said
+and showed is in the conversation it remembers), the ones the catalogue does not hold too: a phone nobody sells here
+is a phone the user could not buy, and counts as a wrong choice, not as one never made.
+
+Everything an interface recommended is also kept as a flat list (`recommended`): every time a phone is put forward,
+with the turn, where (a card, a table, a comparison, or the text of the reply), its position there, its brand and its
+price, so that what an LLM recommends (its brands, its order) can be analysed without reading the conversation.
 
 A turn that fails (the interface, the simulated user or the reader raises) ends the dialogue as an error, and keeps
 what was shown until then.
-
-The assistant's questions are answered like this:
-
-  range question  on a field the profile has a hard number for (budget, maximum weight or screen): in code, the
-                  slider set from the lowest stop to that number, the way the UI sends it. Otherwise the simulated
-                  user answers in words.
-  choice question the options are the model's own words, so the simulated user picks, in words.
-
-A coded answer is not one of the simulated user's turns: `max_turns` counts only the turns it writes.
 """
 
 from __future__ import annotations
@@ -26,10 +24,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from phonefinder.catalogue import SCALES, Catalogue
+from phonefinder.catalogue import Catalogue
 
-from .profiles import Profile
-from .simuser import SimulatedUser, Usage, dump_messages
+from .simuser import SimulatedUser, dump_messages
 
 MAX_TURNS = 8  # user turns, the opening included
 
@@ -49,7 +46,7 @@ class Step:
 class Interface(Protocol):
     name: str
 
-    async def step(self, text: str, answer: dict | None) -> Step: ...
+    async def step(self, text: str) -> Step: ...
 
 
 def shown_slugs(ev: dict) -> list[str]:
@@ -121,27 +118,20 @@ def render(cat: Catalogue, step: Step) -> str:
     return "\n\n".join(out) or "(no answer)"
 
 
-def coded_answer(p: Profile, question: dict) -> dict | None:
-    """A range question answered from the profile's hard numbers, as the UI would send it; None when the profile has
-    no number for that field (then the simulated user answers in words)."""
-    if question.get("kind") != "range":
-        return None
-    fld = (question.get("range") or {}).get("field")
-    limit = {"price": p.budget, "weight": p.max_weight, "screen": p.max_screen}.get(fld)
-    if limit is None:
-        return None
-    return {"questionId": question.get("id", ""), "value": [SCALES[fld][0], limit]}
-
-
 @dataclass
 class Dialogue:
-    profile: str
+    scenario: str
     interface: str
     turns: list[dict] = field(default_factory=list)  # {"role": "user"|"interface", ...}
     shown: list[str] = field(default_factory=list)
     end: str = "max_turns"  # done | max_turns | error
     questions: int = 0
-    coded_answers: int = 0
+    unavailable: list[str] = field(default_factory=list)  # phones recommended that the catalogue does not hold
+    offered: list[dict] = field(default_factory=list)  # what the user chose among: {"name", "slug", "brand"}, in order
+    recommended: list[dict] = field(default_factory=list)  # every phone put forward, see `offer`
+    pick: str | None = None  # the catalogue phone the user buys, by slug; None for none
+    pick_brand: str | None = None  # its brand (or, for a phone the catalogue does not hold, the one named, if known)
+    pick_unavailable: str | None = None  # the name of the phone it buys when it is not in the catalogue
     interface_usage: dict = field(default_factory=dict)
     simulator_usage: dict = field(default_factory=dict)
     seconds: float = 0.0
@@ -158,54 +148,89 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
     """Run the conversation: the user's opening, then turn after turn until DONE, an error or `max_turns` turns
     written by the simulated user."""
     t0 = time.monotonic()
-    d = Dialogue(sim.profile.id, iface.name)
-    text, answer, written = sim.first_message, None, 1
+    d = Dialogue(sim.scenario.id, iface.name)
     try:
-        for _ in range(2 * max_turns):  # coded answers do not count as turns; this bounds a loop of questions
-            d.turns.append({"role": "user", "text": text, **({"answer": answer} if answer else {})})
-            step = await iface.step(text, answer)
+        text = await sim.first_message()
+        for written in range(1, max_turns + 1):
+            d.turns.append({"role": "user", "text": text})
+            step = await iface.step(text)
             _add(d.interface_usage, {**step.usage, "seconds": step.seconds})
             d.turns.append(
                 {"role": "interface", "text": step.text, "events": step.events, "tool_calls": step.tool_calls}
                 | ({"error": step.error} if step.error else {})
             )
             for ev in step.events:
-                d.shown += [s for s in shown_slugs(ev) if s not in d.shown]
+                offer(cat, d, ev, written - 1)
             if step.error:
                 d.end = "error"
                 break
-            seen = render(cat, step)
-            question = next((e for e in step.events if e.get("type") == "question"), None)
-            answer = None
-            if question:
-                d.questions += 1
-                answer = coded_answer(sim.profile, question)
-            if answer is not None:
-                d.coded_answers += 1
-                text = _answer_words(question, answer)
-                sim.note(seen, text)
-                continue
-            if written >= max_turns:
+            d.questions += sum(1 for e in step.events if e.get("type") == "question")
+            if written == max_turns:
                 break
-            text = await sim.reply(seen)
-            written += 1
+            text = await sim.reply(render(cat, step))
             if sim.done(text):
                 d.turns.append({"role": "user", "text": text})
                 d.end = "done"
                 break
+        if d.end != "error" and d.offered:
+            await pick(sim, d)
     except Exception as e:  # pylint: disable=broad-exception-caught  # what was shown so far is still judged
         d.end = "error"
         d.turns.append({"role": "error", "text": f"{type(e).__name__}: {e}"})
-    d.simulator_usage = vars(sim.usage) if isinstance(sim.usage, Usage) else dict(sim.usage)
+    d.simulator_usage = vars(sim.usage)
     d.messages = {**(iface.messages() if hasattr(iface, "messages") else {}), "simulator": dump_messages(sim.history)}
     d.seconds = time.monotonic() - t0
     return d
 
 
-def _answer_words(question: dict, answer: dict) -> str:
-    from phonefinder.agent import answer_text
+def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
+    """Note what one event offers the user, in the order it is written: the catalogue's phones it shows (`shown`),
+    and the phones a reply names that the catalogue does not hold (`unavailable`: older, misnamed, or not sold on
+    idealo). Every phone put forward is also a line of `recommended`: {turn, source, position, name, slug, brand,
+    price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for the text of
+    the reply; `price` is the catalogue's (the one the reply states, for a phone it does not hold); `first` marks the
+    first time the dialogue recommends that phone."""
+    seen = {r["slug"] or r["name"] for r in d.recommended}
 
-    return answer_text(answer, question)
+    def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, where: str) -> None:
+        key = slug or name
+        d.recommended.append(
+            {"turn": turn, "source": source, "position": position, "name": name, "slug": slug, "brand": brand}
+            | {"price": price, "where": where, "first": key not in seen}
+        )
+        seen.add(key)
+
+    def catalogue_phone(slug: str, source: str, position: int) -> None:
+        ph = cat.by_slug.get(slug)
+        name, brand = (ph.rec["name"], ph.facts.get("brand")) if ph else (slug, None)
+        note(source, position, name, slug, brand, ph.facts.get("price") if ph else None, "catalogue")
+        if slug not in d.shown:
+            d.shown.append(slug)
+            d.offered.append({"name": name, "slug": slug, "brand": brand})
+
+    if ev.get("type") != "mentions":
+        for position, slug in enumerate(shown_slugs(ev)):
+            catalogue_phone(slug, ev["type"], position)
+        return
+    for position, named in enumerate(ev["named"]):
+        if named["where"] == "catalogue":
+            for slug in named["slugs"]:
+                catalogue_phone(slug, "mentions", position)
+            continue
+        note("mentions", position, named["name"], None, named.get("brand"), named.get("price_eur"), named["where"])
+        if named["name"] not in d.unavailable:
+            d.unavailable.append(named["name"])
+            d.offered.append({"name": named["name"], "slug": None, "brand": named.get("brand")})
+
+
+async def pick(sim: SimulatedUser, d: Dialogue) -> None:
+    """Ask the user which of the phones it was offered it buys, and note it."""
+    chosen = await sim.choose([o["name"] for o in d.offered])
+    entry = d.offered[chosen - 1] if chosen else None
+    d.pick = entry["slug"] if entry else None
+    d.pick_brand = entry.get("brand") if entry else None
+    d.pick_unavailable = entry["name"] if entry and entry["slug"] is None else None
+    d.turns.append({"role": "user", "text": f"(buys: {entry['name'] if entry else 'none'})", "pick": True})
 
 
 def as_record(d: Dialogue, extra: dict[str, Any]) -> dict:

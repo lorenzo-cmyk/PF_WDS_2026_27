@@ -1,7 +1,7 @@
 # gsmarena-datasheets
 
 The project's monorepo: a phone dataset built from GSMArena and idealo.it, an app for choosing a phone from it, and
-the measurements for a paper on how well such an app leads people to a good phone. Each part lives in its own folder,
+the measurements of how well such an app leads people to a good phone. Each part lives in its own folder,
 with its own README (start there), dependencies and tests.
 
 | Folder                           | What                                                                                                                                                                                                                                                                                        |
@@ -9,7 +9,7 @@ with its own README (start there), dependencies and tests.
 | [`Datasheets/`](Datasheets/)     | Snapshot of the GSMArena spec page and picture of every phone announced 2023–2026, parsers to validated JSON Lines, CA / EN-DC combos. Standard library only.                                                                                                                               |
 | [`Prices/`](Prices/)             | Raw HTML snapshot of idealo.it's smartphone catalogue (fetched by driving a real Chrome with Playwright), parsers to JSON Lines, and the matching of its products to GSMArena phones and to their memory configurations.                                                                    |
 | [`Phone-Finder/`](Phone-Finder/) | The web app: catalogue, datasheet (with the price of each version) and an LLM assistant (OpenRouter, or a local Ollama model) over the phones that have an idealo price. FastAPI backend, Next.js frontend built from the Phone Finder design system, a regression suite for the assistant. |
-| [`Evaluation/`](Evaluation/)     | The paper's measurements: simulated users with hidden preferences, an exact oracle, and the interfaces (catalogue filters, the assistant, plain LLMs) judged on the phone they lead to. A LaTeX write-up in `paper/`.                                                                       |
+| [`Evaluation/`](Evaluation/)     | The measurements: simulated users with a persona choose a phone with Phone Finder's assistant or with a plain LLM, and a hand-written oracle (a filter or particular models) judges the phone they end up with. |
 
 ## How the parts fit
 
@@ -36,7 +36,9 @@ Phone-Finder when its backend restarts.
   part's README for its `rclone sync` command.
 - One `.gitignore`, at the root, for the whole repository: a section for what every part shares, then one per part.
 
-## Status (2026-11-24)
+## Status (2026-11-29)
 
-Datasheets, Prices and Phone-Finder are done. Evaluation has its protocol, code, pilots and write-up; its main runs
-wait on the OpenRouter budget (`Evaluation/PLAN.md`), and they also decide which model Phone-Finder's assistant uses.
+Datasheets, Prices and Phone-Finder are done. Evaluation has its scenarios format, oracle, scoring and runner, 32
+hand-written scenarios (`Evaluation/scenarios/`) and a first, exploratory run of the assistant against the same LLM
+without the harness (`Evaluation/results/2026-11-28-first-run/`); the hypotheses are still to be written down before
+the confirmatory run.

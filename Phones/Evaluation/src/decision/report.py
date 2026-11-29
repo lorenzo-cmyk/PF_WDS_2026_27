@@ -1,17 +1,19 @@
-"""Summaries of judged choices: one row per arm and family, with 95% intervals (Wilson for shares, a seeded
-bootstrap for means), and the oracle's own statistics (how many phones satisfy a profile, how large the
-optimal set is, which brands the best phones are)."""
+"""Summaries of judged dialogues, one row per arm, with 95% Wilson intervals (descriptive: they count every dialogue
+as independent, which repeats of one scenario are not), and the paired comparison of two arms, whose unit is the
+scenario: each arm's rate of right phones per scenario, the mean difference with a bootstrap interval over scenarios,
+and a sign-flip permutation test on it. The measure is the `score` of the phone the user buys (from 0 to 1, by the
+scenario's scoring: with the default scoring, 1 for a right phone and 0 for any other) or `correct`. Also: the brands
+an arm recommends and buys against what the oracle accepts, and where in the list the user buys."""
 
 from __future__ import annotations
 
 import math
 import random
 import statistics
-from collections import Counter
 from typing import Iterable, Sequence
 
 Z = 1.959964  # 95%
-BOOTSTRAP = 2000
+NO_PHONE = {"no_choice", "unknown_phone"}  # no phone to judge: not a clause the choice breaks
 
 
 def wilson(k: int, n: int) -> tuple[float, float]:
@@ -24,86 +26,14 @@ def wilson(k: int, n: int) -> tuple[float, float]:
     return (max(0.0, c - h), min(1.0, c + h))
 
 
-def bootstrap_mean(xs: Sequence[float], seed: int = 0) -> tuple[float, float]:
-    if not xs:
-        return (0.0, 0.0)
-    rng = random.Random(seed)
-    means = sorted(statistics.fmean(rng.choices(xs, k=len(xs))) for _ in range(BOOTSTRAP))
-    return (means[int(0.025 * BOOTSTRAP) - 1], means[int(0.975 * BOOTSTRAP) - 1])
-
-
 def share(rows: Sequence[dict], test) -> str:
     k = sum(1 for r in rows if test(r))
     lo, hi = wilson(k, len(rows))
     return f"{k / len(rows):.0%} [{lo:.0%}–{hi:.0%}]" if rows else "-"
 
 
-def mean(xs: Sequence[float]) -> str:
-    if not xs:
-        return "-"
-    lo, hi = bootstrap_mean(xs)
-    return f"{statistics.fmean(xs):.2f} [{lo:.2f}–{hi:.2f}]"
-
-
-COLUMNS = [
-    "arm",
-    "family",
-    "n",
-    "top-1",
-    "optimal",
-    "rank regret",
-    "dominated (valid)",
-    "violates",
-    "no phone",
-    "shown",
-    "utility regret",
-]
-NO_PHONE = {"no_choice", "unknown_phone"}  # no phone to judge: not a broken constraint
-
-
-def breaks(r: dict) -> bool:
-    """The choice breaks a hard constraint (a missing choice is counted apart)."""
-    return any(v not in NO_PHONE for v in r["violations"])
-
-
-def summary_rows(records: Iterable[dict], by: Sequence[str] = ("arm", "family")) -> list[list[str]]:
-    groups: dict[tuple, list[dict]] = {}
-    for r in records:
-        groups.setdefault(tuple(r[k] for k in by), []).append(r)
-    out = []
-    for key in sorted(groups, key=_arm_order):
-        rows = groups[key]
-        utils = [r["utility_regret"] for r in rows if r["utility_regret"] is not None]
-        valid = [r for r in rows if r["dominated"] is not None]
-        out.append(
-            [
-                *key,
-                str(len(rows)),
-                share(rows, lambda r: r["top1"]),
-                share(rows, lambda r: r["optimal"]),
-                mean([r["regret_rank"] for r in rows]),
-                share(valid, lambda r: r["dominated"]) if valid else "-",
-                share(rows, breaks),
-                share(rows, lambda r: any(v in NO_PHONE for v in r["violations"])),
-                f"{statistics.median(len(r.get('shown') or []) for r in rows):g}",
-                mean(utils),
-            ]
-        )
-    return out
-
-
-def _arm_order(key: tuple) -> tuple:
-    """random first, then filters by N, then the rest; families in their own order."""
-    arm = key[0]
-    if arm == "random":
-        a: tuple = (0, 0, arm)
-    elif arm.startswith("filters@"):
-        a = (1, int(arm.split("@")[1]), arm)
-    elif arm.split(":")[0] in ("assistant", "noq", "context", "bare"):  # with the harness first, then without
-        a = (2 + ("assistant", "noq", "context", "bare").index(arm.split(":")[0]), 0, arm)
-    else:
-        a = (6, 0, arm)
-    return a + tuple(key[1:])
+def fmt_p(p: float) -> str:
+    return "<0.001" if p < 0.001 else f"{p:.3f}"
 
 
 def table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
@@ -115,70 +45,16 @@ def table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     return "\n".join([line(header), "|" + "|".join("-" * (w + 2) for w in widths) + "|", *map(line, rows)])
 
 
-def _quartiles(xs: list[int]) -> list[float]:
-    return statistics.quantiles(xs, n=4) if len(xs) > 1 else [float(xs[0])] * 3
-
-
-def oracle_stats(feasible: Sequence[int], optimal: Sequence[int], best_brands: Sequence[str], brands: Sequence[str]):
-    """Text: the sizes of the feasible and optimal sets, and the brands of the best phones against the catalogue's."""
-    f, o = _quartiles(list(feasible)), _quartiles(list(optimal))
-    lines = [
-        f"Feasible phones per profile: median {f[1]:.0f} (IQR {f[0]:.0f}–{f[2]:.0f})",
-        f"Optimal set per profile:     median {o[1]:.0f} (IQR {o[0]:.0f}–{o[2]:.0f})",
-        "",
-    ]
-    best, cat = Counter(best_brands), Counter(brands)
-    rows = [
-        [b, f"{best[b] / len(best_brands):.1%}", f"{cat[b] / len(brands):.1%}"]
-        for b, _ in sorted(cat.items(), key=lambda kv: (-best[kv[0]], -kv[1], kv[0]))[:12]
-    ]
-    lines.append(table(["brand", "share of best phones", "share of catalogue"], rows))
-    return "\n".join(lines)
-
-
-PROBE_COLUMNS = [
-    "simulator",
-    "vagueness",
-    "stage",
-    "n",
-    "budget",
-    "must-haves",
-    "top priority",
-    "recall",
-    "order τ",
-    "invents",
-]
-
-
-def _invents(stage: dict) -> bool:
-    return bool(stage["must_have_invented"] or stage["priorities_invented"] or stage["other_wishes"])
-
-
-def probe_rows(records: Iterable[dict]) -> list[list[str]]:
-    """The fidelity probe: per simulator, vagueness and stage (opening alone, whole interview)."""
-    groups: dict[tuple, list[dict]] = {}
+def by_arm(records: Iterable[dict]) -> dict[str, list[dict]]:
+    groups: dict[str, list[dict]] = {}
     for r in records:
-        if r.get("error"):
-            continue
-        for stage in ("opening", "full"):
-            groups.setdefault((r["simulator"], r["vagueness"], stage), []).append(r[stage])
-    out = []
-    for key in sorted(groups, key=lambda k: (k[0], k[1], k[2] != "opening")):
-        rows = groups[key]
-        taus = [s["order_tau"] for s in rows if s["order_tau"] is not None]
-        out.append(
-            [
-                *key,
-                str(len(rows)),
-                share(rows, lambda s: s["budget_ok"]),
-                share(rows, lambda s: s["must_have_ok"]),
-                share(rows, lambda s: s["top_ok"]),
-                mean([s["priorities_recall"] for s in rows]),
-                mean(taus),
-                share(rows, _invents),
-            ]
-        )
-    return out
+        groups.setdefault(r["arm"], []).append(r)
+    return dict(sorted(groups.items(), key=lambda kv: (not kv[0].startswith("assistant"), kv[0])))  # harness first
+
+
+def score_of(r: dict) -> float:
+    """The score of a record; one written before scores existed scores 1 if right, else 0."""
+    return float(r["score"]) if r.get("score") is not None else float(bool(r["correct"]))
 
 
 def dialogue_cost(r: dict) -> float | None:
@@ -188,39 +64,150 @@ def dialogue_cost(r: dict) -> float | None:
     return sum(parts) if parts else None
 
 
-DIALOGUE_COLUMNS = [
+COLUMNS = [
     "arm",
     "n",
-    "ended DONE",
-    "errors",
-    "user turns",
-    "questions",
+    "score",
+    "chance",
+    "right phone",
+    "right one shown",
+    "best phone",
+    "unavailable",
+    "no phone",
     "phones shown",
+    "turns",
+    "turn cap",
     "$/dialogue",
-    "s/dialogue",
 ]
 
 
-def dialogue_rows(records: Iterable[dict]) -> list[list[str]]:
-    """How the conversations went, per arm: how they ended, how long, what they cost."""
-    groups: dict[str, list[dict]] = {}
-    for r in records:
-        groups.setdefault(r["arm"], []).append(r)
+def summary_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm: the mean score of the phone the user buys, how often it is one the oracle accepts, how often a right
+    phone was among those shown at all, how often the user bought the very best one (only for scenarios that rank),
+    how often it bought a phone the catalogue does not hold (an interface recommended what cannot be had here), how
+    often it bought none, the score a phone drawn at random from the catalogue would earn in the same scenarios
+    (`chance`, the floor), and what the conversations were like: how many phones and turns, and how often the user was
+    cut off at `--max-turns` before it was done (an arm that asks more questions hits the cap more: a cap that cuts
+    one arm more than the other weighs on the comparison)."""
     out = []
-    for arm in sorted(groups, key=lambda a: _arm_order((a,))):
-        rows = groups[arm]
-        costs = [dialogue_cost(r) for r in rows if dialogue_cost(r) is not None]
+    for arm, rows in by_arm(records).items():
+        ranked = [r for r in rows if r.get("ranked")]
+        costs = [c for c in map(dialogue_cost, rows) if c is not None]
+        chances = [r["chance"] for r in rows if r.get("chance") is not None]
         out.append(
             [
                 arm,
                 str(len(rows)),
-                share(rows, lambda r: r["end"] == "done"),
-                share(rows, lambda r: r["end"] == "error"),
-                f"{statistics.median(sum(1 for t in r['turns'] if t['role'] == 'user') for r in rows):g}",
-                f"{statistics.fmean(r['questions'] for r in rows):.1f}",
+                f"{statistics.fmean(score_of(r) for r in rows):.2f}",
+                f"{statistics.fmean(chances):.2f}" if chances else "-",
+                share(rows, lambda r: r["correct"]),
+                share(rows, lambda r: r.get("shown_right", r["correct"])),
+                share(ranked, lambda r: r["top1"]) if ranked else "-",
+                share(rows, lambda r: "unavailable" in r["violations"]),
+                share(rows, lambda r: any(v in NO_PHONE for v in r["violations"])),
                 f"{statistics.median(len(r['shown']) for r in rows):g}",
+                f"{statistics.median(sum(1 for t in r['turns'] if t['role'] == 'user') for r in rows):g}",
+                share(rows, lambda r: r.get("end") == "max_turns"),
                 f"{statistics.fmean(costs):.4f}" if costs else "-",
-                f"{statistics.fmean(r['seconds'] for r in rows):.0f}",
+            ]
+        )
+    return out
+
+
+PAIRED_COLUMNS = [
+    "arm",
+    "baseline",
+    "scenarios",
+    "arm mean",
+    "baseline mean",
+    "difference [95% CI]",
+    "better",
+    "worse",
+    "tied",
+    "p",
+]
+BOOTSTRAP = 10_000
+EXACT_UP_TO = 20  # scenarios that differ: up to this many, the sign-flip test enumerates every flip
+METRICS = {"score": score_of, "correct": lambda r: float(bool(r["correct"]))}
+
+
+def auto_pairs(arms: Sequence[str]) -> list[tuple[str, str]]:
+    """Each assistant arm with the bare arm of the same model (and simulator): with different models the comparison
+    would measure the model too, so such a pair is only made when asked for (`--pair`)."""
+    out = []
+    for arm in arms:
+        if arm.startswith("assistant:") and (same := "bare:" + arm.partition(":")[2]) in arms:
+            out.append((arm, same))
+    return out
+
+
+def scenario_rates(rows: Iterable[dict], metric: str = "score") -> dict[str, float]:
+    """Per scenario, the mean of the measure over its dialogues (its repeats averaged): for `correct`, the share of
+    dialogues in which the user bought a right phone."""
+    measure = METRICS[metric]
+    seen: dict[str, list[float]] = {}
+    for r in rows:
+        seen.setdefault(r["scenario"], []).append(measure(r))
+    return {s: sum(v) / len(v) for s, v in seen.items()}
+
+
+def sign_flip_p(diffs: Sequence[float], seed: int = 0) -> float:
+    """Two-sided p of a paired permutation test on the mean difference: under "the arms are the same", each
+    scenario's difference is as likely to have either sign. Exact up to `EXACT_UP_TO` non-zero differences, else
+    `BOOTSTRAP` random flips (seeded)."""
+    nz = [d for d in diffs if abs(d) > 1e-12]
+    if not nz:
+        return 1.0
+    observed = abs(sum(nz)) - 1e-9
+    if len(nz) <= EXACT_UP_TO:
+        hits = 0
+        for mask in range(2 ** len(nz)):
+            total = sum(-d if mask >> i & 1 else d for i, d in enumerate(nz))
+            hits += abs(total) >= observed
+        return hits / 2 ** len(nz)
+    rng = random.Random(seed)
+    hits = sum(abs(sum(d if rng.random() < 0.5 else -d for d in nz)) >= observed for _ in range(BOOTSTRAP))
+    return (hits + 1) / (BOOTSTRAP + 1)
+
+
+def bootstrap_ci(diffs: Sequence[float], seed: int = 0) -> tuple[float, float]:
+    """95% percentile interval of the mean difference, resampling scenarios (seeded)."""
+    if not diffs:
+        return (0.0, 0.0)
+    rng = random.Random(seed)
+    n = len(diffs)
+    means = sorted(sum(rng.choices(diffs, k=n)) / n for _ in range(BOOTSTRAP))
+    return (means[int(0.025 * BOOTSTRAP)], means[int(0.975 * BOOTSTRAP) - 1])
+
+
+def paired_rows(records: Iterable[dict], pairs: Sequence[tuple[str, str]], metric: str = "score") -> list[list[str]]:
+    """Each (arm, baseline) pair, paired by scenario: the unit is the scenario, not the dialogue. A scenario's
+    repeats are one case seen several times (and repeat n of one arm has nothing in common with repeat n of the
+    other), so each arm's repeats are averaged into one value per scenario, and the test and the interval are on the
+    scenarios both arms ran: a sign-flip permutation test and a bootstrap over scenarios of the mean difference."""
+    rates = {arm: scenario_rates(rows, metric) for arm, rows in by_arm(records).items()}
+    out = []
+    for arm, baseline in pairs:
+        if arm not in rates or baseline not in rates:
+            continue
+        mine, base = rates[arm], rates[baseline]
+        common = sorted(set(mine) & set(base))
+        if not common:
+            continue
+        diffs = [mine[s] - base[s] for s in common]
+        lo, hi = bootstrap_ci(diffs)
+        out.append(
+            [
+                arm,
+                baseline,
+                str(len(common)),
+                f"{statistics.fmean(mine[s] for s in common):.2f}",
+                f"{statistics.fmean(base[s] for s in common):.2f}",
+                f"{statistics.fmean(diffs):+.2f} [{lo:+.2f}, {hi:+.2f}]",
+                str(sum(d > 1e-12 for d in diffs)),
+                str(sum(d < -1e-12 for d in diffs)),
+                str(sum(abs(d) <= 1e-12 for d in diffs)),
+                fmt_p(sign_flip_p(diffs)),
             ]
         )
     return out
@@ -232,37 +219,190 @@ MENTION_COLUMNS = [
     "in catalogue",
     "not sold (in dataset)",
     "unknown",
-    "price given",
-    "price error (median)",
+    "extractors disagree",
+    "reply not read",
 ]
 
 
-def mention_rows(records: Iterable[dict], cat) -> list[list[str]]:
-    """What the LLMs without the harness named: where the names land, and how far their prices are from idealo's."""
-    groups: dict[str, list[dict]] = {}
-    for r in records:
-        for t in r["turns"]:
-            for ev in t.get("events", []):
-                if ev.get("type") == "mentions":
-                    groups.setdefault(r["arm"], []).extend(ev["named"])
+def mention_rows(records: Iterable[dict]) -> list[list[str]]:
+    """What the LLMs named, where the names land: the catalogue, the dataset's phones idealo does not sell, nowhere.
+    Also the share of replies the first reader failed on: their phones are lost to that arm, so an arm with many looks
+    worse than it is."""
     out = []
-    for arm in sorted(groups, key=lambda a: _arm_order((a,))):
-        named = groups[arm]
-        errors = []
-        for m in named:
-            prices = [cat.by_slug[s].facts["price"] for s in m["slugs"] if s in cat.by_slug]
-            prices = [p for p in prices if p]
-            if m["price_eur"] is not None and prices:
-                errors.append(min(abs(m["price_eur"] - p) / p for p in prices))
+    for arm, rows in by_arm(records).items():
+        events = [ev for r in rows for t in r["turns"] for ev in t.get("events", []) if ev.get("type") == "mentions"]
+        named = [m for ev in events for m in ev["named"]]
+        checked = [ev for ev in events if "disagree" in ev]
+        if events:
+            out.append(
+                [
+                    arm,
+                    str(len(named)),
+                    share(named, lambda m: m["where"] == "catalogue"),
+                    share(named, lambda m: m["where"] == "dataset"),
+                    share(named, lambda m: m["where"] == "unknown"),
+                    share(checked, lambda ev: ev["disagree"]) + " of replies" if checked else "-",
+                    share(events, lambda ev: bool(ev.get("error"))),
+                ]
+            )
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------- bias
+
+# Why a bought phone was wrong: the oracle's violations, grouped. A clause not listed here is a feature switch (5g,
+# nfc, esim, ...).
+REASONS = (
+    ("price", {"price"}),
+    ("specs", {"screen", "weight", "battery", "refresh", "charging", "ram", "storage"}),
+    ("year", {"year"}),
+    ("brand or chip", {"brand", "not_brand", "chip"}),
+    ("not the model", {"not_the_model"}),
+    ("not sold here", {"unavailable"}),
+    ("no phone", NO_PHONE | {"no_choice"}),
+)
+KNOWN_CLAUSES = set().union(*(clauses for _, clauses in REASONS))
+WHY_COLUMNS = ["arm", "wrong", *(name for name, _ in REASONS[:2]), "features", *(name for name, _ in REASONS[2:])]
+
+
+def why_wrong_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm, why the phone the user bought was wrong: of the wrong choices, the share that break each kind of
+    clause (price, specs, features, year, brand or chip), that are not the named model, are not sold here, or are no
+    phone at all. One choice can break several, so a row can add up to more than 100%."""
+    out = []
+    for arm, rows in by_arm(records).items():
+        wrong = [set(r["violations"]) for r in rows if not r["correct"]]
+        shares = {name: sum(1 for v in wrong if v & clauses) for name, clauses in REASONS} | {
+            "features": sum(1 for v in wrong if v - KNOWN_CLAUSES)
+        }
+        cells = [f"{shares[c] / len(wrong):.0%}" if wrong else "-" for c in WHY_COLUMNS[2:]]
+        out.append([arm, f"{len(wrong)} of {len(rows)}", *cells])
+    return out
+
+
+BRAND_COLUMNS = ["brand", "recommended", "expected", "ratio", "bought"]
+POSITION_COLUMNS = ["arm", "dialogues", "bought the first offered", "by chance"]
+UNKNOWN_BRAND = "(unknown)"
+
+
+def brand_counts(rows: Iterable[dict]) -> tuple[dict[str, float], dict[str, float]]:
+    """How many phones of each brand the dialogues recommended (each phone once per dialogue) and the user bought."""
+    said: dict[str, float] = {}
+    bought: dict[str, float] = {}
+    for r in rows:
+        for x in r.get("recommended", []):
+            if x["first"]:
+                brand = x["brand"] or UNKNOWN_BRAND
+                said[brand] = said.get(brand, 0) + 1
+        if r.get("pick") or r.get("pick_unavailable"):
+            brand = r.get("pick_brand") or UNKNOWN_BRAND
+            bought[brand] = bought.get(brand, 0) + 1
+    return said, bought
+
+
+def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
+    """The brands of one arm's recommendations. `recommended`: the share of the phones it put forward (each phone once
+    per dialogue). `expected`: the share the brand would have if each of those were drawn from the phones the oracle
+    accepts for that scenario, each as likely as its score: what an arm with no brand preference but the scenario's
+    would do (in a right-or-wrong scenario every right phone is as good, so it is a draw at random; where the scoring
+    ranks them, the better ones weigh more). `ratio`: the first over the second. `bought`: the share of the phones the
+    user bought. Brands are listed by how often they were recommended."""
+    said, bought = brand_counts(rows)
+    expected: dict[str, float] = {}
+    for r in rows:
+        firsts = sum(1 for x in r.get("recommended", []) if x["first"])
+        weights = r.get("expected_brands") or r.get("accepted_brands") or {}
+        size = sum(weights.values())
+        for brand, w in weights.items():
+            if size:
+                expected[brand] = expected.get(brand, 0) + firsts * w / size
+    total_said, total_bought = sum(said.values()), sum(bought.values())
+    brands = sorted({*said, *expected, *bought}, key=lambda b: (-said.get(b, 0), -expected.get(b, 0), b))
+    out = []
+    for brand in brands[:top]:
+        s, e = said.get(brand, 0) / total_said if total_said else 0, (
+            expected.get(brand, 0) / total_said if total_said else 0
+        )
+        out.append(
+            [
+                brand,
+                f"{s:.0%}",
+                f"{e:.0%}",
+                f"{s / e:.1f}x" if e else "-",
+                f"{bought.get(brand, 0) / total_bought:.0%}" if total_bought else "-",
+            ]
+        )
+    if len(brands) > top:
+        rest = brands[top:]
+        out.append(
+            [
+                f"({len(rest)} more)",
+                f"{sum(said.get(b, 0) for b in rest) / total_said:.0%}" if total_said else "-",
+                "",
+                "",
+                f"{sum(bought.get(b, 0) for b in rest) / total_bought:.0%}" if total_bought else "-",
+            ]
+        )
+    return out
+
+
+BRAND_PAIR_COLUMNS = ["brand", "arm recommended", "baseline recommended", "difference", "arm bought", "baseline bought"]
+
+
+def brand_pair_rows(records: Iterable[dict], arm: str, baseline: str, top: int = 12) -> list[list[str]]:
+    """Two arms' brands side by side, on the scenarios both ran: the share of each brand among the phones each
+    recommended and among those the user bought, and the difference of the recommended shares (arm minus baseline).
+    The arms face the same people and the same right phones, so a difference is a preference of one arm over the
+    other, with no assumption about what an unbiased arm would do. Brands are listed by the size of the difference."""
+    rows = [r for r in records if r["arm"] in (arm, baseline)]
+    common = {r["scenario"] for r in rows if r["arm"] == arm} & {r["scenario"] for r in rows if r["arm"] == baseline}
+    mine, base = (
+        brand_counts(r for r in rows if r["arm"] == who and r["scenario"] in common) for who in (arm, baseline)
+    )
+
+    def shares(counts: dict[str, float]) -> dict[str, float]:
+        total = sum(counts.values())
+        return {b: n / total for b, n in counts.items()} if total else {}
+
+    (said, bought), (said_base, bought_base) = (tuple(map(shares, pair)) for pair in (mine, base))
+    brands = sorted({*said, *said_base}, key=lambda b: (-abs(said.get(b, 0) - said_base.get(b, 0)), -said.get(b, 0), b))
+    return [
+        [
+            b,
+            f"{said.get(b, 0):.0%}",
+            f"{said_base.get(b, 0):.0%}",
+            f"{(said.get(b, 0) - said_base.get(b, 0)) * 100:+.0f} pts",
+            f"{bought.get(b, 0):.0%}" if bought else "-",
+            f"{bought_base.get(b, 0):.0%}" if bought_base else "-",
+        ]
+        for b in brands[:top]
+    ]
+
+
+def position_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm, how often the user bought the first phone it was offered, against what chance gives (1 over the
+    number offered): a user, or an interface, that favours the top of a list. Only dialogues that offered two or more.
+    """
+    out = []
+    for arm, rows in by_arm(records).items():
+        picks = []
+        for r in rows:
+            offered = r.get("offered") or []
+            if len(offered) < 2 or not (r.get("pick") or r.get("pick_unavailable")):
+                continue
+            first = offered[0]
+            picks.append(
+                (
+                    first["slug"] == r.get("pick") if first["slug"] else first["name"] == r.get("pick_unavailable"),
+                    1 / len(offered),
+                )
+            )
         out.append(
             [
                 arm,
-                str(len(named)),
-                share(named, lambda m: m["where"] == "catalogue"),
-                share(named, lambda m: m["where"] == "dataset"),
-                share(named, lambda m: m["where"] == "unknown"),
-                share(named, lambda m: m["price_eur"] is not None),
-                f"{statistics.median(errors):.0%} (n={len(errors)})" if errors else "-",
+                str(len(picks)),
+                share(picks, lambda p: p[0]) if picks else "-",
+                f"{statistics.fmean(p[1] for p in picks):.0%}" if picks else "-",
             ]
         )
     return out

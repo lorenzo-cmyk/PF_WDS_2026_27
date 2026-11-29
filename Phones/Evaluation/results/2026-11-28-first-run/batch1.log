@@ -1,0 +1,48 @@
+resuming runs/main.jsonl: 6 kept, 0 failed ones to run again
+10 scenarios x 2 arms x 1 repeats = 20 dialogues
+  arm assistant:meta/muse-ember: Phone Finder harness, meta/muse-ember on openrouter (billed)
+  arm bare:meta/muse-ember: plain LLM, meta/muse-ember on openrouter (billed)
+  simulated user: deepseek/deepseek-v4.1-flash-1017 on openrouter (billed)
+  readers of replies: openai/gpt-6-luna on openrouter (billed)
+  both arms are told today is 2026-11-23
+  up to 6 user turns per dialogue, 3 at a time; written to runs/main.jsonl
+[1/20] bare:meta/muse-ember erasmus-esim#0: done, right phone, score 1.00
+[2/20] assistant:meta/muse-ember wired-headphones-sd#0: done, right phone, score 1.00
+[3/20] assistant:meta/muse-ember erasmus-esim#0: done, wrong phone, score 0.00
+[4/20] bare:meta/muse-ember wired-headphones-sd#0: done, right phone, score 1.00
+[5/20] assistant:meta/muse-ember kayak-wireless#0: done, right phone, score 1.00
+[6/20] bare:meta/muse-ember father-big-screen#0: done, wrong phone, score 0.00
+[7/20] assistant:meta/muse-ember father-big-screen#0: max_turns, wrong phone, score 0.00
+[8/20] bare:meta/muse-ember kayak-wireless#0: done, right phone, score 1.00
+[9/20] assistant:meta/muse-ember gamer-snapdragon#0: done, right phone, score 1.00
+[10/20] bare:meta/muse-ember small-hands#0: done, right phone, score 1.00
+[11/20] bare:meta/muse-ember gamer-snapdragon#0: done, wrong phone, score 0.00
+[12/20] assistant:meta/muse-ember small-hands#0: done, right phone, score 1.00
+[13/20] assistant:meta/muse-ember cyclist-handlebar#0: done, right phone, score 0.85
+[14/20] bare:meta/muse-ember cyclist-handlebar#0: done, wrong phone, score 0.00
+[15/20] assistant:meta/muse-ember commuter-fast-charge#0: done, right phone, score 1.00
+[16/20] assistant:meta/muse-ember fresh-midrange-2026#0: done, right phone, score 1.00
+[17/20] bare:meta/muse-ember fresh-midrange-2026#0: max_turns, wrong phone, score 0.00
+[18/20] bare:meta/muse-ember commuter-fast-charge#0: done, wrong phone, score 0.00
+[19/20] assistant:meta/muse-ember video-creator-1tb#0: done, right phone, score 1.00
+[20/20] bare:meta/muse-ember video-creator-1tb#0: done, wrong phone, score 0.00
+26 dialogues with simulator deepseek/deepseek-v4.1-flash-1017 (20 run now) -> runs/main.jsonl
+
+| arm                       | n  | score | right phone   | right one shown | best phone      | unavailable | no phone    | phones shown | turns | turn cap    | $/dialogue |
+|---------------------------|----|-------|---------------|-----------------|-----------------|-------------|-------------|--------------|-------|-------------|------------|
+| assistant:meta/muse-ember | 13 | 0.76  | 77% [50%–92%] | 92% [67%–99%]   | 100% [21%–100%] | 0% [0%–23%] | 8% [1%–33%] | 3            | 5     | 8% [1%–33%] | 0.0097     |
+| bare:meta/muse-ember      | 13 | 0.38  | 38% [18%–64%] | 69% [42%–87%]   | 0% [0%–79%]     | 8% [1%–33%] | 0% [0%–23%] | 3            | 5     | 8% [1%–33%] | 0.0059     |
+
+| arm                       | phones named | in catalogue    | not sold (in dataset) | unknown     | extractors disagree |
+|---------------------------|--------------|-----------------|-----------------------|-------------|---------------------|
+| assistant:meta/muse-ember | 32           | 100% [89%–100%] | 0% [0%–11%]           | 0% [0%–11%] | -                   |
+| bare:meta/muse-ember      | 83           | 96% [90%–99%]   | 4% [1%–10%]           | 0% [0%–4%]  | -                   |
+
+| arm                       | baseline             | scenarios | arm mean | baseline mean | difference [95% CI]  | better | worse | tied | p     |
+|---------------------------|----------------------|-----------|----------|---------------|----------------------|--------|-------|------|-------|
+| assistant:meta/muse-ember | bare:meta/muse-ember | 13        | 0.76     | 0.38          | +0.37 [+0.00, +0.68] | 6      | 1     | 6    | 0.125 |
+
+simulator $0.0167
+next: `compare runs/main.jsonl --by-tests`, `bias runs/main.jsonl`; every conversation is in the file (`turns`, `messages`)
+exit 0
+26 dialogues, $0.2195 spent

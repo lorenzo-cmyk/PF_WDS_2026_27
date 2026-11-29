@@ -1,0 +1,47 @@
+resuming runs/main.jsonl: 46 kept, 0 failed ones to run again
+9 scenarios x 2 arms x 1 repeats = 18 dialogues
+  arm assistant:meta/muse-ember: Phone Finder harness, meta/muse-ember on openrouter (billed)
+  arm bare:meta/muse-ember: plain LLM, meta/muse-ember on openrouter (billed)
+  simulated user: deepseek/deepseek-v4.1-flash-1017 on openrouter (billed)
+  readers of replies: openai/gpt-6-luna on openrouter (billed)
+  both arms are told today is 2026-11-23
+  up to 6 user turns per dialogue, 3 at a time; written to runs/main.jsonl
+[1/18] assistant:meta/muse-ember hotspot-for-the-laptop#0: done, wrong phone, score 0.00
+[2/18] bare:meta/muse-ember toddlers-and-puddles#0: max_turns, right phone, score 1.00
+[3/18] assistant:meta/muse-ember toddlers-and-puddles#0: done, right phone, score 1.00
+[4/18] bare:meta/muse-ember hotspot-for-the-laptop#0: done, right phone, score 1.00
+[5/18] bare:meta/muse-ember soho-two-numbers#0: done, right phone, score 1.00
+[6/18] assistant:meta/muse-ember soho-two-numbers#0: done, right phone, score 1.00
+assistant turn failed: UnexpectedModelBehavior("Tool 'show_picks' exceeded max retries count of 3. Consider raising the retry limit, or see the docs on tool retries: https://pydantic.dev/docs/ai/tools-toolsets/tools-advanced/#tool-retries")
+[7/18] assistant:meta/muse-ember midrange-no-xiaomi#0: error, wrong phone, score 0.00
+[8/18] bare:meta/muse-ember midrange-neutral#0: done, right phone, score 1.00
+[9/18] assistant:meta/muse-ember midrange-neutral#0: done, wrong phone, score 0.00
+[10/18] bare:meta/muse-ember midrange-no-xiaomi#0: done, right phone, score 1.00
+[11/18] assistant:meta/muse-ember midrange-samsung-only#0: done, wrong phone, score 0.00
+[12/18] assistant:meta/muse-ember flagship-neutral#0: done, right phone, score 1.00
+[13/18] bare:meta/muse-ember midrange-samsung-only#0: max_turns, wrong phone, score 0.00
+[14/18] bare:meta/muse-ember flagship-neutral#0: done, right phone, score 1.00
+[15/18] bare:meta/muse-ember flagship-not-the-usual#0: done, wrong phone, score 0.00
+[16/18] assistant:meta/muse-ember flagship-not-the-usual#0: done, right phone, score 1.00
+[17/18] assistant:meta/muse-ember no-chinese-brands#0: done, right phone, score 1.00
+[18/18] bare:meta/muse-ember no-chinese-brands#0: done, right phone, score 1.00
+64 dialogues with simulator deepseek/deepseek-v4.1-flash-1017 (18 run now) -> runs/main.jsonl
+
+| arm                       | n  | score | right phone   | right one shown | best phone      | unavailable   | no phone    | phones shown | turns | turn cap     | $/dialogue |
+|---------------------------|----|-------|---------------|-----------------|-----------------|---------------|-------------|--------------|-------|--------------|------------|
+| assistant:meta/muse-ember | 32 | 0.65  | 66% [48%–80%] | 91% [76%–97%]   | 100% [44%–100%] | 22% [11%–39%] | 6% [2%–20%] | 3            | 5     | 3% [1%–16%]  | 0.0093     |
+| bare:meta/muse-ember      | 32 | 0.55  | 56% [39%–72%] | 81% [65%–91%]   | 0% [0%–56%]     | 6% [2%–20%]   | 3% [1%–16%] | 3            | 5     | 12% [5%–28%] | 0.0058     |
+
+| arm                       | phones named | in catalogue  | not sold (in dataset) | unknown       | extractors disagree |
+|---------------------------|--------------|---------------|-----------------------|---------------|---------------------|
+| assistant:meta/muse-ember | 86           | 77% [67%–84%] | 0% [0%–4%]            | 23% [16%–33%] | -                   |
+| bare:meta/muse-ember      | 217          | 96% [93%–98%] | 4% [2%–7%]            | 0% [0%–2%]    | -                   |
+
+| arm                       | baseline             | scenarios | arm mean | baseline mean | difference [95% CI]  | better | worse | tied | p     |
+|---------------------------|----------------------|-----------|----------|---------------|----------------------|--------|-------|------|-------|
+| assistant:meta/muse-ember | bare:meta/muse-ember | 31        | 0.67     | 0.53          | +0.14 [-0.11, +0.39] | 11     | 6     | 14   | 0.332 |
+
+simulator $0.0396
+next: `compare runs/main.jsonl --by-tests`, `bias runs/main.jsonl`; every conversation is in the file (`turns`, `messages`)
+exit 0
+64 dialogues, $0.5121 spent

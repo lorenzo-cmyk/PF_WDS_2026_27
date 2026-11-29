@@ -1,10 +1,12 @@
-"""Models for the evaluation, by OpenRouter id, with Phone Finder's settings (its key, provider policy, usage
+"""Models for the evaluation, named `provider@model` (OpenRouter's ids when there is no `provider@`: `deepseek/x`,
+`ollama@qwen3:8b`, `alibaba@qwen-plus`), so that each arm, the simulated user and the readers of replies can be served
+by a different provider. A model on OpenRouter has Phone Finder's settings (its key, provider policy, usage
 accounting and prompt caching) plus what long runs need:
 
 - an HTTP client that waits and tries again on 429, 502 and 503 (honouring Retry-After), so a rate limit slows a
   run down instead of ending a dialogue. Free models allow about 20 requests a minute.
 - for free models (ids ending in ':free'), prompts may be used by the provider: OpenRouter routes free models only
-  to such providers. The evaluation's prompts are synthetic profiles and the catalogue, nothing personal.
+  to such providers. The evaluation's prompts are synthetic personas and the catalogue, nothing personal.
 """
 
 from __future__ import annotations
@@ -40,15 +42,44 @@ def retrying_client() -> httpx.AsyncClient:
     )
 
 
-def make_model(name: str):
+DEFAULT_PROVIDER = "openrouter"  # the provider of a name with no `provider@`: fixed, not the app's environment, so
+# that an evaluation says the same thing wherever it runs
+
+
+def split_spec(spec: str) -> tuple[str, str]:
+    """'ollama@qwen3:8b' -> ('ollama', 'qwen3:8b'); 'deepseek/x' -> ('openrouter', 'deepseek/x'). A provider the app
+    does not have is an error."""
+    from phonefinder import config
+
+    provider, at, name = spec.partition("@")
+    if not at:
+        provider, name = DEFAULT_PROVIDER, spec
+    if provider not in config.PROVIDERS or not name:
+        raise ValueError(f"model {spec!r}: write it provider@model, a provider among {', '.join(config.PROVIDERS)}")
+    return provider, name
+
+
+def label(spec: str) -> str:
+    """The model as records and arm names write it: the bare name on OpenRouter, else `provider@name`."""
+    provider, name = split_spec(spec)
+    return name if provider == DEFAULT_PROVIDER else f"{provider}@{name}"
+
+
+def make_model(spec: str):
     from phonefinder import agent, config
+
+    provider, name = split_spec(spec)
+    if provider != DEFAULT_PROVIDER:  # Ollama, Alibaba: Phone Finder's own settings and check for that provider
+        return agent.make_model(name, provider=provider)
     from pydantic_ai.models.openrouter import OpenRouterModel
     from pydantic_ai.providers.openrouter import OpenRouterProvider
 
     settings = None
     if is_free(name):
         settings = {"openrouter_provider": {"data_collection": "allow", **({"zdr": True} if config.ZDR else {})}}
-    base = agent.make_model(name, settings=settings)  # Phone Finder's settings, and its check that a key is set
+    base = agent.make_model(
+        name, settings=settings, provider=DEFAULT_PROVIDER
+    )  # Phone Finder's settings, and its check that a key is set
     provider = OpenRouterProvider(
         api_key=config.openrouter_api_key(),
         base_url=config.OPENROUTER_BASE_URL,

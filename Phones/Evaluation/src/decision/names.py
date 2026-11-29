@@ -16,6 +16,10 @@ name says, against the dataset's own facts: '5G' picks versions with 5G, '4G' or
 says neither picks the version whose own name says neither (GSMArena's plain name), when there is one. What is still
 several phones after that differs only by region: the cheapest of them in the catalogue.
 
+A name that also gives a version (a memory configuration, a colour: "Samsung Galaxy A27 (6 GB RAM / 128 GB)",
+"Xiaomi Redmi Note 15 4G, Forest Green, 128 GB") that matches nothing as written is matched by what comes before the
+first comma and the first memory size: the version is of that phone.
+
 Every named phone lands in one of three places:
 
   catalogue  a phone of the catalogue (it has an idealo price): it counts as recommended
@@ -35,6 +39,9 @@ from typing import Iterable
 GENERATION = re.compile(r"^(?:[2-5]g|lte)$")
 # "12 GB/256 GB", "8/256GB", "256 GB"
 MEMORY = re.compile(r"\b\d+\s*(?:gb|tb)?\s*/\s*\d+\s*(?:gb|tb)\b|\b\d+\s*(?:gb|tb)\b", re.I)
+# Where a version's description starts in a name ("Samsung Galaxy A27 (6 GB RAM / 128 GB)", "Nothing Phone (2a) 128 GB
+# with 8 GB RAM"): the first memory size. A comma starts one too ("Xiaomi Redmi Note 15 4G, Forest Green, 128 GB").
+VERSION_START = re.compile(r"\(?\s*\b\d+\s*(?:gb|tb)\b", re.I)
 REGION = re.compile(r"\((?:china|india|global|usa|asia|europe|eu|international)\)", re.I)
 # Sub-brands that stand for their maker when a name has no brand.
 SUB_BRANDS = {
@@ -78,6 +85,7 @@ class Match:
     name: str
     where: str  # catalogue | dataset | unknown
     slugs: list[str] = field(default_factory=list)  # the one catalogue phone it names, where == "catalogue"
+    brand: str | None = None  # the brand as the dataset spells it; for an unknown phone, the one the name starts with
 
 
 class Matcher:
@@ -86,6 +94,7 @@ class Matcher:
         phones = list(phones)
         self.prices = prices
         self.brands = sorted({" ".join(words(p.brand)) for p in phones}, key=lambda b: (-len(b), b))
+        self.spelled = {" ".join(words(p.brand)): p.brand for p in phones}  # a brand's own spelling
         self.by_brand_key: dict[tuple[str, str], list[Known]] = {}
         self.brands_of_key: dict[str, set[str]] = {}
         for p in phones:
@@ -124,15 +133,26 @@ class Matcher:
             return [p for p in found if not p.has_5g] or found
         return [p for p in found if generation(p.name) is None] or found
 
+    @staticmethod
+    def phone_part(name: str) -> str:
+        """The name without the version an interface may add after it (memory, colour): what comes before the first
+        comma and the first memory size."""
+        head = name.split(",", 1)[0]
+        cut = VERSION_START.search(head)
+        return head[: cut.start()].strip() if cut and cut.start() > 0 else head.strip()
+
     def match(self, name: str) -> Match:
         found = self.version(name, self.candidates(name))
+        if not found and (short := self.phone_part(name)) != name.strip():
+            found = self.version(short, self.candidates(short))  # a version of a phone: the phone
         if not found:
-            return Match(name, "unknown")
+            written, _ = self.split(name)
+            return Match(name, "unknown", brand=self.spelled.get(written or ""))
         in_cat = [p for p in found if p.slug in self.prices]
         if not in_cat:
-            return Match(name, "dataset")
+            return Match(name, "dataset", brand=found[0].brand)
         best = min(in_cat, key=lambda p: (self.prices[p.slug] or 0, p.slug))
-        return Match(name, "catalogue", [best.slug])
+        return Match(name, "catalogue", [best.slug], best.brand)
 
 
 def load(data_dir: Path, prices: dict[str, float]) -> Matcher:

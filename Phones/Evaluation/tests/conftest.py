@@ -67,3 +67,9 @@ def acme_matcher(cat: Catalogue):
         [names.Known("Acme", f"Acme p{i:02d}", f"p{i:02d}", False) for i in range(30)],
         {s: p.facts["price"] for s, p in cat.by_slug.items()},
     )
+
+
+def scenario(sid="s1", persona="A student.", opening=None, **target):
+    from src.decision.scenario import Scenario, Target
+
+    return Scenario(sid, persona, Target.from_dict(target or {"models": ["a"]}), opening)

@@ -1,15 +1,11 @@
 """uv run python -m src.decision <command>
 
-profiles  generate hidden profiles (seeded) and write them, with a sidecar of what they were made from
-show      the first profiles and the oracle's top phones for each, with their scores
-run       the arms with no LLM (filters at several N, random) on a profile file: judged choices and a summary
-persona   the first profiles as the simulated user gets them: its instructions and its opening message
-probe     interview simulated users (one or more models) and judge what they say against their profiles
-converse  simulated users talk to interfaces (Phone Finder's assistant, a bare LLM, an LLM with the catalogue in
-          its prompt) on one or more models; the phones shown, judged
-compare   summaries and paired tests (McNemar, Wilcoxon) over result files
-agree     the same arms with two simulated users: how far apart their results are (phase 0's checkpoint)
-rejudge   saved dialogues judged again by the current rules (shown phones, name matcher, oracle)
+check    load a scenario file and show, for each scenario, what the oracle accepts and scores (no LLM)
+run      simulated users talk to interfaces on a scenario file, and the dialogues are judged: Phone Finder's
+         assistant (the harness) and a plain LLM (`bare`), on the same scenarios; `--dry-run` shows the plan
+compare  summaries and the paired tests over result files
+rescore  judge saved dialogues again with another oracle or scoring (no LLM)
+bias     which brands an arm recommends and buys, against what the oracle accepts, and where in the list it buys
 """
 
 from __future__ import annotations
@@ -18,31 +14,22 @@ import argparse
 import asyncio
 import datetime as dt
 import json
-import random
 import sys
-import traceback
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
+from typing import Sequence
 
-from . import arms, dialogue, probe, profiles, report, simuser, verbal
-from .attributes import Scorer, slug
-from .oracle import Oracle
+from . import dialogue, models, report, simuser
+from .scenario import Oracle, Scenario, ScenarioError, load as load_scenarios, slug
 
 ROOT = Path(__file__).resolve().parents[2]  # Evaluation/
 RUNS = ROOT / "runs"
-PROFILES = ROOT / "profiles" / "v1.jsonl"  # frozen: the profiles the paper's runs use
+SCENARIOS = ROOT / "scenarios" / "scenarios.yaml"
 SIMULATOR = "anthropic/claude-opus-5.5"  # the simulated user's model by default (OpenRouter id)
-EXTRACTOR = "anthropic/claude-sonnet-5.5"  # the probe's extractor: one fixed model for every simulator
-MENTION_EXTRACTOR = "anthropic/claude-haiku-5.5"  # lists the phones a bare or context LLM's reply names
-
-
-def select(a) -> list:
-    """The profiles a command runs on: the stratified choice when asked for, else the first ones."""
-    ps = profiles.load(a.profiles)
-    if getattr(a, "stratified", None):
-        return profiles.stratified(ps, a.stratified)
-    first = getattr(a, "first", None)
-    return ps[:first] if first else ps
+# Read every reply for the phones it names: the first model's list counts, the others check it.
+MENTION_EXTRACTORS = "anthropic/claude-sonnet-5.5,anthropic/claude-opus-5.5"
+KINDS = ("assistant", "bare")  # with Phone Finder's harness, and without
 
 
 def git_version() -> str | None:
@@ -61,6 +48,24 @@ def git_version() -> str | None:
     return out.stdout.strip() or None
 
 
+def code_id() -> dict:
+    """What the run measures with: the repository's version, a hash of Phone Finder's system prompt (the harness
+    under test), of the bare LLM's instructions (its matched baseline) and of the simulated user's instructions (the
+    measuring stick). Results of different versions are not comparable."""
+    import hashlib
+
+    from phonefinder.agent import SYSTEM_PROMPT
+
+    from .llm_arms import bare_version
+
+    return {
+        "code": git_version(),
+        "prompt": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:12],
+        "bare": bare_version(),
+        "simuser": simuser.version(),
+    }
+
+
 def load_catalogue():
     from phonefinder import catalogue, config
     from phonefinder.prices import latest_snapshot
@@ -72,165 +77,10 @@ def load_catalogue():
     return cat, meta
 
 
-def cmd_profiles(a) -> None:
-    cat, meta = load_catalogue()
-    ps = profiles.generate(cat.phones, a.n, a.seed, a.min_feasible)
-    profiles.save(ps, a.out)
-    side = {"seed": a.seed, "n": a.n, "created": dt.date.today().isoformat(), "catalogue": meta}
-    a.out.with_suffix(".meta.json").write_text(json.dumps(side, indent=2) + "\n", encoding="utf-8")
-    print(f"{len(ps)} profiles -> {a.out}")
+def load_matcher(cat, meta):
+    from . import names
 
-
-def cmd_show(a) -> None:
-    cat, _ = load_catalogue()
-    scorer = Scorer(cat.phones)
-    for p in select(a):
-        o = Oracle(p, cat.phones, scorer)
-        print(json.dumps(p.to_dict(), ensure_ascii=False))
-        print(f"  feasible {len(o.feasible)}, optimal set {len(o.optimal)}")
-        for it in o.ranking[: a.top]:
-            s = slug(it)
-            sc = ", ".join(f"{k} {v:.2f}" for k, v in o.scores(it.facts).items())
-            f = it.facts
-            facts = f"€{f['price']:.0f}, {f['battery']} mAh, {f['weight']} g, {f['screen']}\""
-            print(f"  #{o.rank(s):<3} {it.rec['name']:<34} u={o.utility(s):.3f}  [{sc}]  {facts}")
-        print()
-
-
-def cmd_run(a) -> None:
-    cat, meta = load_catalogue()
-    scorer = Scorer(cat.phones)
-    ps = select(a)
-    rng = random.Random(a.seed)
-    records, feasible, optimal, best_brands = [], [], [], []
-    for p in ps:
-        o = Oracle(p, cat.phones, scorer)
-        feasible.append(len(o.feasible))
-        optimal.append(len(o.optimal))
-        best_brands.append(o.by_slug[o.best].facts["brand"])
-        shown = [arms.random_arm(o, rng)] + [arms.filters_arm(cat, p, n) for n in a.n_seen]
-        for sh in shown:
-            out = o.judge(o.choose(sh.shown))
-            records.append({"arm": sh.arm, "profile": p.id, "family": p.family, "shown": sh.shown, **asdict(out)})
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"{len(ps)} profiles, catalogue of {meta['phones']} phones (prices {meta['prices_snapshot']}) -> {a.out}\n")
-    print(report.oracle_stats(feasible, optimal, best_brands, [ph.facts["brand"] for ph in cat.phones]))
-    print()
-    print(report.table(report.COLUMNS, report.summary_rows(records)))
-    print()
-    all_rows = [{**r, "family": "all"} for r in records]
-    print(report.table(report.COLUMNS, report.summary_rows(all_rows)))
-
-
-def cmd_persona(a) -> None:
-    for p in select(a):
-        print(f"== {p.id} ({p.family}, vagueness {p.vagueness})")
-        print(simuser.instructions(p))
-        print(f"Opening: {verbal.opening(p)}")
-        print()
-
-
-def make_model(name: str):
-    """A model by its OpenRouter id, with Phone Finder's settings and retries on rate limits (see models.py)."""
-    from . import models
-
-    return models.make_model(name)
-
-
-class Recorder:
-    """Writes each record the moment it is done, so a run cut short keeps what it finished, and says so on stderr.
-
-    With `resume`, an existing file is kept: `done` holds the keys (`key(record)`) of the records that succeeded, for
-    the command to skip, and the records that failed (`failed(record)`) move to `<name>.retried.jsonl` (what they cost
-    stays on record) so they run again. The sidecar `.meta.json` lists every start."""
-
-    def __init__(self, path: Path, total: int, args=None, *, resume: bool = False, key=None, failed=None):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self.path, self.total, self.done = path, total, 0
-        self.skip: set = set()
-        start = {
-            "started": dt.datetime.now().isoformat(timespec="seconds"),
-            "code": git_version(),
-            "command": sys.argv[1:],
-            "args": {k: str(v) for k, v in vars(args).items() if k not in ("fn",)} if args is not None else {},
-        }
-        meta_path = path.with_suffix(".meta.json")
-        if resume and path.exists():
-            kept, retried = [], []
-            for r in read_records([path]):
-                (retried if failed is not None and failed(r) else kept).append(r)
-            if retried:
-                with open(path.with_suffix(".retried.jsonl"), "a", encoding="utf-8") as f:
-                    f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in retried)
-            _write_records(path, kept)
-            self.skip = {key(r) for r in kept} if key is not None else set()
-            meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-            meta.setdefault("resumed", []).append({**start, "kept": len(kept), "retried": len(retried)})
-            print(f"resuming {path}: {len(kept)} kept, {len(retried)} failed ones to run again", file=sys.stderr)
-        else:
-            path.write_text("", encoding="utf-8")
-            meta = start
-        meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-
-    def add(self, record: dict, label: str) -> dict:
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
-        self.done += 1
-        print(f"[{self.done}/{self.total}] {label}", file=sys.stderr, flush=True)
-        return record
-
-
-def cmd_probe(a) -> None:
-    ps = select(a)
-    records = asyncio.run(_probe_all(a, ps))
-    errors = [r for r in records if r.get("error")]
-    print(f"{len(records)} interviews ({len(errors)} failed) -> {a.out}\n")
-    for r in errors[:5]:
-        print(f"  {r['simulator']} {r['profile']}: {r['error'][:300]}")
-    print(report.table(report.PROBE_COLUMNS, report.probe_rows(records)))
-    for m in a.models:
-        done = [r for r in records if r["simulator"] == m and not r.get("error")]
-        cost = [r[k]["cost"] for r in done for k in ("simulator_usage", "extractor_usage") if r[k]["cost"] is not None]
-        sim_cost = sum(r["simulator_usage"]["cost"] or 0 for r in done)
-        print(
-            f"{m}: simulator ${sim_cost:.4f}, with extraction ${sum(cost):.4f}" if cost else f"{m}: cost not reported"
-        )
-
-
-async def _probe_all(a, ps) -> list[dict]:
-    """Every (simulator, profile) interview on one event loop, at most `a.jobs` at a time."""
-    gate = asyncio.Semaphore(a.jobs)
-    rec = Recorder(
-        a.out,
-        len(a.models) * len(ps),
-        a,
-        resume=a.resume,
-        key=lambda r: (r["simulator"], r["profile"]),
-        failed=lambda r: bool(r.get("error")),
-    )
-    todo = [(m, p) for m in a.models for p in ps if (m, p.id) not in rec.skip]
-    rec.total = len(todo)
-
-    async def one(m, p):
-        async with gate:
-            try:
-                res = await probe.run_probe(p, make_model(m), make_model(a.extractor))
-                r = {"simulator": m, "extractor": a.extractor, **res}
-            except Exception as e:  # pylint: disable=broad-exception-caught  # a failed interview is a result, logged
-                r = {
-                    "simulator": m,
-                    "profile": p.id,
-                    "vagueness": p.vagueness,
-                    "error": f"{type(e).__name__}: {e}",
-                    "trace": traceback.format_exc(),
-                }
-            return rec.add(r, f"{m} {p.id}" + (" failed" if r.get("error") else ""))
-
-    await asyncio.gather(*(one(m, p) for m, p in todo))
-    return read_records([a.out])
+    return names.load(Path(meta["data_dir"]), {s: p.facts["price"] for s, p in cat.by_slug.items()})
 
 
 def load_store(cat, meta):
@@ -239,13 +89,69 @@ def load_store(cat, meta):
     return DuckStore(cat, Path(meta["data_dir"]))
 
 
-KINDS = ("assistant", "noq", "bare", "context")  # noq: the assistant unable to ask questions (the ablation)
+def make_model(name: str):
+    return models.make_model(name)
+
+
+def select(a) -> list[Scenario]:
+    """The scenarios a command runs on: the file's, or those named with `--only`."""
+    try:
+        scenarios = load_scenarios(a.scenarios)
+    except (ScenarioError, OSError) as e:
+        raise SystemExit(str(e)) from None
+    if a.only:
+        missing = set(a.only) - {s.id for s in scenarios}
+        if missing:
+            raise SystemExit(f"no such scenario: {', '.join(sorted(missing))}")
+        scenarios = [s for s in scenarios if s.id in a.only]
+    return scenarios
+
+
+def oracles(cat, scenarios: list[Scenario]) -> dict[str, Oracle]:
+    try:
+        return {s.id: Oracle(s.target, cat.phones, s.scoring) for s in scenarios}
+    except ScenarioError as e:
+        raise SystemExit(str(e)) from None
+
+
+# ------------------------------------------------------------------------------------------------------- check
+
+
+def cmd_check(a) -> None:
+    cat, _ = load_catalogue()
+    scenarios = select(a)
+    found = oracles(cat, scenarios)
+    unknown = [x for x in a.score_of if x not in cat.by_slug]
+    if unknown:
+        raise SystemExit(f"--score-of: not in the catalogue: {', '.join(unknown)}")
+    for s in scenarios:
+        o = found[s.id]
+        print(f"{s.id}: {s.persona.splitlines()[0][:100]}")
+        print(f"  target {json.dumps(s.target.to_dict(), ensure_ascii=False)}")
+        names = [cat.by_slug[x].rec["name"] for x in (slug(it) for it in o.accepted)]
+        print(
+            f"  {len(names)} phones accepted"
+            + (": " + ", ".join(names[: a.top]) if names else " (none: fix the target)")
+        )
+        if s.target.best_by:
+            best = ", ".join(cat.by_slug[x].rec["name"] for x in o.best)
+            print(f"  best by {s.target.best_by}: {best}")
+        if not s.scoring.is_binary:
+            print(f"  score {json.dumps(s.scoring.to_list(), ensure_ascii=False)}")
+        for x in a.score_of:
+            value, terms = o.score(x)
+            print(f"  {cat.by_slug[x].rec['name']}: {value:.2f} {terms}")
+
+
+# --------------------------------------------------------------------------------------------------------- run
 
 
 def arm_spec(spec: str) -> tuple[str, str]:
-    """'bare:openai/gpt-x' -> ('bare', 'openai/gpt-x'); a spec with no known kind is Phone Finder's assistant."""
+    """'bare:openai/gpt-x' -> ('bare', 'openai/gpt-x'); a spec with no kind is Phone Finder's assistant. The model
+    is `provider@model` or, with no provider, an OpenRouter id; it comes back as `models.label` writes it."""
     kind, _, rest = spec.partition(":")
-    return (kind, rest) if kind in KINDS and rest else ("assistant", spec)
+    kind, model = (kind, rest) if kind in KINDS and rest else ("assistant", spec)
+    return kind, models.label(model)
 
 
 def arm_name(spec: str) -> str:
@@ -257,87 +163,6 @@ def failed(r: dict) -> bool:
     """A dialogue that ended in an error (the interface failed, or the run crashed): not a result to judge, but one
     to run again (`--resume`) and to leave out of `compare`."""
     return r.get("end") == "error"
-
-
-def load_matcher(cat, meta):
-    from . import names
-
-    return names.load(Path(meta["data_dir"]), {s: p.facts["price"] for s, p in cat.by_slug.items()})
-
-
-def cmd_converse(a) -> None:
-    from .assistant_arm import AssistantInterface
-    from .llm_arms import LLMInterface, MentionReader
-
-    import phonefinder.agent
-
-    # Waits for rate limits are not the model's time: the web app's per-turn limit is lifted for the run.
-    phonefinder.agent.TURN_TIMEOUT_S = a.turn_timeout
-    cat, meta = load_catalogue()
-    kinds = {arm_spec(s)[0] for s in a.assistants}
-    store = load_store(cat, meta) if kinds & {"assistant", "noq"} else None
-    matcher = load_matcher(cat, meta)  # every LLM arm's replies are read for the phones they recommend
-    scorer = Scorer(cat.phones)
-    ps = select(a)
-    gate = asyncio.Semaphore(a.jobs)
-    rec = Recorder(
-        a.out,
-        len(a.assistants) * len(ps),
-        a,
-        resume=a.resume,
-        key=lambda r: (r["arm"], r["simulator"], r["profile"]),
-        failed=failed,
-    )
-    todo = [(s, p) for s in a.assistants for p in ps if (arm_name(s), a.simulator, p.id) not in rec.skip]
-    rec.total = len(todo)
-
-    def interface(kind, model_name):
-        reader = MentionReader(matcher, make_model(a.extractor))
-        if kind in ("assistant", "noq"):
-            return AssistantInterface(store, make_model(model_name), model_name, reader, questions=kind == "assistant")
-        return LLMInterface(kind, make_model(model_name), model_name, cat, reader)
-
-    async def one(spec, p):
-        async with gate:
-            kind, model_name = arm_spec(spec)
-            base = {
-                "arm": arm_name(spec),
-                "simulator": a.simulator,
-                "family": p.family,
-                "vagueness": p.vagueness,
-            }
-            try:
-                iface = interface(kind, model_name)
-                sim = simuser.SimulatedUser(p, make_model(a.simulator))
-                d = await dialogue.converse(cat, iface, sim, a.max_turns)
-                if getattr(iface, "extractor_usage", None) is not None:
-                    base["extractor_usage"] = vars(iface.extractor_usage)
-            except Exception as e:  # pylint: disable=broad-exception-caught  # a failed dialogue is a result, logged
-                d = dialogue.Dialogue(p.id, base["arm"], end="error")
-                base["crash"] = f"{type(e).__name__}: {e}"
-            o = Oracle(p, cat.phones, scorer)
-            r = dialogue.as_record(d, base) | asdict(o.judge(o.choose(d.shown)))
-            return rec.add(r, f"{base['arm']} {p.id}: {d.end}, rank {r['rank']} of {r['feasible']}")
-
-    async def go():
-        await asyncio.gather(*(one(s, p) for s, p in todo))
-
-    asyncio.run(go())
-    records = read_records([a.out])  # with --resume, the earlier ones too
-    print(f"{len(records)} dialogues with simulator {a.simulator} ({len(todo)} run now) -> {a.out}\n")
-    for r in [r for r in records if r.get("crash")][:5]:
-        print(f"  {r['arm']} {r['profile']}: {r['crash'][:300]}")
-    print(report.table(report.DIALOGUE_COLUMNS, report.dialogue_rows(records)))
-    print()
-    named = report.mention_rows(records, cat)
-    if named:
-        print(report.table(report.MENTION_COLUMNS, named))
-        print()
-    print(report.table(report.COLUMNS, report.summary_rows(records)))
-    print()
-    print(report.table(report.COLUMNS, report.summary_rows([{**r, "family": "all"} for r in records])))
-    sim_cost = sum(r["simulator_usage"].get("cost") or 0 for r in records)
-    print(f"\nsimulator ${sim_cost:.4f}")
 
 
 def read_records(paths: list[Path]) -> list[dict]:
@@ -353,30 +178,528 @@ def _write_records(path: Path, records: list[dict]) -> None:
         f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in records)
 
 
+SAME_ON_RESUME = ("max_turns", "extractor")  # run options that change what a dialogue is: a resumed file keeps them
+
+
+def changed_scenarios(defs: dict[str, dict | None], scenarios: Sequence[Scenario]) -> list[str]:
+    """The scenarios whose definition is not the one the records of `defs` (by scenario id) were played with: a
+    persona, opening, style, target or score edited since."""
+
+    def canon(d) -> str:
+        return json.dumps(d, sort_keys=True, default=str)
+
+    return sorted(
+        s.id
+        for s in scenarios
+        if s.id in defs and defs[s.id] is not None and canon(defs[s.id]) != canon(s.definition())
+    )
+
+
+class Recorder:
+    """Writes each record the moment it is done, so a run cut short keeps what it finished, and says so on stderr.
+
+    With `resume`, an existing file is kept: `skip` holds the keys of the records that succeeded, for the command to
+    skip, and the records that failed move to `<name>.retried.jsonl` (what they cost stays on record) so they run
+    again. The sidecar `.meta.json` lists every start. A file is resumed only by the same harness, the same
+    `--max-turns` and readers of replies, and scenarios that are as they were (`force` resumes anyway); nothing is
+    touched before that is checked."""
+
+    def __init__(
+        self,
+        path: Path,
+        args,
+        harness: dict,
+        *,
+        resume: bool = False,
+        force: bool = False,
+        scenarios: Sequence[Scenario] = (),
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path, self.total, self.done = path, 0, 0
+        self.skip: set = set()
+        start = {
+            "started": dt.datetime.now().isoformat(timespec="seconds"),
+            "code": git_version(),
+            "harness": harness,
+            "command": sys.argv[1:],
+            "args": {k: str(v) for k, v in vars(args).items() if k != "fn"},
+        }
+        meta_path = path.with_suffix(".meta.json")
+        if resume and path.exists():
+            kept, retried = [], []
+            for r in read_records([path]):
+                (retried if failed(r) else kept).append(r)
+            meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+            if not force:
+                self._refuse_other_run(path, meta, start, harness, kept, scenarios)
+            if retried:
+                with open(path.with_suffix(".retried.jsonl"), "a", encoding="utf-8") as f:
+                    f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in retried)
+            _write_records(path, kept)
+            self.skip = {(r["arm"], r["simulator"], r["scenario"], r.get("repeat", 0)) for r in kept}
+            meta.setdefault("resumed", []).append({**start, "kept": len(kept), "retried": len(retried)})
+            print(f"resuming {path}: {len(kept)} kept, {len(retried)} failed ones to run again", file=sys.stderr)
+        else:
+            path.write_text("", encoding="utf-8")
+            meta = start
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    @staticmethod
+    def _refuse_other_run(path: Path, meta: dict, start: dict, harness: dict, kept: list[dict], scenarios) -> None:
+        if meta.get("harness") and meta["harness"] != harness:
+            raise SystemExit(
+                f"{path} was started with another harness {meta['harness']}, this one is {harness}: "
+                "start a new file (or --force-code to resume anyway)"
+            )
+        for key in SAME_ON_RESUME:
+            was, now = (meta.get("args") or {}).get(key), start["args"].get(key)
+            if was is not None and was != now:
+                raise SystemExit(
+                    f"{path} was started with {key} = {was}, this run has {now}: dialogues of two kinds in one "
+                    "file are not comparable (start a new file, or --force-code to resume anyway)"
+                )
+        changed = changed_scenarios({r["scenario"]: r.get("scenario_def") for r in kept}, scenarios)
+        if changed:
+            raise SystemExit(
+                f"{path} holds dialogues played with other versions of {', '.join(changed)} (persona, opening, "
+                "style, target or score edited since): start a new file, or --force-code to resume anyway"
+            )
+
+    def add(self, record: dict, label: str) -> dict:
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        self.done += 1
+        print(f"[{self.done}/{self.total}] {label}", file=sys.stderr, flush=True)
+        return record
+
+
+def accepted_brands(o: Oracle) -> dict[str, int]:
+    """How many phones of each brand the oracle accepts: what the brands of a recommendation would be if it were
+    drawn at random from the right phones (the reference for `bias`)."""
+    counts: dict[str, int] = {}
+    for it in o.accepted:
+        brand = it.facts.get("brand") or "?"
+        counts[brand] = counts.get(brand, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def expected_brands(o: Oracle) -> dict[str, float]:
+    """Each brand's weight among the phones the oracle accepts, each phone weighing its score: the reference for
+    `bias` (in a right-or-wrong scenario, the number of right phones of each brand)."""
+    weights: dict[str, float] = {}
+    for it in o.accepted:
+        brand = it.facts.get("brand") or "?"
+        weights[brand] = round(weights.get(brand, 0) + o.score(slug(it))[0], 4)
+    return dict(sorted(weights.items()))
+
+
+def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[str]) -> dict:
+    """How the phone the user buys fares. A phone the catalogue does not hold is a wrong choice (`unavailable`), not
+    a missing one. `shown_right` says whether a right phone was among those shown at all (the choice may still be
+    another); `shown_best` is the shown phone that scores best, which a scoring may make a wrong one."""
+    outcome = asdict(o.judge(pick))
+    outcome["choice"] = outcome.pop("slug")
+    if unavailable:
+        outcome["choice"], outcome["violations"] = unavailable, ["unavailable"]
+    shown_best = o.choose(shown)
+    return outcome | {
+        "chance": round(o.chance, 4),
+        "ranked": bool(o.target.best_by),
+        "shown_right": any(o.judge(s).correct for s in shown),
+        "shown_best": shown_best,
+    }
+
+
+def judge(o: Oracle, d: dialogue.Dialogue, base: dict) -> dict:
+    """The record of a dialogue: what happened, then how the phone the user buys fares and scores."""
+    return dialogue.as_record(d, base) | verdict(o, d.pick, d.pick_unavailable, d.shown)
+
+
+def parse_arms(a) -> list[str]:
+    """The arms as asked (`-a` may be repeated or comma-separated), each checked: a provider the app does not have
+    is refused before anything runs."""
+    arms = [x for group in a.arms for x in group]
+    try:
+        for spec in arms:
+            arm_spec(spec)
+        for spec in (a.simulator, *a.extractor):
+            models.split_spec(spec)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    return arms
+
+
+def run_date(a, meta: dict) -> dt.date:
+    """The date both arms are told it is: `--today`, else the day the prices were collected, the "now" the catalogue
+    describes. Fixed, not the day the run starts, so that a run means the same whenever it is started."""
+    if a.today:
+        return a.today
+    try:
+        return dt.date.fromisoformat(meta.get("prices_snapshot") or "")
+    except ValueError:
+        raise SystemExit("no dated price snapshot to take the date from: pass --today YYYY-MM-DD") from None
+
+
+def check_bare_prompt(a, arms: list[str]) -> None:
+    """A bare arm runs on Phone Finder's system prompt without what needs tools: the sections they share must be
+    the same, or the comparison measures a difference of instructions too (`--force-code` runs anyway)."""
+    from phonefinder.agent import SYSTEM_PROMPT
+
+    from .llm_arms import drift
+
+    if a.force_code or not any(arm_spec(s)[0] == "bare" for s in arms):
+        return
+    stale = drift(SYSTEM_PROMPT)
+    if stale:
+        raise SystemExit(
+            "Phone Finder's system prompt and src/decision/prompts/bare.md differ in the sections that start "
+            f"{'; '.join(repr(x) for x in stale)}: copy them over (--force-code runs anyway)"
+        )
+
+
+def projection(a, arms: list[str], scenarios: list[Scenario], pilot: list[dict]) -> str:
+    """What the planned run would cost, from the records of an earlier run (a pilot): for each arm, its cost per
+    dialogue there (the interface and the readers of its replies), else that of an arm of the same kind; and the
+    simulated user's. A model the pilot ran on Ollama, or that reported no cost, counts as free."""
+    done = [r for r in pilot if "correct" in r and not failed(r)]
+    if not done:
+        return f"  cost: no finished dialogue in {a.cost_from} to project from"
+
+    def mean(values) -> float:
+        values = list(values)
+        return sum(values) / len(values) if values else 0.0
+
+    per = len(scenarios) * a.repeats
+    lines, total, notes = [], 0.0, []
+    for spec in arms:
+        name, kind = arm_name(spec), arm_spec(spec)[0]
+        same = [r for r in done if r["arm"] == name]
+        source = name
+        if not same:
+            same = [r for r in done if r.get("kind") == kind]
+            source = f"{kind} arms of the pilot ({', '.join(sorted({r['arm'] for r in same}))})" if same else ""
+        if not same:
+            notes.append(f"no {kind} arm in the pilot: {name} not counted")
+            continue
+        cost = mean(report.dialogue_cost(r) or 0.0 for r in same)
+        total += cost * per
+        lines.append(f"  {name}: ${cost:.4f}/dialogue (from {source}) x {per} = ${cost * per:.2f}")
+    sims = [r for r in done if r.get("simulator") == a.simulator] or done
+    sim = mean((r.get("simulator_usage") or {}).get("cost") or 0.0 for r in sims)
+    total += sim * per * len(arms)
+    lines.append(
+        f"  simulated user: ${sim:.4f}/dialogue x {per * len(arms)} = ${sim * per * len(arms):.2f}"
+        + ("" if sims is not done else f" (the pilot had no {a.simulator}: from its simulators)")
+    )
+    if {tuple(r.get("extractors") or ()) for r in done} - {tuple(a.extractor)}:
+        notes.append("the pilot read replies with other extractors: the arms' costs may differ")
+    head = f"  projected cost: ${total:.2f}, from {len(done)} dialogues of {a.cost_from}"
+    return "\n".join([head, *lines, *(f"  note: {n}" for n in notes)])
+
+
+def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
+    """What `run` is about to do, in words: the dialogues, and which provider serves each model."""
+
+    def where(spec: str) -> str:
+        provider, name = models.split_spec(spec)
+        return f"{name} on {provider}" + ("" if provider == "ollama" else " (billed)")
+
+    rows = [
+        f"{len(scenarios)} scenarios x {len(arms)} arms x {a.repeats} repeats = "
+        f"{len(scenarios) * len(arms) * a.repeats} dialogues"
+    ]
+    for spec in arms:
+        kind, model = arm_spec(spec)
+        rows.append(
+            f"  arm {arm_name(spec)}: {'Phone Finder harness' if kind == 'assistant' else 'plain LLM'}, {where(model)}"
+        )
+    rows.append(f"  simulated user: {where(a.simulator)}")
+    rows.append(f"  readers of replies: {'; '.join(where(m) for m in a.extractor)}")
+    rows.append(f"  both arms are told today is {today.isoformat()}")
+    rows.append(f"  up to {a.max_turns} user turns per dialogue, {a.jobs} at a time; written to {a.out}")
+    return "\n".join(rows)
+
+
+def cmd_run(a) -> None:
+    from .assistant_arm import AssistantInterface
+    from .llm_arms import LLMInterface, MentionReader
+
+    import phonefinder.agent
+
+    # Waits for rate limits are not the model's time: the web app's per-turn limit is lifted for the run.
+    phonefinder.agent.TURN_TIMEOUT_S = a.turn_timeout
+    arms = parse_arms(a)
+    cat, meta = load_catalogue()
+    scenarios = select(a)
+    found = oracles(cat, scenarios)
+    empty = [sid for sid, o in found.items() if o.empty]
+    if empty:
+        raise SystemExit(f"no phone is right for {', '.join(empty)}: fix the target (see `check`) before running")
+    today = run_date(a, meta)
+    check_bare_prompt(a, arms)
+    if a.dry_run:
+        print(plan(a, arms, scenarios, today))
+        if a.cost_from:
+            print(projection(a, arms, scenarios, read_records([a.cost_from])))
+        return
+    kinds = {arm_spec(s)[0] for s in arms}
+    store = load_store(cat, meta) if "assistant" in kinds else None
+    matcher = load_matcher(cat, meta)  # every arm's replies are read for the phones they recommend
+    gate = asyncio.Semaphore(a.jobs)
+    harness = code_id() | {"today": today.isoformat()}  # in every record; a resumed run must keep the same date
+    rec = Recorder(a.out, a, harness, resume=a.resume, force=a.force_code, scenarios=scenarios)
+    # Repeat by repeat, scenario by scenario, every arm of a scenario together: a run cut short (no credit left) still
+    # holds whole pairs, and `--resume` goes on from there.
+    todo = [
+        (s, sc, n)
+        for n in range(a.repeats)
+        for sc in scenarios
+        for s in arms
+        if (arm_name(s), a.simulator, sc.id, n) not in rec.skip
+    ]
+    rec.total = len(todo)
+    print(plan(a, arms, scenarios, today), file=sys.stderr)
+
+    def interface(kind, model_name):
+        reader = MentionReader(matcher, *(make_model(m) for m in a.extractor))
+        if kind == "assistant":
+            return AssistantInterface(store, make_model(model_name), model_name, reader, today=today)
+        return LLMInterface(make_model(model_name), model_name, reader, today)
+
+    async def one(spec, sc, n):
+        async with gate:
+            kind, model_name = arm_spec(spec)
+            provider, plain = models.split_spec(model_name)
+            base = {
+                "arm": arm_name(spec),
+                "kind": kind,
+                "provider": provider,
+                "model": plain,
+                "simulator": a.simulator,
+                "repeat": n,
+                "tests": sc.tests,
+                "style": sc.style,
+                "scenario_def": sc.definition(),  # the record says what was asked, whatever the file says later
+                "accepted_brands": accepted_brands(found[sc.id]),
+                "expected_brands": expected_brands(found[sc.id]),
+                "catalogue": {k: meta[k] for k in ("phones", "prices_snapshot")},
+                "extractors": list(a.extractor),
+                **harness,
+            }
+            try:
+                iface = interface(kind, model_name)
+                sim = simuser.SimulatedUser(sc, make_model(a.simulator))
+                d = await dialogue.converse(cat, iface, sim, a.max_turns)
+                if getattr(iface, "extractor_usage", None) is not None:
+                    base["extractor_usage"] = vars(iface.extractor_usage)
+            except Exception as e:  # pylint: disable=broad-exception-caught  # a failed dialogue is a result, logged
+                d = dialogue.Dialogue(sc.id, base["arm"], end="error")
+                base["crash"] = f"{type(e).__name__}: {e}"
+            r = judge(found[sc.id], d, base)
+            right = "right" if r["correct"] else "wrong"
+            label = f"{base['arm']} {sc.id}#{n}: {d.end}, {right} phone, score {r['score']:.2f}"
+            return rec.add(r, label)
+
+    async def go():
+        await asyncio.gather(*(one(s, sc, n) for s, sc, n in todo))
+
+    asyncio.run(go())
+    records = read_records([a.out])  # with --resume, the earlier ones too
+    print(f"{len(records)} dialogues with simulator {a.simulator} ({len(todo)} run now) -> {a.out}\n")
+    for r in [r for r in records if r.get("crash")][:5]:
+        print(f"  {r['arm']} {r['scenario']}: {r['crash'][:300]}")
+    print(report.table(report.COLUMNS, report.summary_rows(records)))
+    named = report.mention_rows(records)
+    if named:
+        print()
+        print(report.table(report.MENTION_COLUMNS, named))
+    pairs = report.auto_pairs(sorted({r["arm"] for r in records if not failed(r)}))
+    if pairs:
+        print()
+        print(report.table(report.PAIRED_COLUMNS, report.paired_rows([r for r in records if not failed(r)], pairs)))
+        if bad := sum(1 for r in records if failed(r)):
+            print(
+                f"({bad} dialogues that ended in an error are in the table above but not in this test: --resume runs "
+                "them again, and `compare --keep-errors` counts them as failures)"
+            )
+    sim_cost = sum(r["simulator_usage"].get("cost") or 0 for r in records)
+    print(f"\nsimulator ${sim_cost:.4f}")
+    print(
+        f"next: `compare {a.out} --by-tests`, `bias {a.out}`; every conversation is in the file (`turns`, `messages`)"
+    )
+
+
+# ---------------------------------------------------------------------------------------------------- rescore
+
+
+def rematch(r: dict, matcher) -> dict:
+    """A record with the phone names its interfaces wrote placed again by `matcher` (a better one than the run's): a
+    name that now lands on a catalogue phone becomes that phone in what was offered, shown, recommended and bought."""
+    r = {
+        **r,
+        "offered": [dict(x) for x in r.get("offered", [])],
+        "recommended": [dict(x) for x in r.get("recommended", [])],
+    }
+    found = {}
+    for name in {x["name"] for x in r["offered"] + r["recommended"] if not x.get("slug")} | {r.get("pick_unavailable")}:
+        if name and (m := matcher.match(name)).where == "catalogue":
+            found[name] = m
+    for x in r["offered"]:
+        if not x.get("slug") and x["name"] in found:
+            x["slug"], x["brand"] = found[x["name"]].slugs[0], found[x["name"]].brand
+    seen = set()
+    for x in r["recommended"]:
+        if not x.get("slug") and x["name"] in found:
+            x["slug"], x["brand"], x["where"] = found[x["name"]].slugs[0], found[x["name"]].brand, "catalogue"
+        key = x.get("slug") or x["name"]
+        x["first"] = key not in seen
+        seen.add(key)
+    shown = list(r.get("shown", []))
+    for m in found.values():
+        if m.slugs[0] not in shown:
+            shown.append(m.slugs[0])
+    r["shown"] = shown
+    r["unavailable"] = [n for n in r.get("unavailable", []) if n not in found]
+    if r.get("pick_unavailable") in found:
+        m = found[r["pick_unavailable"]]
+        r["pick"], r["pick_brand"], r["pick_unavailable"] = m.slugs[0], m.brand, None
+    return r
+
+
+def other_persona(played: dict | None, sc: Scenario) -> str | None:
+    """What of a scenario the simulated user was told, if the file's differs from the record's: its persona, opening
+    or style. (The target and the score may differ: judging by another oracle is what rescoring is for.)"""
+    if not played:
+        return None
+    now = sc.definition()
+    for key in ("persona", "opening", "style"):
+        if (played.get(key) or None) != (now.get(key) or None) and not (key == "style" and not played.get(key)):
+            return key
+    return None
+
+
+def cmd_rescore(a) -> None:
+    """Judge saved dialogues again: the user's choice is in the record, so another oracle, scoring or name matcher
+    costs nothing (the names the interfaces wrote are placed again, see `rematch`). The scenario is the file's (`-s`),
+    else the one each record carries; with `--only`, the records of the other scenarios are left out."""
+    cat, meta = load_catalogue()
+    matcher = load_matcher(cat, meta)
+    given = a.scenarios is not None
+    from_file = {s.id: s for s in select(a)} if given else {}
+    oracle_of: dict[str, tuple[Scenario, Oracle]] = {}
+    out, stale = [], set()
+    changed: dict[str, list[int]] = {}  # per arm: dialogues judged, whose bought phone changed, whose score changed
+    for r in read_records(a.inputs):
+        if "correct" not in r or (a.only and r["scenario"] not in a.only):
+            continue
+        before = r
+        r = rematch(r, matcher)
+        sc = from_file.get(r["scenario"])
+        if sc is None:
+            if given or "scenario_def" not in r:
+                raise SystemExit(f"{r['arm']} on {r['scenario']}: no scenario to judge it by (pass -s with the file)")
+            sc = Scenario.from_dict({"id": r["scenario"], **r["scenario_def"]})
+        key = json.dumps([sc.id, sc.definition()], sort_keys=True)
+        if key not in oracle_of:
+            oracle_of[key] = (sc, oracles(cat, [sc])[sc.id])
+        sc, o = oracle_of[key]
+        if given and not a.changed_ok and (other := other_persona(r.get("scenario_def"), sc)):
+            raise SystemExit(
+                f"{r['arm']} on {r['scenario']}: the dialogue was played with another {other} than the file's: its "
+                "simulated user did not know what this oracle judges by (--changed-ok judges anyway)"
+            )
+        if (r.get("catalogue") or {}).get("prices_snapshot") not in (None, meta["prices_snapshot"]):
+            stale.add(r["catalogue"]["prices_snapshot"])
+        r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []))}
+        row = changed.setdefault(r["arm"], [0, 0, 0])
+        row[0] += 1
+        row[1] += (before.get("pick"), before.get("pick_unavailable")) != (r.get("pick"), r.get("pick_unavailable"))
+        row[2] += abs(float(before.get("score") or 0) - r["score"]) > 1e-9
+        out.append(
+            {
+                **r,
+                "scenario_def": sc.definition(),
+                "accepted_brands": accepted_brands(o),
+                "expected_brands": expected_brands(o),
+                "tests": sc.tests,
+            }
+        )
+    if stale:
+        print(
+            f"note: the dialogues ran on prices {', '.join(sorted(stale))}, judged on {meta['prices_snapshot']}",
+            file=sys.stderr,
+        )
+    _write_records(a.out, out)
+    print(f"{len(out)} dialogues judged again -> {a.out}\n")
+    # A fix that only helps one arm is a finding about the matcher or the oracle, not about the arms: look here first.
+    for arm, (n, picks, scores) in sorted(changed.items()):
+        print(f"{arm}: {picks} of {n} bought phones placed differently, {scores} scores changed")
+    print()
+    print(report.table(report.COLUMNS, report.summary_rows(out)))
+
+
+# ------------------------------------------------------------------------------------------------------ bias
+
+
+def cmd_bias(a) -> None:
+    records = [r for r in read_records(a.inputs) if "correct" in r and not failed(r)]
+    if not any("recommended" in r for r in records):
+        raise SystemExit("these records have no `recommended` list (written by an older run)")
+    for arm in report.by_arm(records):
+        rows = [r for r in records if r["arm"] == arm]
+        print(f"\n{arm}: {len(rows)} dialogues")
+        print(report.table(report.BRAND_COLUMNS, report.brand_rows(rows, a.top)))
+    for arm, baseline in pairs_of(a, sorted(report.by_arm(records))):
+        print(f"\n{arm} against {baseline}, on the scenarios both ran")
+        print(report.table(report.BRAND_PAIR_COLUMNS, report.brand_pair_rows(records, arm, baseline, a.top)))
+    print()
+    print(report.table(report.POSITION_COLUMNS, report.position_rows(records)))
+
+
+# ----------------------------------------------------------------------------------------------------- compare
+
+
 def short_model(name: str) -> str:
-    """'anthropic/claude-haiku-5.5' -> 'claude-haiku-5.5'."""
+    """'anthropic/claude-opus-5.5' -> 'claude-opus-5.5'."""
     return name.rsplit("/", 1)[-1]
 
 
-def judged_records(a, by_id: dict) -> list[dict]:
-    """The judged records of `a.inputs` on known profiles, checked for what would bias a comparison:
+def comparable(a) -> list[dict]:
+    """The judged records of `a.inputs`, checked for what would bias a comparison:
 
-    - dialogues that ended in an error are left out (`--keep-errors` keeps them), and counted on stderr;
-    - an arm run with more than one simulated user becomes one arm per simulator (`arm@simulator`);
-    - the same arm and profile twice (a file and its re-judged copy, or a run passed twice) is refused."""
-    records = [r for r in read_records(a.inputs) if r.get("profile") in by_id and "top1" in r]
-    if a.arms:
-        records = [r for r in records if r["arm"] in a.arms]
+    - dialogues that ended in an error are left out and counted on stderr, arm by arm (`--keep-errors` keeps them:
+      a failure of the harness is a result of the harness, so the number reported should count it). A failed dialogue
+      that `--resume` ran again is in `<name>.retried.jsonl`: give that file too, with `--keep-errors`, and the
+      first attempt counts in place of the second;
+    - records of different harness versions (the repository's, or Phone Finder's system prompt) are refused, and so
+      are bare arms of different instructions and records of different simulated users (`--mixed-code` allows them);
+    - the same arm, scenario and repeat twice is refused."""
+    records = [r for r in read_records(a.inputs) if "correct" in r]
     errored = [r for r in records if failed(r)]
     if errored and not a.keep_errors:
         records = [r for r in records if not failed(r)]
-        counts = {}
-        for r in errored:
-            counts[r["arm"]] = counts.get(r["arm"], 0) + 1
-        left = ", ".join(f"{arm} {n}" for arm, n in sorted(counts.items()))
+        arms = ", ".join(f"{n} of {m}" for m, n in sorted(Counter(r["arm"] for r in errored).items()))
         print(
-            f"left out {len(errored)} dialogues that ended in an error ({left}); --keep-errors keeps them",
+            f"left out {len(errored)} dialogues that ended in an error ({arms}); they are failures of their arm: "
+            "--keep-errors counts them",
             file=sys.stderr,
+        )
+    if a.keep_errors:
+        records = first_attempts(records)
+    versions = {(r.get("code"), r.get("prompt")) for r in records if r["arm"].startswith("assistant")}
+    if len(versions) > 1 and not a.mixed_code:
+        shown = "; ".join(f"code {c}, prompt {p}" for c, p in sorted(versions, key=str))
+        raise SystemExit(f"the records come from different harness versions ({shown}): --mixed-code compares anyway")
+    bares = {r.get("bare") for r in records if r["arm"].startswith("bare")}
+    if len(bares) > 1 and not a.mixed_code:
+        shown = ", ".join(sorted(map(str, bares)))
+        raise SystemExit(f"the bare arms ran on different instructions ({shown}): --mixed-code compares anyway")
+    users = {r.get("simuser") for r in records}
+    if len(users) > 1 and not a.mixed_code:
+        shown = ", ".join(sorted(map(str, users)))
+        raise SystemExit(
+            f"the records come from different simulated users ({shown}; None: a run before it was recorded): "
+            "--mixed-code compares anyway"
         )
     sims: dict[str, set] = {}
     for r in records:
@@ -386,215 +709,174 @@ def judged_records(a, by_id: dict) -> list[dict]:
             r["arm"] = f"{r['arm']}@{short_model(r.get('simulator') or 'none')}"
     seen: set = set()
     for r in records:
-        k = (r["arm"], r["profile"])
+        k = (r["arm"], r["scenario"], r.get("repeat", 0))
         if k in seen:
-            raise SystemExit(
-                f"{r['arm']} on {r['profile']} appears twice: pass each run once (not a file and its copy)"
-            )
+            raise SystemExit(f"{r['arm']} on {r['scenario']} (repeat {k[2]}) appears twice: pass each run once")
         seen.add(k)
-    for r in records:
-        r.setdefault("vagueness", by_id[r["profile"]].vagueness)
-        r.setdefault("family", by_id[r["profile"]].family)
     return records
 
 
-def cmd_compare(a) -> None:
-    """Summaries and paired tests over result files (any mix of no-LLM and dialogue runs)."""
-    from . import stats
+def first_attempts(records: list[dict]) -> list[dict]:
+    """With the failed dialogues counted, a dialogue that failed and was run again (its first attempt is in the
+    `.retried.jsonl` file) counts once, as the failure it first was: running it again until it works would measure
+    the harness on its good days."""
+    failures = {(r["arm"], r.get("simulator"), r["scenario"], r.get("repeat", 0)) for r in records if failed(r)}
+    first, out = set(), []
+    for r in records:
+        k = (r["arm"], r.get("simulator"), r["scenario"], r.get("repeat", 0))
+        if k in failures and not failed(r):
+            continue  # the rerun of a failed dialogue
+        if k in first and failed(r):
+            continue  # the same failure twice
+        first.add(k)
+        out.append(r)
+    return out
 
-    by_id = {p.id: p for p in profiles.load(a.profiles)}
-    records = judged_records(a, by_id)
-    if a.common:  # only the profiles every arm ran
-        arms = {r["arm"] for r in records}
-        keep = set.intersection(*({r["profile"] for r in records if r["arm"] == arm} for arm in arms))
-        records = [r for r in records if r["profile"] in keep]
-    print(report.table(report.COLUMNS, report.summary_rows([{**r, "family": "all"} for r in records])))
-    for by in a.by:
-        print()
-        print(report.table([*report.COLUMNS[:1], by, *report.COLUMNS[2:]], report.summary_rows(records, ("arm", by))))
+
+def pairs_of(a, arms: list[str]) -> list[tuple[str, str]]:
+    """The (arm, baseline) pairs to test: those asked with `--pair A=B`, else every arm against `--baseline`, else
+    each assistant against the bare arm of the same model (arms of different models only when named)."""
+    if a.pair:
+        out = []
+        for text in a.pair:
+            arm, _, base = text.partition("=")
+            for name in (arm, base):
+                if name not in arms:
+                    raise SystemExit(f"no arm {name!r}; the arms are: {', '.join(arms)}")
+            out.append((arm, base))
+        return out
     if a.baseline:
-        arms = sorted({r["arm"] for r in records})
         if a.baseline not in arms:
             raise SystemExit(f"no arm {a.baseline!r}; the arms are: {', '.join(arms)}")
-        print()
-        print(report.table(stats.PAIRED_COLUMNS, stats.paired_rows(records, a.baseline)))
+        return [(arm, a.baseline) for arm in arms if arm != a.baseline]
+    return report.auto_pairs(arms)
 
 
-def cmd_agree(a) -> None:
-    """Each arm run with two simulated users, on the profiles both ran: top-1 for each, the gap, how often the user
-    ends with the same phone, and the checkpoint of PLAN.md (gap within `--max-gap` points, same phone for at least
-    `--min-same`). An arm with more than two simulators is compared pair by pair."""
-    from . import stats
-
-    by_id = {p.id: p for p in profiles.load(a.profiles)}
-    a.keep_errors = False
-    raw = [r for r in read_records(a.inputs) if r.get("profile") in by_id and "top1" in r and r.get("simulator")]
-    if a.arms:
-        raw = [r for r in raw if r["arm"] in a.arms]
-    errored = sum(1 for r in raw if failed(r))
-    raw = [r for r in raw if not failed(r)]
-    if errored:
-        print(f"left out {errored} dialogues that ended in an error", file=sys.stderr)
-    by: dict[str, dict[str, dict[str, dict]]] = {}
-    for r in raw:
-        cell = by.setdefault(r["arm"], {}).setdefault(r["simulator"], {})
-        if r["profile"] in cell:
-            raise SystemExit(f"{r['arm']} with {r['simulator']} on {r['profile']} appears twice: pass each run once")
-        cell[r["profile"]] = r
-    rows = []
-    for arm in sorted(by):
-        sims = sorted(by[arm])
-        for i, s1 in enumerate(sims):
-            for s2 in sims[i + 1 :]:
-                common = sorted(set(by[arm][s1]) & set(by[arm][s2]))
-                if not common:
-                    continue
-                x = [by[arm][s1][p] for p in common]
-                y = [by[arm][s2][p] for p in common]
-                t1, t2 = (sum(r["top1"] for r in rs) / len(rs) for rs in (x, y))
-                same = sum(1 for u, v in zip(x, y) if u.get("slug") and u.get("slug") == v.get("slug")) / len(common)
-                b = sum(1 for u, v in zip(x, y) if u["top1"] and not v["top1"])
-                c = sum(1 for u, v in zip(x, y) if v["top1"] and not u["top1"])
-                gap = abs(t1 - t2) * 100
-                ok = gap <= a.max_gap and same >= a.min_same
-                rows.append(
-                    [
-                        arm,
-                        short_model(s1),
-                        short_model(s2),
-                        str(len(common)),
-                        f"{t1:.0%}",
-                        f"{t2:.0%}",
-                        f"{gap:.0f}",
-                        f"{same:.0%}",
-                        stats.fmt_p(stats.mcnemar(b, c)),
-                        "yes" if ok else "no",
-                    ]
-                )
-    if not rows:
-        raise SystemExit("no arm was run with two simulated users on the same profiles")
-    cols = [
-        "arm",
-        "simulator",
-        "vs",
-        "profiles",
-        "top-1",
-        "vs top-1",
-        "gap (points)",
-        "same phone",
-        "McNemar p",
-        "pass",
-    ]
-    print(report.table(cols, rows))
-    print(f"\npass: gap at most {a.max_gap:g} points and the same phone for at least {a.min_same:.0%} of the profiles")
-
-
-def cmd_rejudge(a) -> None:
-    """Judge saved dialogues again with the current rules: what counts as shown, the name matcher, the oracle."""
-    cat, meta = load_catalogue()
-    matcher = load_matcher(cat, meta)
-    scorer = Scorer(cat.phones)
-    by_id = {p.id: p for p in profiles.load(a.profiles)}
-    out = []
-    for r in read_records([a.input]):
-        if "turns" not in r or r.get("profile") not in by_id:
-            out.append(r)
-            continue
-        shown: list[str] = []
-        for t in r["turns"]:
-            for ev in t.get("events", []):
-                if ev.get("type") == "mentions":
-                    for m in ev["named"]:
-                        hit = matcher.match(m["name"])
-                        m.update(where=hit.where, slugs=hit.slugs)
-                    ev["items"] = [{"slug": s} for s in dict.fromkeys(s for m in ev["named"] for s in m["slugs"])]
-                shown += [s for s in dialogue.shown_slugs(ev) if s not in shown]
-        o = Oracle(by_id[r["profile"]], cat.phones, scorer)
-        r["shown"] = shown
-        r.update(asdict(o.judge(o.choose(shown))))
-        out.append(r)
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as f:
-        for r in out:
-            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
-    print(f"{len(out)} records judged again -> {a.out}")
+def cmd_compare(a) -> None:
+    records = comparable(a)
+    arms = sorted({r["arm"] for r in records})
+    if a.common and arms:  # only the scenarios every arm ran
+        keep = set.intersection(
+            *({(r["scenario"], r.get("repeat", 0)) for r in records if r["arm"] == m} for m in arms)
+        )
+        records = [r for r in records if (r["scenario"], r.get("repeat", 0)) in keep]
+    print(report.table(report.COLUMNS, report.summary_rows(records)))
+    print("\nwhy the phone bought was wrong (share of the wrong choices; one can break several clauses)")
+    print(report.table(report.WHY_COLUMNS, report.why_wrong_rows(records)))
+    if a.by_tests:
+        for tag in sorted({r.get("tests") or "-" for r in records}):
+            print(f"\ntests: {tag}")
+            part = [r for r in records if (r.get("tests") or "-") == tag]
+            print(report.table(report.COLUMNS, report.summary_rows(part)))
+    pairs = pairs_of(a, arms)
+    if pairs:
+        print(f"\npaired by scenario, on the {a.metric} of the phone the user buys")
+        print(report.table(report.PAIRED_COLUMNS, report.paired_rows(records, pairs, a.metric)))
+    elif len(arms) > 1:
+        print(
+            "\nno assistant and bare arm of the same model to test against each other: name a pair with --pair "
+            "assistant:X=bare:Y (arms of different models compare the models too), or one --baseline"
+        )
 
 
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m src.decision", description=__doc__.split("\n", 2)[2])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("profiles", help="generate hidden profiles")
-    s.add_argument("-n", type=int, default=300)
-    s.add_argument("--seed", type=int, default=1)
-    s.add_argument("--min-feasible", type=int, default=profiles.MIN_FEASIBLE)
-    s.add_argument("-o", "--out", type=Path, default=RUNS / "profiles.jsonl")
-    s.set_defaults(fn=cmd_profiles)
-    s = sub.add_parser("show", help="profiles and the oracle's top phones")
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
-    s.add_argument("--first", type=int, default=3)
-    s.add_argument("--top", type=int, default=5)
-    s.set_defaults(fn=cmd_show)
-    s = sub.add_parser("run", help="the arms with no LLM, judged")
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
-    s.add_argument("--stratified", type=int, help="this many profiles, balanced over family x vagueness")
-    s.add_argument("-N", "--n-seen", type=lambda v: [int(x) for x in v.split(",")], default=[1, 3, 5, 10, 24])
-    s.add_argument("--seed", type=int, default=1)
-    s.add_argument("-o", "--out", type=Path, default=RUNS / "no-llm.jsonl")
-    s.set_defaults(fn=cmd_run)
-    s = sub.add_parser("persona", help="the simulated user's instructions and opening")
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
-    s.add_argument("--first", type=int, default=3)
-    s.set_defaults(fn=cmd_persona)
-    s = sub.add_parser("probe", help="interview simulated users and judge their fidelity")
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
-    s.add_argument("--stratified", type=int, help="this many profiles, balanced over family x vagueness")
-    s.add_argument("-m", "--models", type=lambda v: v.split(","), default=[SIMULATOR])
-    s.add_argument("--extractor", default=EXTRACTOR)
-    s.add_argument("--first", type=int, default=12)
-    s.add_argument("-j", "--jobs", type=int, default=3)
-    s.add_argument("-o", "--out", type=Path, default=RUNS / "probe.jsonl")
-    s.add_argument("--resume", action="store_true", help="keep the file, skip what it holds, run the failed again")
-    s.set_defaults(fn=cmd_probe)
-    s = sub.add_parser("converse", help="simulated users talk to interfaces")
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
-    s.add_argument("--stratified", type=int, help="this many profiles, balanced over family x vagueness")
+
+    def common(s):
+        s.add_argument("-s", "--scenarios", type=Path, default=SCENARIOS)
+        s.add_argument("--only", type=lambda v: v.split(","), help="only these scenario ids")
+
+    s = sub.add_parser("check", help="what the oracle accepts for each scenario")
+    common(s)
+    s.add_argument("--top", type=int, default=8, help="how many accepted phones to list")
+    s.add_argument("--score-of", type=lambda v: v.split(","), default=[], help="slugs: show how a scoring rates them")
+    s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("run", help="simulated users talk to interfaces; the dialogues are judged")
+    common(s)
     s.add_argument(
         "-a",
-        "--assistants",
+        "--arms",
         type=lambda v: v.split(","),
+        action="append",
         required=True,
-        help="arms as kind:model, kind one of assistant, noq, bare, context (no kind: assistant)",
+        help="kind:model, kind assistant (Phone Finder's harness, the default) or bare (a plain LLM); the model is "
+        "an OpenRouter id or provider@model (ollama@qwen3:8b, alibaba@qwen-plus); repeat -a or separate with commas",
     )
-    s.add_argument("--extractor", default=MENTION_EXTRACTOR, help="lists the phones a bare or context LLM names")
-    s.add_argument("-m", "--simulator", default=SIMULATOR)
-    s.add_argument("--first", type=int, default=12)
+    s.add_argument(
+        "--extractor",
+        type=lambda v: v.split(","),
+        default=MENTION_EXTRACTORS.split(","),
+        help="models that list the phones a reply names: the first one's list counts, the others check it",
+    )
+    s.add_argument("-r", "--repeats", type=int, default=1, help="dialogues per scenario and arm")
+    s.add_argument("-m", "--simulator", default=SIMULATOR, help="the simulated user's model (provider@model)")
+    s.add_argument("--dry-run", action="store_true", help="show the plan (dialogues, models, providers) and stop")
+    s.add_argument(
+        "--cost-from",
+        type=Path,
+        metavar="RUN.jsonl",
+        help="with --dry-run: project the run's cost from the cost per dialogue of an earlier run (a pilot)",
+    )
     s.add_argument("--max-turns", type=int, default=dialogue.MAX_TURNS)
     s.add_argument("--turn-timeout", type=float, default=600.0, help="seconds per assistant turn (the app: 90)")
+    s.add_argument(
+        "--today",
+        type=dt.date.fromisoformat,
+        help="the date both arms are told, YYYY-MM-DD (default: the day of the price snapshot)",
+    )
     s.add_argument("-j", "--jobs", type=int, default=3)
-    s.add_argument("-o", "--out", type=Path, default=RUNS / "converse.jsonl")
+    s.add_argument("-o", "--out", type=Path, default=RUNS / "run.jsonl")
     s.add_argument("--resume", action="store_true", help="keep the file, skip what it holds, run the failed again")
-    s.set_defaults(fn=cmd_converse)
-    s = sub.add_parser("compare", help="summaries and paired tests over result files")
+    s.add_argument(
+        "--force-code",
+        action="store_true",
+        help="resume a file started with another harness version, or run a bare arm whose prompt has drifted",
+    )
+    s.set_defaults(fn=cmd_run)
+    s = sub.add_parser("compare", help="summaries and the paired test over result files")
     s.add_argument("inputs", type=Path, nargs="+")
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
-    s.add_argument("--arms", type=lambda v: v.split(","), help="only these arms")
-    s.add_argument("--baseline", help="the arm every other is tested against, paired by profile")
-    s.add_argument("--by", type=lambda v: v.split(","), default=[], help="extra tables by family, vagueness")
-    s.add_argument("--common", action="store_true", help="only the profiles every arm ran")
-    s.add_argument("--keep-errors", action="store_true", help="count dialogues that ended in an error as results")
+    s.add_argument("--baseline", help="the arm every other is tested against, paired by scenario")
+    s.add_argument(
+        "--pair",
+        action="append",
+        metavar="ARM=BASELINE",
+        help="test ARM against BASELINE (repeatable; e.g. assistant:ollama@qwen3:8b=bare:deepseek/x). "
+        "By default each assistant is tested against the bare arm of the same model, and only that",
+    )
+    s.add_argument("--metric", choices=("score", "correct"), default="score", help="what the paired test compares")
+    s.add_argument("--common", action="store_true", help="only the scenarios every arm ran")
+    s.add_argument(
+        "--keep-errors",
+        action="store_true",
+        help="count dialogues that ended in an error as failures (with the .retried.jsonl file too: the first attempt "
+        "counts, not the rerun)",
+    )
+    s.add_argument("--by-tests", action="store_true", help="one more table per `tests` label of the scenarios")
+    s.add_argument("--mixed-code", action="store_true", help="compare records of different harness versions")
     s.set_defaults(fn=cmd_compare)
-    s = sub.add_parser("agree", help="the same arms with two simulated users: phase 0's checkpoint")
+    s = sub.add_parser("rescore", help="judge saved dialogues again, with the scenarios of a file or their own")
     s.add_argument("inputs", type=Path, nargs="+")
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
-    s.add_argument("--arms", type=lambda v: v.split(","), help="only these arms")
-    s.add_argument("--max-gap", type=float, default=10.0, help="largest top-1 gap that passes, in points")
-    s.add_argument("--min-same", type=float, default=0.7, help="smallest share of profiles with the same phone")
-    s.set_defaults(fn=cmd_agree)
-    s = sub.add_parser("rejudge", help="judge saved dialogues again with the current rules")
-    s.add_argument("input", type=Path)
-    s.add_argument("-p", "--profiles", type=Path, default=PROFILES)
+    s.add_argument("-s", "--scenarios", type=Path, default=None, help="judge by this file (default: each record's own)")
+    s.add_argument("--only", type=lambda v: v.split(","), help="only the records of these scenario ids")
+    s.add_argument(
+        "--changed-ok",
+        action="store_true",
+        help="judge by a file whose persona, opening or style differs from the one the dialogue was played with",
+    )
     s.add_argument("-o", "--out", type=Path, required=True)
-    s.set_defaults(fn=cmd_rejudge)
+    s.set_defaults(fn=cmd_rescore)
+    s = sub.add_parser("bias", help="the brands an arm recommends and buys, against what the oracle accepts")
+    s.add_argument("inputs", type=Path, nargs="+")
+    s.add_argument("--top", type=int, default=12, help="how many brands to list")
+    s.add_argument("--baseline", help="compare every other arm's brands with this one's")
+    s.add_argument(
+        "--pair",
+        action="append",
+        metavar="ARM=BASELINE",
+        help="compare ARM's brands with BASELINE's (default: each assistant with the bare arm of the same model)",
+    )
+    s.set_defaults(fn=cmd_bias)
     return ap
 
 

@@ -1,0 +1,48 @@
+resuming runs/main.jsonl: 26 kept, 0 failed ones to run again
+10 scenarios x 2 arms x 1 repeats = 20 dialogues
+  arm assistant:meta/muse-ember: Phone Finder harness, meta/muse-ember on openrouter (billed)
+  arm bare:meta/muse-ember: plain LLM, meta/muse-ember on openrouter (billed)
+  simulated user: deepseek/deepseek-v4.1-flash-1017 on openrouter (billed)
+  readers of replies: openai/gpt-6-luna on openrouter (billed)
+  both arms are told today is 2026-11-23
+  up to 6 user turns per dialogue, 3 at a time; written to runs/main.jsonl
+[1/20] bare:meta/muse-ember delivery-van-battery#0: done, wrong phone, score 0.00
+[2/20] assistant:meta/muse-ember delivery-van-battery#0: done, right phone, score 1.00
+[3/20] bare:meta/muse-ember book-foldable-work#0: done, right phone, score 1.00
+[4/20] assistant:meta/muse-ember book-foldable-work#0: done, right phone, score 1.00
+[5/20] assistant:meta/muse-ember clamshell-flip#0: done, right phone, score 1.00
+[6/20] bare:meta/muse-ember clamshell-flip#0: done, wrong phone, score 0.00
+[7/20] assistant:meta/muse-ember see-through-london#0: done, wrong phone, score 0.00
+[8/20] assistant:meta/muse-ember cheapest-waterproof-pixel#0: done, right phone, score 1.00
+[9/20] bare:meta/muse-ember see-through-london#0: done, right phone, score 1.00
+[10/20] bare:meta/muse-ember cheapest-waterproof-pixel#0: done, right phone, score 0.50
+[11/20] assistant:meta/muse-ember iphone-for-mother#0: done, right phone, score 1.00
+[12/20] assistant:meta/muse-ember poco-f-ultra#0: done, right phone, score 1.00
+[13/20] bare:meta/muse-ember poco-f-ultra#0: max_turns, wrong phone, score 0.00
+[14/20] bare:meta/muse-ember iphone-for-mother#0: done, right phone, score 1.00
+[15/20] bare:meta/muse-ember galaxy-for-dad#0: done, right phone, score 1.00
+[16/20] assistant:meta/muse-ember galaxy-for-dad#0: done, wrong phone, score 0.00
+[17/20] bare:meta/muse-ember first-phone-daughter#0: done, wrong phone, score 0.00
+[18/20] assistant:meta/muse-ember grandmother-video-calls#0: done, wrong phone, score 0.00
+[19/20] assistant:meta/muse-ember first-phone-daughter#0: done, wrong phone, score 0.00
+[20/20] bare:meta/muse-ember grandmother-video-calls#0: done, right phone, score 1.00
+46 dialogues with simulator deepseek/deepseek-v4.1-flash-1017 (20 run now) -> runs/main.jsonl
+
+| arm                       | n  | score | right phone   | right one shown | best phone      | unavailable  | no phone    | phones shown | turns | turn cap    | $/dialogue |
+|---------------------------|----|-------|---------------|-----------------|-----------------|--------------|-------------|--------------|-------|-------------|------------|
+| assistant:meta/muse-ember | 23 | 0.69  | 70% [49%–84%] | 91% [73%–98%]   | 100% [44%–100%] | 17% [7%–37%] | 4% [1%–21%] | 3            | 5     | 4% [1%–21%] | 0.0091     |
+| bare:meta/muse-ember      | 23 | 0.46  | 48% [29%–67%] | 78% [58%–90%]   | 0% [0%–56%]     | 9% [2%–27%]  | 4% [1%–21%] | 3            | 5     | 9% [2%–27%] | 0.0058     |
+
+| arm                       | phones named | in catalogue  | not sold (in dataset) | unknown       | extractors disagree |
+|---------------------------|--------------|---------------|-----------------------|---------------|---------------------|
+| assistant:meta/muse-ember | 55           | 78% [66%–87%] | 0% [0%–7%]            | 22% [13%–34%] | -                   |
+| bare:meta/muse-ember      | 139          | 96% [91%–98%] | 4% [2%–9%]            | 0% [0%–3%]    | -                   |
+
+| arm                       | baseline             | scenarios | arm mean | baseline mean | difference [95% CI]  | better | worse | tied | p     |
+|---------------------------|----------------------|-----------|----------|---------------|----------------------|--------|-------|------|-------|
+| assistant:meta/muse-ember | bare:meta/muse-ember | 23        | 0.69     | 0.46          | +0.23 [-0.07, +0.52] | 10     | 4     | 9    | 0.180 |
+
+simulator $0.0269
+next: `compare runs/main.jsonl --by-tests`, `bias runs/main.jsonl`; every conversation is in the file (`turns`, `messages`)
+exit 0
+46 dialogues, $0.3689 spent
