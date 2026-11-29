@@ -1,7 +1,11 @@
 """The LLM without Phone Finder's harness, as an interface for the dialogue: a chat LLM with no tools and no data,
-which answers from what it remembers. Its instructions (`prompts/bare.md`) are Phone Finder's system prompt without
-what needs the tools and the data: the same scope, ways of working and talking, and camera and chipset rules, so
-that what the comparison measures is the tools and the data, not a better prompt.
+which answers from what it remembers. Two kinds of plain LLM, both on instructions that are Phone Finder's system
+prompt without what needs the tools and the data (the same scope, ways of working and talking), so that what the
+comparison measures is the tools and the data, not a better prompt:
+
+- `bare`: nothing else (`prompts/bare.md`);
+- `bare-curated-knowledge`: also the curated knowledge of phones Phone Finder's prompt holds (its `knowledge.md`, read
+  from Phone Finder, not copied: the camera and chipset rankings, the particular features), which no tool returns.
 
 It answers in text. After every reply a fixed extractor model (`MentionReader`, the same for every arm, Phone
 Finder's assistant included) lists the phones the reply recommends or offers as options, with the price it states;
@@ -35,27 +39,57 @@ REPLY_MAX_TOKENS = phone_finder.MAX_OUTPUT_TOKENS
 EXTRACT_MAX_TOKENS = 2000
 OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
-BARE = (Path(__file__).parent / "prompts" / "bare.md").read_text(encoding="utf-8")
-# The sections of Phone Finder's system prompt that need no tools, which the bare prompt holds word for word, so the
-# two arms differ by the tools and the data, not by their instructions: (where a section starts, where it ends).
+KINDS = ("bare", "bare-curated-knowledge")
+PROMPTS = Path(__file__).parent / "prompts"
+BARE = (PROMPTS / "bare.md").read_text(encoding="utf-8")
+CURATED_INTRO = (PROMPTS / "curated_intro.md").read_text(encoding="utf-8")
+# The one line of Phone Finder's knowledge that names a tool (how to filter chipsets in SQL), and what the arm reads in
+# its place. A knowledge file that no longer has it is an error, not a prompt that quietly mentions a tool.
+KNOWLEDGE_TOOL_LINE = "When filtering in `run_sql`"
+KNOWLEDGE_NO_TOOL = "Rank phones by their chipset using these tiers:"
+# Bullets of Phone Finder's system prompt that the bare prompt holds word for word (the rest of what they share is
+# reworded for an LLM with no tools, or is Phone Finder's `knowledge.md` itself): (where it starts, where it ends).
 SHARED = (
-    ("- **Relevant sensors only:**", "### Chipsets"),
-    ("- **Raw performance", "## Particular features"),
-    ("## Particular features", None),
-    ("- When a question is ambiguous", "\n"),  # two bullets of "How to work" and "Talking to the user" that need
-    ("- Numbers with units and a space", "\n"),  # no change: one line each
+    ("- When a question is ambiguous", "\n"),
+    ("- Numbers with units and a space", "\n"),
 )
 
 
+def curated_knowledge() -> str:
+    """Phone Finder's curated knowledge of phones, as an LLM with no tools reads it."""
+    lines = phone_finder.KNOWLEDGE_PROMPT.split("\n")
+    at = [i for i, line in enumerate(lines) if line.startswith(KNOWLEDGE_TOOL_LINE)]
+    if len(at) != 1:
+        raise RuntimeError(
+            f"Phone Finder's knowledge.md has no single line starting {KNOWLEDGE_TOOL_LINE!r}: update llm_arms"
+        )
+    lines[at[0]] = KNOWLEDGE_NO_TOOL
+    return "\n".join(lines)
+
+
+def instructions(kind: str, today: dt.date) -> str:
+    """An arm's instructions: Phone Finder's system prompt without what needs its tools and data (the scope, how to work
+    and talk), the curated knowledge for `bare-curated-knowledge`, and the date the assistant is told too."""
+    text = BARE if kind == "bare" else BARE.rstrip("\n") + "\n\n" + CURATED_INTRO + curated_knowledge()
+    return text.replace("{today}", today.isoformat())
+
+
 def bare_instructions(today: dt.date) -> str:
-    """The plain LLM's instructions: Phone Finder's system prompt without what needs its tools and data (the scope,
-    how to work and talk, the camera and chipset rules), and the date the assistant is told too."""
-    return BARE.replace("{today}", today.isoformat())
+    return instructions("bare", today)
+
+
+def prompt_version(kind: str) -> str:
+    """A hash of an arm's instructions (the date left as a placeholder): records of different versions are not
+    comparable."""
+    return hashlib.sha256(instructions(kind, dt.date.min).encode()).hexdigest()[:12]
 
 
 def bare_version() -> str:
-    """A hash of the bare LLM's instructions: records of different versions are not comparable."""
-    return hashlib.sha256(BARE.encode()).hexdigest()[:12]
+    return prompt_version("bare")
+
+
+def curated_version() -> str:
+    return prompt_version("bare-curated-knowledge")
 
 
 def section(text: str, start: str, end: str | None) -> str | None:
@@ -137,13 +171,13 @@ class MentionReader:
 
 
 class LLMInterface:
-    def __init__(self, model: Model | str, model_name: str, reader: MentionReader, today: dt.date):
-        self.name = f"bare:{model_name}"
+    def __init__(self, model: Model | str, model_name: str, reader: MentionReader, today: dt.date, kind: str = "bare"):
+        self.name = f"{kind}:{model_name}"
         self.reader = reader
         # the same sampling as Phone Finder's assistant: temperature 0 unless the model takes none
         self.agent = Agent(
             model,
-            instructions=bare_instructions(today),
+            instructions=instructions(kind, today),
             model_settings=sampling_settings(model) if not isinstance(model, str) else None,
         )
         self.history: list[ModelMessage] = []  # what is sent: trimmed as the assistant's is

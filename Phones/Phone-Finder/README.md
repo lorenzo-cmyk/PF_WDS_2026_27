@@ -217,7 +217,7 @@ phonefinder/store.py       DuckDB, in memory: tables phones (flat facts, same de
 phonefinder/amazon.py      Amazon.it listings from Prices' extra (optional, never a phone's price)
 phonefinder/components.py  the UI the assistant can produce: validated builders, one chat event each
 phonefinder/turn.py        the chat request (Turn), validated: the one way in for the API and scripts
-phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md is the system prompt
+phonefinder/agent.py       Assistant, Conversation, tools; prompts/system.md and prompts/knowledge.md (in that order) are the system prompt
 phonefinder/stub.py        the scripted demo (no key): same events
 phonefinder/regression/    scenarios, checks, runner, CLI
 app/                       FastAPI routes, sessions (in memory, 2 h), request limits

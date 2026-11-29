@@ -5,7 +5,7 @@ Phone Finder's assistant against the same LLM without the harness, on the 32 sce
 
 | | |
 | --- | --- |
-| arms | `assistant:meta/muse-ember` and `bare:meta/muse-ember` (OpenRouter) |
+| arms | `assistant:meta/muse-ember` and `bare:meta/muse-ember` (OpenRouter); that `bare` arm had Phone Finder's curated knowledge in its prompt, so it is today's `bare-curated-knowledge` (the prompts are the same up to spacing) |
 | simulated user | `deepseek/deepseek-v4.1-flash-1017` |
 | reader of replies | `openai/gpt-6-luna` (one, no check) |
 | run | `-r 1 --max-turns 6`, both arms told the date 2026-11-23 (the price snapshot) |
@@ -34,6 +34,10 @@ An exploratory run, not a test of hypotheses: the hypotheses of `scenarios/READM
 and its judging was fixed after the results were seen (below). Read its numbers as a pilot at scale. One dialogue per
 scenario and arm, one reader of replies (no second model to check it), one simulated user, `--max-turns 6` (the default
 is 8: the cap cut 13% of the bare arm's dialogues and 3% of the assistant's).
+
+Its `bare` arm had Phone Finder's curated knowledge (the camera and chipset rankings, the particular features) in its
+prompt: it is today's `bare-curated-knowledge`, so the comparison is the harness over a prompt that already has the
+knowledge, not over nothing; the arm with nothing (`bare`) was not run.
 
 It also differs from the chat a person uses in two ways that the code has since fixed, so a later run is not comparable
 with it: the assistant's turns could run for 600 seconds (the web app's limit is 90) and the bare arm's had no limit but the

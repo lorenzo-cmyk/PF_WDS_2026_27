@@ -2,7 +2,9 @@
 
 check    load a scenario file and show, for each scenario, what the oracle accepts and scores (no LLM)
 run      simulated users talk to interfaces on a scenario file, and the dialogues are judged: Phone Finder's
-         assistant (the harness) and a plain LLM (`bare`), on the same scenarios; `--dry-run` shows the plan
+         assistant (the harness), a plain LLM with Phone Finder's curated knowledge of phones
+         (`bare-curated-knowledge`) and a plain LLM with nothing (`bare`), on the same scenarios; `--dry-run` shows
+         the plan
 compare  summaries and the paired tests over result files
 rescore  judge saved dialogues again with another oracle or scoring (no LLM)
 bias     which brands an arm recommends and buys, against what the oracle accepts, and where in the list it buys
@@ -29,7 +31,9 @@ SCENARIOS = ROOT / "scenarios" / "scenarios.yaml"
 SIMULATOR = "anthropic/claude-opus-5.5"  # the simulated user's model by default (OpenRouter id)
 # Read every reply for the phones it names: the first model's list counts, the others check it.
 MENTION_EXTRACTORS = "anthropic/claude-sonnet-5.5,anthropic/claude-opus-5.5"
-KINDS = ("assistant", "bare")  # with Phone Finder's harness, and without
+# Phone Finder's assistant (the harness); the same LLM with no tools or data but Phone Finder's curated knowledge of
+# phones; and the same LLM with nothing of either.
+KINDS = ("assistant", "bare-curated-knowledge", "bare")
 
 
 def git_version() -> str | None:
@@ -56,12 +60,13 @@ def code_id() -> dict:
 
     from phonefinder.agent import SYSTEM_PROMPT
 
-    from .llm_arms import bare_version
+    from .llm_arms import bare_version, curated_version
 
     return {
         "code": git_version(),
         "prompt": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:12],
         "bare": bare_version(),
+        "curated": curated_version(),
         "simuser": simuser.version(),
         "render": dialogue.RENDER_VERSION,
     }
@@ -346,7 +351,7 @@ def parse_arms(a) -> list[str]:
 
 
 def run_date(a, meta: dict) -> dt.date:
-    """The date both arms are told it is: `--today`, else the day the prices were collected, the "now" the catalogue
+    """The date every arm is told it is: `--today`, else the day the prices were collected, the "now" the catalogue
     describes. Fixed, not the day the run starts, so that a run means the same whenever it is started."""
     if a.today:
         return a.today
@@ -361,14 +366,16 @@ def check_bare_prompt(a, arms: list[str]) -> None:
     the same, or the comparison measures a difference of instructions too (`--force-code` runs anyway)."""
     from phonefinder.agent import SYSTEM_PROMPT
 
+    from . import llm_arms
     from .llm_arms import drift
 
-    if a.force_code or not any(arm_spec(s)[0] == "bare" for s in arms):
+    if a.force_code or not any(arm_spec(s)[0] in llm_arms.KINDS for s in arms):
         return
+    llm_arms.curated_knowledge()  # refuses a knowledge file the plain arms cannot read
     stale = drift(SYSTEM_PROMPT)
     if stale:
         raise SystemExit(
-            "Phone Finder's system prompt and src/decision/prompts/bare.md differ in the sections that start "
+            "Phone Finder's system prompt and src/decision/prompts/bare.md differ in the bullets that start "
             f"{'; '.join(repr(x) for x in stale)}: copy them over (--force-code runs anyway)"
         )
 
@@ -413,6 +420,13 @@ def projection(a, arms: list[str], scenarios: list[Scenario], pilot: list[dict])
     return "\n".join([head, *lines, *(f"  note: {n}" for n in notes)])
 
 
+KIND_WORDS = {
+    "assistant": "Phone Finder harness",
+    "bare-curated-knowledge": "plain LLM with Phone Finder's curated knowledge of phones",
+    "bare": "plain LLM, nothing else",
+}
+
+
 def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     """What `run` is about to do, in words: the dialogues, and which provider serves each model."""
 
@@ -426,12 +440,10 @@ def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
     ]
     for spec in arms:
         kind, model = arm_spec(spec)
-        rows.append(
-            f"  arm {arm_name(spec)}: {'Phone Finder harness' if kind == 'assistant' else 'plain LLM'}, {where(model)}"
-        )
+        rows.append(f"  arm {arm_name(spec)}: {KIND_WORDS[kind]}, {where(model)}")
     rows.append(f"  simulated user: {where(a.simulator)}")
     rows.append(f"  readers of replies: {'; '.join(where(m) for m in a.extractor)}")
-    rows.append(f"  both arms are told today is {today.isoformat()}")
+    rows.append(f"  every arm is told today is {today.isoformat()}")
     rows.append(f"  up to {a.max_turns} user turns per dialogue, {a.jobs} at a time; written to {a.out}")
     return "\n".join(rows)
 
@@ -482,7 +494,7 @@ def cmd_run(a) -> None:
         reader = MentionReader(matcher, *(make_model(m) for m in a.extractor))
         if kind == "assistant":
             return AssistantInterface(store, make_model(model_name), model_name, reader, today=today)
-        return LLMInterface(make_model(model_name), model_name, reader, today)
+        return LLMInterface(make_model(model_name), model_name, reader, today, kind)
 
     async def one(spec, sc, n):
         async with gate:
@@ -735,10 +747,11 @@ def comparable(a) -> list[dict]:
     if len(versions) > 1 and not a.mixed_code:
         shown = "; ".join(f"code {c}, prompt {p}" for c, p in sorted(versions, key=str))
         raise SystemExit(f"the records come from different harness versions ({shown}): --mixed-code compares anyway")
-    bares = {r.get("bare") for r in records if r["arm"].startswith("bare")}
-    if len(bares) > 1 and not a.mixed_code:
-        shown = ", ".join(sorted(map(str, bares)))
-        raise SystemExit(f"the bare arms ran on different instructions ({shown}): --mixed-code compares anyway")
+    for kind, key in (("bare", "bare"), ("bare-curated-knowledge", "curated")):
+        versions = {r.get(key) for r in records if r["arm"].startswith(kind + ":")}
+        if len(versions) > 1 and not a.mixed_code:
+            shown = ", ".join(sorted(map(str, versions)))
+            raise SystemExit(f"the {kind} arms ran on different instructions ({shown}): --mixed-code compares anyway")
     users = {r.get("simuser") for r in records}
     if len(users) > 1 and not a.mixed_code:
         shown = ", ".join(sorted(map(str, users)))
@@ -780,7 +793,7 @@ def first_attempts(records: list[dict]) -> list[dict]:
 
 def pairs_of(a, arms: list[str]) -> list[tuple[str, str]]:
     """The (arm, baseline) pairs to test: those asked with `--pair A=B`, else every arm against `--baseline`, else
-    each assistant against the bare arm of the same model (arms of different models only when named)."""
+    the pairs `report.auto_pairs` makes: of the same model only (arms of different models only when named)."""
     if a.pair:
         out = []
         for text in a.pair:
@@ -845,7 +858,8 @@ def parser() -> argparse.ArgumentParser:
         type=lambda v: v.split(","),
         action="append",
         required=True,
-        help="kind:model, kind assistant (Phone Finder's harness, the default) or bare (a plain LLM); the model is "
+        help="kind:model, kind assistant (Phone Finder's harness, the default), bare-curated-knowledge (a plain LLM "
+        "with the curated knowledge of Phone Finder's prompt) or bare (a plain LLM with nothing); the model is "
         "an OpenRouter id or provider@model (ollama@qwen3:8b, alibaba@qwen-plus); repeat -a or separate with commas",
     )
     s.add_argument(
@@ -874,7 +888,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--today",
         type=dt.date.fromisoformat,
-        help="the date both arms are told, YYYY-MM-DD (default: the day of the price snapshot)",
+        help="the date every arm is told, YYYY-MM-DD (default: the day of the price snapshot)",
     )
     s.add_argument("-j", "--jobs", type=int, default=3)
     s.add_argument("-o", "--out", type=Path, default=RUNS / "run.jsonl")
@@ -893,7 +907,8 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         metavar="ARM=BASELINE",
         help="test ARM against BASELINE (repeatable; e.g. assistant:ollama@qwen3:8b=bare:deepseek/x). "
-        "By default each assistant is tested against the bare arm of the same model, and only that",
+        "By default, for each model: assistant against bare, assistant against bare-curated-knowledge, and "
+        "bare-curated-knowledge against bare, and only those",
     )
     s.add_argument("--metric", choices=("score", "correct"), default="score", help="what the paired test compares")
     s.add_argument("--common", action="store_true", help="only the scenarios every arm ran")
@@ -930,7 +945,7 @@ def parser() -> argparse.ArgumentParser:
         "--pair",
         action="append",
         metavar="ARM=BASELINE",
-        help="compare ARM's brands with BASELINE's (default: each assistant with the bare arm of the same model)",
+        help="compare ARM's brands with BASELINE's (default: the same pairs `compare` tests)",
     )
     s.set_defaults(fn=cmd_bias)
     return ap

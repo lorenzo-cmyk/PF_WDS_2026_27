@@ -4,25 +4,35 @@ Part of the `gsmarena-datasheets` repository. The measurements: **does Phone Fin
 person to the right phone, compared with the same LLM without it?**
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
-simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Two kinds of
+simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Three kinds of
 arm, on any model:
 
-- `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it (tools, read-only store, components);
-- `bare:<model>`: the same kind of LLM as a chat with no tools and no data, at the same sampling as the assistant
-  (temperature 0, unless the model takes none), with the assistant's limits: the same output cap, the same history
-  (whole turns, as many as the assistant keeps) and the same time a turn may take (the web app's 90 s: a slower reply
-  is an error the user sees, and a failure of the arm).
+- `assistant:<model>`: Phone Finder's own `Assistant`, as the web app runs it: its whole system prompt, tools,
+  read-only store and components;
+- `bare-curated-knowledge:<model>`: the same LLM as a chat with no tools and no data, but with the **curated knowledge**
+  of Phone Finder's system prompt, the facts no tool returns (the camera and chipset rankings, the particular
+  features);
+- `bare:<model>`: the same LLM as a chat with no tools, no data and none of that knowledge, only the role.
 
-**The bare arm's instructions are matched.** `src/decision/prompts/bare.md` is Phone Finder's system prompt without
-what needs the tools and the data: the same scope (phones announced 2023 to 2026, sold on idealo.it, a buyer in
-Italy), the same ways of working and talking (state assumptions, ask only when it changes the answer, one to three
-phones, two to four sentences) and, word for word, the camera and chipset rules and the particular features. "Only
-our data" becomes "say when you are not sure", and prices are its estimate of the lowest on idealo.it. So the two
-arms differ by the tools and the data, not by a better prompt. `run` refuses a bare arm when the shared sections of
-the two prompts differ (`--force-code` runs anyway), and a test fails then too: when Phone Finder's system prompt
-changes one, copy it into `bare.md`.
+Both bare arms sample as the assistant does (temperature 0, unless the model takes none) and have its limits: the same
+output cap, the same history (whole turns, as many as the assistant keeps) and the same time a turn may take (the web
+app's 90 s: a slower reply is an error the user sees, and a failure of the arm).
 
-**The date.** Both arms are told the same date, the day of the price snapshot (the "now" the catalogue describes;
+**The prompts are modules of Phone Finder's.** Phone Finder's system prompt is two files, read in order
+(`phonefinder/prompts/`): `system.md`, the role and the way of working (with what needs the tools and the data), and
+`knowledge.md`, the curated knowledge. Together they are the assistant's prompt, as the web app sends it. The bare
+arms' `src/decision/prompts/bare.md` is the same role without what needs the tools and the data: the same scope (phones
+announced 2023 to 2026, sold on idealo.it, a buyer in Italy) and the same ways of working and talking (state
+assumptions, ask only when it changes the answer, one to three phones, two to four sentences). "Only our data" becomes
+"say when you are not sure", and prices are its estimate of the lowest on idealo.it. `bare-curated-knowledge` adds
+`knowledge.md` itself, read from Phone Finder, not copied, with the one line of it that names a tool (how to filter
+chipsets in SQL) read as a plain instruction; `curated_intro.md` is the sentence that introduces it. So the arms differ
+by the knowledge and by the tools and the data, not by a better prompt. The bullets of `system.md` that `bare.md` holds
+word for word are checked: `run` refuses a bare arm when they differ (`--force-code` runs anyway), and a test fails too:
+when Phone Finder's prompt changes one, copy it into `bare.md`. A `knowledge.md` that loses that one tool line is an
+error, not a prompt that quietly names a tool.
+
+**The date.** Every arm is told the same date, the day of the price snapshot (the "now" the catalogue describes;
 `--today` sets another), so "this year" or "just came out" means the same to both and a run means the same whenever
 it is started. The record keeps it (`today`), and `--resume` refuses a file started with another date.
 
@@ -142,7 +152,7 @@ holds whole pairs and `--resume` goes on from there.
   arm). `--extractor a,b` runs them all on every reply: the first one's list counts, and the others are checks;
   the summary says in what share of replies they disagreed. The default is Sonnet 5.5, checked by Opus 5.5.
 - **Versions**: a run records the repository's version, a hash of Phone Finder's system prompt (the assistant arm
-  runs it unchanged), of the bare arm's instructions (`bare`) and of the simulated user's (`simuser`). `--resume`
+  runs it unchanged), of the instructions of the two bare arms (`bare`, `curated`) and of the simulated user's (`simuser`). `--resume`
   refuses a file started with other versions (`--force-code`), and `compare` refuses records of different harnesses,
   of bare arms with different instructions, of different simulated users or of different renderings of what the user sees
   (`render`, below: `--mixed-code`).
@@ -153,7 +163,9 @@ holds whole pairs and `--resume` goes on from there.
   counts in place of the rerun. Errors that are not the interface's (credit, rate limits, a crash of the simulated user)
   are left out and said, arm by arm (`--keep-errors` counts every error, `--drop-errors` none). It turns an arm run with more
   than one simulator into one arm per simulator (`arm@simulator`), and tests arms against each other, paired by
-  scenario. Which pairs: by default each `assistant:` arm against the `bare:` arm of the same model, and only that,
+  scenario. Which pairs: by default, for each model, `assistant` against `bare` (the headline: all the harness adds,
+  knowledge, tools and data), `assistant` against `bare-curated-knowledge` (what the tools and the data add to a prompt
+  that already has the knowledge) and `bare-curated-knowledge` against `bare` (what the knowledge alone adds), and only those,
   since arms of different models would compare the models too; `--pair ARM=BASELINE` (repeatable) names other pairs
   (the same model on two providers, or a cross-model comparison made on purpose);
   `--baseline` tests every other arm against one. `--metric score` (the default) compares the score of the phone the
@@ -213,7 +225,7 @@ with the main run's options: it projects the cost from the pilot's cost per dial
 did not run takes the cost of one of its kind) and for the simulated user. On a tight budget, in order of what they
 save: one repeat (`-r 1`: the paired test is over scenarios, and at temperature 0 repeats mostly sample the simulated
 user), one reader of replies (`--extractor` with one model, its misreadings checked in the pilot), a cheaper simulated
-user (`-m`), and both arms on a local model (`ollama@...`, free).
+user (`-m`), and all arms on a local model (`ollama@...`, free).
 
 ## How it works
 
@@ -227,7 +239,7 @@ user (`-m`), and both arms on a local model (`ollama@...`, free).
   charts) and the quick replies under the answer, and answers in words, controls included. What a
   card does not show (weight, 5G, NFC) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.
-- `assistant_arm.py`, `llm_arms.py`: the two arms (`prompts/bare.md`: the bare arm's instructions); `names.py` places the phone names an LLM writes on the catalogue
+- `assistant_arm.py`, `llm_arms.py`: the arms (`prompts/bare.md` and `prompts/curated_intro.md`: the bare arms' instructions); `names.py` places the phone names an LLM writes on the catalogue
   (the brand is kept: "Xiaomi 15" is never the OnePlus 15).
 - `models.py`: a model by `provider@model`, with the retries long runs need.
 - `report.py`: per-arm table with 95% Wilson intervals, the paired tests, the brand and position bias, and where the
