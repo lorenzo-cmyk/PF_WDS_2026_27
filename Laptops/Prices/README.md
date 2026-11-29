@@ -99,6 +99,23 @@ never reported complete.
 | `--cdp-url URL` | attach to a Chrome you started (`--remote-debugging-port`) instead of launching one |
 | `--headless` | no window — idealo answers 403, kept for other sites/tests only |
 
+## Uploading the data
+
+`data/` (git ignores it) is kept in an S3 bucket with rclone, under
+`notebookcheck-datasheets/Prices/data`: every snapshot (the raw pages) and its parsed files. The
+Chrome profile stays local. `sync` makes the bucket equal to the folder, so look at what it would
+delete first with `--dry-run` (only the newest snapshot is kept, on disk and in the bucket: delete
+an old one locally and the next sync removes it from the bucket too):
+
+```sh
+rclone sync data REMOTE:BUCKET/notebookcheck-datasheets/Prices/data --dry-run -v \
+  --exclude "chrome-profile/**"
+```
+
+Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
+`--one-way`) to confirm that no file differs. Upload after the parsers have run, so that
+`parsed/<snapshot>/` is complete. The 2026-11-29 snapshot is 146 files, 93 MiB.
+
 ## Slices: the 14-page limit
 
 One listing is **14 pages × 36 tiles = 504 tiles at most**. The category says "6.451 prodotti"
