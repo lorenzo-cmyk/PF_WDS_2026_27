@@ -20,6 +20,7 @@ NOT_NOTEBOOKS = frozenset({"Smartphone", "Tablet", "Smartwatch"})
 # idealo lists the notebooks introduced from 2023. The date of a library entry is when it was
 # listed, never before the model came out, so older entries cannot be the product's.
 FIRST_YEAR = 2022
+SMALLEST_SCREEN = 9  # inches
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,19 @@ class Notebook:  # pylint: disable=too-many-instance-attributes
         return int(self.date[:4])
 
 
+def screen_inches(doc: dict) -> float | None:
+    """The screen of a library entry, unless it cannot be one: under 9 inches only a handheld has
+    a screen that small, the rest is a typing error of the page ('HP EliteBook 865 G11' is 1")."""
+    inches = doc.get("display_inches")
+    if (
+        inches is not None
+        and inches < SMALLEST_SCREEN
+        and "Handheld" not in doc.get("category", "")
+    ):
+        return None
+    return inches
+
+
 def notebook_of(doc: dict) -> Notebook:
     """A library document as the matching sees it."""
     return Notebook(
@@ -53,7 +67,7 @@ def notebook_of(doc: dict) -> Notebook:
         manufacturer=doc["manufacturer"],
         date=doc["date"],
         category=doc.get("category"),
-        inches=doc.get("display_inches"),
+        inches=screen_inches(doc),
         cpu=doc.get("cpu"),
         gpu=doc.get("gpu"),
         weight_kg=doc.get("weight_kg"),

@@ -31,6 +31,12 @@ from src.matching.names import (
         ("Dell Pro 14 Plus 2-in-1", ["dell", "pro", "14", "plus", "2in1"]),  # not 'plus2'
         ("Lenovo Yoga 7 2 in 1 14", ["lenovo", "yoga7", "2in1", "14"]),
         ("Lenovo Yöga", ["lenovo", "yoga"]),  # accents go
+        ("Lenovo Legion 5 Pro 16", ["lenovo", "legion", "pro", "5", "16"]),  # the order of the
+        ("Lenovo Legion Pro 5 16", ["lenovo", "legion", "pro", "5", "16"]),  # series: one name
+        ("Lenovo IdeaPad Slim 5a 14", ["lenovo", "ideapad", "slim5", "amd", "14"]),  # 'a' is AMD
+        ("Lenovo Legion 7a 16AGP11", ["lenovo", "legion7", "amd", "16agp11"]),
+        ("Lenovo Legion 5 15AHP10", ["lenovo", "legion5", "15ahp10"]),
+        ("Dell 15 DDC15250-7605BLK", ["dell", "15", "dc15250", "7605blk"]),  # the code is DC15250
         ("", []),
     ],
 )

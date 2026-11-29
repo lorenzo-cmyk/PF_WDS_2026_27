@@ -46,6 +46,7 @@
             "model",
             "number",
             "code",
+            "variant",
             "vendor"
           ],
           "type": "string"

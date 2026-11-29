@@ -313,7 +313,9 @@ def test_a_year_is_not_a_model_number():
 
 
 def test_the_hard_conflicts_are_the_facts_a_model_does_not_change():
-    assert score.HARD == {"inches", "generation", "model", "number", "code", "vendor", "year"}
+    assert score.HARD == {
+        "inches", "generation", "model", "number", "code", "variant", "vendor", "year"
+    }  # fmt: skip
     candidate = fit(product(), notebook(inches=16.0, cpu="Raptor Lake-H i7-13620H"))
     assert [f.name for f in candidate.conflicts] == ["inches", "cpu"]
     assert [f.name for f in candidate.hard_conflicts] == ["inches"]  # the processor is soft
@@ -323,6 +325,7 @@ def test_pieces_of_an_order_code_and_chips_are_not_model_words():
     for word in ("e14", "t14s", "m5", "laptop7", "slim5", "16p", "v16"):
         assert score.is_model_word(word), word
     for word in (
+        "53wx",  # the end of an Acer order code ('TMP216-51-G3-TCO-53WX')
         "rz09",
         "r3w1",
         "ultra9",
@@ -445,3 +448,29 @@ def test_a_sku_of_five_characters_is_not_a_model_word():
         score.words_of(theirs.name, brands), VOCABULARY,
     )  # fmt: skip
     assert not candidate.left_over
+
+
+def test_the_number_after_the_dash_of_a_code_tells_the_variant_of_the_family():
+    assert score.variants("Acer TravelMate P2 TMP215-75-G2-TCO-56WH") == {"215-75"}
+    assert score.variants("Acer Aspire Go 16 AG16-71P") == {"16-71"}  # a letter after is no variant
+    assert score.variants("Acer Predator Triton 14 PT14-52T-985F") == {"14-52"}
+    assert score.variants("Acer Nitro V 16 ANV16-42, i7") == {"16-42"}  # not what follows a comma
+    assert score.variants("Lenovo ThinkPad E16 G3-21SSS00F00") == set()
+    assert score.variants("HP Pavilion 15-fd0260ns") == set()
+
+
+def _acer(name: str, code: str):
+    ours = product(name=f"Acer {name}", brand="Acer", processor=None, inches=None, weight=None)
+    other = notebook(1, f"Acer {code}", "Acer", cpu=None, inches=None, weight_kg=None)
+    return {f.name: f.agrees for f in fit(ours, other).facts}
+
+
+def test_another_variant_of_the_family_is_another_model():
+    assert _acer("TravelMate P2 TMP215-75-G2", "TravelMate P2 TMP215-55")["variant"] is False
+    assert _acer("Aspire Go 14 AG14-32", "Aspire Go 14 AG14-21P")["variant"] is False
+
+
+def test_the_letters_round_a_variant_do_not_make_another_one():
+    assert _acer("TravelMate P4 (P416-52)", "TravelMate P4 TMP416-52")["variant"] is True
+    assert _acer("Aspire Go 16 AG16-71", "Aspire Go 16 AG16-71P")["variant"] is True
+    assert "variant" not in _acer("Aspire 3", "Aspire 3 A315-59")  # a name without one says nothing

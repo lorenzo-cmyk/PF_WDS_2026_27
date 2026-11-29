@@ -1,3 +1,12 @@
 # Matches decided by a person: idealo_id <TAB> notebookcheck_id or "none" <TAB> note.
 # An override always wins over the algorithm (see README, "Matching to Notebookcheck"). Work through
 # data/parsed/<snapshot>/review.tsv and add lines here, then run `uv run python -m src.matching` again.
+206934428	1091158	ThinkBook Plus Gen 6 Rollable: the same notebook (Core Ultra 7 258V); the screen unrolls from 14 to 16.7 inches
+214616770	1091158	ThinkBook Plus Gen 6 Rollable (unrolled screen is 16.7 inches)
+208954234	1091158	ThinkBook Plus Gen 6 Rollable (unrolled screen is 16.7 inches)
+206934426	1091158	ThinkBook Plus Gen 6 Rollable (unrolled screen is 16.7 inches)
+210010003	none	ThinkBook 14 2-in-1 G6: Notebookcheck has only the 2-in-1 G4, and the ThinkBook 14 G6 IRL is a clamshell
+210010004	none	ThinkBook 14 2-in-1 G6: Notebookcheck has only the 2-in-1 G4, and the ThinkBook 14 G6 IRL is a clamshell
+210991845	995362	Legion Pro 7 16IAX10H (83F5), another configuration (RTX 5070 Ti) of the one reviewed with an RTX 5080
+206264255	1217249	83JQ is the Yoga 7 2-in-1 14ILL10: same Core Ultra 5 226V, Arc 130V and 1.38 kg
+206938743	1217249	83JQ is the Yoga 7 2-in-1 14ILL10: same Core Ultra 5 226V, Arc 130V and 1.38 kg

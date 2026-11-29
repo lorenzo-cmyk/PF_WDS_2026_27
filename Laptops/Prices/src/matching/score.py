@@ -36,15 +36,20 @@ POINTS = {
     "model": (0.5, -3.0),  # so are 'L14' and 'T14', 'M5' and 'M6', 'Laptop 6' and 'Laptop 7'
     "number": (0.5, -3.0),  # and 'ProBook 460' and 'ProBook 465', 'Latitude 5550' and '5531'
     "code": (0.5, -3.0),  # and 'B5605' and 'B5602CBA', 'TMP216' and 'TMP215'
+    "variant": (0.5, -3.0),  # 'TMP215-75' and 'TMP215-55', 'A315-44' and 'A315-59'
     "vendor": (0.5, -2.5),  # a platform that is AMD's ('AMN', 'G1a') is not Intel's ('IRU', 'G1i')
     "year": (0.5, -1.5),
 }
 # a model's own code ('b5605', 'ux5406sa', 'tmp216', 'fx608jpr'): letters, then 3 to 5 digits, then
 # a few more letters. Its start (letters and digits) names the model, the end the configuration.
+# the number of a code and the one after its dash ('tmp215-75', 'a315-59', 'anv16-42m'): which model
+# of the family. The letters before are not compared (Acer writes 'P416-52' and 'TMP416-52'), nor
+# the ones after the second number ('AG16-71P' is 'AG16-71').
+VARIANT_RE = re.compile(r"\b[a-z]{1,4}(\d{2,4})-(\d{2})[a-z]?(?![a-z0-9])")
 MODEL_CODE_RE = re.compile(r"^([a-z]{1,3})(\d{3,5})[a-z]{0,4}$")
 # the facts that a model does not change: a conflict makes it another model (a processor or a
 # graphics chip does: Notebookcheck reviewed one configuration of it)
-HARD = frozenset({"inches", "generation", "model", "number", "code", "vendor", "year"})
+HARD = frozenset({"inches", "generation", "model", "number", "code", "variant", "vendor", "year"})
 # words of a name that are what the notebook has, not which model it is
 STOP = frozenset(
     "notebook laptop ultrabook windows win home intel amd core ryzen nvidia geforce rtx gtx ssd "
@@ -60,7 +65,7 @@ GENERATION_RE = re.compile(
     r"^g\d{1,2}[a-z]{0,2}$"
 )  # 'g6': what 'Gen 6' becomes; HP's 'g1i', 'g1ah'
 # the short words that name a model ('e14', 'm5', 'laptop7', 'slim5', '16p'), not a code or a number
-MODEL_RE = re.compile(r"^(?:[a-z]\d{1,2}[a-z]?|[a-z]{3,12}\d[a-z]?|\d{2}[a-z]{1,2})$")
+MODEL_RE = re.compile(r"^(?:[a-z]\d{1,2}[a-z]?|[a-z]{3,12}\d[a-z]?|\d{2}[a-z])$")
 TRAILING_NUMBER_RE = re.compile(r"\d+[a-z]?$")
 MODEL_WORD_NAMES = 4  # a word in this many entries' names is a model word ('yoga', 'slim', 'plus')
 APPLE_RE = re.compile(r"^m\d$")  # 'm5': too short for the rule below, and what tells the chip
@@ -385,6 +390,11 @@ def codes_agree(mine: set[tuple[str, str]], theirs: set[tuple[str, str]]) -> boo
     return False
 
 
+def variants(name: str) -> set[str]:
+    """The family number and variant of every 'TMP215-75' in a name: {'215-75'}."""
+    return {f"{f.group(1)}-{f.group(2)}" for f in VARIANT_RE.finditer(model_name(name).lower())}
+
+
 def name_facts(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
     product: dict, notebook: Notebook, ours: set[str], theirs: set[str], own: frozenset[str]
 ) -> list[Fact]:
@@ -412,6 +422,16 @@ def name_facts(  # pylint: disable=too-many-arguments,too-many-positional-argume
                 " ".join("".join(c) for c in sorted(mine_codes)),
                 " ".join("".join(c) for c in sorted(other_codes)),
                 codes_agree(mine_codes, other_codes),
+            )
+        )
+    mine_variants, other_variants = variants(product["name"]), variants(notebook.name)
+    if mine_variants and other_variants:
+        facts.append(
+            Fact(
+                "variant",
+                " ".join(sorted(mine_variants)),
+                " ".join(sorted(other_variants)),
+                bool(mine_variants & other_variants),
             )
         )
     whose = processor_vendor(product["specs"].get("processor")) or platform_vendor(ours, brand)

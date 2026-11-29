@@ -15,7 +15,17 @@ from pydantic import ConfigDict, Field, model_validator
 from ..common.base_models import Model, PosInt, SnapshotDate, Text
 
 FactName = Literal[
-    "inches", "cpu", "gpu", "weight", "generation", "year", "model", "number", "code", "vendor"
+    "inches",
+    "cpu",
+    "gpu",
+    "weight",
+    "generation",
+    "year",
+    "model",
+    "number",
+    "code",
+    "variant",
+    "vendor",
 ]
 PAGE_URL = r"^https://www\.notebookcheck\.net/[^/\s]+\.[0-9]+\.0\.html$"
 

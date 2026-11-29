@@ -34,6 +34,14 @@ def tokens(text: str) -> list[str]:
         r"\bgen[- ]?(\d+)\b", r"g\1", ascii_text
     )  # 'Gen 6', 'Gen6', 'Gen-6' are 'g6'
     ascii_text = re.sub(r"(?<=\d) (?=[gt]b\b)", "", ascii_text)  # '256 GB' is '256gb'
+    ascii_text = re.sub(
+        r"\bddc(?=\d{5})", "dc", ascii_text
+    )  # Dell's 'DDC15250-7605BLK' is 'DC15250'
+    # Lenovo writes 'Legion 5 Pro 16' and 'Legion Pro 5 16' for one notebook
+    ascii_text = re.sub(r"\blegion\s+(\d{1,2}i?)\s+pro\b", r"legion pro \1", ascii_text)
+    # 'Slim 5a' (AMD) is 'Slim 5 14AGP11' for Notebookcheck, 'Legion 5a 15AGP11' is its own entry:
+    # the 'a' is a word of its own ('amd'), which an entry that has it gets credit for
+    ascii_text = re.sub(r"\b([2-9])a\b", r"\1 amd", ascii_text)
     words = re.sub(r"[^a-z0-9]+", " ", ascii_text.replace("+", " plus ")).split()
     found: list[str] = []
     index = 0

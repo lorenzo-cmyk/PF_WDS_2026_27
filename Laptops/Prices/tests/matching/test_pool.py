@@ -52,3 +52,18 @@ def test_the_first_year_is_a_parameter(tmp_path):
         json.dumps(library_doc(notebook(1, date="2023-05-05"))) + "\n", encoding="utf-8"
     )
     assert not load_pool(path, first_year=2024)
+
+
+def test_a_screen_no_notebook_has_is_not_a_fact(tmp_path):
+    path = tmp_path / "library.jsonl"
+    write_library(
+        path,
+        [
+            notebook(1, inches=1.0),  # the page's own typing error ('HP EliteBook 865 G11')
+            notebook(2, inches=6.0, category="Gaming"),
+            notebook(3, inches=8.0, category="Handheld / UMPC"),  # a handheld is that small
+            notebook(4, inches=13.3),
+            notebook(5, inches=None),
+        ],
+    )
+    assert [n.inches for n in load_pool(path)] == [None, None, 8.0, 13.3, None]
