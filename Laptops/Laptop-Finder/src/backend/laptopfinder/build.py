@@ -317,6 +317,27 @@ def build_record(page: dict, skus: list[dict], snapshot: str, library: dict | No
     return rec
 
 
+def _fill_vram(records: list[dict]) -> int:
+    """A dedicated card's memory is a property of the card, and Notebookcheck's pages give it for most laptops:
+    where a page gives none, the size the other pages agree on is used (one size on at least 90% of at least three
+    pages that give one). Returns how many laptops it filled."""
+    seen: dict[str, list[float]] = {}
+    for rec in records:
+        g = rec["specs"].get("gpu") or {}
+        if g.get("kind") == "dedicated" and g.get("vram_gb"):
+            seen.setdefault(g["name"], []).append(g["vram_gb"])
+    filled = 0
+    for rec in records:
+        g = rec["specs"].get("gpu") or {}
+        sizes = seen.get(g.get("name", ""), [])
+        if g.get("kind") == "dedicated" and not g.get("vram_gb") and len(sizes) >= 3:
+            top = max(set(sizes), key=sizes.count)
+            if sizes.count(top) >= 0.9 * len(sizes):
+                g["vram_gb"] = top
+                filled += 1
+    return filled
+
+
 def _tell_apart(records: list[dict]) -> None:
     """Two Notebookcheck pages can carry one name (a model with two processors): the processor is added to the names
     that collide, so a card and the assistant's "brand + name" say which."""
@@ -364,6 +385,7 @@ def build(
             by_page.setdefault(m["nbc_id"], []).append(sku_record(p, m))
     records = [build_record(pages[nid], by_page[nid], snap.name, library.get(nid)) for nid in sorted(by_page)]
     _tell_apart(records)
+    counts["vram_filled"] = _fill_vram(records)
     with open(out_dir / "laptops.jsonl.tmp", "w", encoding="utf-8") as f:
         for rec in records:
             src = next(

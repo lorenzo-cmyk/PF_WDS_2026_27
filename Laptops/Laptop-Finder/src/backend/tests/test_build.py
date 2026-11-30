@@ -25,7 +25,7 @@ def test_counts(built):
     counts, rows, root = built
     assert counts == {
         "snapshot": "2026-11-29", "products": 18, "laptops": 11, "skus": 14, "ambiguous": 1, "unmatched": 1,
-        "no_page": 1, "no_offer": 1, "picture": 11,
+        "no_page": 1, "no_offer": 1, "picture": 11, "vram_filled": 0,
     }  # fmt: skip
     assert set(rows) == {101, 102, 104, 105, 106, 107, 108, 111, 112, 113, 114}  # the pages with a product on sale
     assert sum(len(r["skus"]) for r in rows.values()) == counts["skus"]
@@ -233,3 +233,17 @@ def test_pages_with_one_name_get_their_processor_added_and_the_slug_drops_the_re
     assert a["name"] == "Air (Ryzen 7 8840HS)" and b["full_name"] == "Acme Air (Core Ultra 7 155H)"
     assert c["name"] == "Solo"
     assert build.slugify(build.REVIEWS_SUFFIX.sub("", "Acme Air 14 - Reviews and Specs")) == "acme-air-14"
+
+
+def test_a_missing_card_memory_is_filled_when_the_other_pages_agree():
+    def rec(vram, name="NVIDIA GeForce RTX 4060"):
+        return {"specs": {"gpu": {"name": name, "kind": "dedicated", **({"vram_gb": vram} if vram else {})}}}
+
+    agree = [rec(8), rec(8), rec(8), rec(None)]
+    assert build._fill_vram(agree) == 1 and agree[3]["specs"]["gpu"]["vram_gb"] == 8  # pylint: disable=protected-access
+    split = [rec(8), rec(12), rec(8), rec(None)]
+    assert (
+        build._fill_vram(split) == 0 and "vram_gb" not in split[3]["specs"]["gpu"]
+    )  # pylint: disable=protected-access
+    few = [rec(8), rec(8), rec(None)]
+    assert build._fill_vram(few) == 0  # pylint: disable=protected-access
