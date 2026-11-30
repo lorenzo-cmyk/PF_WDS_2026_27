@@ -157,10 +157,36 @@ def nbc_block(page: dict) -> dict:
     return out
 
 
+def _idealo_gb(x: dict | None) -> float | None:
+    """idealo's {"amount": 512, "unit": "GB"} (or TB) in GB."""
+    if not x or not isinstance(x.get("amount"), (int, float)):
+        return None
+    return x["amount"] * (1000 if str(x.get("unit", "")).upper() == "TB" else 1)
+
+
+def sku_config(specs: dict) -> dict:
+    """What idealo states for one product that is a configuration: RAM, storage (SSD, HDD or both) and system.
+    These describe the version on sale, not the page's tested unit (the datasheet stays Notebookcheck's alone).
+    Whatever idealo does not state is left out."""
+    out: dict = {}
+    if (ram := _idealo_gb(specs.get("ram"))) is not None:
+        out["ram_gb"] = ram
+    ssd, hdd = _idealo_gb(specs.get("ssd")), _idealo_gb(specs.get("hdd"))
+    if ssd is not None or hdd is not None:
+        out["storage_gb"] = ssd if ssd is not None else hdd  # the SSD is the size that counts
+        out["storage_kind"] = (
+            "SSD + HDD" if ssd is not None and hdd is not None else "SSD" if ssd is not None else "HDD"
+        )
+    if isinstance(specs.get("os"), str):
+        out["os"] = specs["os"]
+        out["os_family"] = classes.os_family(specs["os"]) or "None"
+    return out
+
+
 def sku_record(p: dict, m: dict) -> dict:
     """One idealo product of a page: its name as idealo writes it, its own price and offers, its page on idealo.it
-    and how sure the matching was that it is this page's model (`confidence`, absent for a hand-made match). Nothing
-    technical: every spec is the page's."""
+    and how sure the matching was that it is this page's model (`confidence`, absent for a hand-made match). The
+    product's configuration (`config`: RAM, storage, system) is idealo's; every other spec is the page's."""
     out = {
         "id": p["id"],
         "name": p["name"],
@@ -168,7 +194,11 @@ def sku_record(p: dict, m: dict) -> dict:
         "offers": p["offers"],
         "method": m["method"],
     }
-    for key, value in (("url", p.get("url")), ("confidence", m.get("confidence"))):
+    for key, value in (
+        ("url", p.get("url")),
+        ("confidence", m.get("confidence")),
+        ("config", sku_config(p.get("specs") or {})),
+    ):
         if value:
             out[key] = value
     return out

@@ -66,6 +66,7 @@ def test_a_product_is_idealos_name_price_offers_and_how_sure_the_match_is(built)
     assert first == {
         "id": 17, "name": "Acme Blaze 16 B16 Lite", "price": 1199.0, "offers": 4, "method": "algorithm",
         "confidence": "medium", "url": "https://www.idealo.it/confronta-prezzi/17/x.html",
+        "config": {"ram_gb": 16, "storage_gb": 512, "storage_kind": "SSD"},
     }  # fmt: skip
     assert second["confidence"] == "high" and "specs" not in second and "category" not in second
     assert third["name"] == "Acme Blaze 16 B16 White"
@@ -183,3 +184,25 @@ def test_pretty_names_and_brands():
         "GIGABYTE",
         "Lenovo",
     ]
+
+
+def test_sku_config_is_what_idealo_states():
+    assert build.sku_config({}) == {}
+    both = build.sku_config(
+        {
+            "ram": {"amount": 16, "unit": "GB"},
+            "ssd": {"amount": 1, "unit": "TB"},
+            "hdd": {"amount": 500, "unit": "GB"},
+            "os": "Windows 11 Home",
+        }
+    )
+    assert both == {
+        "ram_gb": 16,
+        "storage_gb": 1000,
+        "storage_kind": "SSD + HDD",
+        "os": "Windows 11 Home",
+        "os_family": "Windows",
+    }
+    assert build.sku_config({"hdd": {"amount": 1000, "unit": "GB"}}) == {"storage_gb": 1000, "storage_kind": "HDD"}
+    assert build.sku_config({"os": "senza"})["os_family"] == "None"
+    assert build.sku_config({"ram": {"unit": "GB"}}) == {}

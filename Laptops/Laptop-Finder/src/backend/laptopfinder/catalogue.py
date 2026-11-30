@@ -436,16 +436,36 @@ def _listing(k: dict) -> dict:
     }
 
 
+def sku_config_parts(k: dict) -> list[str]:
+    """ "16 GB RAM", "512 GB SSD", "Windows 11 Home": what idealo states of the product's configuration."""
+    c = k.get("config") or {}
+    return [
+        x
+        for x in (
+            f"{fmt.gb_text(c['ram_gb'])} RAM" if c.get("ram_gb") else None,
+            f"{fmt.gb_text(c['storage_gb'])} {c.get('storage_kind', 'SSD')}" if c.get("storage_gb") else None,
+            (
+                c.get("os")
+                if c.get("os") and c.get("os_family") != "None"
+                else "No operating system" if c.get("os") else None
+            ),
+        )
+        if x
+    ]
+
+
 def versions(rec: dict) -> list[dict]:
     """The datasheet's list under the price: one line per idealo product matched to the laptop, cheapest first, each
     with its name as idealo writes it, its lowest price and its offers, and its page on idealo.it. Notebookcheck's
-    datasheet is the laptop; idealo says nothing technical here (a product's configuration is in its name). The line
-    holding the laptop's cheapest product is marked `source`: the price above comes from it."""
+    datasheet is the laptop; idealo adds only the product's configuration (RAM, storage, system) to its line, when it
+    states them. The line holding the laptop's cheapest product is marked `source`: the price above comes from it."""
     return [
         {
             "label": k["name"],
             "price": fmt.eur(k["price"]),
-            "detail": f"{k['offers']} offer{'s' * (k['offers'] != 1)} on idealo.it",
+            "detail": " · ".join(
+                x for x in (*sku_config_parts(k), f"{k['offers']} offer{'s' * (k['offers'] != 1)} on idealo.it") if x
+            ),
             **({"source": True} if k["id"] == rec["idealo"]["id"] else {}),
             "listings": [_listing(k)],
         }

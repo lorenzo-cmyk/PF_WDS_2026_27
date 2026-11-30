@@ -37,7 +37,10 @@ def test_the_skus_table_is_every_product_of_every_laptop(store, catalogue):
     assert rows[0] == [17, "Acme Blaze 16 B16 Lite", 1199, 4, "medium"]
     assert rows[1][0] == 1 and rows[1][-1] == "high" and rows[2][0] == 18
     columns = store.query("select * from skus limit 1").columns
-    assert columns == ["slug", "idealo_id", "name", "price_eur", "idealo_offers", "match_confidence"]  # no specs
+    assert columns == [
+        *("slug", "idealo_id", "name", "price_eur", "idealo_offers", "ram_gb", "storage_gb"),
+        *("storage_kind", "os", "os_family", "match_confidence"),
+    ]  # the configuration idealo states
     assert store.query("select match_confidence from skus where idealo_id = 5").rows == [[None]]  # by hand
     # a laptop's price is its cheapest product's
     assert store.query(

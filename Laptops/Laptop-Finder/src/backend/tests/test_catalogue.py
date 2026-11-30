@@ -220,7 +220,11 @@ def test_versions_are_the_products_cheapest_first(catalogue):
         ("Acme Blaze 16 B16 White", "€1,549"),
     ]
     assert [x.get("source") for x in v] == [True, None, None]  # the price above comes from the first line
-    assert [x["detail"] for x in v] == ["4 offers on idealo.it", "12 offers on idealo.it", "2 offers on idealo.it"]
+    assert [x["detail"] for x in v][:2] == [  # what idealo states of each product, then its offers
+        "16 GB RAM · 512 GB SSD · 4 offers on idealo.it",
+        "32 GB RAM · 1 TB SSD · Windows 11 Home · 12 offers on idealo.it",
+    ]
+    assert v[2]["detail"].endswith("2 offers on idealo.it")
     assert all(len(x["listings"]) == 1 and x["listings"][0]["name"] == x["label"] for x in v)
     assert "configuration" not in " ".join(x["detail"] for x in v) and "tested" not in str(v)
 
@@ -251,7 +255,10 @@ def test_one_line_per_product_with_its_own_note(catalogue):
 def test_the_versions_as_rows_for_the_assistant(catalogue):
     g = C.price_group(catalogue.by_slug[BLAZE].rec)
     assert g["title"] == C.VERSIONS_GROUP == "Versions on idealo.it"
-    assert g["rows"][0] == {"label": "Acme Blaze 16 B16 Lite", "value": "from €1,199, 4 offers on idealo.it"}
+    assert g["rows"][0] == {
+        "label": "Acme Blaze 16 B16 Lite",
+        "value": "from €1,199, 16 GB RAM · 512 GB SSD · 4 offers on idealo.it",
+    }
     assert len(g["rows"]) == 3
 
 

@@ -136,11 +136,13 @@ class Listing(BaseModel):
 
 
 class Version(BaseModel):
-    """One configuration of the laptop on idealo.it (processor, RAM, storage as idealo states them), with its price."""
+    """One idealo product of the laptop (RAM, storage and system as idealo states them), with its price."""
 
-    label: str = Field(description='"Core i7-1355U · 16 GB RAM · 512 GB SSD", or "Configuration not listed"')
+    label: str = Field(description="idealo's product name as written")
     price: str = Field(description='Lowest price on idealo.it, e.g. "€838"')
-    detail: str = Field(description='"2 products on idealo.it", plus " · tested by Notebookcheck" for its unit')
+    detail: str = Field(
+        description='"16 GB RAM · 512 GB SSD · Windows 11 Home · 2 offers on idealo.it": what idealo states'
+    )
     source: bool | None = Field(None, description="True on the line holding the laptop's cheapest product: the price")
     listings: list[Listing] = Field(description="Its products on idealo.it, cheapest first")
 

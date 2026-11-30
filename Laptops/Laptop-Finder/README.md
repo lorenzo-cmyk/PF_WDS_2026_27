@@ -8,10 +8,10 @@ of idealo's 1,959 matched products to). Three surfaces, as in Phone Finder: the 
 (`/laptop/<slug>`) and the **chat**. Only the dataset's values are shown; a missing value reads "Not listed".
 
 **Two sources, each for what it is good at.** Notebookcheck alone gives the name, the brand, the datasheet (every
-technical fact: the unit Notebookcheck tested), its category and so the uses. idealo.it gives **only prices, offers, links and
-pictures**: a datasheet matches several idealo products (a configuration, a colour, an edition: the "versions"), and the cheapest is
+technical fact: the unit Notebookcheck tested), its category and so the uses. idealo.it gives **prices, offers, links and
+pictures**, and for each product the configuration it states (RAM, storage, system): a datasheet matches several idealo products (a configuration, a colour, an edition: the "versions"), and the cheapest is
 the laptop's price and its picture. Under the price, the datasheet's "Versions on idealo.it" has one line per idealo product,
-cheapest first, with its name as idealo writes it (its configuration is whatever the name says: idealo's own specs are not used), its
+cheapest first, with its name as idealo writes it and, when idealo states them, its RAM, storage and system (the datasheet itself stays Notebookcheck's), its
 lowest price and number of offers, and, opened, a link to its page on idealo.it (a product the matching was less sure of says so). The
 line the price above comes from is marked and always shows. The catalogue (cards, table, filters, sort) shows the cheapest alone. A
 laptop with no Notebookcheck page is **not in the catalogue**: idealo's ambiguous (298) and unmatched (725) products are left out.
@@ -39,15 +39,15 @@ about phones works as it does there:
 
 ### What changes for laptops
 
-| Phone Finder                                   | Laptop Finder                                                                                    |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Unit: a GSMArena datasheet (many idealo SKUs)  | The same: **a Notebookcheck datasheet**, its idealo products are the versions under the price    |
-| Versions: memory configurations (RAM, storage) | Versions: idealo's products by name, cheapest first; no Amazon.it extra                          |
-| Axes: chipset, camera, battery mAh, charging…  | CPU class, GPU class, RAM, storage, screen size and refresh, weight, battery Wh, system, ports   |
-| Use: none                                      | **Use**: gaming, creator, ultraportable, office, 2-in-1, Chromebook (rules on specs, below)      |
-| Sort: newest first                             | Sort: price (default), performance, battery, screen, weight, RAM, storage, refresh, offers       |
-| Network combos, "New" badge, year filter       | Gone: laptops have no combos and no release date                                                 |
-| Knowledge prompt: camera and chipset rankings  | Knowledge prompt: how to read the classes and uses, and what our data cannot say (no benchmarks) |
+| Phone Finder                                   | Laptop Finder                                                                                                    |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Unit: a GSMArena datasheet (many idealo SKUs)  | The same: **a Notebookcheck datasheet**, its idealo products are the versions under the price                    |
+| Versions: memory configurations (RAM, storage) | Versions: idealo's products by name, with the RAM, storage and system idealo states for each; no Amazon.it extra |
+| Axes: chipset, camera, battery mAh, charging…  | CPU class, GPU class, RAM, storage, screen size and refresh, weight, battery Wh, system, ports                   |
+| Use: none                                      | **Use**: gaming, creator, ultraportable, office, 2-in-1, Chromebook (rules on specs, below)                      |
+| Sort: newest first                             | Sort: price (default), performance, battery, screen, weight, RAM, storage, refresh, offers                       |
+| Network combos, "New" badge, year filter       | Gone: laptops have no combos and no release date                                                                 |
+| Knowledge prompt: camera and chipset rankings  | Knowledge prompt: how to read the classes and uses, and what our data cannot say (no benchmarks)                 |
 
 **CPU and GPU classes.** Our data has no benchmark scores: Notebookcheck's pages name the processor and graphics and
 link their benchmark pages, which are not downloaded. So performance is a **class from 1 to 4 read off the model name**
@@ -106,7 +106,7 @@ A record of `laptops.jsonl` (`laptopfinder.laptop/1`; optional fields are left o
 ```
 id (the Notebookcheck page id), slug, brand (Notebookcheck's), name (without the brand), full_name (the page's title)
 idealo      the cheapest product: {id, url?, price, offers, snapshot}
-skus        [{id, name, url?, price, offers, method, confidence?}]  cheapest first: idealo's products, name as idealo writes it
+skus        [{id, name, url?, price, offers, method, confidence?, config?: {ram_gb, storage_gb, storage_kind, os, os_family}}]  cheapest first: idealo's products, name as idealo writes it
 specs       the datasheet's: cpu {name, vendor, class, cores?, threads?, max_ghz?}   gpu {name, kind, class, vram_gb?}
             ram {gb, type?}   storage {gb, kind}   display {inches, aspect_ratio?, width_px?, height_px?, ppi?, panel?, glossy?, refresh_hz?}
             weight_kg   battery {wh?, chemistry?, cells?}   dimensions?   os   bluetooth?
@@ -250,7 +250,7 @@ and the Amazon.it support are removed. The design system itself has no laptop co
 
 - The unit is the Notebookcheck datasheet, as the GSMArena datasheet is for phones; idealo gives prices, versions and pictures. Ambiguous and unmatched products are not in the app.
 - Medium-confidence products are kept as versions, flagged; the picture is the cheapest product's.
-- Everything but prices, offers, links and pictures is Notebookcheck's: idealo's own specs and categories are not used.
+- Everything but prices, offers, links, pictures and each product's configuration (RAM, storage, system, shown on the version lines and in `skus`, used for the assistant's recommendation floors) is Notebookcheck's: idealo's other specs and its categories are not used. 536 of the 639 laptops have a product that states its storage, against 209 whose datasheet does.
 - Performance is a class read off the model name until benchmark pages are in the data.
 - Python formatting is Phone Finder's (black and pylint at 120) rather than the 100 of Datasheets and Prices, so code can move between the two apps.
 - Chrome only, internal use, a demo started by hand, no CI: as Phone Finder.

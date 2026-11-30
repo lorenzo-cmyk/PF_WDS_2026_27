@@ -504,12 +504,12 @@ export interface components {
         };
         /**
          * Version
-         * @description One configuration of the laptop on idealo.it (processor, RAM, storage as idealo states them), with its price.
+         * @description One idealo product of the laptop (RAM, storage and system as idealo states them), with its price.
          */
         Version: {
             /**
              * Label
-             * @description "Core i7-1355U · 16 GB RAM · 512 GB SSD", or "Configuration not listed"
+             * @description idealo's product name as written
              */
             label: string;
             /**
@@ -519,7 +519,7 @@ export interface components {
             price: string;
             /**
              * Detail
-             * @description "2 products on idealo.it", plus " · tested by Notebookcheck" for its unit
+             * @description "16 GB RAM · 512 GB SSD · Windows 11 Home · 2 offers on idealo.it": what idealo states
              */
             detail: string;
             /**

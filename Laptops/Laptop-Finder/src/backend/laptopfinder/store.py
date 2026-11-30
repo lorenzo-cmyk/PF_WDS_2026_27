@@ -66,13 +66,18 @@ NULL always means "not listed in our data": never treat it as zero or "no".
 SKUS_DOC = """\
 skus: one row per idealo.it product of a laptop (a configuration, a colour, an edition), seen on the same day as
 laptops.price_eur, which is the lowest skus.price_eur of the laptop. idealo gives names, prices and offers only: a
-product's configuration is whatever its name says, and may differ from the datasheet's tested unit, so never say a
-price is for the datasheet's RAM, storage or processor. Show the products with show_versions.
+product is a configuration of the datasheet's model: its RAM, storage and system are what idealo states for it
+(NULL when it does not say) and may differ from the datasheet's tested unit, so never say a price is for the
+datasheet's RAM, storage or processor. To apply the recommendation floors to what the user would buy, use these
+columns; the datasheet's own are laptops.ram_gb and the like. Show the products with show_versions.
   slug VARCHAR         the laptop (laptops.slug); a laptop has one or more rows
   idealo_id BIGINT     idealo's product id
   name VARCHAR         idealo's product name as written
   price_eur DOUBLE     the lowest price of this product on idealo.it, EUR
   idealo_offers INTEGER  offers idealo lists for this product (not sellers)
+  ram_gb DOUBLE, storage_gb DOUBLE (the SSD's size, or the HDD's when there is no SSD; 1 TB is 1000)
+  storage_kind VARCHAR  SSD | HDD | SSD + HDD;  os VARCHAR (as idealo writes it);  os_family VARCHAR (Windows,
+                       macOS, ChromeOS, Linux, None: FreeDOS and no system); all idealo's, NULL when not stated
   match_confidence VARCHAR  how sure the matching was that the product is this datasheet's model: high | medium;
                        NULL for a hand-made match
 """
@@ -157,7 +162,8 @@ class DuckStore:
             usb4 BOOLEAN, hdmi BOOLEAN, card_reader BOOLEAN, wifi7 BOOLEAN)""")
         con.execute(
             "CREATE TABLE skus (slug VARCHAR, idealo_id BIGINT, name VARCHAR, price_eur DOUBLE, "
-            "idealo_offers INTEGER, match_confidence VARCHAR)"
+            "idealo_offers INTEGER, ram_gb DOUBLE, storage_gb DOUBLE, storage_kind VARCHAR, os VARCHAR, "
+            "os_family VARCHAR, match_confidence VARCHAR)"
         )
         rows, skus = [], []
         for lp in self.catalogue.laptops:
@@ -173,9 +179,14 @@ class DuckStore:
                     f["oled"], f["usb4"], f["hdmi"], f["card"], f["wifi7"],
                 )
             )  # fmt: skip
-            skus += [(r["slug"], k["id"], k["name"], k["price"], k["offers"], k.get("confidence")) for k in r["skus"]]
+            for k in r["skus"]:
+                c = k.get("config") or {}
+                skus.append(
+                    (r["slug"], k["id"], k["name"], k["price"], k["offers"], c.get("ram_gb"), c.get("storage_gb"),
+                     c.get("storage_kind"), c.get("os"), c.get("os_family"), k.get("confidence"))
+                )  # fmt: skip
         con.executemany("INSERT INTO laptops VALUES (" + ",".join("?" * 33) + ")", rows)
-        con.executemany("INSERT INTO skus VALUES (" + ",".join("?" * 6) + ")", skus)
+        con.executemany("INSERT INTO skus VALUES (" + ",".join("?" * 11) + ")", skus)
 
     # ------------------------------------------------------------------ schema
 
