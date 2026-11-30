@@ -33,7 +33,10 @@ _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
 SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery", "screen", "weight")}
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
-FILTER_FACT = {"storage": "storage_any"}  # the fact a threshold filter reads, when it is not the one of the same name
+FILTER_FACT = {
+    "storage": "storage_any",
+    "ram": "ram_any",
+}  # the fact a threshold filter reads, when it is not the one of the same name
 UNKNOWN_PASSES = ("cpu", "gpu")  # the thresholds a laptop with no value still passes
 # Switches, by key: a laptop has it when its datasheet says so (a datasheet that does not list the ports has none).
 SWITCHES = ["dgpu", "oled", "usb4", "hdmi", "card", "wifi7"]
@@ -99,16 +102,32 @@ def _perf(cpu: int | None, gpu: int | None) -> int | None:
     return None if cpu is None else cpu + (gpu or 1)
 
 
-def storage_any(rec: dict) -> float | None:
-    """The most storage a laptop is known to come with: the datasheet's, or an idealo product's (an SSD, never an
-    HDD alone). The storage filter matches on this, because most datasheets give no size and the products do."""
-    sizes = [g for g in (fmt.g(rec, "specs", "storage", "gb"),) if g]
+def _most(rec: dict, datasheet: float | None, key: str, skip_kind: str | None = None) -> float | None:
+    """The most of a configuration value (`ram_gb`, `storage_gb`) a laptop is known to come with: the datasheet's, or
+    an idealo product's. The filters match on this, because some datasheets give no value and the products do."""
+    sizes = [datasheet] if datasheet else []
     sizes += [
-        k["config"]["storage_gb"]
+        k["config"][key]
         for k in rec["skus"]
-        if (k.get("config") or {}).get("storage_gb") and k["config"].get("storage_kind") != "HDD"
+        if (k.get("config") or {}).get(key) and (skip_kind is None or k["config"].get("storage_kind") != skip_kind)
     ]
     return max(sizes) if sizes else None
+
+
+def storage_any(rec: dict) -> float | None:
+    """The most storage known: the datasheet's or a product's (an SSD, never an HDD alone)."""
+    return _most(rec, fmt.g(rec, "specs", "storage", "gb"), "storage_gb", skip_kind="HDD")
+
+
+def ram_any(rec: dict) -> float | None:
+    return _most(rec, fmt.g(rec, "specs", "ram", "gb"), "ram_gb")
+
+
+def os_any(rec: dict) -> set[str]:
+    """The system families to filter on: the datasheet's, or when it names none, those of the products."""
+    if rec.get("os_family"):
+        return {rec["os_family"]}
+    return {k["config"]["os_family"] for k in rec["skus"] if (k.get("config") or {}).get("os_family")}
 
 
 def _facts(rec: dict) -> dict:
@@ -128,6 +147,8 @@ def _facts(rec: dict) -> dict:
         "ram": g(s, "ram", "gb"),
         "storage": g(s, "storage", "gb"),
         "storage_any": storage_any(rec),
+        "ram_any": ram_any(rec),
+        "os_any": os_any(rec),
         "cpu": cpu,
         "gpu": gpu,
         "perf": _perf(cpu, gpu),
@@ -164,7 +185,7 @@ def load(data_dir: Path) -> Catalogue:
             cat.by_slug[lp.rec["slug"]] = lp
     cat.brands = sorted({p.facts["brand"] for p in cat.laptops}, key=str.lower)
     cat.vendors = sorted({p.facts["vendor"] for p in cat.laptops if p.facts["vendor"]}, key=str.lower)
-    cat.systems = sorted({p.facts["os"] for p in cat.laptops if p.facts["os"]}, key=str.lower)
+    cat.systems = sorted({o for p in cat.laptops for o in p.facts["os_any"]}, key=str.lower)
     cat.vocabulary = sorted({w for p in cat.laptops for w in re.findall(r"[a-z0-9+]+", p.search)})
     cat.snapshot = max((p.rec["idealo"]["snapshot"] for p in cat.laptops), default="")
     logger.info(
@@ -234,7 +255,7 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
         p["use"] = lambda f: bool(f["use"] & us)
     if q.os:
         oss = set(q.os)
-        p["os"] = lambda f: f["os"] in oss
+        p["os"] = lambda f: bool(f["os_any"] & oss)
     if q.screen != (None, None):
         p["screen"] = lambda f, r=q.screen: _in(f["screen"], r)
     if q.weight is not None:
@@ -348,7 +369,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
 
     facets["brand"] = _options(counts("brand", "brand", cat.brands))
     facets["vendor"] = _options(counts("chip", "vendor", cat.vendors))
-    facets["os"] = _options(counts("os", "os", cat.systems))
+    facets["os"] = _options(counts("os", "os_any", cat.systems, many=True))
     facets["use"] = _options(counts("use", "use", list(classes.USE_CASES), many=True), classes.USE_CASES)
     for key, steps in THRESHOLDS.items():
         b = base(key)

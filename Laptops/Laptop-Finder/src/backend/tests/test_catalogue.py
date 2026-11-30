@@ -147,6 +147,19 @@ def test_the_storage_filter_matches_the_datasheet_or_any_product(catalogue):
     assert C.storage_any({**rec, "specs": {"storage": {"gb": 512}}, "skus": [one, hdd]}) == 2000
 
 
+def test_ram_and_system_filters_read_the_products_when_the_datasheet_is_silent(catalogue):
+    rec = catalogue.by_slug[BLAZE].rec
+    win = {"id": 1, "config": {"ram_gb": 64, "os": "Windows 11 Home", "os_family": "Windows"}}
+    dos = {"id": 2, "config": {"ram_gb": 8, "os": "Free DOS", "os_family": "None"}}
+    assert C.ram_any({**rec, "specs": {}, "skus": [win, dos]}) == 64
+    assert C.ram_any({**rec, "specs": {"ram": {"gb": 128}}, "skus": [win]}) == 128 and C.ram_any({**rec, "skus": []})
+    silent = {**rec, "os_family": None, "skus": [win, dos]}
+    assert C.os_any(silent) == {"Windows", "None"} and C.os_any({**rec, "os_family": "macOS", "skus": [win]}) == {
+        "macOS"
+    }
+    assert C.os_any({**rec, "os_family": None, "skus": []}) == set()
+
+
 def test_relax_says_what_removing_a_filter_brings_back(catalogue):
     r = C.search(catalogue, C.Query(brand=["Acme"], ram=64))
     assert r["total"] == 0 and r["items"] == []
