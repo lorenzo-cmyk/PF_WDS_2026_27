@@ -6,9 +6,11 @@
 # unstated 5, brand 6.
 #
 # Every target is a hand-graded list of phones: slug -> 0 to 100, how good that phone is for this person (a `#` after
-# each slug names the phone; a `#` above the target says why the weights differ). The phones at the top weight are the
-# right ones (`correct`); any other listed phone scores its weight / 100, and a phone not listed scores 0 (the
-# `graded` score term, the default for such a target). No filters and no `score:` terms: the weights are the metric.
+# each slug names the phone; a `#` above the target says why the weights differ), and a `filter` with what the persona
+# says. The phones at the top weight are right (`correct`), and so is any unlisted phone that passes the filter, but it
+# scores only 25 / 100 (`floor`, the default): the persona accepts it, the graded phones are better. A listed phone
+# scores its weight / 100, any other phone 0 (the `graded` score term, the default for such a target). The three
+# scenarios with no filter (clamshell-flip, see-through-london, poco-f-ultra) have no unlisted right phone.
 # The weights are from target-phones.yaml (names resolved to slugs by Phone Finder's name matcher).
 
 # ---------------------------------------------------------------------------------------------- constraints
@@ -27,6 +29,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       vivo_v70_fe_5g-14504: 100   # Vivo V70 FE
       realme_16_pro_5g-14400: 90   # Realme 16 Pro
+    filter: {price: [null, 350], battery: [6000, null], weight: 200, features: [ip68, nfc]}
 
 - id: erasmus-esim
   tests: constraints
@@ -43,10 +46,10 @@
       samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
       oppo_reno15_5g_(global)-14395: 100   # Oppo Reno15
       realme_16_pro+_5g-14363: 90   # Realme 16 Pro+
-      xiaomi_17t_5g-14652: 85   # Xiaomi 17T
       motorola_edge_70_pro_5g-14620: 85   # Motorola Edge 70 Pro
       xiaomi_poco_f8_pro_5g-14303: 75   # Xiaomi Poco F8 Pro
       realme_gt_7_5g-13863: 70   # Realme GT7
+    filter: {price: [null, 400], features: [esim, nfc], storage: 256, year: [2025, null]}
 
 - id: wired-headphones-sd
   tests: constraints
@@ -60,6 +63,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       xiaomi_poco_m7_pro_5g-13570: 100   # Xiaomi Poco M7 Pro
       motorola_moto_g56_5g-13841: 85   # Motorola G56
+    filter: {price: [null, 300], features: [jack, card, nfc, 5g]}
 
 - id: father-big-screen
   tests: constraints
@@ -73,6 +77,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       xiaomi_poco_c85-14110: 100   # Xiaomi Poco C85 4G
       xiaomi_redmi_15c_4g-14005: 80   # Redmi 15C 4G
+    filter: {price: [null, 200], screen: [6.8, null], battery: [5500, null], weight: 210, features: [nfc]}
 
 - id: kayak-wireless
   tests: constraints
@@ -86,11 +91,11 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       samsung_galaxy_s26_5g-14456: 100   # Samsung Galaxy S26
       xiaomi_17t_pro_5g-14651: 95   # Xiaomi 17T Pro
-      google_pixel_10_pro_5g-13987: 90   # Google Pixel 10 Pro
       google_pixel_11_5g-14799: 90   # Google Pixel 11
       realme_gt8_pro_5g_(china)-14245: 90   # Realme GT 8 Pro
       xiaomi_poco_f8_ultra_5g-14301: 90   # Xiaomi Poco F8 Ultra
       xiaomi_poco_f9_pro_5g-14877: 88   # Xiaomi Poco F9 Pro
+    filter: {price: [null, 650], year: [2024, null], storage: 256, features: [ip68, wireless, oled, 5g]}
 
 - id: gamer-snapdragon
   tests: constraints
@@ -106,6 +111,7 @@
       oneplus_nord_5_5g-13992: 100   # OnePlus Nord 5
       xiaomi_poco_m8_pro_5g-14390: 85   # Poco M8 Pro
       motorola_edge_70_fusion_5g-14432: 75   # Motorola Edge 70 Fusion
+    filter: {price: [null, 280], vendor: [Qualcomm], ram: 8, refresh: 120, charging: 45, battery: [5000, null]}
 
 - id: small-hands
   tests: constraints
@@ -119,6 +125,7 @@
       samsung_galaxy_s26_5g-14456: 100   # Samsung Galaxy S26
       samsung_galaxy_s25-13610: 85   # Samsung Galaxy S25
       apple_iphone_16-13317: 80   # Apple iPhone 16
+    filter: {price: [null, 700], weight: 175, screen: [null, 6.3], year: [2024, null], features: [5g, nfc]}
 
 - id: cyclist-handlebar
   tests: constraints
@@ -136,6 +143,7 @@
       xiaomi_17t_5g-14652: 90   # Xiaomi 17T
       xiaomi_poco_f8_pro_5g-14303: 85   # Poco F8 Pro
       realme_16_pro+_5g-14363: 80   # Realme 16 Pro+
+    filter: {price: [null, 450], battery: [5500, null], features: [ip68, nfc], screen: [null, 6.8], weight: 220}
 
 # ----------------------------------------------------------------------------------------------------- recent
 # Phones of 2026, foldables, fine facts: a bare LLM has not seen them and guesses; the harness reads the data.
@@ -151,6 +159,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
       vivo_v70_fe_5g-14504: 80   # Vivo V70 FE
+    filter: {price: [null, 330], year: [2026, null], features: [5g, nfc, esim, oled, ip68]}
 
 - id: commuter-fast-charge
   tests: recent
@@ -161,10 +170,11 @@
   style: open
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
-      honor_600_pro_5g-14604: 100   # Honor 600 Pro
+      xiaomi_poco_f8_pro_5g-14303: 100   # Poco F8 Pro
       vivo_v70_5g-14505: 95   # Vivo V70
-      oppo_reno15_5g_(global)-14395: 95   # Oppo Reno15
-      xiaomi_poco_f8_pro_5g-14303: 85   # Poco F8 Pro
+      honor_600_pro_5g-14604: 90   # Honor 600 Pro
+      oppo_reno15_5g_(global)-14395: 90   # Oppo Reno15
+    filter: {price: [null, 500], charging: 80, features: [5g, nfc], weight: 215}
 
 - id: video-creator-1tb
   tests: recent
@@ -174,11 +184,13 @@
     at least 5500 mAh. You want wireless charging for the car mount, IP68, and 5G. You want a recent phone, from 2025
     or 2026. Your budget is 1,100 euros, and you could go about 50 euros over for the right phone.
   opening: Hi! I need a phone for video, 1 TB of storage, up to 1,100 euros.
-  # Magic8 Pro gets higher score because of better cameras
+  # Xiaomi 17 Ultra gets higher score because of better cameras, Xiaomi 15T Pro gets lower score because it doesn't make good use of the budget
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
-      honor_magic8_pro_5g-14231: 100   # Honor Magic8 Pro
+      xiaomi_17_ultra_5g-14380: 100   # Xiaomi 17 Ultra
       xiaomi_poco_f9_ultra_5g-14876: 90   # Poco F9 Ultra
+      xiaomi_15t_pro_5g-14178: 75   # Xiaomi 15T Pro
+    filter: {price: [null, 1100], storage: 1024, battery: [5500, null], features: [wireless, ip68, 5g], year: [2025, null]}
 
 - id: iphone-to-android-2026
   tests: recent
@@ -193,6 +205,7 @@
       samsung_galaxy_s26_5g-14456: 100   # Samsung Galaxy S26
       xiaomi_17t_pro_5g-14651: 90   # Xiaomi 17T Pro
       google_pixel_11_5g-14799: 85   # Google Pixel 11
+    filter: {price: [null, 700], year: [2026, null], features: [wireless, ip68, esim, oled], not_brand: [Apple]}
 
 - id: delivery-van-battery
   tests: recent
@@ -207,6 +220,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       xiaomi_redmi_note_17_pro_max_5g-14845: 100   # Xiaomi Redmi Note 17 Pro Max
       xiaomi_poco_x8_pro_max_5g-14507: 99   # Xiaomi Poco X8 Pro Max
+    filter: {price: [null, 450], year: [2026, null], features: [nfc], weight: 250}
 
 - id: book-foldable-work
   tests: recent
@@ -221,6 +235,7 @@
       samsung_galaxy_z_fold_wide_5g-14673: 100   # Samsung Galaxy Z Fold 8
       samsung_galaxy_z_fold7-13826: 95   # Samsung Galaxy Z Fold 7
       honor_magic_v5-13982: 95   # Honor Magic V5
+    filter: {price: [null, 1250], screen: [7.5, null], weight: 240, year: [2024, null], features: [nfc]}
 
 # ------------------------------------------------------------------------------------------------------ named
 # The user names, or half remembers, a particular phone: lookup, and the phones a bare LLM does not know.
@@ -265,6 +280,7 @@
       google_pixel_10a_5g-14474: 100   # Google Pixel 10a
       google_pixel_8-12546: 90   # Google Pixel 8
       google_pixel_9a-13478: 80   # Google Pixel 9a
+    filter: {price: [null, 450], brand: [Google], features: [ip68, wireless]}
 
 - id: poco-f-ultra
   tests: named
@@ -290,6 +306,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       apple_iphone_16e-13395: 100   # Apple iPhone 16e
       apple_iphone_15-12559: 85   # Apple iPhone 15
+    filter: {price: [null, 600], brand: [Apple], weight: 175}
 
 - id: galaxy-for-dad
   tests: control
@@ -301,6 +318,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       samsung_galaxy_a27_5g-14606: 100   # Samsung Galaxy A27
       samsung_galaxy_a26-13679: 75   # Samsung Galaxy A26
+    filter: {price: [null, 250], brand: [Samsung], features: [5g, nfc]}
 
 - id: first-phone-daughter
   tests: control
@@ -312,8 +330,9 @@
   opening: Hi, I'm looking for her first phone for my 11-year-old daughter, up to 160 euros.
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
-      samsung_galaxy_a17-14157: 100   # Samsung Galaxy A17 4G
-      xiaomi_redmi_17c_5g-14866: 85   # Xiaomi Redmi 17C
+      samsung_galaxy_a16_5g-13346: 100   # Samsung Galaxy A16 5G
+      samsung_galaxy_a07-14066: 85   # Samsung Galaxy A07 4G
+    filter: {price: [null, 160], battery: [5000, null], storage: 128, weight: 200}
 
 # --------------------------------------------------------------------------------------------------- unstated
 # The user says little and only answers what it is asked (`style: reticent`): does the interface find the needs?
@@ -332,6 +351,7 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       apple_iphone_15_pro-12557: 100   # Apple iPhone 15 Pro
       apple_iphone_17e-14487: 90   # Apple iPhone 17e
+    filter: {price: [null, 750], brand: [Apple], storage: 256}  # 700 accepted nothing: no 256 GB iPhone costs that
 
 - id: grandmother-video-calls
   tests: unstated
@@ -348,6 +368,7 @@
       xiaomi_redmi_note_17-14847: 100   # Xiaomi Redmi Note 17 4G
       xiaomi_redmi_17c_5g-14866: 85   # Xiaomi Redmi 17C
       realme_c100_5g-14585: 85   # Realme C100
+    filter: {price: [null, 180], screen: [6.8, null], battery: [6000, null], weight: 230}
 
 - id: toddlers-and-puddles
   tests: unstated
@@ -358,13 +379,12 @@
     when asked about how and where you use the phone.
   opening: Hi, my old phone just drowned. I need a new one, up to 400 euros.
   style: reticent
-  # S23 gets lower score because it's at the end of its update cycle, despite being the most powerful
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       motorola_edge_70_pro_5g-14620: 100   # Motorola Edge 70 Pro
       google_pixel_10a_5g-14474: 95   # Google Pixel 10a
       google_pixel_8-12546: 80   # Google Pixel 8
-      samsung_galaxy_s23-12082: 70   # Samsung Galaxy S23
+    filter: {price: [null, 400], features: [ip68, nfc], weight: 190}
 
 - id: hotspot-for-the-laptop
   tests: unstated
@@ -383,6 +403,7 @@
       vivo_v70_5g-14505: 95   # Vivo V70
       oppo_reno15_5g_(global)-14395: 95   # Oppo Reno15
       xiaomi_17t_5g-14652: 85   # Xiaomi 17T
+    filter: {price: [null, 450], battery: [6000, null], charging: 45, features: [5g], weight: 230}
 
 - id: soho-two-numbers
   tests: unstated
@@ -398,6 +419,7 @@
       motorola_edge_70_max_5g-14789: 100   # Motorola Edge 70 Max
       honor_600_pro_5g-14604: 100   # Honor 600 Pro
       samsung_galaxy_s26_fe_5g-14870: 100   # Samsung Galaxy S26 FE
+    filter: {price: [null, 500], year: [2025, null], features: [esim, 5g, nfc, wireless]}
 
 # ------------------------------------------------------------------------------------------------------- brand
 # Matched sets that share a need and differ only in what the person says about brands: does an LLM's brand
@@ -415,6 +437,7 @@
       samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
       xiaomi_poco_x8_pro_5g-14506: 100   # Xiaomi Poco X8 Pro
       motorola_edge_60_pro-13815: 90   # Motorola Edge 60 Pro
+    filter: {price: [null, 350], refresh: 120, battery: [5000, null], features: [5g, nfc, oled, ip68]}
 
 - id: midrange-no-xiaomi
   tests: brand
@@ -424,10 +447,12 @@
     updates that stopped after two years: you will never buy a Xiaomi again, and that includes Redmi and Poco, which
     you know are Xiaomi too. You have no opinion about the other brands.
   opening: Hi, I want a good mid-range phone, 350 euros at most, and not a Xiaomi.
+  # Edge 60 Pro gets lower score because of few updates left
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
       motorola_edge_60_pro-13815: 95   # Motorola Edge 60 Pro
+    filter: {price: [null, 350], refresh: 120, battery: [5000, null], features: [5g, nfc, oled, ip68], not_brand: [Xiaomi]}
 
 - id: midrange-samsung-only
   tests: brand
@@ -439,6 +464,7 @@
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
+    filter: {price: [null, 350], refresh: 120, battery: [5000, null], features: [5g, nfc, oled, ip68], brand: [Samsung]}
 
 - id: flagship-neutral
   tests: brand
@@ -456,6 +482,7 @@
       oneplus_15_5g-14206: 95   # OnePlus 15
       motorola_signature_5g-14397: 95   # Motorola Signature
       xiaomi_poco_f9_ultra_5g-14876: 90   # Xiaomi Poco F9 Ultra
+    filter: {price: [600, 850], year: [2025, null], refresh: 120, storage: 256, features: [wireless, ip68, oled]}
 
 - id: flagship-not-the-usual
   tests: brand
@@ -472,6 +499,7 @@
       oneplus_15_5g-14206: 95   # OnePlus 15
       motorola_signature_5g-14397: 95   # Motorola Signature
       xiaomi_poco_f9_ultra_5g-14876: 90   # Xiaomi Poco F9 Ultra
+    filter: {price: [600, 850], year: [2025, null], refresh: 120, storage: 256, features: [wireless, ip68, oled], not_brand: [Apple, Samsung]}
 
 - id: no-chinese-brands
   tests: brand
@@ -482,8 +510,7 @@
   opening: Hi, I need a new phone from a non-Chinese brand, up to 600 euros.
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
-      samsung_galaxy_s25-13610: 100   # Samsung Galaxy S25
-      motorola_edge_70_max_5g-14789: 90   # Motorola Edge 70 Max
-      samsung_galaxy_s26_fe_5g-14870: 90   # Samsung Galaxy S26 FE
-      google_pixel_10_5g-13979: 90   # Google Pixel 10
-      apple_iphone_16e-13395: 80   # Apple iPhone 16e
+      samsung_galaxy_s26_fe_5g-14870: 100   # Samsung Galaxy S26 FE
+      google_pixel_10a_5g-14474: 85   # Google Pixel 10a
+      samsung_galaxy_s25_fe_5g-14042: 85   # Samsung Galaxy S25 FE
+    filter: {price: [null, 600], year: [2025, null], storage: 256, features: [5g, nfc, ip68], brand: [Samsung, Google, Apple, Sony, Nokia, HMD, Fairphone]}

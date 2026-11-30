@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.decision.scenario import Oracle, Scenario, ScenarioError, Target, load
+from src.decision.scenario import Oracle, Scenario, ScenarioError, Target, load, slug
 from src.decision.scoring import Scoring
 
 
@@ -242,7 +242,7 @@ def test_weighted_models(small):
         ({"models": {"a": 0}}, "weight above 0"),
         ({"models": {"a": 101}}, "weight above 0"),
         ({"models": {"a": "x"}}, "weight above 0"),
-        ({"models": {"a": 100}, "filter": {"price": [None, 1]}}, "do not mix"),
+        ({"models": {"a": 100}, "filter": {"price": [None, 1]}, "floor": 101}, "from 0 to 100"),
     ],
 )
 def test_weighted_models_rejected(target, message):
@@ -253,3 +253,17 @@ def test_weighted_models_rejected(target, message):
 def test_graded_term_needs_weights(small):
     with pytest.raises(ScenarioError, match="no weights"):
         Oracle(Target.from_dict({"models": ["a"]}), small, Scoring.from_list(["graded"]))
+
+
+def test_weighted_models_with_filter_floor(small):
+    t = Target.from_dict({"models": {"a": 100, "b": 60}, "filter": {"price": [None, 400]}})
+    assert t.floor == 25 and t.to_dict()["floor"] == 25
+    o = Oracle(t, small)
+    for it in small:
+        s = slug(it)
+        want = {"a": 1.0, "b": 0.6}.get(s, 0.25 if not o.fails(it) else 0.0)
+        assert o.score(s)[0] == pytest.approx(want)
+        if s not in ("a", "b") and not o.fails(it):
+            assert o.judge(s).correct
+    with pytest.raises(ScenarioError, match="floor"):
+        Target.from_dict({"models": {"a": 100}, "floor": 10})
