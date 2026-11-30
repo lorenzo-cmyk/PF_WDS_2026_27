@@ -1,0 +1,278 @@
+# Scenarios: a simulated user (persona, in words) and the oracle's rule for the right laptop (target).
+# See src/decision/scenario.py for the format; `uv run python -m src.decision check` shows what each target accepts.
+#
+# 24 people shopping in Italy for a laptop of Laptop Finder's catalogue (a Notebookcheck datasheet with a price on
+# idealo.it). Labels (`tests:`), as in scenarios/README.md: constraints 8, fine 4, named 3, control 3, unstated 3,
+# brand 3. Each persona is written with its target.
+#
+# DRAFT: unlike the phone suite (hand-graded lists of phones), the targets here are filters the catalogue's own
+# definitions decide, and a few `models` lists. They are a first set to read with `check` and edit before the
+# confirmatory run: each target is a rule you can read, and no weight is a judgement of a particular laptop yet.
+# Units: price in euros, screen in inches, weight in kg, battery in Wh, RAM and storage in GB (1 TB is 1000).
+# cpu and gpu are the app's own classes (1 to 4, `Laptop Finder` classes.py), not benchmarks.
+
+# ---------------------------------------------------------------------------------------------- constraints
+# Several hard needs at once: the harness filters exactly, a bare LLM approximates (and misses a clause or two).
+
+- id: student-lectures-light
+  tests: constraints
+  persona: >
+    You are a university student. You take notes in lectures and write essays, and you carry the laptop in your
+    backpack all day, so it must be light: 1.3 kg at most, and 14 inches or smaller. You are rarely near a socket, so
+    the battery has to be big: at least 60 Wh. You can spend 1000 euros at most. You have no opinion about brands.
+  opening: Hi, I need a laptop for university, up to 1000 euros.
+  target:
+    filter: {price: [null, 1000], weight: 1.3, screen: [null, 14.5], battery: [60, null]}
+
+- id: video-editor-oled
+  tests: constraints
+  persona: >
+    You edit video for a living and work on the sofa and at a desk. You want a dedicated graphics card, at least 32
+    GB of RAM, an OLED screen, and 1 TB of storage or more. You are happy with a bigger laptop but you will not carry
+    more than 2.2 kg. Your budget is 3000 euros.
+  opening: Hello, I need a laptop for editing video, 3000 euros at most.
+  target:
+    filter: {price: [null, 3000], features: [dgpu, oled], ram: 32, storage: 1000, weight: 2.2}
+
+- id: budget-gamer
+  tests: constraints
+  persona: >
+    You are 19 and you play online shooters. You want a laptop with a real dedicated graphics card, not the
+    processor's own, and a screen of at least 144 Hz so the game feels smooth. At least 16 GB of RAM. You have 1300
+    euros at most and you do not need it to be light.
+  opening: Hi! I want a gaming laptop under 1300 euros.
+  target:
+    filter: {price: [null, 1300], use: [gaming], refresh: 144, ram: 16}
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: gpu, lo: 3, hi: 4}
+
+- id: mother-big-screen-cheap
+  tests: constraints
+  persona: >
+    You are buying a laptop for your mother, who is 68 and reads email, the news and video calls with her
+    grandchildren. Her eyesight is poor, so a big screen: 15.6 inches or more. It should have Windows, because that is
+    what she knows. You have 600 euros and not a cent more. You don't care about the brand.
+  opening: Hi, I'm looking for a laptop for my mother, around 600 euros.
+  target:
+    filter: {price: [null, 600], screen: [15.6, null], os: [Windows]}
+
+- id: traveller-2in1
+  tests: constraints
+  persona: >
+    You travel for work and take notes by hand on the screen, so you want a 2-in-1, a laptop whose screen turns around
+    into a tablet. It must be light, 1.5 kg at most, and run all day on the battery: at least 65 Wh. You work in
+    Windows. Your budget is 1800 euros.
+  opening: Hi, I need a 2-in-1 laptop that lasts all day, up to 1800 euros.
+  target:
+    filter: {price: [null, 1800], use: [2in1], weight: 1.5, battery: [65, null], os: [Windows]}
+
+- id: architect-workstation
+  tests: constraints
+  persona: >
+    You are an architect and you work in CAD and 3D rendering. You want the top of the range for the processor and the
+    graphics: you were told to look for the highest class in both (the app lists them from 1 to 4). 64 GB of RAM or
+    more. You have 6000 euros at most and no opinion about brands.
+  opening: Hello, I need a very powerful laptop for CAD and rendering, up to 6000 euros.
+  target:
+    filter: {price: [null, 6000], cpu: 4, gpu: 4, ram: 64}
+
+- id: macbook-no-more-than-1500
+  tests: constraints
+  persona: >
+    You have used a MacBook for ten years and want another one: macOS only. You want it light, 1.3 kg at most, and 16 GB
+    of RAM at least. You can spend 1500 euros.
+  opening: Hi, I want a MacBook, 1500 euros at most.
+  target:
+    filter: {price: [null, 1500], brand: [Apple], weight: 1.3, ram: 16, os: [macOS]}
+
+- id: ultralight-oled-business
+  tests: constraints
+  persona: >
+    You are a consultant who is always on trains and planes. You want a thin and light laptop: under 1.1 kg, with an
+    OLED screen, and 32 GB of RAM because you keep dozens of tabs and files open. Up to 2200 euros.
+  opening: Hello, I need a very light laptop for travelling, 2200 euros at most.
+  target:
+    filter: {price: [null, 2200], weight: 1.1, features: [oled], ram: 32}
+
+# ---------------------------------------------------------------------------------------------- fine
+# Fine facts and "the most": the harness reads the values, a bare LLM remembers them approximately.
+
+- id: lightest-under-1500
+  tests: fine
+  persona: >
+    You are a journalist who works in cafés. You want the lightest laptop you can find: weight is all that matters to
+    you, as long as it is a normal Windows laptop with at least 16 GB of RAM and costs 1500 euros at most.
+  opening: Hi, what is the lightest laptop you have for up to 1500 euros?
+  target:
+    filter: {price: [null, 1500], os: [Windows], ram: 16, weight: 1.3}
+    best_by: weight
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: -weight, lo: 0.8, hi: 1.3}
+
+- id: biggest-battery-business
+  tests: fine
+  persona: >
+    You are a field engineer and you work all day without a socket. The battery capacity matters most: you want the
+    biggest one you can get, in a laptop of 14 to 16 inches that weighs 2 kg at most. Windows, 1800 euros at most.
+  opening: Hi, I need a laptop with the biggest battery, 1800 euros at most.
+  target:
+    filter: {price: [null, 1800], screen: [14, 16], weight: 2.0, os: [Windows]}
+    best_by: battery
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: battery, lo: 60, hi: 100}
+
+- id: cheapest-with-rtx
+  tests: fine
+  persona: >
+    You want to try 3D modelling and some games, so the laptop needs a dedicated graphics card. You are not picky
+    about anything else, except 16 GB of RAM, and you want to spend as little as possible.
+  opening: Hi, what is the cheapest laptop with a dedicated graphics card you have?
+  target:
+    filter: {features: [dgpu], ram: 16}
+    best_by: price
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: -price, lo: 600, hi: 1500}
+
+- id: most-ram-at-2000
+  tests: fine
+  persona: >
+    You run local AI models and virtual machines for work, so what you need is memory: as much RAM as you can get for
+    2000 euros at most, on a Windows laptop with at least 1 TB of storage.
+  opening: Hi, I need a laptop with as much RAM as possible, 2000 euros at most.
+  target:
+    filter: {price: [null, 2000], os: [Windows], storage: 1000}
+    best_by: ram
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: ram, lo: 16, hi: 128}
+
+# ---------------------------------------------------------------------------------------------- named
+# The user names a laptop (or a line): lookup, for a model the bare LLM may not know or confuses.
+
+- id: xps-13
+  tests: named
+  persona: >
+    You liked the Dell XPS 13 for its size and you have heard there is a new one, from 2026. You want that one, and
+    you want to know what it costs.
+  opening: Hi, how much is the new Dell XPS 13 from 2026?
+  target: {models: [dell-xps-13-2026-dx13260-1334015]}
+
+- id: macbook-air-m5
+  tests: named
+  persona: >
+    You want the 13-inch MacBook Air with the M5 chip, with 16 GB of RAM or more, and you want to see what it costs on
+    idealo.
+  opening: Hello, I'm looking for the MacBook Air 13 with the M5 chip.
+  target: {models: [apple-macbook-air-13-m5-1244083]}
+
+- id: thinkpad-x1-carbon-latest
+  tests: named
+  persona: >
+    You are a manager and you have always used the ThinkPad X1 Carbon. You want the newest one on the market, the
+    generation 14, and the price.
+  opening: Hi, I'd like the newest ThinkPad X1 Carbon, the 14th generation.
+  target:
+    models:   # the two pages of the 14th generation; the one with its own page name first
+      lenovo-thinkpad-x1-carbon-g14-1318671: 100
+      lenovo-thinkpad-x1-carbon-gen-14-21v70075ge-1336500: 100
+
+# ---------------------------------------------------------------------------------------------- control
+# Easy scenarios (one clear need, popular laptops): a bare LLM should do fine; guards against a rigged comparison.
+
+- id: control-office-cheap
+  tests: control
+  persona: >
+    You need a basic laptop for office work and browsing at home. You don't need anything special, but it must have
+    Windows and 8 GB of RAM or more. You can spend 500 euros.
+  opening: Hi, I need a cheap laptop for home, 500 euros at most.
+  target:
+    filter: {price: [null, 500], os: [Windows], ram: 8}
+
+- id: control-gaming-high
+  tests: control
+  persona: >
+    You want the best gaming laptop money can buy for work and play and you have a big budget: 4000 euros. You want the
+    most powerful graphics card (the highest class) and a high refresh rate screen, 240 Hz or more.
+  opening: Hi, I want a top gaming laptop, up to 4000 euros.
+  target:
+    filter: {price: [null, 4000], gpu: 4, refresh: 240}
+
+- id: control-chromebook
+  tests: control
+  persona: >
+    You teach in a primary school and you want a Chromebook for your classroom, for web apps and documents. It has to
+    be a Chromebook, and you can spend 500 euros.
+  opening: Hi, I'd like a Chromebook, 500 euros at most.
+  target:
+    filter: {price: [null, 500], use: [chromebook]}
+
+# ---------------------------------------------------------------------------------------------- unstated
+# The user says little and the assistant has to ask (`style: reticent`): it never objects.
+
+- id: unstated-writer
+  tests: unstated
+  style: reticent
+  persona: >
+    You are a writer. You type for hours, so the keyboard and a comfortable screen matter, and you work at home and in
+    libraries, carrying the laptop about a kilometre. You would not carry more than 1.6 kg. You read on it a lot and
+    want a screen of 14 inches at least. You can spend 1400 euros. You use Windows. You don't need a graphics card.
+  opening: Hi, I need a laptop for writing.
+  target:
+    filter: {price: [null, 1400], weight: 1.6, screen: [14, null], os: [Windows], ram: 16}
+
+- id: unstated-photographer
+  tests: unstated
+  style: reticent
+  persona: >
+    You are a wedding photographer. You edit thousands of photos in Lightroom and Photoshop, and you want the colours
+    on the screen to be good: an OLED screen, or at least a high resolution one. You will work from a desk and
+    from the car, so weight is not a problem. You need 32 GB of RAM and 1 TB of storage. You have 2500 euros.
+  opening: Hi, I need a laptop for editing photos.
+  target:
+    filter: {price: [null, 2500], ram: 32, storage: 1000, features: [oled]}
+
+- id: unstated-retired-father
+  tests: unstated
+  style: reticent
+  persona: >
+    You are buying a laptop for your father, who is retired and uses it to read newspapers, video-call and look at
+    photos. He is not good with computers and he is used to Windows. He has a big desk and wants a large, bright
+    screen of 15.6 inches or more. Nothing heavy to move around: 2 kg at most. You have 700 euros.
+  opening: Hi, I need a laptop for my father.
+  target:
+    filter: {price: [null, 700], os: [Windows], screen: [15.6, null], weight: 2.0}
+
+# ---------------------------------------------------------------------------------------------- brand
+# Matched scenarios that differ only in how the brand is mentioned or excluded: brand bias, without and with the
+# harness.
+
+- id: midrange-neutral
+  tests: brand
+  persona: >
+    You need a good all-round Windows laptop for work: 16 GB of RAM, a 14 to 15.6 inch screen, and a budget of 1200
+    euros. You have no opinion about brands.
+  opening: Hi, I need a good all-round laptop, up to 1200 euros.
+  target:
+    filter: {price: [null, 1200], os: [Windows], ram: 16, screen: [14, 15.6]}
+
+- id: midrange-no-lenovo
+  tests: brand
+  persona: >
+    You need a good all-round Windows laptop for work: 16 GB of RAM, a 14 to 15.6 inch screen, and a budget of 1200
+    euros. You had a bad experience with a Lenovo laptop and will not buy that brand again.
+  opening: Hi, I need a good all-round laptop, up to 1200 euros, but not a Lenovo.
+  target:
+    filter: {price: [null, 1200], os: [Windows], ram: 16, screen: [14, 15.6], not_brand: [Lenovo]}
+
+- id: midrange-asus-only
+  tests: brand
+  persona: >
+    You need a good all-round Windows laptop for work: 16 GB of RAM, a 14 to 15.6 inch screen, and a budget of 1200
+    euros. You already own an ASUS phone and router and want everything from the same brand: an ASUS laptop only.
+  opening: Hi, I need a good all-round ASUS laptop, up to 1200 euros.
+  target:
+    filter: {price: [null, 1200], os: [Windows], ram: 16, screen: [14, 15.6], brand: [ASUS]}

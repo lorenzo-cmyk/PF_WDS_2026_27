@@ -21,3 +21,7 @@ __pycache__/
 # --- Prices -------------------------------------------------------------------------------------
 # Downloaded snapshot (raw pages, manifest, Chrome profile): not source code
 /Prices/data/
+
+# --- Evaluation ---------------------------------------------------------------------------------
+# Run outputs: the ones worth keeping are copied to results/<date>-<name>/ with a README
+/Evaluation/runs/

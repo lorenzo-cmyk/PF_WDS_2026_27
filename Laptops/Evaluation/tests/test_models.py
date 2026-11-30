@@ -1,0 +1,77 @@
+import asyncio
+
+import httpx2 as httpx
+import pytest
+
+from src.decision import cli, models
+
+
+def test_is_free():
+    assert models.is_free("google/gemma-4-31b-it:free") and not models.is_free("anthropic/claude-opus-5.5")
+
+
+def test_make_model_free_and_paid(monkeypatch):
+    from laptopfinder import config
+
+    monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
+    free = models.make_model("x/y:free")
+    assert free.model_name == "x/y:free" and free.settings["openrouter_provider"]["data_collection"] == "allow"
+    assert free.settings["openrouter_usage"] == {"include": True}
+    paid = models.make_model("x/y")
+    assert paid.settings["openrouter_provider"]["data_collection"] == config.DATA_COLLECTION
+    assert cli.make_model("x/z").model_name == "x/z"
+
+
+def test_make_model_zdr(monkeypatch):
+    from laptopfinder import config
+
+    monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
+    monkeypatch.setattr(config, "ZDR", True)
+    assert models.make_model("x/y:free").settings["openrouter_provider"]["zdr"] is True
+
+
+def test_retrying_client_waits_on_429(monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) < 3:
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"ok": True})
+
+    client = models.retrying_client()
+    client._transport.wrapped = httpx.MockTransport(handler)  # pylint: disable=protected-access
+
+    async def go():
+        async with client:
+            return await client.get("https://example.invalid/")
+
+    assert asyncio.run(go()).status_code == 200 and len(calls) == 3
+
+
+def testcheck_response_lets_other_errors_through():
+    models.check_response(httpx.Response(400, request=httpx.Request("GET", "https://x.invalid")))
+    with pytest.raises(httpx.HTTPStatusError):
+        models.check_response(httpx.Response(503, request=httpx.Request("GET", "https://x.invalid")))
+
+
+def test_models_name_their_provider():
+    assert models.split_spec("deepseek/x") == ("openrouter", "deepseek/x")
+    assert models.split_spec("ollama@qwen3:8b") == ("ollama", "qwen3:8b")
+    assert models.split_spec("openrouter@x/y:free") == ("openrouter", "x/y:free")
+    assert models.label("openrouter@x/y") == "x/y" and models.label("alibaba@qwen-plus") == "alibaba@qwen-plus"
+    for bad in ("nowhere@x", "ollama@", "@x"):
+        with pytest.raises(ValueError, match="provider@model"):
+            models.split_spec(bad)
+
+
+def test_make_model_on_other_providers(monkeypatch):
+    from laptopfinder import config
+
+    ollama = models.make_model("ollama@qwen3:8b")
+    assert ollama.model_name == "qwen3:8b" and ollama.settings["extra_body"]["options"]["num_ctx"]
+    monkeypatch.setattr(config, "alibaba_api_key", lambda: "sk-test")
+    assert models.make_model("alibaba@qwen-plus").model_name == "qwen-plus"
+    monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
+    monkeypatch.setattr(config, "PROVIDER", "ollama")  # the app's environment does not change an evaluation's model
+    assert models.make_model("x/y").settings["openrouter_usage"] == {"include": True}
