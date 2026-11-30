@@ -55,6 +55,11 @@ bare LLM does not know or makes up. The catalogue is the phones that have a GSMA
 so `unavailable` covers both wrong answers: a phone nobody sells here, and one sold here that has no datasheet to
 recommend it by.
 
+> **To do, once the evaluation is closed:** port the `opencode@` provider to Phone Finder (`Phone-Finder/src/backend`:
+> `config.PROVIDERS`, `agent.make_model`, `.env` and its docs), so that the app can run on OpenCode Go too. Until then
+> it lives only here (`src/decision/models.py`: `EXTRA_PROVIDERS`, `opencode_model`), because the evaluation must not
+> change the harness it measures.
+
 ## Scenarios
 
 ```yaml
