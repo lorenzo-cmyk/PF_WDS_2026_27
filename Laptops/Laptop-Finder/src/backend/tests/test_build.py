@@ -247,3 +247,14 @@ def test_a_missing_card_memory_is_filled_when_the_other_pages_agree():
     )  # pylint: disable=protected-access
     few = [rec(8), rec(8), rec(None)]
     assert build._fill_vram(few) == 0  # pylint: disable=protected-access
+
+
+def test_pictures_of_an_earlier_build_are_removed(tmp_path):
+    inputs = make_inputs(tmp_path)
+    out = tmp_path / "out"
+    args = (inputs["prices_dir"], inputs["pages_file"], inputs["images_dir"], out, inputs["library_file"])
+    counts = build.build(*args)
+    stale = out / "images" / "99999999.jpg"
+    stale.write_bytes(b"old")
+    build.build(*args)
+    assert not stale.exists() and len(list((out / "images").glob("*.jpg"))) == counts["picture"]

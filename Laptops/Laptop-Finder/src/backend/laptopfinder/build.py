@@ -368,6 +368,8 @@ def build(
     library = {d["id"]: d for d in read_jsonl(library_file)} if library_file and library_file.exists() else {}
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "images").mkdir(exist_ok=True)
+    for old in (out_dir / "images").glob("*.jpg"):  # pictures of an earlier build: only what this one uses stays
+        old.unlink()
     by_page: dict[int, list[dict]] = {}
     counts = {"snapshot": snap.name, "products": len(products), "laptops": 0, "skus": 0, "ambiguous": 0,
               "unmatched": 0, "no_page": 0, "no_offer": 0, "picture": 0}  # fmt: skip
