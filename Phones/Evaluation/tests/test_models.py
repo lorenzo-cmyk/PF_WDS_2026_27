@@ -84,3 +84,41 @@ def test_a_provider_that_cannot_serve_a_model_is_left_out(monkeypatch):
     ember = models.make_model("meta/muse-ember").settings["openrouter_provider"]
     assert ember["ignore"] == ["Meta"] and ember["data_collection"] == config.DATA_COLLECTION
     assert "ignore" not in models.make_model("x/y").settings["openrouter_provider"]
+
+
+REASONING = {"chat-completions": {"compatibility": {"reasoning_field": "reasoning_content"}}}
+LIST = {
+    "ds": {"capabilities": {"temperature": True}, "api": REASONING},
+    "claude": {"capabilities": {"temperature": False}, "api": {"messages": {}}},
+}
+
+
+def test_opencode_is_a_provider_of_the_evaluation():
+    assert models.split_spec("opencode@deepseek-v4.1-flash") == ("opencode", "deepseek-v4.1-flash")
+    assert models.label("opencode@x") == "opencode@x" and "opencode" in models.providers()
+    with pytest.raises(ValueError, match="opencode"):
+        models.split_spec("nowhere@x")
+
+
+def test_opencode_profile_follows_the_models_list():
+    assert models.opencode_profile(LIST["claude"]) == {"anthropic_disallows_sampling_settings": True}
+    assert models.opencode_profile(LIST["ds"]) == {
+        "openai_chat_thinking_field": "reasoning_content",
+        "openai_chat_send_back_thinking_parts": "field",
+    }
+    assert models.opencode_profile({}) == {}  # a model the list does not have, or a list that could not be read
+
+
+def test_an_opencode_model_has_its_own_user_agent_and_a_session_of_its_own(monkeypatch):
+    monkeypatch.setattr(models, "opencode_models", lambda: LIST)
+    monkeypatch.setenv("OPENCODE_API_KEY", "k-test")
+    a, b = models.make_model("opencode@ds"), models.make_model("opencode@claude")
+    ha, hb = a.client._client.headers, b.client._client.headers  # pylint: disable=protected-access
+    assert ha["user-agent"] == models.USER_AGENT and ha["x-opencode-session"].startswith("ses_")
+    assert ha["x-opencode-session"] != hb["x-opencode-session"]  # one per model, which is built for one dialogue
+    assert str(a.client.base_url) == "https://opencode.ai/inference/go/openai/v1/" and a.model_name == "ds"
+    assert a.profile.get("openai_chat_thinking_field") == "reasoning_content"
+    assert b.profile.get("anthropic_disallows_sampling_settings") is True
+    monkeypatch.delenv("OPENCODE_API_KEY")
+    with pytest.raises(RuntimeError, match="OPENCODE_API_KEY"):
+        models.make_model("opencode@ds")

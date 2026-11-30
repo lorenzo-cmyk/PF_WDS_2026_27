@@ -37,7 +37,10 @@ error, not a prompt that quietly names a tool.
 it is started. The record keeps it (`today`), and `--resume` refuses a file started with another date.
 
 **Models and providers.** A model is an OpenRouter id (`deepseek/deepseek-v4.1-flash`) or `provider@model`, with the
-providers Phone Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`. Each arm, the simulated user
+providers Phone Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`, and the evaluation's own,
+`opencode@deepseek-v4.1-flash` (OpenCode Go: a subscription with an allowance, key `OPENCODE_API_KEY` in
+`Phone-Finder/.env`, the ids of `https://opencode.ai/inference/go/v1/models`; it reports no cost, so `--dry-run
+--cost-from` counts it as free; see `models.py` for the headers it needs). Each arm, the simulated user
 (`-m`) and the readers of replies (`--extractor`) take their own, so the harness can run on a local model while the
 bare arm runs on another provider's, and a SoTA model plays the user: `-a assistant:ollama@qwen3:8b -a
 bare:deepseek/deepseek-v4.1-flash`. A name without `provider@` is always OpenRouter, whatever the app's environment

@@ -1,5 +1,5 @@
 """Models for the evaluation, named `provider@model` (OpenRouter's ids when there is no `provider@`: `deepseek/x`,
-`ollama@qwen3:8b`, `alibaba@qwen-plus`), so that each arm, the simulated user and the readers of replies can be served
+`ollama@qwen3:8b`, `alibaba@qwen-plus`, `opencode@deepseek-v4.1-flash`), so that each arm, the simulated user and the readers of replies can be served
 by a different provider. A model on OpenRouter has Phone Finder's settings (its key, provider policy, usage
 accounting and prompt caching) plus what long runs need:
 
@@ -8,11 +8,20 @@ accounting and prompt caching) plus what long runs need:
 - a provider to leave out for a model that one of its providers cannot serve (`IGNORE_PROVIDERS`): OpenRouter falls
   back to another provider when the first is rate-limited, and a fallback that refuses what Pydantic AI sends (a forced
   `tool_choice`) ends the call with a 400 that no retry cures.
+- OpenCode Go (`opencode@<id>`, the ids of its public list `https://opencode.ai/inference/go/v1/models`): a
+  subscription with an allowance, not a bill, so no cost is reported and `--cost-from` counts it as free. Its key is
+  OPENCODE_API_KEY. It asks every client for its own User-Agent and a stable `x-opencode-session` per conversation
+  (a model is built per dialogue here, so each has its own); every text model is reached through its OpenAI Chat
+  Completions API, which the Console translates for the others. What a model takes (no temperature, the field its
+  reasoning comes in) is read from that list.
 - for free models (ids ending in ':free'), prompts may be used by the provider: OpenRouter routes free models only
   to such providers. The evaluation's prompts are synthetic personas and the catalogue, nothing personal.
 """
 
 from __future__ import annotations
+
+import functools
+import uuid
 
 import httpx2 as httpx  # what pydantic-ai 2.x wants for OpenAI-compatible providers (httpx is deprecated)
 from pydantic_ai.retries import AsyncHTTPX2TenacityTransport, RetryConfig, wait_retry_after
@@ -38,7 +47,7 @@ def check_response(response: httpx.Response) -> None:
         response.raise_for_status()
 
 
-def retrying_client() -> httpx.AsyncClient:
+def retrying_client(headers: dict[str, str] | None = None) -> httpx.AsyncClient:
     config = RetryConfig(
         retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
         wait=wait_retry_after(fallback_strategy=wait_exponential(multiplier=2, max=MAX_WAIT_S), max_wait=MAX_WAIT_S),
@@ -46,7 +55,9 @@ def retrying_client() -> httpx.AsyncClient:
         reraise=True,
     )
     return httpx.AsyncClient(
-        transport=AsyncHTTPX2TenacityTransport(config, validate_response=check_response), timeout=TIMEOUT_S
+        transport=AsyncHTTPX2TenacityTransport(config, validate_response=check_response),
+        timeout=TIMEOUT_S,
+        headers=headers,
     )
 
 
@@ -54,16 +65,26 @@ DEFAULT_PROVIDER = "openrouter"  # the provider of a name with no `provider@`: f
 # that an evaluation says the same thing wherever it runs
 
 
-def split_spec(spec: str) -> tuple[str, str]:
-    """'ollama@qwen3:8b' -> ('ollama', 'qwen3:8b'); 'deepseek/x' -> ('openrouter', 'deepseek/x'). A provider the app
-    does not have is an error."""
+OPENCODE = "opencode"
+EXTRA_PROVIDERS = (OPENCODE,)  # providers of the evaluation that Phone Finder itself does not have
+OPENCODE_URL = "https://opencode.ai/inference/go"  # OPENCODE_BASE_URL sets another (the pay-as-you-go one)
+USER_AGENT = "gsmarena-datasheets-evaluation/1.0"  # OpenCode wants the client's own, not an SDK's
+
+
+def providers() -> tuple[str, ...]:
     from phonefinder import config
 
+    return (*config.PROVIDERS, *EXTRA_PROVIDERS)
+
+
+def split_spec(spec: str) -> tuple[str, str]:
+    """'ollama@qwen3:8b' -> ('ollama', 'qwen3:8b'); 'deepseek/x' -> ('openrouter', 'deepseek/x'). A provider the
+    evaluation does not have is an error."""
     provider, at, name = spec.partition("@")
     if not at:
         provider, name = DEFAULT_PROVIDER, spec
-    if provider not in config.PROVIDERS or not name:
-        raise ValueError(f"model {spec!r}: write it provider@model, a provider among {', '.join(config.PROVIDERS)}")
+    if provider not in providers() or not name:
+        raise ValueError(f"model {spec!r}: write it provider@model, a provider among {', '.join(providers())}")
     return provider, name
 
 
@@ -73,10 +94,63 @@ def label(spec: str) -> str:
     return name if provider == DEFAULT_PROVIDER else f"{provider}@{name}"
 
 
+def opencode_base() -> str:
+    from phonefinder import config
+
+    return config.env("OPENCODE_BASE_URL", OPENCODE_URL).rstrip("/")
+
+
+@functools.lru_cache(maxsize=1)
+def opencode_models() -> dict[str, dict]:
+    """OpenCode Go's models by id, from its public list (no key needed); empty when it cannot be read."""
+    try:
+        res = httpx.get(f"{opencode_base()}/v1/models", timeout=15.0, headers={"User-Agent": USER_AGENT})
+        res.raise_for_status()
+        return {m["id"]: m for m in res.json()["data"]}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def opencode_profile(entry: dict) -> dict:
+    """What a model of OpenCode Go takes, as a Pydantic AI profile: no sampling settings for one the list says takes no
+    temperature (the agent would send temperature 0), and the field its reasoning comes in, sent back with its tool
+    calls as DeepSeek's and Step's thinking modes want."""
+    profile: dict = {}
+    if (entry.get("capabilities") or {}).get("temperature") is False:
+        profile["anthropic_disallows_sampling_settings"] = True  # the profile key Phone Finder's temperature rule reads
+    field = (((entry.get("api") or {}).get("chat-completions") or {}).get("compatibility") or {}).get("reasoning_field")
+    if field:
+        profile |= {"openai_chat_thinking_field": field, "openai_chat_send_back_thinking_parts": "field"}
+    return profile
+
+
+def opencode_model(name: str):
+    """A model of OpenCode Go through its Chat Completions API. The session header is stable for this model, which is
+    built for one dialogue; the client has its own User-Agent."""
+    from phonefinder import agent, config
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    key = config.env("OPENCODE_API_KEY")
+    if not key:
+        raise RuntimeError("OPENCODE_API_KEY is not set")
+    headers = {"User-Agent": USER_AGENT, "x-opencode-session": f"ses_{uuid.uuid4().hex}"}
+    return OpenAIChatModel(
+        name,
+        provider=OpenAIProvider(
+            base_url=f"{opencode_base()}/openai/v1", api_key=key, http_client=retrying_client(headers)
+        ),
+        profile=opencode_profile(opencode_models().get(name, {})),
+        settings={"max_tokens": agent.MAX_OUTPUT_TOKENS},
+    )
+
+
 def make_model(spec: str):
     from phonefinder import agent, config
 
     provider, name = split_spec(spec)
+    if provider == OPENCODE:
+        return opencode_model(name)
     if provider != DEFAULT_PROVIDER:  # Ollama, Alibaba: Phone Finder's own settings and check for that provider
         return agent.make_model(name, provider=provider)
     from pydantic_ai.models.openrouter import OpenRouterModel

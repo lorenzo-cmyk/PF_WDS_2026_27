@@ -437,7 +437,9 @@ def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
 
     def where(spec: str) -> str:
         provider, name = models.split_spec(spec)
-        return f"{name} on {provider}" + ("" if provider == "ollama" else " (billed)")
+        return f"{name} on {provider}" + {"ollama": "", "opencode": " (on its subscription's allowance)"}.get(
+            provider, " (billed)"
+        )
 
     rows = [
         f"{len(scenarios)} scenarios x {len(arms)} arms x {a.repeats} repeats = "
