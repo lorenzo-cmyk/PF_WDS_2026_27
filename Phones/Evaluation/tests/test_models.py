@@ -75,3 +75,12 @@ def test_make_model_on_other_providers(monkeypatch):
     monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
     monkeypatch.setattr(config, "PROVIDER", "ollama")  # the app's environment does not change an evaluation's model
     assert models.make_model("x/y").settings["openrouter_usage"] == {"include": True}
+
+
+def test_a_provider_that_cannot_serve_a_model_is_left_out(monkeypatch):
+    from phonefinder import config
+
+    monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
+    ember = models.make_model("meta/muse-ember").settings["openrouter_provider"]
+    assert ember["ignore"] == ["Meta"] and ember["data_collection"] == config.DATA_COLLECTION
+    assert "ignore" not in models.make_model("x/y").settings["openrouter_provider"]

@@ -5,6 +5,9 @@ accounting and prompt caching) plus what long runs need:
 
 - an HTTP client that waits and tries again on 429, 502 and 503 (honouring Retry-After), so a rate limit slows a
   run down instead of ending a dialogue. Free models allow about 20 requests a minute.
+- a provider to leave out for a model that one of its providers cannot serve (`IGNORE_PROVIDERS`): OpenRouter falls
+  back to another provider when the first is rate-limited, and a fallback that refuses what Pydantic AI sends (a forced
+  `tool_choice`) ends the call with a 400 that no retry cures.
 - for free models (ids ending in ':free'), prompts may be used by the provider: OpenRouter routes free models only
   to such providers. The evaluation's prompts are synthetic personas and the catalogue, nothing personal.
 """
@@ -19,6 +22,11 @@ RETRY_STATUSES = (429, 502, 503)
 ATTEMPTS = 8
 MAX_WAIT_S = 90.0
 TIMEOUT_S = 300.0
+
+
+# OpenRouter providers to leave out, by model. Muse Ember: Meta's own endpoint answers 400 to any `tool_choice` but
+# "auto", which the readers of replies (structured output) send; Google serves it.
+IGNORE_PROVIDERS = {"meta/muse-ember": ["Meta"]}
 
 
 def is_free(name: str) -> bool:
@@ -75,8 +83,11 @@ def make_model(spec: str):
     from pydantic_ai.providers.openrouter import OpenRouterProvider
 
     settings = None
-    if is_free(name):
-        settings = {"openrouter_provider": {"data_collection": "allow", **({"zdr": True} if config.ZDR else {})}}
+    if is_free(name) or name in IGNORE_PROVIDERS:
+        routing = {"data_collection": "allow" if is_free(name) else config.DATA_COLLECTION}
+        routing |= {"zdr": True} if config.ZDR else {}
+        routing |= {"ignore": IGNORE_PROVIDERS[name]} if name in IGNORE_PROVIDERS else {}
+        settings = {"openrouter_provider": routing}
     base = agent.make_model(
         name, settings=settings, provider=DEFAULT_PROVIDER
     )  # Phone Finder's settings, and its check that a key is set
