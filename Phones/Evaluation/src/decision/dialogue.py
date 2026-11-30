@@ -72,8 +72,16 @@ CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not the chip
     ("screen", "screen"),
     ("weight", "weight"),
 )
-# The provider refusing for credit or load: the infrastructure's, not the interface's, failure.
-BUSY = ("ModelQuotaExceededError", "ModelRateLimitError", "status_code: 402", "status_code: 429")
+# The provider refusing for credit or load: the infrastructure's, not the interface's, failure. OpenRouter answers a key
+# over its spending limit with a 403 ("Key limit exceeded", `key_limit`): that one is credit, any other 403 is not.
+BUSY = (
+    "ModelQuotaExceededError",
+    "ModelRateLimitError",
+    "status_code: 402",
+    "status_code: 429",
+    "Key limit exceeded",
+    "key_limit",
+)
 
 
 def busy(error: str | None) -> bool:

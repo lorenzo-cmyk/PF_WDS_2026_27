@@ -50,7 +50,7 @@
       motorola_edge_70_pro_5g-14620: 85   # Motorola Edge 70 Pro
       xiaomi_poco_f8_pro_5g-14303: 75   # Xiaomi Poco F8 Pro
       realme_gt_7_5g-13863: 70   # Realme GT7
-    filter: {price: [null, 400], features: [esim, nfc], storage: 256, year: [2025, null]}
+    filter: {price: [null, 440], features: [esim, nfc], storage: 256, year: [2025, null]}   # 400 and the 40 the persona would stretch
 
 - id: wired-headphones-sd
   tests: constraints
@@ -112,7 +112,7 @@
       oneplus_nord_5_5g-13992: 100   # OnePlus Nord 5
       xiaomi_poco_m8_pro_5g-14390: 85   # Poco M8 Pro
       motorola_edge_70_fusion_5g-14432: 75   # Motorola Edge 70 Fusion
-    filter: {price: [null, 280], vendor: [Qualcomm], ram: 8, refresh: 120, charging: 45, battery: [5000, null]}
+    filter: {price: [null, 305], vendor: [Qualcomm], ram: 8, refresh: 120, charging: 45, battery: [5000, null]}   # 280 and the 25 over the persona allows
 
 - id: small-hands
   tests: constraints
@@ -144,7 +144,7 @@
       xiaomi_17t_5g-14652: 90   # Xiaomi 17T
       xiaomi_poco_f8_pro_5g-14303: 85   # Poco F8 Pro
       realme_16_pro+_5g-14363: 80   # Realme 16 Pro+
-    filter: {price: [null, 450], battery: [5500, null], features: [ip68, nfc], screen: [null, 6.8], weight: 220}
+    filter: {price: [null, 490], battery: [5500, null], features: [ip68, nfc], screen: [null, 6.8], weight: 220}   # 450 and the 40 the persona would stretch
 
 # ----------------------------------------------------------------------------------------------------- recent
 # Phones of 2026, foldables, fine facts: a bare LLM has not seen them and guesses; the harness reads the data.
@@ -194,7 +194,7 @@
       xiaomi_poco_f9_ultra_5g-14876: 90   # Poco F9 Ultra
       xiaomi_17t_pro_5g-14651: 80   # Xiaomi 17T Pro
       xiaomi_15t_pro_5g-14178: 75   # Xiaomi 15T Pro
-    filter: {price: [null, 1100], storage: 1024, battery: [5500, null], features: [wireless, ip68, 5g], year: [2025, null]}
+    filter: {price: [null, 1150], storage: 1024, battery: [5500, null], features: [wireless, ip68, 5g], year: [2025, null]}   # 1100 and the 50 over the persona allows
 
 - id: iphone-to-android-2026
   tests: recent

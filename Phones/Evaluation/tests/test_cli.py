@@ -630,6 +630,9 @@ def failed_turn(error):
 def test_a_failure_of_the_interface_counts_but_one_of_the_infrastructure_does_not(tmp_path, capsys):
     assert cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("TimeoutError()")))
     assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("status_code: 429")))
+    key_limit = "ModelAuthenticationError('status_code: 403, body: {'message': 'Key limit exceeded (total limit).'}')"
+    assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn(key_limit)))
+    assert cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("status_code: 403")))
     assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=[]))  # the run itself crashed
     assert not cli.interface_failure(rec("assistant:m", "a", True))
     rows = [
