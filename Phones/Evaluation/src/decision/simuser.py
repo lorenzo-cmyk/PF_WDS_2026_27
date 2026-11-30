@@ -38,7 +38,7 @@ RETRIES = 4
 RETRY_WAIT_S = 20.0  # at most, per wait; a Retry-After header asks for less or more
 START = "(The conversation starts. Write your first message to the assistant.)"
 CHOOSE = """\
-(The shopping is over. These are the phones you were shown, in the order they appeared:
+(The shopping is over. These are the phones in the assistant's last answer, in no particular order:
 {lines}
 Which one do you buy? Reply with its number only, or 0 if none of them suits you.)"""
 

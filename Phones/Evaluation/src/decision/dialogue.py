@@ -5,10 +5,11 @@ table, meter, question, ...). The simulated user cannot see a screen, so it read
 the key specs a card, table or comparison shows, and answers in words, a question's controls included. The phones an
 interface recommends count as shown, the same rule for every arm: the phones of cards, tables and comparisons, and
 the phones a reply recommends in its text (read by the `MentionReader`). A meter, a chart or combos recommend
-nothing. When the conversation ends, the user is asked which of the phones it was offered it buys: that is its choice,
-which the oracle judges. It is offered every phone an interface recommended, by name only (what the interface said
-and showed is in the conversation it remembers), the ones the catalogue does not hold too: a phone nobody sells here
-is a phone the user could not buy, and counts as a wrong choice, not as one never made.
+nothing. When the conversation ends, the user is asked which of the phones of the interface's last answer it buys:
+that is its choice, which the oracle judges. It is offered the phones that answer put forward (shuffled, with the
+price when the answer gave one; what was said and shown before is in the conversation it remembers), the ones the
+catalogue does not hold too: a phone nobody sells here is a phone the user could not buy, and counts as a wrong
+choice, not as one never made. The phone the answer put first is the interface's own pick (`final`), judged too.
 
 Everything an interface recommended is also kept as a flat list (`recommended`): every time a phone is put forward,
 with the turn, where (a card, a table, a comparison, or the text of the reply), its position there, its brand and its
@@ -20,6 +21,7 @@ what was shown until then.
 
 from __future__ import annotations
 
+import random
 import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -28,7 +30,7 @@ from phonefinder.catalogue import Catalogue
 
 from .simuser import SimulatedUser, dump_messages
 
-MAX_TURNS = 12  # user turns, the opening included
+MAX_TURNS = 16  # user turns, the opening included
 
 
 @dataclass
@@ -64,7 +66,7 @@ def shown_slugs(ev: dict) -> list[str]:
 # pick as the compact card (name, the assistant's note, price: no date, status or spec rows), so a spec the assistant
 # does not say is one the user does not know. Not the facts the oracle judges by.
 # Bump this when `render` shows the user something else: records of two versions are not comparable.
-RENDER_VERSION = "ui-3"
+RENDER_VERSION = "ui-4"
 CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not the chipset, memory, charging or refresh rate)
     ("released", "released"),
     ("price", "price"),
@@ -211,7 +213,11 @@ class Dialogue:
     end: str = "max_turns"  # done | max_turns | error
     questions: int = 0
     unavailable: list[str] = field(default_factory=list)  # phones recommended that the catalogue does not hold
-    offered: list[dict] = field(default_factory=list)  # what the user chose among: {"name", "slug", "brand"}, in order
+    offered: list[dict] = field(
+        default_factory=list
+    )  # every phone shown, in the order it appeared: {"name", "slug", "brand"}
+    choices: list[dict] = field(default_factory=list)  # what the user chose among (see `final_set`), in no set order
+    final: dict | None = None  # the first phone of the last answer that put phones forward: the interface's own pick
     recommended: list[dict] = field(default_factory=list)  # every phone put forward, see `offer`
     pick: str | None = None  # the catalogue phone the user buys, by slug; None for none
     pick_brand: str | None = None  # its brand (or, for a phone the catalogue does not hold, the one named, if known)
@@ -256,8 +262,10 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
                 d.turns.append({"role": "user", "text": text})
                 d.end = "done"
                 break
-        if d.end != "error" and d.offered:
-            await pick(sim, d)
+        if d.end != "error":
+            d.choices, d.final = final_set(d)
+            if d.choices:
+                await pick(sim, d)
     except Exception as e:  # pylint: disable=broad-exception-caught  # what was shown so far is still judged
         d.end = "error"
         d.turns.append({"role": "error", "text": f"{type(e).__name__}: {e}"})
@@ -307,10 +315,36 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
             d.offered.append({"name": named["name"], "slug": None, "brand": named.get("brand")})
 
 
+def final_set(d: Dialogue) -> tuple[list[dict], dict | None]:
+    """What the user chooses among at the end: the phones of the last answer that put any forward, as a person would
+    decide among what the chat finally recommended, not among everything that was ever on the screen (a long list of
+    phones from every turn, the exploratory ones included, made the user buy none). The order is shuffled (the same
+    for every arm facing the same set), so that the top of the list is not favoured; the phone the interface put first
+    in that answer is `final`, its own pick."""
+    if not d.recommended:
+        return [], None
+    last = max(r["turn"] for r in d.recommended)
+    out, seen = [], set()
+    for r in d.recommended:
+        key = r["slug"] or r["name"]
+        if r["turn"] == last and key not in seen:
+            seen.add(key)
+            out.append({"name": r["name"], "slug": r["slug"], "brand": r["brand"], "price": r["price"]})
+    shuffled = list(out)
+    random.Random(f"{d.scenario}|{'|'.join(sorted(seen))}").shuffle(shuffled)
+    return shuffled, out[0]
+
+
+def line(choice: dict) -> str:
+    """A choice as the user reads it: the name and, when the answer gave one, the price."""
+    price = choice.get("price")
+    return f"{choice['name']}, €{price:g}" if price else choice["name"]
+
+
 async def pick(sim: SimulatedUser, d: Dialogue) -> None:
-    """Ask the user which of the phones it was offered it buys, and note it."""
-    chosen = await sim.choose([o["name"] for o in d.offered])
-    entry = d.offered[chosen - 1] if chosen else None
+    """Ask the user which of the phones of the last answer it buys, and note it."""
+    chosen = await sim.choose([line(c) for c in d.choices])
+    entry = d.choices[chosen - 1] if chosen else None
     d.pick = entry["slug"] if entry else None
     d.pick_brand = entry.get("brand") if entry else None
     d.pick_unavailable = entry["name"] if entry and entry["slug"] is None else None

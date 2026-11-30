@@ -315,10 +315,13 @@ def expected_brands(o: Oracle) -> dict[str, float]:
     return dict(sorted(weights.items()))
 
 
-def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[str]) -> dict:
+def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[str], final: dict | None = None) -> dict:
     """How the phone the user buys fares. A phone the catalogue does not hold is a wrong choice (`unavailable`), not
     a missing one. `shown_right` says whether a right phone was among those shown at all (the choice may still be
-    another); `shown_best` is the shown phone that scores best, which a scoring may make a wrong one."""
+    another); `shown_best` is the shown phone that scores best, which a scoring may make a wrong one. `final` is the
+    interface's own pick (the phone its last answer put first): its `final_score` is what the interface would earn if
+    the user bought exactly that, with no choice of the user's in between (0 for a phone the catalogue does not hold).
+    """
     outcome = asdict(o.judge(pick))
     outcome["choice"] = outcome.pop("slug")
     if unavailable:
@@ -329,12 +332,13 @@ def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[st
         "ranked": bool(o.target.best_by),
         "shown_right": any(o.judge(s).correct for s in shown),
         "shown_best": shown_best,
+        "final_score": o.score(final["slug"])[0] if final and final.get("slug") else 0.0,
     }
 
 
 def judge(o: Oracle, d: dialogue.Dialogue, base: dict) -> dict:
     """The record of a dialogue: what happened, then how the phone the user buys fares and scores."""
-    return dialogue.as_record(d, base) | verdict(o, d.pick, d.pick_unavailable, d.shown)
+    return dialogue.as_record(d, base) | verdict(o, d.pick, d.pick_unavailable, d.shown, d.final)
 
 
 def parse_arms(a) -> list[str]:
@@ -570,15 +574,19 @@ def rematch(r: dict, matcher) -> dict:
     r = {
         **r,
         "offered": [dict(x) for x in r.get("offered", [])],
+        "choices": [dict(x) for x in r.get("choices", [])],
         "recommended": [dict(x) for x in r.get("recommended", [])],
     }
     found = {}
-    for name in {x["name"] for x in r["offered"] + r["recommended"] if not x.get("slug")} | {r.get("pick_unavailable")}:
+    names = {x["name"] for x in r["offered"] + r["choices"] + r["recommended"] if not x.get("slug")}
+    for name in names | {r.get("pick_unavailable")}:
         if name and (m := matcher.match(name)).where == "catalogue":
             found[name] = m
-    for x in r["offered"]:
+    for x in r["offered"] + r["choices"]:
         if not x.get("slug") and x["name"] in found:
             x["slug"], x["brand"] = found[x["name"]].slugs[0], found[x["name"]].brand
+    if (fin := r.get("final")) and not fin.get("slug") and fin["name"] in found:
+        r["final"] = {**fin, "slug": found[fin["name"]].slugs[0], "brand": found[fin["name"]].brand}
     seen = set()
     for x in r["recommended"]:
         if not x.get("slug") and x["name"] in found:
@@ -642,7 +650,7 @@ def cmd_rescore(a) -> None:
             )
         if (r.get("catalogue") or {}).get("prices_snapshot") not in (None, meta["prices_snapshot"]):
             stale.add(r["catalogue"]["prices_snapshot"])
-        r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []))}
+        r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []), r.get("final"))}
         row = changed.setdefault(r["arm"], [0, 0, 0])
         row[0] += 1
         row[1] += (before.get("pick"), before.get("pick_unavailable")) != (r.get("pick"), r.get("pick_unavailable"))
@@ -917,7 +925,13 @@ def parser() -> argparse.ArgumentParser:
         "By default, for each model: assistant against bare, assistant against bare-curated-knowledge, and "
         "bare-curated-knowledge against bare, and only those",
     )
-    s.add_argument("--metric", choices=("score", "correct"), default="score", help="what the paired test compares")
+    s.add_argument(
+        "--metric",
+        choices=("score", "correct", "final"),
+        default="score",
+        help="what the paired test compares: the score of the phone the user buys, the share of right phones, or the "
+        "score of the interface's own pick (the phone its last answer put first)",
+    )
     s.add_argument("--common", action="store_true", help="only the scenarios every arm ran")
     s.add_argument(
         "--keep-errors",

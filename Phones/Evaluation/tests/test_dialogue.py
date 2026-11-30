@@ -44,6 +44,12 @@ def cat():
     return catalogue([phone("a", price=199.0), phone("b", price=None), phone("c")])
 
 
+@pytest.fixture
+def keep_order(monkeypatch):
+    """The choice list is shuffled: these tests read it in the order the phones were shown."""
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)
+
+
 def user(model, **kw):
     return SimulatedUser(scenario(opening="Hello, a phone please.", **kw), model)
 
@@ -142,6 +148,7 @@ def test_render_shows_what_the_frontend_shows_and_not_what_the_oracle_judges_by(
     assert "[Network combinations: Acme x] LTE CA: 4" in render(cat, Step("", [combos]))
 
 
+@pytest.mark.usefixtures("keep_order")
 def test_converse_until_done(cat):
     model, _ = sim_model("A big battery, please.", "DONE", "2")
     sim = user(model)
@@ -269,13 +276,14 @@ def test_assistant_interface_gives_up_after_the_retries(monkeypatch):
 @pytest.mark.parametrize(
     "answer, expected", [("1", "a"), ("I'll take number 2.", "b"), ("0", None), ("7", None), ("none", None)]
 )
+@pytest.mark.usefixtures("keep_order")
 def test_the_user_picks_among_the_phones_shown(cat, answer, expected):
     model, seen = sim_model("DONE", answer)
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Here.", [PICKS])), user(model)))
     assert d.end == "done" and d.pick == expected
     prompt = [p.content for m in seen[1] for p in m.parts if hasattr(p, "content")][-1]
-    assert "1. Acme a\n2. Acme b\n" in prompt and "Which one do you buy?" in prompt
-    assert "€" not in prompt  # the names only: no specs or prices from the catalogue
+    assert "1. Acme a, €199\n2. Acme b\n" in prompt and "Which one do you buy?" in prompt
+    assert "mAh" not in prompt and "€199" in prompt  # the name and the price: no specs from the catalogue
 
 
 def test_no_pick_without_phones_or_after_an_error(cat):
@@ -330,6 +338,7 @@ def test_every_recommendation_is_kept_with_its_brand_place_and_order(cat):
     assert [o["brand"] for o in d.offered] == ["Acme", "Acme", "Nokia", "Acme", None]
 
 
+@pytest.mark.usefixtures("keep_order")
 def test_the_brand_of_what_the_user_buys_is_kept(cat):
     model, _ = sim_model("DONE", "3")
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [PICKS, MENTIONS])), user(model)))
@@ -340,6 +349,7 @@ def test_the_brand_of_what_the_user_buys_is_kept(cat):
     assert [r["turn"] for r in d.recommended] == [0, 0]
 
 
+@pytest.mark.usefixtures("keep_order")
 @pytest.mark.parametrize(
     "answer, slug, name", [("3", None, "Nokia 3210"), ("4", "c", None), ("5", None, "Pixel 2"), ("0", None, None)]
 )
@@ -367,3 +377,41 @@ def test_the_users_style_sets_how_forthcoming_it_is():
     # needs in everyday words, figures only when asked: unless the user says everything at once
     assert simuser.VAGUE_FIRST in corrects and simuser.VAGUE_FIRST in reticent and simuser.VAGUE_FIRST not in opened
     assert len(simuser.version()) == 12
+
+
+def test_the_user_chooses_among_the_last_answers_phones_only(cat, monkeypatch):
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)
+    model, seen = sim_model("Next.", "DONE", "1")
+    only_c = {
+        "type": "mentions",
+        "items": [{"slug": "c"}],
+        "named": [{"name": "Acme c", "where": "catalogue", "slugs": ["c"]}],
+    }
+    iface = Scripted(Step("Two.", [PICKS]), Step("The best is c.", [only_c]))
+    d = asyncio.run(dialogue.converse(cat, iface, user(model)))
+    assert [o["slug"] for o in d.offered] == ["a", "b", "c"]  # everything that was shown
+    assert [o["slug"] for o in d.choices] == ["c"] and d.pick == "c"  # what the user chooses among
+    assert d.final["slug"] == "c"
+    prompt = [p.content for m in seen[2] for p in m.parts if hasattr(p, "content")][-1]
+    assert "1. Acme c" in prompt and "Acme a" not in prompt
+
+
+def test_an_answer_with_no_phone_leaves_the_choice_to_the_one_before(cat, monkeypatch):
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)
+    model, _ = sim_model("Why?", "DONE", "2")
+    iface = Scripted(Step("Two.", [PICKS]), Step("Because.", []))
+    d = asyncio.run(dialogue.converse(cat, iface, user(model)))
+    assert [o["slug"] for o in d.choices] == ["a", "b"] and d.pick == "b" and d.final["slug"] == "a"
+
+
+def test_the_choice_list_is_shuffled_the_same_way_for_the_same_set():
+    d = dialogue.Dialogue("s", "i")
+    for i in range(8):
+        d.recommended.append({"turn": 0, "slug": f"p{i}", "name": f"P{i}", "brand": None, "price": None})
+    first, final = dialogue.final_set(d)
+    again, _ = dialogue.final_set(d)
+    assert first == again and final["slug"] == "p0"  # the interface's own first, whatever the order shown
+    assert [c["slug"] for c in first] != [f"p{i}" for i in range(8)]  # and the list is not in the order shown
+    other = dialogue.Dialogue("t", "i")
+    other.recommended = d.recommended
+    assert [c["slug"] for c in dialogue.final_set(other)[0]] != [c["slug"] for c in first]  # per scenario

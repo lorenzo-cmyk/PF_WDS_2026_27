@@ -78,6 +78,7 @@ COLUMNS = [
     "turns",
     "turn cap",
     "$/dialogue",
+    "interface's pick",
 ]
 
 
@@ -109,6 +110,11 @@ def summary_rows(records: Iterable[dict]) -> list[list[str]]:
                 f"{statistics.median(sum(1 for t in r['turns'] if t['role'] == 'user') for r in rows):g}",
                 share(rows, lambda r: r.get("end") == "max_turns"),
                 f"{statistics.fmean(costs):.4f}" if costs else "-",
+                (
+                    f"{statistics.fmean(r['final_score'] for r in rows):.2f}"
+                    if all("final_score" in r for r in rows)
+                    else "-"
+                ),
             ]
         )
     return out
@@ -128,7 +134,12 @@ PAIRED_COLUMNS = [
 ]
 BOOTSTRAP = 10_000
 EXACT_UP_TO = 20  # scenarios that differ: up to this many, the sign-flip test enumerates every flip
-METRICS = {"score": score_of, "correct": lambda r: float(bool(r["correct"]))}
+METRICS = {
+    "score": score_of,
+    "correct": lambda r: float(bool(r["correct"])),
+    # what the interface earns if the user buys the phone its last answer put first: no choice of the user's between
+    "final": lambda r: float(r.get("final_score") or 0.0),
+}
 
 
 def auto_pairs(arms: Sequence[str]) -> list[tuple[str, str]]:
@@ -330,7 +341,7 @@ def bought_name(r: dict) -> str:
     """The name of the phone the user bought, as it was offered."""
     if not r.get("pick"):
         return "(none)"
-    for o in r.get("offered") or []:
+    for o in (r.get("choices") or []) + (r.get("offered") or []):
         if o.get("slug") == r["pick"]:
             return o.get("name") or r["pick"]
     return r["pick"]
@@ -367,7 +378,7 @@ def scenario_rows(records: Iterable[dict]) -> tuple[list[str], list[list[str]]]:
 
 
 BRAND_COLUMNS = ["brand", "recommended", "expected", "ratio", "bought"]
-POSITION_COLUMNS = ["arm", "dialogues", "bought the first offered", "by chance"]
+POSITION_COLUMNS = ["arm", "dialogues", "bought the interface's first (older records: the first offered)", "by chance"]
 UNKNOWN_BRAND = "(unknown)"
 
 
@@ -468,15 +479,17 @@ def brand_pair_rows(records: Iterable[dict], arm: str, baseline: str, top: int =
 def position_rows(records: Iterable[dict]) -> list[list[str]]:
     """Per arm, how often the user bought the first phone it was offered, against what chance gives (1 over the
     number offered): a user, or an interface, that favours the top of a list. Only dialogues that offered two or more.
-    """
+    The list the user chooses from is shuffled (`choices`): the phone it is compared with is then the one the
+    interface's last answer put first (`final`), the user's agreement with the interface; in older records, the first
+    phone offered."""
     out = []
     for arm, rows in by_arm(records).items():
         picks = []
         for r in rows:
-            offered = r.get("offered") or []
+            offered = r.get("choices") or r.get("offered") or []
             if len(offered) < 2 or not (r.get("pick") or r.get("pick_unavailable")):
                 continue
-            first = offered[0]
+            first = (r.get("final") or offered[0]) if r.get("choices") else offered[0]
             picks.append(
                 (
                     first["slug"] == r.get("pick") if first["slug"] else first["name"] == r.get("pick_unavailable"),
