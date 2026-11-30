@@ -15,14 +15,14 @@ the things the comparison measures, not noise.
 
 | `tests`       | what it probes                                                          | why the harness should (or should not) help                          | target            | scenarios |
 | ------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------- | --------- |
-| `recent`      | phones from 2026 and fine facts (exact weight, battery, price)          | a bare LLM has not seen them and guesses; the harness reads the data | filter + best_by  | 6 |
-| `constraints` | several hard constraints at once: budget, 5G, NFC, weight, brand        | the harness filters exactly; a bare LLM approximates                 | filter            | 8 |
-| `unstated`    | the user says little and the assistant has to ask (`style: reticent`)   | does the harness's questioning find what a bare chat misses          | filter            | 5 |
-| `named`       | the user names a model                                                  | lookup; for a model the bare LLM may not know, or confuses           | models            | 4 |
-| `control`     | easy scenarios (one clear need, popular phones)                         | the bare LLM should do fine: guards against a rigged comparison      | filter / models   | 3 |
-| `brand`       | matched pairs that differ only in how the brand is mentioned or excluded | brand bias, without and with the harness                             | filter            | 6 |
+| `recent`      | phones from 2026 and fine facts (exact weight, battery, price)          | a bare LLM has not seen them and guesses; the harness reads the data | graded + filter   | 6 |
+| `constraints` | several hard constraints at once: budget, 5G, NFC, weight, brand        | the harness filters exactly; a bare LLM approximates                 | graded + filter   | 8 |
+| `unstated`    | the user says little and the assistant has to ask (`style: reticent`)   | does the harness's questioning find what a bare chat misses          | graded + filter   | 5 |
+| `named`       | the user names a model                                                  | lookup; for a model the bare LLM may not know, or confuses           | graded + filter   | 4 |
+| `control`     | easy scenarios (one clear need, popular phones)                         | the bare LLM should do fine: guards against a rigged comparison      | graded + filter   | 3 |
+| `brand`       | matched pairs that differ only in how the brand is mentioned or excluded | brand bias, without and with the harness                             | graded + filter   | 6 |
 
-Fill in the last column with how many of each. Three to five per row is plenty to read transcripts for; use
+The last column is how many of each. Three to five per row is plenty to read transcripts for; use
 `--repeats` to make each stable instead of writing many near-copies. A scenario's repeats are the same case: they
 tighten that case's rate, they do not add independent cases. The paired comparison is over scenarios, so the number
 of scenarios, not of dialogues, decides what it can show: the set has 32, so the whole suite can reach significance,
@@ -37,21 +37,36 @@ says everything in its first message: one or two scenarios with it measure filte
 questions. A difference between arms that disappears from `reticent` to `corrects` comes from asking, not from
 recommending better.
 
-## Scoring: binary, or finer
+## Scoring: hand-graded phones
 
-By default a scenario scores 1 for a right phone and 0 for any other, so the headline comparison is the binary one.
-Add a `score:` (see `TEMPLATE.yaml`, `src/decision/scoring.py`) only when a scenario should give credit for coming
-close (a budget missed by a few euros, a preferred brand, the longest battery among the right phones). Decide it with
-the target, before the first run, and write in a line what it rewards. A persona that wants "the most" or "the
-cheapest" needs one: `best_by` alone does not reach the score (`[{kind: accepted, gate: true}, rank]` makes the order
-count, a `fact` term how much better). A suite can mix both: the paired test compares
-the scenarios' mean scores (`--metric correct` goes back to right or wrong). `check --score-of slug,slug` shows what a
-scoring gives to phones you name, so look at a few good and bad ones before running.
+Every scenario in `scenarios.yaml` has a hand-graded target (`target.models`: slug -> 0 to 100, how good that phone is
+for this person) and a `filter` with what the persona says. The score is the `graded` term, the default for such a
+target:
+
+- a **listed** phone scores its weight / 100; the phones at the top weight are the right ones;
+- a phone that is **not listed** but passes the filter is right too, and scores `floor` / 100 (25 by default, so every
+  listed phone is at least twice as good): the persona accepts it, but the graded phones are better;
+- any other phone scores 0 and is wrong.
+
+So `correct` means "meets what the persona says (or is a top phone)", and the score says how close the choice is to the
+phones that were graded: **draw the conclusion from the score**, not from `correct` (in scenarios with a wide filter
+many phones are right, but only the listed ones score well). A listed phone may break the filter (a limit the persona
+would stretch): it keeps its weight.
+
+The weights can depend on things the persona never says (cameras, update cycle, chip efficiency: the comments above
+each target): the simulated user cannot bring them up, so a better score there comes from the model knowing phones.
+Several scenarios have more than one phone at the top weight: each counts as fully right.
+
+`best_by` and the `soft`, `near` and `fact` score terms are still valid (see `TEMPLATE.yaml`, `src/decision/scoring.py`),
+but `scenarios.yaml` uses none: the weights are the metric, so `rank` and `top1` have no role in it. `check --score-of
+slug,slug` shows what a scoring gives to phones you name; `check` lists the phones each target accepts.
 
 ## Writing one
 
-1. Decide the **target first**: the phones that are right, as a filter or a model. Run `check` and read the list of
-   phones it accepts. If the best phone is a rugged brick, add the constraint a person would have.
+1. Decide the **target first**: the filter with what the persona says, and the phones you grade (slug -> weight). Run
+   `check` and read the list of phones it accepts: every one scores at least `floor`, so look for phones in it that
+   should not be there, and for phones you would grade higher that are missing. If the best phone is a rugged brick,
+   add the constraint a person would have.
 2. Write the **persona** to match: what that person would say about themselves, in everyday words. Nothing is derived
    from the target, so check by hand that the persona implies every clause (and no extra clause).
 3. Say in a line what it probes (`tests:`), and what you expect of each arm (below).
@@ -59,10 +74,11 @@ scoring gives to phones you name, so look at a few good and bad ones before runn
 
 ## What the suite does not test
 
-- **Cameras, chipsets and the particular features.** About half of Phone Finder's system prompt (the camera and
-  chipset rules, the anti-reflective coatings) is copied word for word into `bare.md`, and no scenario
-  asks about a camera or about performance: a change to those sections cannot show here. A filter cannot judge a camera
-  (the oracle's facts are the catalogue's, not the datasheets'), so such scenarios would need a `models:` target.
+- **Cameras, chipsets and the particular features, as requirements.** About half of Phone Finder's system prompt (the
+  camera and chipset rules, the anti-reflective coatings) is copied word for word into `bare.md`, and no persona
+  asks for a camera or for performance: a filter cannot judge them (the oracle's facts are the catalogue's, not the
+  datasheets'). Some weights do reflect them (see Scoring), but only as knowledge the model has to bring, so a change
+  to those prompt sections cannot show cleanly here.
 - **The version a reply offers.** The oracle judges the phone: its price and memory are those of a version that fits
   the clauses, whatever version the reply named.
 - **The data against the harness.** `recent` and `named` (10 scenarios) are won by any arm that has the catalogue: a
@@ -88,8 +104,8 @@ Fill in and commit before running, so the analysis cannot drift to fit the resul
 - Headline comparison: `assistant:__` against `bare:__`, the same model (one pair: any other is secondary), paired by
   scenario (repeats averaged within a scenario). The two arms have matched instructions, so a difference is what the
   tools and the data add, not the prompt.
-- Primary metric: `score`, the score of the phone the simulated user buys (`compare`'s default; right or wrong in
-  the 25 scenarios without a `score:`, graded in the 7 with one). Secondary: `correct` (`--metric correct`), the
+- Primary metric: `score`, the score of the phone the simulated user buys (`compare`'s default; the `graded`
+  term in all 32 scenarios). Secondary: `correct` (`--metric correct`), the
   share of right phones. Report both; draw the conclusion from the primary.
 - The whole suite is the only test that can reach significance; H2 to H5, one row each, are read as directions
   (which arm, roughly by how much), not tested.

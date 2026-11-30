@@ -178,6 +178,7 @@ def test_the_template_and_the_scenarios_load():
     root = Path(__file__).resolve().parents[1] / "scenarios"
     template = load(root / "TEMPLATE.yaml")
     assert [s.id for s in template] == [
+        "template-graded",
         "template-filter",
         "template-ranked",
         "template-scored",
