@@ -16,6 +16,7 @@ object such as TestModel / FunctionModel for tests.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import json
 import logging
@@ -113,13 +114,20 @@ def turn_cost(messages: list[ModelMessage]) -> float | None:
     return round(sum(costs), 6) if costs else None
 
 
+def _history_chars(messages: list[ModelMessage]) -> int:
+    """The size of the conversation itself: each request also carries the system prompt, which is sent once per
+    request whatever the history is, so it is not counted (it would grow with the prompt and cut the history short)."""
+    bare = [dataclasses.replace(m, instructions=None) if isinstance(m, ModelRequest) else m for m in messages]
+    return len(ModelMessagesTypeAdapter.dump_json(bare))
+
+
 def trim_history(messages: list[ModelMessage]) -> list[ModelMessage]:
     """Drops the oldest turns while there are too many or the history is too big. A turn is cut as a
     whole (from one user message to the next), so tool calls and their results stay paired."""
     while True:
         starts = _turn_starts(messages)
         too_many = len(starts) > MAX_KEPT_TURNS
-        too_big = len(starts) > 1 and len(ModelMessagesTypeAdapter.dump_json(messages)) > MAX_HISTORY_CHARS
+        too_big = len(starts) > 1 and _history_chars(messages) > MAX_HISTORY_CHARS
         if not (too_many or too_big):
             return messages
         logger.debug("history trimmed: dropped the oldest of %d turns", len(starts))
