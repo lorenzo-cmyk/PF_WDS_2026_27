@@ -27,6 +27,7 @@ Terms (`kind`):
   feature    `features`: the share of these switches (5g, nfc, ...) the phone has
   brand      `in`: 1 if the phone's brand is one of them; `not_in`: 0 if it is one of them; else 1
   model      `models`: 1 if the phone is one of these slugs
+  graded     the target's weighted `models` (slug -> 0..100): the phone's weight / 100, 0 if it is not listed
 
 Every term takes `weight` (default 1) and `gate` (default false: when true and the term is 0, the score is 0), and
 a `name` for the record (default: the kind). A choice that is no phone (none, or one the catalogue does not hold)
@@ -56,6 +57,7 @@ OPTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "feature": (("features",), ("features",)),
     "brand": (("in", "not_in"), ()),
     "model": (("models",), ("models",)),
+    "graded": ((), ()),
 }
 
 
@@ -192,6 +194,8 @@ class Scoring:
                     raise ScoringError(f"score term soft: the target's filter has no `{key}`")
             if t.kind == "clauses" and not (oracle.target.filter or oracle.target.models):
                 raise ScoringError("score term clauses: needs a target")
+            if t.kind == "graded" and not oracle.target.weights:
+                raise ScoringError("score term graded: the target's models have no weights")
             if t.kind == "rank" and not oracle.target.best_by:
                 raise ScoringError("score term rank: the target has no `best_by`")
             if t.kind == "fact" and not any(
@@ -305,6 +309,10 @@ def _model(oracle, item, term) -> float:
     return 1.0 if item.rec["slug"] in term.options["models"] else 0.0
 
 
+def _graded(oracle, item, term) -> float:
+    return oracle.target.weights.get(item.rec["slug"], 0.0) / 100
+
+
 TERMS = {
     "accepted": _accepted,
     "clauses": _clauses,
@@ -315,4 +323,5 @@ TERMS = {
     "feature": _feature,
     "brand": _brand,
     "model": _model,
+    "graded": _graded,
 }

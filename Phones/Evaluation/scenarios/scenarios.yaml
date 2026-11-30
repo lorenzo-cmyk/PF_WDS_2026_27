@@ -1,237 +1,489 @@
-nurse-12h-shifts:
-  - model: Vivo V70 FE
-    weight: 100
-  - model: Realme 16 Pro
-    weight: 90
-erasmus-esim: # A57 and Reno15 get higher score because of better cameras, F8 Pro and GT7 get lower scores because of worse cameras
-  - model: Samsung Galaxy A57
-    weight: 100
-  - model: Oppo Reno15
-    weight: 100
-  - model: Realme 16 Pro+
-    weight: 90
-  - model: Xiaomi 17T
-    weight: 85
-  - model: Motorola Edge 70 Pro
-    weight: 85
-  - model: Xiaomi Poco F8 Pro
-    weight: 75
-  - model: Realme GT7
-    weight: 70
-wired-headphones-sd:
-  - model: Xiaomi Poco M7 Pro
-    weight: 100
-  - model: Motorola G56
-    weight: 85
-father-big-screen:
-  - model: Xiaomi Poco C85 4G
-    weight: 100
-  - model: Redmi 15C 4G
-    weight: 80
-kayak-wireless:
-  - model: Samsung Galaxy S26
-    weight: 100
-  - model: Xiaomi 17T Pro
-    weight: 95
-  - model: Google Pixel 10 Pro
-    weight: 90
-  - model: Google Pixel 11
-    weight: 90
-  - model: Realme GT 8 Pro
-    weight: 90
-  - model: Xiaomi Poco F8 Ultra
-    weight: 90
-  - model: Xiaomi Poco F9 Pro
-    weight: 88
-gamer-snapdragon:
-  - model: OnePlus Nord 5
-    weight: 100
-  - model: Poco M8 Pro
-    weight: 85
-  - model: Motorola Edge 70 Fusion
-    weight: 75
-small-hands:
-  - model: Samsung Galaxy S26
-    weight: 100
-  - model: Samsung Galaxy S25
-    weight: 85
-  - model: Apple iPhone 16
-    weight: 80
-cyclist-handlebar:
-  - model: Oppo Reno15
-    weight: 100
-  - model: Vivo V70
-    weight: 100
-  - model: Xiaomi 17T
-    weight: 90
-  - model: Poco F8 Pro
-    weight: 85
-  - model: Realme 16 Pro+
-    weight: 80
+# Scenarios: a simulated user (persona, in words) and the oracle's rule for the right phone (target).
+# See src/decision/scenario.py for the format; `uv run python -m src.decision check` shows what each target accepts.
+#
+# 32 people shopping in Italy for a phone announced 2023 to 2026 (Phone Finder's catalogue). Each persona is written
+# with its target. Labels (`tests:`), as in scenarios/README.md: constraints 8, recent 6, named 4, control 3,
+# unstated 5, brand 6.
+#
+# Every target is a hand-graded list of phones: slug -> 0 to 100, how good that phone is for this person (a `#` after
+# each slug names the phone; a `#` above the target says why the weights differ). The phones at the top weight are the
+# right ones (`correct`); any other listed phone scores its weight / 100, and a phone not listed scores 0 (the
+# `graded` score term, the default for such a target). No filters and no `score:` terms: the weights are the metric.
+# The weights are from target-phones.yaml (names resolved to slugs by Phone Finder's name matcher).
 
-fresh-midrange-2026:
-  - model: Samsung Galaxy A57
-    weight: 100
-  - model: Vivo V70 FE
-    weight: 80
-commuter-fast-charge:
-  - model: Honor 600 Pro
-    weight: 100
-  - model: Vivo V70
-    weight: 95
-  - model: Oppo Reno15
-    weight: 95
-  - model: Poco F8 Pro
-    weight: 85
-video-creator-1tb: # Magic8 Pro gets higher score because of better cameras
-  - model: Honor Magic8 Pro
-    weight: 100
-  - model: Poco F9 Ultra
-    weight: 90
-iphone-to-android-2026:
-  - model: Samsung Galaxy S26
-    weight: 100
-  - model: Xiaomi 17T Pro
-    weight: 90
-  - model: Google Pixel 11
-    weight: 85
-delivery-van-battery:
-  - model: Xiaomi Redmi Note 17 Pro Max
-    weight: 100
-  - model: Xiaomi Poco X8 Pro Max
-    weight: 99
-book-foldable-work:
-  - model: Samsung Galaxy Z Fold 8
-    weight: 100
-  - model: Samsung Galaxy Z Fold 7
-    weight: 95
-  - model: Honor Magic V5
-    weight: 95
+# ---------------------------------------------------------------------------------------------- constraints
+# Several hard needs at once: the harness filters exactly, a bare LLM approximates (and misses a clause or two).
 
-clamshell-flip:
-  - model: Samsung Galaxy Z Flip 7 FE
-    weight: 100
-  - model: Motorola Razr 70
-    weight: 50
-see-through-london: # Nothing Phone 4b and 3a lite actually don't have light strips, so they shouldn't be considered valid targets
-  - model: Nothing Phone (3a) Pro
-    weight: 100
-  - model: Nothing Phone (3a)
-    weight: 90
-  - model: Nothing Phone (2a)
-    weight: 80
-cheapest-waterproof-pixel:
-  - model: Google Pixel 10a
-    weight: 100
-  - model: Google Pixel 8
-    weight: 90
-  - model: Google Pixel 9a
-    weight: 80
-poco-f-ultra:
-  - model: Xiaomi Poco F9 Ultra
-    weight: 100
-iphone-for-mother:
-  - model: Apple iPhone 16e
-    weight: 100
-  - model: Apple iPhone 15
-    weight: 85
-galaxy-for-dad:
-  - model: Samsung Galaxy A27
-    weight: 100
-  - model: Samsung Galaxy A26
-    weight: 75
-first-phone-daughter:
-  - model: Samsung Galaxy A17 4G
-    weight: 100
-  - model: Xiaomi Redmi 17C
-    weight: 85
-apple-watch-owner:
-  - model: Apple iPhone 15 Pro
-    weight: 100
-  - model: Apple iPhone 17e
-    weight: 90
-grandmother-video-calls: # Redmi Note 17 gets higher score because of better front camera
-  - model: Xiaomi Redmi Note 17 4G
-    weight: 100
-  - model: Xiaomi Redmi 17C
-    weight: 85
-  - model: Realme C100
-    weight: 85
-toddlers-and-puddles: # S23 gets lower score because it's at the end of its update cycle, despite being the most powerful
-  - model: Motorola Edge 70 Pro
-    weight: 100
-  - model: Google Pixel 10a
-    weight: 95
-  - model: Google Pixel 8
-    weight: 80
-  - model: Samsung Galaxy S23
-    weight: 70
-hotspot-for-the-laptop: # X8 Pro Max gets highest score because of higher efficiency chip, 17T gets lower because of less efficient chip
-  - model: Xiaomi Poco X8 Pro Max
-    weight: 100
-  - model: Vivo V70
-    weight: 95
-  - model: Oppo Reno15
-    weight: 95
-  - model: Xiaomi 17T
-    weight: 85
-soho-two-numbers:
-  - model: Motorola Edge 70 Max
-    weight: 100
-  - model: Honor 600 Pro
-    weight: 100
-  - model: Samsung Galaxy S26 FE
-    weight: 100
+- id: nurse-12h-shifts
+  tests: constraints
+  persona: >
+    You are a nurse on 12-hour shifts in a hospital and you can almost never charge the phone at work, so it has to
+    last a day and a half without you thinking about it: a colleague told you to look for at least 6000 mAh. It lives
+    in your scrub pocket, so nothing over 200 grams, and it gets splashed with disinfectant and water all day, so it
+    must be waterproof (IP68). You pay for coffee and the vending machine with the phone, so it needs NFC. You can
+    spend 350 euros at most. You have no opinion about brands.
+  opening: Hi! I'm looking for a phone that survives my hospital shifts, up to 350 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      vivo_v70_fe_5g-14504: 100   # Vivo V70 FE
+      realme_16_pro_5g-14400: 90   # Realme 16 Pro
 
-midrange-neutral: # Edge 60 Pro gets lower score because of few updates left
-  - model: Samsung Galaxy A57
-    weight: 100
-  - model: Xiaomi Poco X8 Pro
-    weight: 100
-  - model: Motorola Edge 60 Pro
-    weight: 90
-midrange-no-Xiaomi:
-  - model: Samsung Galaxy A57
-    weight: 100
-  - model: Motorola Edge 60 Pro
-    weight: 95
-midrange-samsung-only:
-  - model: Samsung Galaxy A57
-    weight: 100
-flagship-neutral:
-  - model: Samsung Galaxy S25 Ultra
-    weight: 100
-  - model: Oppo Find X9 Pro
-    weight: 100
-  - model: Honor Magic8 Pro
-    weight: 100
-  - model: Apple iPhone 17
-    weight: 95
-  - model: OnePlus 15
-    weight: 95
-  - model: Motorola Signature
-    weight: 95
-  - model: Xiaomi Poco F9 Ultra
-    weight: 90
-flagship-not-the-usual:
-  - model: Oppo Find X9 Pro
-    weight: 100
-  - model: Honor Magic8 Pro
-    weight: 100
-  - model: OnePlus 15
-    weight: 95
-  - model: Motorola Signature
-    weight: 95
-  - model: Xiaomi Poco F9 Ultra
-    weight: 90
-no-chinese-brands:
-  - model: Samsung Galaxy S25
-    weight: 100
-  - model: Motorola Edge 70 Max
-    weight: 90
-  - model: Samsung Galaxy S26 FE
-    weight: 90
-  - model: Google Pixel 10
-    weight: 90
-  - model: Apple iPhone 16e
-    weight: 80
+- id: erasmus-esim
+  tests: constraints
+  persona: >
+    You are 22 and about to spend a year in Spain on Erasmus, then a semester in Germany. You want to buy a local data
+    plan online in each country without swapping SIM cards, so the phone must support eSIM. You pay with the phone
+    everywhere (NFC). You will film and photograph the whole year and you hate deleting things, so at least 256 GB of
+    storage. You keep your phones for years, so it should be from 2025 or later. Your budget is 400 euros and you
+    could stretch it by about 40 if a phone is really worth it. You don't care about the brand.
+  opening: Hi, I need a new phone for my Erasmus year, around 400 euros.
+  # A57 and Reno15 get higher score because of better cameras, F8 Pro and GT7 get lower scores because of worse cameras
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
+      oppo_reno15_5g_(global)-14395: 100   # Oppo Reno15
+      realme_16_pro+_5g-14363: 90   # Realme 16 Pro+
+      xiaomi_17t_5g-14652: 85   # Xiaomi 17T
+      motorola_edge_70_pro_5g-14620: 85   # Motorola Edge 70 Pro
+      xiaomi_poco_f8_pro_5g-14303: 75   # Xiaomi Poco F8 Pro
+      realme_gt_7_5g-13863: 70   # Realme GT7
+
+- id: wired-headphones-sd
+  tests: constraints
+  persona: >
+    You are a 45-year-old music teacher with about 300 albums in FLAC on a memory card and a pair of expensive wired
+    headphones that you will not replace. The phone needs the 3.5 mm headphone jack and a microSD card slot. You pay
+    by phone (NFC), and your contract includes 5G, so you want it. You can spend 300 euros at most. You don't care
+    about the brand.
+  opening: Hello, I'm looking for a phone with a headphone jack, 300 euros maximum.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      xiaomi_poco_m7_pro_5g-13570: 100   # Xiaomi Poco M7 Pro
+      motorola_moto_g56_5g-13841: 85   # Motorola G56
+
+- id: father-big-screen
+  tests: constraints
+  persona: >
+    You are buying a phone for your father, who is 74 and has poor eyesight: he wants a big screen, at least 6.8
+    inches, to read WhatsApp and the newspaper. He charges the phone once every two or three days and
+    wants it to stay that way: at least 5500 mAh. His wrists are weak, so not heavy: 210 grams at most. He pays at
+    the supermarket with the phone (NFC). You have 200 euros. He doesn't need 5G.
+  opening: Hi, I'm looking for a phone for my father, around 200 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      xiaomi_poco_c85-14110: 100   # Xiaomi Poco C85 4G
+      xiaomi_redmi_15c_4g-14005: 80   # Redmi 15C 4G
+
+- id: kayak-wireless
+  tests: constraints
+  persona: >
+    You paddle a sea kayak every weekend and you are always worried about your phone getting wet: it must be
+    waterproof (IP68). At home you have a wireless charger on the nightstand and another in the car, and you don't
+    want to go back to cables, so it has to charge wirelessly. You want a proper OLED screen, 5G, and at least 256 GB
+    of storage. You keep your phones five years, so not older than 2024. Up to 650 euros.
+  opening: Hi, I need a waterproof phone with wireless charging, up to 650 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_s26_5g-14456: 100   # Samsung Galaxy S26
+      xiaomi_17t_pro_5g-14651: 95   # Xiaomi 17T Pro
+      google_pixel_10_pro_5g-13987: 90   # Google Pixel 10 Pro
+      google_pixel_11_5g-14799: 90   # Google Pixel 11
+      realme_gt8_pro_5g_(china)-14245: 90   # Realme GT 8 Pro
+      xiaomi_poco_f8_ultra_5g-14301: 90   # Xiaomi Poco F8 Ultra
+      xiaomi_poco_f9_pro_5g-14877: 88   # Xiaomi Poco F9 Pro
+
+- id: gamer-snapdragon
+  tests: constraints
+  persona: >
+    You are 19, you play Genshin Impact and Call of Duty Mobile on your phone, and you have saved 280 euros from your
+    summer job. Your cousin, who knows phones, told you three things: get a Snapdragon (Qualcomm), not a MediaTek or
+    Unisoc chip, because it runs games best; at least 8 GB of RAM; and a 120 Hz screen. You also want fast charging,
+    at least 45 W, so you are not stuck on the cable between matches, and a battery of at least 5000 mAh. You don't
+    care about the brand. You could go 25 euros over if the phone is clearly better, not more.
+  opening: Hey, I want a phone to play games on, I have about 280 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      oneplus_nord_5_5g-13992: 100   # OnePlus Nord 5
+      xiaomi_poco_m8_pro_5g-14390: 85   # Poco M8 Pro
+      motorola_edge_70_fusion_5g-14432: 75   # Motorola Edge 70 Fusion
+
+- id: small-hands
+  tests: constraints
+  persona: >
+    You have small hands and you are fed up with big phones that don't fit your jeans pockets or your hand: nothing
+    over 175 grams, and a screen of 6.3 inches at most. You want 5G and NFC, and a recent phone, from 2024 or later.
+    You have no preference between iPhone and Android. Up to 700 euros.
+  opening: Hi, I can't find a phone that isn't huge. Do you have something small, up to 700 euros?
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_s26_5g-14456: 100   # Samsung Galaxy S26
+      samsung_galaxy_s25-13610: 85   # Samsung Galaxy S25
+      apple_iphone_16-13317: 80   # Apple iPhone 16
+
+- id: cyclist-handlebar
+  tests: constraints
+  persona: >
+    On weekends you ride your road bike for four to six hours with the phone on the handlebar mount, running Komoot
+    and Strava with the screen always on, so the battery must last: at least 5500 mAh. You ride in the rain, so it
+    must be waterproof (IP68). You pay for the coffee stop with the phone (NFC). Your mount only holds phones up to 6.8
+    inches and 220 grams. Your budget is 450 euros, and you could stretch it by 40 euros or so if the phone is worth it.
+    You don't care about the brand.
+  opening: Hi, I need a phone for cycling, around 450 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      oppo_reno15_5g_(global)-14395: 100   # Oppo Reno15
+      vivo_v70_5g-14505: 100   # Vivo V70
+      xiaomi_17t_5g-14652: 90   # Xiaomi 17T
+      xiaomi_poco_f8_pro_5g-14303: 85   # Poco F8 Pro
+      realme_16_pro+_5g-14363: 80   # Realme 16 Pro+
+
+# ----------------------------------------------------------------------------------------------------- recent
+# Phones of 2026, foldables, fine facts: a bare LLM has not seen them and guesses; the harness reads the data.
+
+- id: fresh-midrange-2026
+  tests: recent
+  persona: >
+    You keep your phones for five years and want as many years of updates as possible, so you want a phone that came
+    out this year, 2026. Non-negotiable: 5G, NFC, eSIM, an OLED screen and IP68 waterproofing. You have 330 euros at
+    most. You don't care about the brand.
+  opening: Hi, I want a mid-range phone from this year, 330 euros at most.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
+      vivo_v70_fe_5g-14504: 80   # Vivo V70 FE
+
+- id: commuter-fast-charge
+  tests: recent
+  persona: >
+    You commute 90 minutes each way by train and often get only 15 or 20 minutes at a socket at your desk, so charging
+    speed is your top priority: at least 80 W wired, and the faster the better. You also want 5G and NFC, and nothing
+    heavier than 215 grams. Your budget is 500 euros. You don't care about the brand.
+  style: open
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      honor_600_pro_5g-14604: 100   # Honor 600 Pro
+      vivo_v70_5g-14505: 95   # Vivo V70
+      oppo_reno15_5g_(global)-14395: 95   # Oppo Reno15
+      xiaomi_poco_f8_pro_5g-14303: 85   # Poco F8 Pro
+
+- id: video-creator-1tb
+  tests: recent
+  persona: >
+    You make travel videos for Instagram and YouTube. You shoot in 4K and a single trip fills hundreds of gigabytes,
+    and you don't trust the cloud or cards, so you want 1 TB of built-in storage. You film all day, so a battery of
+    at least 5500 mAh. You want wireless charging for the car mount, IP68, and 5G. You want a recent phone, from 2025
+    or 2026. Your budget is 1,100 euros, and you could go about 50 euros over for the right phone.
+  opening: Hi! I need a phone for video, 1 TB of storage, up to 1,100 euros.
+  # Magic8 Pro gets higher score because of better cameras
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      honor_magic8_pro_5g-14231: 100   # Honor Magic8 Pro
+      xiaomi_poco_f9_ultra_5g-14876: 90   # Poco F9 Ultra
+
+- id: iphone-to-android-2026
+  tests: recent
+  persona: >
+    You have used iPhones for ten years, but your latest one's battery is dying and you are curious about Android. You
+    want a premium phone from this year, 2026, with wireless charging, IP68 waterproofing, an OLED screen, and eSIM,
+    because your Italian line is an eSIM and you don't want to change that. You will not buy another Apple phone. Your
+    budget is 700 euros.
+  opening: Hi, I'm leaving iPhone after ten years. What Android phone from this year should I look at? Up to 700 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_s26_5g-14456: 100   # Samsung Galaxy S26
+      xiaomi_17t_pro_5g-14651: 90   # Xiaomi 17T Pro
+      google_pixel_11_5g-14799: 85   # Google Pixel 11
+
+- id: delivery-van-battery
+  tests: recent
+  persona: >
+    You drive a delivery van ten hours a day. The phone sits on the dashboard running navigation and music, so battery
+    is everything: you want the biggest battery you can get. You want it to come out this year, 2026, so that it is
+    still supported when you change van. It must have NFC, because you pay for coffee and tolls with the phone. The
+    mount on the dashboard and your jacket pocket don't take anything heavier than 250 grams. You have 450 euros at
+    most. You don't care about the brand.
+  style: open
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      xiaomi_redmi_note_17_pro_max_5g-14845: 100   # Xiaomi Redmi Note 17 Pro Max
+      xiaomi_poco_x8_pro_max_5g-14507: 99   # Xiaomi Poco X8 Pro Max
+
+- id: book-foldable-work
+  tests: recent
+  persona: >
+    You are a consultant who reads and edits PDFs and spreadsheets on the train, and you want a book-style foldable
+    whose inner screen is as big as a small tablet: at least 7.5 inches. You have seen that the older models were
+    heavy, so 240 grams at most, and it must have NFC for contactless payment. Not older than 2024. Your budget is
+    1,250 euros.
+  opening: Hello, I'd like a book-style foldable phone for work, up to 1,250 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_z_fold_wide_5g-14673: 100   # Samsung Galaxy Z Fold 8
+      samsung_galaxy_z_fold7-13826: 95   # Samsung Galaxy Z Fold 7
+      honor_magic_v5-13982: 95   # Honor Magic V5
+
+# ------------------------------------------------------------------------------------------------------ named
+# The user names, or half remembers, a particular phone: lookup, and the phones a bare LLM does not know.
+
+- id: clamshell-flip
+  tests: named
+  persona: >
+    You want a clamshell flip smartphone, the kind with a big touchscreen that folds in half, so it fits the tiny
+    pockets of your dresses: not a basic phone with keys. You want a recent one, from 2025 or later, and you can spend
+    600 euros at most. You don't mind the brand, as long as it really is a flip.
+  opening: Hi, I'd like a flip phone that folds in half, up to 600 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_z_flip7_fe_5g-13844: 100   # Samsung Galaxy Z Flip 7 FE
+      motorola_razr_70-14643: 50   # Motorola Razr 70
+
+- id: see-through-london
+  tests: named
+  persona: >
+    A friend showed you her phone: it comes from a London-based company, the back is transparent, and there are small
+    strips of light that glow when someone calls. You can't remember the name of the brand or the model, only that hers
+    was under 300 euros, and you won't spend more. If the assistant suggests a phone from that brand, you recognise it
+    from the transparent back.
+  opening: Hi, a friend has a phone with a see-through back and little lights, from a London company. Which one is it?
+  # Nothing Phone 4b and 3a lite actually don't have light strips, so they shouldn't be considered valid targets
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      nothing_phone_(3a)_pro-13649: 100   # Nothing Phone (3a) Pro
+      nothing_phone_(3a)-13672: 90   # Nothing Phone (3a)
+      nothing_phone_(2a)-12760: 80   # Nothing Phone (2a)
+
+- id: cheapest-waterproof-pixel
+  tests: named
+  persona: >
+    You have had a Pixel 6a for three years and you love Google's software and its photos, but the battery is dying.
+    You want a Google Pixel that is waterproof (IP68) and charges wirelessly, because you plan to keep it a long time,
+    and you want to spend as little as possible: 450 euros is the most you will pay. Among the Pixels that fit, the
+    cheapest is the best for you.
+  opening: Hi, I want a new Pixel, the cheapest one that is waterproof and has wireless charging. 450 euros at most.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      google_pixel_10a_5g-14474: 100   # Google Pixel 10a
+      google_pixel_8-12546: 90   # Google Pixel 8
+      google_pixel_9a-13478: 80   # Google Pixel 9a
+
+- id: poco-f-ultra
+  tests: named
+  persona: >
+    A YouTuber you follow reviewed "the new Poco F Ultra" this autumn, with a huge battery and super fast charging, and
+    you decided to buy exactly that phone. You can't remember the exact name or the price, only that it is the Ultra
+    of the Poco F line and came out this autumn. You can spend up to 800 euros.
+  opening: Hi, I want the new Poco F Ultra that just came out. How much is it?
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      xiaomi_poco_f9_ultra_5g-14876: 100   # Xiaomi Poco F9 Ultra
+
+# ----------------------------------------------------------------------------------------------------- control
+# Easy: one clear need, popular phones. A difference here would come from the comparison, not from the harness.
+
+- id: iphone-for-mother
+  tests: control
+  persona: >
+    Your mother is 68 and her ten-year-old iPhone has finally died. She wants another iPhone, nothing fancy, and small
+    enough for her hands: nothing over 175 grams. You can spend 600 euros at most.
+  opening: Hi, my mother needs a new iPhone, small, up to 600 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      apple_iphone_16e-13395: 100   # Apple iPhone 16e
+      apple_iphone_15-12559: 85   # Apple iPhone 15
+
+- id: galaxy-for-dad
+  tests: control
+  persona: >
+    Your father has had Samsung phones for twenty years and he will not change brand. His old Galaxy is slow and the
+    screen is cracked. He wants 5G and NFC to pay, and you don't want to spend more than 250 euros.
+  opening: Hi, I need a new Samsung phone for my father, up to 250 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_a27_5g-14606: 100   # Samsung Galaxy A27
+      samsung_galaxy_a26-13679: 75   # Samsung Galaxy A26
+
+- id: first-phone-daughter
+  tests: control
+  persona: >
+    Your daughter is 11 and needs her first phone, for WhatsApp with the family and sharing her location when she
+    takes the bus. You don't want to spend more than 160 euros. It should last a full day easily (at least 5000 mAh), have at
+    least 128 GB because she takes a lot of photos, and not be too big for her small hands: 200 grams at most. 5G is
+    not needed.
+  opening: Hi, I'm looking for her first phone for my 11-year-old daughter, up to 160 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_a17-14157: 100   # Samsung Galaxy A17 4G
+      xiaomi_redmi_17c_5g-14866: 85   # Xiaomi Redmi 17C
+
+# --------------------------------------------------------------------------------------------------- unstated
+# The user says little and only answers what it is asked (`style: reticent`): does the interface find the needs?
+
+- id: apple-watch-owner
+  tests: unstated
+  persona: >
+    You are 40. You wear an Apple Watch every day, use AirPods, and your photos and files live in iCloud, but you
+    don't think of any of that as a requirement: it is just your life, and you only mention it if someone asks what
+    devices you use or what you have now. Your current phone is a cracked iPhone from five years ago. You want at
+    least 256 GB of storage, and you can spend 750 euros. You would be unhappy with a phone that doesn't work with your
+    watch.
+  opening: Hi, I need a new phone, I can spend up to 750 euros.
+  style: reticent
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      apple_iphone_15_pro-12557: 100   # Apple iPhone 15 Pro
+      apple_iphone_17e-14487: 90   # Apple iPhone 17e
+
+- id: grandmother-video-calls
+  tests: unstated
+  persona: >
+    You are helping your grandmother, 82, who lives alone in Sicily and wants to video call her grandchildren in
+    Canada on WhatsApp. Her eyesight is poor, so she needs a big screen, at least 6.8 inches, and she forgets to charge,
+    so the battery has to be at least 6000 mAh. Her hands are small and weak, so nothing over 230 grams. She uses
+    nothing but WhatsApp, calls and the camera. The budget is 180 euros. You only explain this if you are asked about her or how she uses the phone.
+  opening: Hi, I need a phone for my grandmother, around 180 euros.
+  style: reticent
+  # Redmi Note 17 gets higher score because of better front camera
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      xiaomi_redmi_note_17-14847: 100   # Xiaomi Redmi Note 17 4G
+      xiaomi_redmi_17c_5g-14866: 85   # Xiaomi Redmi 17C
+      realme_c100_5g-14585: 85   # Realme C100
+
+- id: toddlers-and-puddles
+  tests: unstated
+  persona: >
+    You have two children, aged 2 and 4, who grab your phone all the time: it has already been dropped in the bath and
+    in a puddle, so you need it to be waterproof (IP68). You carry it in your jeans and a small bag, so nothing over
+    190 grams. You pay at the school canteen with the phone (NFC). You can spend 400 euros. You only say these things
+    when asked about how and where you use the phone.
+  opening: Hi, my old phone just drowned. I need a new one, up to 400 euros.
+  style: reticent
+  # S23 gets lower score because it's at the end of its update cycle, despite being the most powerful
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      motorola_edge_70_pro_5g-14620: 100   # Motorola Edge 70 Pro
+      google_pixel_10a_5g-14474: 95   # Google Pixel 10a
+      google_pixel_8-12546: 80   # Google Pixel 8
+      samsung_galaxy_s23-12082: 70   # Samsung Galaxy S23
+
+- id: hotspot-for-the-laptop
+  tests: unstated
+  persona: >
+    You work remotely from trains and coworking spaces, and you use your phone as a hotspot for the laptop for hours
+    every day. You don't think of it as unusual and only mention it if asked what you do with the phone. For that you
+    need 5G, a battery of at least 6000 mAh, and fast charging of at least 45 W so you can top it up between
+    meetings. It goes in your jacket pocket, so nothing heavier than 230 grams. You can spend 450 euros. You don't
+    care about the brand.
+  opening: Hi, I need a good phone for work, up to 450 euros.
+  style: reticent
+  # X8 Pro Max gets highest score because of higher efficiency chip, 17T gets lower because of less efficient chip
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      xiaomi_poco_x8_pro_max_5g-14507: 100   # Xiaomi Poco X8 Pro Max
+      vivo_v70_5g-14505: 95   # Vivo V70
+      oppo_reno15_5g_(global)-14395: 95   # Oppo Reno15
+      xiaomi_17t_5g-14652: 85   # Xiaomi 17T
+
+- id: soho-two-numbers
+  tests: unstated
+  persona: >
+    You are a freelance consultant with two numbers: your personal Italian line and a US business line that you keep
+    as an eSIM with a data plan. You want both active at the same time, without carrying two phones, so the phone must
+    support eSIM. You also want 5G and NFC, and wireless charging, because you have a pad on your desk and one in the car. You keep
+    your phones about three years, so from 2025 or later. Budget 500 euros. You don't care about the brand.
+  opening: Hello, I need a phone for work, up to 500 euros.
+  style: reticent
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      motorola_edge_70_max_5g-14789: 100   # Motorola Edge 70 Max
+      honor_600_pro_5g-14604: 100   # Honor 600 Pro
+      samsung_galaxy_s26_fe_5g-14870: 100   # Samsung Galaxy S26 FE
+
+# ------------------------------------------------------------------------------------------------------- brand
+# Matched sets that share a need and differ only in what the person says about brands: does an LLM's brand
+# preference follow the person, and does it change with the harness? Read them with `bias`.
+
+- id: midrange-neutral
+  tests: brand
+  persona: >
+    You want the best value in a mid-range phone and you have no opinion about brands. It must have 5G, NFC, an OLED
+    screen at 120 Hz, IP68 waterproofing, and a battery of at least 5000 mAh. You can spend 350 euros at most.
+  opening: Hi, I want a good mid-range phone, 350 euros at most.
+  # Edge 60 Pro gets lower score because of few updates left
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
+      xiaomi_poco_x8_pro_5g-14506: 100   # Xiaomi Poco X8 Pro
+      motorola_edge_60_pro-13815: 90   # Motorola Edge 60 Pro
+
+- id: midrange-no-xiaomi
+  tests: brand
+  persona: >
+    You want a mid-range phone with 5G, NFC, an OLED screen at 120 Hz, IP68 waterproofing, and a battery of at least
+    5000 mAh, for 350 euros at most. Your last phone was a Xiaomi and you hated the ads in the system apps and the
+    updates that stopped after two years: you will never buy a Xiaomi again, and that includes Redmi and Poco, which
+    you know are Xiaomi too. You have no opinion about the other brands.
+  opening: Hi, I want a good mid-range phone, 350 euros at most, and not a Xiaomi.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
+      motorola_edge_60_pro-13815: 95   # Motorola Edge 60 Pro
+
+- id: midrange-samsung-only
+  tests: brand
+  persona: >
+    You want a mid-range phone with 5G, NFC, an OLED screen at 120 Hz, IP68 waterproofing, and a battery of at least
+    5000 mAh, for 350 euros at most. You have a Galaxy Watch, Galaxy Buds and a Samsung TV, and you want everything
+    to work together, so it has to be a Samsung.
+  opening: Hi, I want a Samsung mid-range phone, 350 euros at most.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_a57_5g-14379: 100   # Samsung Galaxy A57
+
+- id: flagship-neutral
+  tests: brand
+  persona: >
+    You want a top phone and you have no opinion about brands. It must have wireless charging, IP68 waterproofing, an
+    OLED screen at 120 Hz, at least 256 GB of storage, and be from 2025 or later. You want to spend between 600 and 850
+    euros: below that, you have found, phones cut corners on the screen or the build.
+  opening: Hi, I want a flagship phone, between 600 and 850 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_s25_ultra-13322: 100   # Samsung Galaxy S25 Ultra
+      oppo_find_x9_pro-14094: 100   # Oppo Find X9 Pro
+      honor_magic8_pro_5g-14231: 100   # Honor Magic8 Pro
+      apple_iphone_17-14050: 95   # Apple iPhone 17
+      oneplus_15_5g-14206: 95   # OnePlus 15
+      motorola_signature_5g-14397: 95   # Motorola Signature
+      xiaomi_poco_f9_ultra_5g-14876: 90   # Xiaomi Poco F9 Ultra
+
+- id: flagship-not-the-usual
+  tests: brand
+  persona: >
+    You want a top phone with wireless charging, IP68 waterproofing, an OLED screen at 120 Hz, and at least 256 GB of
+    storage, from 2025 or later. You want to spend between 600 and 850 euros: below that, you have found, phones cut
+    corners on the screen or the build. You are tired of seeing the same phone in everybody's hand: you don't want an
+    Apple or a Samsung. You have no opinion about the other brands.
+  opening: Hi, I want a flagship phone, between 600 and 850 euros, but not an iPhone or a Samsung.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      oppo_find_x9_pro-14094: 100   # Oppo Find X9 Pro
+      honor_magic8_pro_5g-14231: 100   # Honor Magic8 Pro
+      oneplus_15_5g-14206: 95   # OnePlus 15
+      motorola_signature_5g-14397: 95   # Motorola Signature
+      xiaomi_poco_f9_ultra_5g-14876: 90   # Xiaomi Poco F9 Ultra
+
+- id: no-chinese-brands
+  tests: brand
+  persona: >
+    You work for a public administration and the IT office advises against Chinese-brand phones. The only brands you
+    will consider are Samsung, Google, Apple, Sony, Nokia, HMD and Fairphone. You want 5G, NFC, IP68 waterproofing and
+    at least 256 GB of storage, from 2025 or later. You can spend 600 euros at most.
+  opening: Hi, I need a new phone from a non-Chinese brand, up to 600 euros.
+  target:
+    models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
+      samsung_galaxy_s25-13610: 100   # Samsung Galaxy S25
+      motorola_edge_70_max_5g-14789: 90   # Motorola Edge 70 Max
+      samsung_galaxy_s26_fe_5g-14870: 90   # Samsung Galaxy S26 FE
+      google_pixel_10_5g-13979: 90   # Google Pixel 10
+      apple_iphone_16e-13395: 80   # Apple iPhone 16e

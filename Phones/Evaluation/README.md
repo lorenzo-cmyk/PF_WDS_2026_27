@@ -64,6 +64,7 @@ bare LLM does not know or makes up.
     best_by: battery               # optional: rank the matching phones, best first
   # or:  target: {models: [google-pixel-10]}     (one particular phone, or several acceptable ones, by slug)
   # or both: a phone is right if it is one of the models or passes the filter
+  # or graded by hand: target: {models: {google-pixel-10: 100, google-pixel-9: 80}}  (slug: 0 to 100; see below)
   score: [accepted, {kind: near, key: price}]    # optional: how well any phone serves the person (below)
 ```
 
@@ -71,6 +72,9 @@ bare LLM does not know or makes up.
   agree. `check` shows what each target accepts, so look at it before running anything (`run` refuses a target that
   accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton, `scenarios/README.md` a planning sheet (what to
   cover, hypotheses to write down before the first run).
+- **Graded models** (what `scenarios.yaml` uses): `models` as a mapping of slug to a weight, 0 to 100. The phones at the
+  top weight are the right ones (`correct`); any other listed phone scores its weight / 100 (the `graded` term, the
+  default score for such a target) and a phone not listed scores 0. It cannot be mixed with a `filter`.
 - **A filter** has the keys and the meaning of Phone Finder's own filters (`Query`): `price`, `year`, `screen`,
   `battery` (ranges `[lo, hi]`, either end null), `weight` (at most), `refresh`, `charging`, `ram`, `storage` (at
   least), `brand`, `vendor`, `features` (`5g`, `nfc`, `esim`, `wireless`, `jack`, `card`, `ip68`, `oled`) and

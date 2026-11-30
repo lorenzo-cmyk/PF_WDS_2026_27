@@ -224,3 +224,32 @@ def test_chance_is_what_a_phone_drawn_at_random_scores(small):
         Scoring.from_list([{"kind": "near", "key": "price"}]),
     )
     assert 0.6 <= o.chance < 1.0
+
+
+def test_weighted_models(small):
+    """A target of slug -> weight: the top weight is right, any listed phone scores its weight, the rest 0."""
+    o = oracle(small, models={"a": 100, "b": 70, "c": 100})
+    assert slugs(o) == ["a", "c"]
+    assert o.judge("a").correct and not o.judge("b").correct
+    assert o.judge("b").score == 0.7 and o.judge("a").score == 1.0 and o.judge("d").score == 0.0
+    assert o.target.to_dict() == {"models": {"a": 100, "b": 70, "c": 100}}
+    assert Target.from_dict(o.target.to_dict()) == o.target
+
+
+@pytest.mark.parametrize(
+    "target, message",
+    [
+        ({"models": {"a": 0}}, "weight above 0"),
+        ({"models": {"a": 101}}, "weight above 0"),
+        ({"models": {"a": "x"}}, "weight above 0"),
+        ({"models": {"a": 100}, "filter": {"price": [None, 1]}}, "do not mix"),
+    ],
+)
+def test_weighted_models_rejected(target, message):
+    with pytest.raises(ScenarioError, match=message):
+        Target.from_dict(target)
+
+
+def test_graded_term_needs_weights(small):
+    with pytest.raises(ScenarioError, match="no weights"):
+        Oracle(Target.from_dict({"models": ["a"]}), small, Scoring.from_list(["graded"]))
