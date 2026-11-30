@@ -64,6 +64,9 @@ export const GPU_CLASSES: Record<string, string> = {
   "3": "Mid dedicated",
   "4": "High-end dedicated",
 };
+/** The labels on the class selectors, short enough for four options in a narrow panel (the full names are above). */
+export const CPU_SHORT: Record<string, string> = { "1": "Basic", "2": "Mid", "3": "Perf.", "4": "Top" };
+export const GPU_SHORT: Record<string, string> = { "1": "Integr.", "2": "Entry", "3": "Mid", "4": "High" };
 export const USES: Record<string, string> = {
   gaming: "Gaming",
   creator: "Creator",

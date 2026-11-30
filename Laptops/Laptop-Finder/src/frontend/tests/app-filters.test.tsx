@@ -99,9 +99,11 @@ describe("FilterBody controls", () => {
   it("chooses classes, uses, systems and processor makers, and turns OLED on", async () => {
     const user = userEvent.setup();
     const onChange = setup();
-    await user.click(screen.getByRole("radio", { name: "Performance+" }));
+    await user.click(screen.getByRole("radio", { name: "Perf.+" }));
     expect(last(onChange).cpu).toBe("3");
-    await user.click(screen.getByRole("radio", { name: "Mid dedicated+" }));
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Graphics class" })).getByRole("radio", { name: "Mid+" }),
+    );
     expect(last(onChange).gpu).toBe("3");
     await user.click(screen.getByRole("checkbox", { name: /Gaming/ }));
     expect(last(onChange).use).toEqual(["gaming"]);

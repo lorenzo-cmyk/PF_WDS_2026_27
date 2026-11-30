@@ -13,10 +13,10 @@ import {
 } from "@/components/pf";
 import type { Facets } from "@/lib/api";
 import {
-  CPU_CLASSES,
+  CPU_SHORT,
   DEFAULTS,
   FEATURES,
-  GPU_CLASSES,
+  GPU_SHORT,
   SLIDERS,
   STOPS,
   sizeText,
@@ -106,18 +106,23 @@ export function FilterBody({ value: f, facets, onChange, compact, title }: Props
             label="Processor class"
             value={f.cpu}
             onChange={(cpu) => set({ cpu })}
-            options={seg(facets?.cpu, (t) => (CPU_CLASSES[t] || t) + "+")}
+            options={seg(facets?.cpu, (t) => (CPU_SHORT[t] || t) + "+")}
           />
         </FilterField>
         <FilterField
           label="Graphics class, at least"
-          note={f.gpu !== "any" ? hidden(miss?.gpu, "a known graphics class", "a minimum is set") : null}
+          note={[
+            "Entry, Mid and High are dedicated graphics cards, by the model name.",
+            f.gpu !== "any" ? hidden(miss?.gpu, "a known graphics class", "a minimum is set") : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
         >
           <SegmentedControl
             label="Graphics class"
             value={f.gpu}
             onChange={(gpu) => set({ gpu })}
-            options={seg(facets?.gpu, (t) => (GPU_CLASSES[t] || t) + "+")}
+            options={seg(facets?.gpu, (t) => (GPU_SHORT[t] || t) + "+")}
           />
         </FilterField>
       </FilterSection>
