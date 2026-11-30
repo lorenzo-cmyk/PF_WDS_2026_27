@@ -89,10 +89,15 @@ class Match:
 
 
 class Matcher:
-    def __init__(self, phones: Iterable[Known], prices: dict[str, float]):
-        """`phones`: every phone of the dataset; `prices`: the catalogue's lowest price per slug (its phones)."""
+    def __init__(self, phones: Iterable[Known], prices: dict[str, float], products: Iterable[tuple[str, str]] = ()):
+        """`phones`: every phone of the dataset; `prices`: the catalogue's lowest price per slug (its phones);
+        `products`: (name on idealo, slug) of every product matched to a catalogue phone."""
         phones = list(phones)
         self.prices = prices
+        self.by_slug = {p.slug: p for p in phones}
+        self.products: dict[str, set[str]] = {}
+        for name, slug in products:
+            self.products.setdefault(" ".join(words(name)), set()).add(slug)
         self.brands = sorted({" ".join(words(p.brand)) for p in phones}, key=lambda b: (-len(b), b))
         self.spelled = {" ".join(words(p.brand)): p.brand for p in phones}  # a brand's own spelling
         self.by_brand_key: dict[tuple[str, str], list[Known]] = {}
@@ -145,6 +150,9 @@ class Matcher:
         found = self.version(name, self.candidates(name))
         if not found and (short := self.phone_part(name)) != name.strip():
             found = self.version(short, self.candidates(short))  # a version of a phone: the phone
+        if not found and len(owned := self.products.get(" ".join(words(name)), ())) == 1:
+            # an idealo product's name (the versions widget shows them): the phone it is a version of
+            found = [self.by_slug[next(iter(owned))]]
         if not found:
             written, _ = self.split(name)
             return Match(name, "unknown", brand=self.spelled.get(written or ""))
@@ -155,7 +163,7 @@ class Matcher:
         return Match(name, "catalogue", [best.slug], best.brand)
 
 
-def load(data_dir: Path, prices: dict[str, float]) -> Matcher:
+def load(data_dir: Path, prices: dict[str, float], products: Iterable[tuple[str, str]] = ()) -> Matcher:
     """Every phone of the parsed datasheets (the whole dataset, not only the catalogue)."""
     with open(data_dir / "parsed" / "datasheets.jsonl", encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
@@ -165,4 +173,5 @@ def load(data_dir: Path, prices: dict[str, float]) -> Matcher:
             for r in rows
         ),
         prices,
+        products,
     )

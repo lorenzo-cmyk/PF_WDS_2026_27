@@ -48,7 +48,9 @@ to 2026, with a price on idealo.it), and that is part of the suite: it is what t
 sells. The bare LLM is told it too (its instructions are matched). A phone it recommends outside that scope anyway (an
 older phone, one idealo does not sell, a misnamed one) is a phone the user could not buy here, so it is a wrong choice
 (`unavailable`), reported in its own column; it is not left out and not counted as no choice. It measures what the
-bare LLM does not know or makes up.
+bare LLM does not know or makes up. The catalogue is the phones that have a GSMArena datasheet and a price on idealo.it,
+so `unavailable` covers both wrong answers: a phone nobody sells here, and one sold here that has no datasheet to
+recommend it by.
 
 ## Scenarios
 

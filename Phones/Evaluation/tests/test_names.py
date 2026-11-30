@@ -120,3 +120,12 @@ def test_a_match_knows_the_brand_whatever_its_place(matcher):
         matcher.match("Samsung Galaxy S3").brand == "Samsung" and matcher.match("Samsung Galaxy S3").where == "unknown"
     )
     assert matcher.match("Pixel 2").brand is None  # a brand the dataset does not hold, and none written
+
+
+def test_an_idealo_product_is_the_phone_it_is_a_version_of():
+    m = names.Matcher(
+        DATASET, PRICES, products=[("Fairphone 5 Eco Green", "fp5"), ("Shared Name", "a17"), ("Shared Name", "x15")]
+    )
+    assert m.match("Fairphone 5 Eco Green").slugs == ["fp5"]  # no phone has that name: the product's
+    assert m.match("Shared Name").where == "unknown"  # a name two phones share does not say which
+    assert names.Matcher(DATASET, PRICES).match("Fairphone 5 Eco Green").where == "unknown"

@@ -86,7 +86,8 @@ def load_catalogue():
 def load_matcher(cat, meta):
     from . import names
 
-    return names.load(Path(meta["data_dir"]), {s: p.facts["price"] for s, p in cat.by_slug.items()})
+    products = [(k.name, s) for s, p in cat.by_slug.items() for k in getattr(p.price, "skus", ())]
+    return names.load(Path(meta["data_dir"]), {s: p.facts["price"] for s, p in cat.by_slug.items()}, products)
 
 
 def load_store(cat, meta):
