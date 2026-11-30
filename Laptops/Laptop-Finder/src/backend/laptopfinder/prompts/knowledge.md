@@ -27,3 +27,58 @@ A laptop can suit several uses, by these rules of the app:
 - `battery_wh` is the capacity. Capacity alone does not give battery life, and the dataset has no measured runtimes.
 - `weight_kg` is the laptop's, without the charger. `refresh_hz` is the screen's.
 - `os_family`: Windows, macOS, ChromeOS, Linux, or None (FreeDOS or no system: the buyer installs one). A macOS laptop is an Apple laptop: its chip, memory and storage cannot be chosen beyond the configurations listed.
+
+## Domain knowledge (draft: to be checked by a person)
+
+This part is general knowledge about laptops, not data. Use it to rank and explain; when a spec in the data contradicts it, the data wins. It does not replace the classes above: it says what is inside them.
+
+### Processors
+
+When filtering in `run_sql`, match families broadly with `ILIKE` (e.g. `'%Core Ultra 7%'`, `'%Ryzen AI 9%'`, `'%Snapdragon X%'`), then rank the returned laptops with these tiers. A suffix matters more than the number:
+
+- **Suffixes (Intel and AMD):** U and V parts (and AMD's U, and Ryzen AI 5 and 7 non-H) are low-power: quiet, long battery life, enough for office work, but they slow down under a long load. P and H parts are the middle: faster, warmer, shorter battery. HX parts (and AMD's HX and HX3D) are desktop-class and only make sense in thick gaming and workstation laptops, with poor battery life. A Core 7 U and a Core 7 H are different machines: say which.
+- **Raw performance (highest to lowest):**
+  1. **Top:** Core Ultra 9 and Core i9 HX, Ryzen 9 HX and HX3D, Ryzen AI Max, Apple M Max, Snapdragon X Elite Extreme.
+  2. **High:** Core Ultra 7 and 9 H, Core i7 H, Ryzen AI 9 and Ryzen 9 H, Apple M Pro, Snapdragon X Elite.
+  3. **Upper-mid:** Core Ultra 5 H, Core i5 H, Ryzen 7 and Ryzen AI 7, Core Ultra 7 V (Lunar Lake), Apple M (base), Snapdragon X Plus.
+  4. **Mid:** Core Ultra 5 U and V, Core i5 U, Ryzen 5 and Ryzen AI 5, Snapdragon X (8-core).
+  5. **Entry:** Core i3, Core 3 and 5 (the non-Ultra "Core" brand), Ryzen 3, Athlon.
+  6. **Avoid unless budget forces it:** Celeron, Pentium, Intel N-series, MediaTek Kompanio (fine for a Chromebook and a student's browser, slow for anything else).
+- **Generations:** newer is better within one tier, and an older top part still beats a newer entry part in heavy tasks. Current reference (2025–2026): Core Ultra series 2 (Arrow Lake, Lunar Lake) and series 3 (Panther Lake), Ryzen AI 300 and 400, Snapdragon X and X2, Apple M5. One generation back: Meteor Lake (Core Ultra series 1), Ryzen 8040 and 7040, Snapdragon X, Apple M3 and M4. Anything older (Core 12th and 13th generation, Ryzen 5000 and 6000, 11th generation) is a bargain only when the price shows it.
+- **Efficiency (best to lowest):** Apple Silicon > Lunar Lake (Core Ultra 200V) and Snapdragon X > Ryzen AI U and Core Ultra U > Ryzen 7040 and 8040 > older Intel U > H and HX parts. For battery life, prefer the first group; for sustained heavy work, the H and HX parts and Apple M Pro and Max.
+- **Software:** a Snapdragon X laptop runs Windows on Arm: most programs work, but some games, drivers and professional tools do not. Say so when it matters.
+
+### Graphics
+
+- **Integrated graphics (highest to lowest):** Radeon 8060S and 8050S (Ryzen AI Max, close to an entry card), Apple M Pro and Max, Radeon 890M and 880M, Arc 140V and 140T, Radeon 780M and 760M, Arc Graphics (Meteor Lake), Iris Xe, then the rest. Good for light games and photo editing, not for modern games at high settings.
+- **Dedicated NVIDIA GeForce, laptop (lowest to highest):** RTX 3050 and 4050 and 5050, RTX 4060 and 5060, RTX 4070 and 5070, RTX 5070 Ti, RTX 4080 and 5080, RTX 4090 and 5090. The same card is faster in a thick laptop and slower in a thin one: a laptop RTX 5070 is a different chip from the desktop card, and its power limit (watts) is not in the data, so do not state a speed. A card with 8 GB of VRAM is the practical minimum for new games; 12 GB and 16 GB give room for high textures and for local AI work.
+- **Workstation cards:** RTX PRO and RTX A (Ada, Blackwell) are for CAD, 3D and certified software, not for gaming; at the same class a GeForce is faster in games.
+
+### Screens
+
+- **Panel:** OLED has deep blacks and fast response and is the best for video and photos, but it can show burn-in, flicker (PWM) at low brightness for some people, and costs more. IPS is the safe standard; TN and low-end VA in a cheap laptop are poor (washed-out colours, narrow viewing angle).
+- **Resolution on a size:** Full HD (1,920 × 1,080) on 15" and above is normal and fine; on 13" and 14" a 2.2K to 2.8K panel is sharper and costs battery. 4K on a laptop mostly drains the battery.
+- **Refresh rate:** 60 Hz is enough for work; 120 Hz and above are smoother for scrolling and games (a gaming laptop wants 144 Hz or more); a 240 Hz panel only helps in fast competitive games.
+- **Brightness and colour** are not in the data: do not say a screen is bright or colour-accurate. A glossy touch screen reflects light; say so only if the data says it is glossy.
+
+### Battery and weight
+
+- Wh is capacity; real battery life depends on the chip and the screen. As a rule: 50 Wh or less is short, 70 Wh and more is long, and the legal limit for air travel is 100 Wh. Apple and Lunar Lake laptops last longer than their Wh suggest; HX and gaming laptops last much less.
+- Weight: under 1.2 kg is very light, 1.2 to 1.5 kg is light, 1.5 to 2 kg is normal, over 2.2 kg is a heavy gaming or workstation laptop. A 16" laptop under 1.6 kg is a premium ultraportable.
+
+### Lines and brands (for context)
+
+- **Business lines** (ThinkPad, EliteBook and ProBook, Latitude and Dell Pro, TravelMate, Vostro): sturdy, good keyboards and ports, easy repairs; plainer screens. The ThinkPad X1, EliteBook X, Dell Pro Max and Latitude 7000 are the premium ones; the E, ProBook, Vostro and TravelMate lines are the cheap ones.
+- **Creator and premium consumer:** MacBook Air and Pro, Dell XPS, ASUS Zenbook and ProArt, Lenovo Yoga and Slim, HP Spectre and OmniBook, Samsung Galaxy Book, LG gram (very light, a flexible body), Surface.
+- **Gaming:** ASUS ROG and TUF, Lenovo Legion and LOQ, MSI (Titan, Raider, Vector, Katana, Thin, Cyborg), Acer Predator and Nitro, HP Omen and Victus, Gigabyte Aorus and G, Alienware and Dell Max. In each brand the cheaper line (LOQ, TUF, Nitro, Victus, Thin, Cyborg, G) is slower and plainer than the flagship (Legion Pro, ROG Strix and Scar, Predator, Omen Max).
+- **MacBooks:** fast and efficient, but RAM and storage cannot be upgraded, and gaming and some Windows-only software are limited. 8 GB is thin even on an Apple chip; 16 GB is the sensible minimum for a MacBook Pro.
+
+### RAM and storage
+
+- 8 GB is for light use; 16 GB is the normal choice; 32 GB for heavy editing, programming with virtual machines and local AI; 64 GB and more for workstations.
+- Storage: 256 GB fills quickly; 512 GB is the normal choice; 1 TB and 2 TB for video and games. Most Notebookcheck pages only say "M.2 PCIe", so the size is often missing: say it is not listed, never guess.
+
+### Particular features in some laptops
+
+- The MacBook Pro 14 and 16 have a mini-LED panel with a 120 Hz refresh rate and a good speaker system; the MacBook Air 13 and 15 have no fan (silent, but they slow down under a long load).
+- The Lenovo Yoga Book 9 has two screens, and the ThinkBook Plus Gen 6 Rollable has a screen that unrolls from 14" to 16.7".
