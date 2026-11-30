@@ -1,0 +1,24 @@
+{
+  "_about": "Filter scales, the single source for backend and frontend (RangeSlider and SegmentedControl READMEs). Slider stops are values at equal distances along the track; a thumb at either end means no limit. Price in euros, battery in Wh, screen in inches, weight in kg.",
+  "price": {
+    "stops": [0, 400, 600, 800, 1000, 1300, 1700, 2300, 3500],
+    "step": 50
+  },
+  "battery": {
+    "stops": [30, 45, 55, 65, 75, 85, 95, 110, 150],
+    "step": 5
+  },
+  "screen": { "stops": [10, 12, 13, 14, 15, 15.6, 16, 17, 18], "step": 0.1 },
+  "weight": {
+    "stops": [0.8, 1, 1.2, 1.4, 1.6, 1.9, 2.2, 2.7, 3.5],
+    "step": 0.05
+  },
+  "binsPerSegment": 4,
+  "thresholds": {
+    "ram": [8, 16, 32, 64],
+    "storage": [256, 512, 1000, 2000],
+    "refresh": [90, 120, 144, 240],
+    "cpu": [2, 3, 4],
+    "gpu": [2, 3, 4]
+  }
+}

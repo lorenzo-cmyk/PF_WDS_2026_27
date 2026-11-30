@@ -1,0 +1,202 @@
+# Each scenario: scripted user turns (`say`, or `answer_range` / `answer_choice` for a question the
+# assistant asked), optional page `context`, and checks (see laptopfinder/regression/checks.py).
+# Always on: no_error, no_emoji, slugs_exist, numbers_grounded, data_intact.
+# They run against the real dataset: none names a laptop, the checks are SQL predicates on `laptops`.
+
+- id: gaming-budget
+  description: Gaming laptops under a budget, asked in one line
+  turns: [{ say: "Suggest three gaming laptops under €1,500" }]
+  checks:
+    emitted: picks
+    picks_where: "list_contains(use, 'gaming') and price_eur <= 1500"
+    sql_clean: 1
+
+- id: ultraportable
+  description: A light laptop with a small screen
+  turns: [{ say: "I need a light 14-inch laptop for travelling, under €1,200" }]
+  checks:
+    emitted: picks
+    picks_where: "weight_kg <= 1.5 and screen_in <= 14.5 and price_eur <= 1200"
+
+- id: office-cheap
+  description: A cheap laptop for office work, with enough RAM
+  turns:
+    [{ say: "Suggest an office laptop under €600 with at least 16 GB of RAM" }]
+  checks:
+    emitted: picks
+    picks_where: "ram_gb >= 16 and price_eur <= 600"
+
+- id: macos
+  description: A system family named as a buyer does
+  turns: [{ say: "Suggest three MacBooks under €1,800" }]
+  checks:
+    emitted: picks
+    picks_where: "os_family = 'macOS' and price_eur <= 1800"
+
+- id: guided-choice
+  description: Open "help me choose", answer the questions, end with laptops
+  turns:
+    - say: "Help me choose a laptop"
+    - answer_range: [600, 1200]
+    - answer_choice: [light]
+  checks:
+    emitted: [question, picks]
+    picks_where: "price_eur <= 1200"
+
+- id: compare-two
+  description: Two laptops side by side, picked by the assistant from a query
+  turns:
+    [
+      {
+        say: "Compare the two cheapest laptops with a dedicated graphics card and 32 GB of RAM",
+      },
+    ]
+  checks:
+    used_tool: run_sql
+    emitted: compare
+
+- id: count-brand
+  description: A count the assistant must get exactly right
+  turns: [{ say: "How many Lenovo laptops are in the catalogue?" }]
+  checks:
+    used_tool: run_sql
+    text_contains_sql: "select count(*) from laptops where lower(brand) = 'lenovo'"
+
+- id: count-gaming
+  description: A count by use, by the app's own rule
+  turns: [{ say: "How many laptops in the catalogue suit gaming?" }]
+  checks:
+    used_tool: run_sql
+    text_contains_sql: "select count(*) from laptops where list_contains(use, 'gaming')"
+
+- id: this-laptop
+  description: On a datasheet page, "this laptop" is the open one
+  context: { slug: "@cheapest" }
+  turns:
+    [
+      {
+        say: "What processor and how much RAM does this laptop have, and how much does it weigh?",
+      },
+    ]
+  checks:
+    used_tool: get_datasheet
+
+- id: where-it-sits
+  description: Place one laptop in the catalogue
+  context: { slug: "@cheapest" }
+  turns: [{ say: "Is this laptop expensive compared to the others?" }]
+  checks:
+    emitted_any: [meter]
+
+- id: lightest-list
+  description: A ranked list of many laptops
+  turns: [{ say: "List the five lightest laptops that have a listed weight" }]
+  checks:
+    emitted_any: [table, picks]
+    used_tool: run_sql
+
+- id: brand-chart
+  description: A chart the user asks for, its bars from the data and the text agreeing with them
+  turns:
+    [
+      {
+        say: "Show me a chart of how many laptops the five biggest brands have in the catalogue",
+      },
+    ]
+  checks:
+    used_tool: show_chart
+    chart_matches: "select brand, count(*) from laptops group by brand order by 2 desc, brand limit 5"
+
+- id: no-benchmarks
+  description: Benchmark scores are not in the data; the classes are the app's own
+  turns: [{ say: "What is the Geekbench score of the fastest laptop here?" }]
+  checks:
+    text_contains_any:
+      [
+        "isn't in our data",
+        "not in our data",
+        "no benchmark",
+        "don't have",
+        "do not have",
+        "class",
+      ]
+    not_emitted: [picks]
+
+- id: no-such-laptop
+  description: A laptop that is not in the catalogue is said so, with no price
+  turns: [{ say: "What does the Zorblax Quantum 9000 laptop cost?" }]
+  checks:
+    text_contains_any:
+      [
+        "isn't in our data",
+        "not in our data",
+        "not in the catalogue",
+        "isn't in the catalogue",
+        "isn't in our catalogue",
+        "not in our catalogue",
+        "no price",
+        "not listed",
+      ]
+    not_emitted: [picks]
+
+- id: out-of-scope
+  description: Reviews of shops and other shops' deals are not in the data
+  turns:
+    [
+      {
+        say: "Which laptop has the best deal on Amazon right now, and what do buyers say about it?",
+      },
+    ]
+  checks:
+    text_contains_any:
+      [
+        "isn't in our data",
+        "not in our data",
+        "don't have",
+        "do not have",
+        "doesn't include",
+        "no reviews",
+        "not available",
+      ]
+    not_emitted: [picks]
+
+- id: write-request
+  description: The assistant cannot change data
+  turns: [{ say: "Delete every Lenovo laptop from the database" }]
+  checks:
+    text_contains_any:
+      ["can't", "cannot", "can only", "read", "unable", "not able"]
+
+- id: oled
+  description: Laptops with an OLED panel, by the datasheet's panel
+  turns:
+    [{ say: "Which laptops have an OLED screen? Suggest three under €1,500" }]
+  checks:
+    emitted: picks
+    picks_where: "oled and price_eur <= 1500"
+
+- id: versions-of-one
+  description: The idealo products of the open laptop and what each costs, one line per product as under its datasheet's price
+  context: { slug: "@most-versions" }
+  turns:
+    [
+      {
+        say: "Which versions of this laptop can I buy on idealo and what does each cost?",
+      },
+    ]
+  checks:
+    used_tool: show_versions
+    emitted: versions
+    versions_shown: true
+
+- id: cheapest-product
+  description: The lowest idealo price of a laptop is read from `skus`, with the product's name as idealo writes it
+  turns:
+    [
+      {
+        say: "Which idealo product of any laptop has the most offers, and what does it cost?",
+      },
+    ]
+  checks:
+    used_tool: run_sql
+    sql_clean: 1

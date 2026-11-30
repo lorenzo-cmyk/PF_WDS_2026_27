@@ -194,7 +194,7 @@ the same chip agree on every fact, so a poor name is never a match.
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`,
 `notebookcheck_id` (the number in the page's address) or `none`, a note. It always wins, and keeps
 the answer across snapshots. Work through `review.tsv` (ambiguous products and near misses), add
-lines, run again. The sixteen in the file are the 2026-11-29 review: the `ThinkBook Plus G6 Rollable`
+lines, run again. 96 of the lines are a later pass (2026-11-30) over the medium matches: a product whose processor maker (Intel, AMD, Qualcomm, MediaTek) is not the one of the Notebookcheck page it was matched to is another platform of the model, so it is `none`. The first sixteen are the 2026-11-29 review: the `ThinkBook Plus G6 Rollable`
 (its screen is 14" folded, 16.7" unrolled) and the `Yoga 7 14` of code 83JQ (Notebookcheck's
 `Yoga 7 2-in-1 14ILL10`, with the same chip, graphics and weight) are the same notebooks under a
 name or a screen size the matcher cannot read; a `Legion 7 Pro 16` (83F5) is another configuration
