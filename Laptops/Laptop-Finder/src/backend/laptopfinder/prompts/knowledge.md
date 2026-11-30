@@ -48,7 +48,7 @@ A laptop can suit several uses, by these rules of the app:
 - `weight_kg` is the laptop's, without the charger. `refresh_hz` is the screen's.
 - `os_family`: Windows, macOS, ChromeOS, Linux, or None (FreeDOS or no system: the buyer installs one). A macOS laptop is an Apple laptop: its chip, memory and storage cannot be chosen beyond the configurations listed.
 
-## Domain knowledge (draft: to be checked by a person)
+## Domain knowledge
 
 This part is general knowledge about laptops, not data. Use it to rank and explain; when a spec in the data contradicts it, the data wins. It does not replace the classes above: it says what is inside them.
 

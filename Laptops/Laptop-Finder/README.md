@@ -227,7 +227,7 @@ The tools and their events are Phone Finder's minus `show_combos` (`picks`, `que
 `chart`, `notice`, `error`, `done`). The assistant reads `laptops` (one row per laptop: the filter facts,
 plus `sku_count`, `score_pct`) and `skus` and `datasheets` (nested). Its prompt tells it where the specs come
 from, that the classes are not benchmarks, and which prices belong to which configuration. `prompts/knowledge.md` holds the
-curated reading of the classes and uses: it is a first draft of what the data supports, to be curated like Phone Finder's.
+recommendation rules, the reading of the classes and uses, and the domain knowledge (processors, graphics, screens, brands), reviewed by the owner.
 
 Sessions, limits, logs, privacy, prompt caching and the regression suite (`uv run python -m laptopfinder.regression run -m
 anthropic/claude-sonnet-4.5 -n 3`, scenarios by SQL predicate so they never name a laptop) work as in Phone Finder.
@@ -262,7 +262,7 @@ The design system itself has no laptop components yet.
 
 - **Which pages count as "reviewed".** All 638 pages with a matched product are in; 509 have a Notebookcheck score (a review rating), 129 are spec pages without one. Decided: keep all of them.
 - **Benchmarks.** Download Notebookcheck's CPU and GPU pages (linked from every page's specs) and use real scores instead of the 1–4 classes?
-- **Knowledge prompt.** `prompts/knowledge.md` is a draft written from what the data supports; it needs the same curation as Phone Finder's.
+- **Knowledge prompt.** `prompts/knowledge.md` was reviewed by the owner (2026-11-30); it is the place to add what the assistant should know.
 - **The storage, RAM and system filters read the versions too.** A laptop matches "at least N GB" (storage, RAM) when its datasheet or any of its idealo products states that much (an SSD for storage, not an HDD alone), and a laptop whose datasheet names no system takes its products'. The datasheet gives a storage size for 209 laptops, with the products 568; 70 still have none anywhere. RAM and system are known for all 638. The card and the table show the datasheet's values only. The other gaps are the pages': 54 give no refresh rate, 18 no battery capacity in Wh, 4 an "unknown" processor (kept by the class filters), 3 no weight, 2 no screen size.
 - **Graphics memory.** A dedicated card's memory is read from the page; where a page gives none, the size that at least 90% of at least three other pages agree on for the same card is used (23 laptops, so 3 dedicated cards still have none). The "At a glance" storage and RAM meters compare the datasheets' own values only, as they describe the tested unit.
 - **Unknown classes stay.** A laptop with no known processor or graphics class (4 have no processor on their page) passes the class filters, and the panel says how many are shown anyway; the other filters (RAM, storage, refresh, screen, weight, battery) leave out a laptop that has no value.
