@@ -48,7 +48,9 @@ to 2026, with a price on idealo.it), and that is part of the suite: it is what t
 sells. The bare LLM is told it too (its instructions are matched). A phone it recommends outside that scope anyway (an
 older phone, one idealo does not sell, a misnamed one) is a phone the user could not buy here, so it is a wrong choice
 (`unavailable`), reported in its own column; it is not left out and not counted as no choice. It measures what the
-bare LLM does not know or makes up.
+bare LLM does not know or makes up. The catalogue is the phones that have a GSMArena datasheet and a price on idealo.it,
+so `unavailable` covers both wrong answers: a phone nobody sells here, and one sold here that has no datasheet to
+recommend it by.
 
 ## Scenarios
 
@@ -64,13 +66,19 @@ bare LLM does not know or makes up.
     best_by: battery               # optional: rank the matching phones, best first
   # or:  target: {models: [google-pixel-10]}     (one particular phone, or several acceptable ones, by slug)
   # or both: a phone is right if it is one of the models or passes the filter
+  # or graded by hand: target: {models: {google-pixel-10: 100, google-pixel-9: 80}}  (slug: 0 to 100; see below)
+  #   with a filter too: the unlisted phones that pass it are right, at `floor` (25) / 100
   score: [accepted, {kind: near, key: price}]    # optional: how well any phone serves the person (below)
 ```
 
 - **Persona and target are written together**; nothing is derived from the target, and nothing checks that they
   agree. `check` shows what each target accepts, so look at it before running anything (`run` refuses a target that
-  accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton, `scenarios/README.md` a planning sheet (what to
-  cover, hypotheses to write down before the first run).
+  accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton to copy scenarios from.
+- **Graded models** (what `scenarios.yaml` uses): `models` as a mapping of slug to a weight, 0 to 100. The phones at the
+  top weight are the right ones (`correct`); any other listed phone scores its weight / 100 (the `graded` term, the
+  default score for such a target) and a phone not listed scores 0. With a `filter` too, a phone that passes it without
+  being listed is right as well but scores only `floor` / 100 (`floor`: 25 by default): the persona accepts it, the
+  graded phones are better.
 - **A filter** has the keys and the meaning of Phone Finder's own filters (`Query`): `price`, `year`, `screen`,
   `battery` (ranges `[lo, hi]`, either end null), `weight` (at most), `refresh`, `charging`, `ram`, `storage` (at
   least), `brand`, `vendor`, `features` (`5g`, `nfc`, `esim`, `wireless`, `jack`, `card`, `ip68`, `oled`) and
@@ -178,6 +186,10 @@ holds whole pairs and `--resume` goes on from there.
   `compare` says why the bought phones were wrong: of the wrong choices, the share that break the price, a spec, a
   feature, the year, the brand or chip, that are not the named model, are not sold here, or are no phone at all. The same holds for each label of
   `--by-tests`, which has 3 to 8 scenarios: its results are descriptive, and only the whole suite can be significant.
+  Then a table of **where the phone bought lands**, per arm: one of the author's top phones, another graded phone, a
+  phone that is right by the persona's filter but was not graded (it earns the floor), a wrong phone, or none: it
+  shows how often a model cites the phones the author graded. `--by-scenario` adds one row per scenario with, for each
+  arm, the score of the phone bought and its name (a wrong one with the clauses it breaks): where an arm loses.
   The per-arm table has a `chance` column: the score a phone drawn at random from the catalogue would earn in the same
   scenarios (about 0.03 in the suite: the floor, which differs a lot between scenarios, from 1 right phone in 655 to
   64). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
@@ -234,10 +246,10 @@ user (`-m`), and all arms on a local model (`ollama@...`, free).
 - `simuser.py`: the simulated user, an LLM playing the persona in the scenario's style; it talks, ends with `DONE`,
   and then says which of the phones shown it buys.
 - `dialogue.py`: the conversation. **The user is shown what a person sees in the chat**: each component rendered from
-  the same data the frontend draws it from (a phone card's date, price, status and rows: chipset, memory, cameras,
-  battery, screen, plus the assistant's note; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
+  the same data the frontend draws it from (a pick as the chat's compact card: name, the assistant's note and the price, with no
+  spec rows; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
   charts) and the quick replies under the answer, and answers in words, controls included. What a
-  card does not show (weight, 5G, NFC) the user does not see, so it cannot object to it unless the assistant says it.
+  card does not show (every spec: the assistant has to say them) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.
 - `assistant_arm.py`, `llm_arms.py`: the arms (`prompts/bare.md` and `prompts/curated_intro.md`: the bare arms' instructions); `names.py` places the phone names an LLM writes on the catalogue
   (the brand is kept: "Xiaomi 15" is never the OnePlus 15).

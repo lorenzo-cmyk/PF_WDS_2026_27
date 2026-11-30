@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.decision.scenario import Oracle, Scenario, ScenarioError, Target, load
+from src.decision.scenario import Oracle, Scenario, ScenarioError, Target, load, slug
 from src.decision.scoring import Scoring
 
 
@@ -178,6 +178,7 @@ def test_the_template_and_the_scenarios_load():
     root = Path(__file__).resolve().parents[1] / "scenarios"
     template = load(root / "TEMPLATE.yaml")
     assert [s.id for s in template] == [
+        "template-graded",
         "template-filter",
         "template-ranked",
         "template-scored",
@@ -224,3 +225,46 @@ def test_chance_is_what_a_phone_drawn_at_random_scores(small):
         Scoring.from_list([{"kind": "near", "key": "price"}]),
     )
     assert 0.6 <= o.chance < 1.0
+
+
+def test_weighted_models(small):
+    """A target of slug -> weight: the top weight is right, any listed phone scores its weight, the rest 0."""
+    o = oracle(small, models={"a": 100, "b": 70, "c": 100})
+    assert slugs(o) == ["a", "c"]
+    assert o.judge("a").correct and not o.judge("b").correct
+    assert o.judge("b").score == 0.7 and o.judge("a").score == 1.0 and o.judge("d").score == 0.0
+    assert o.target.to_dict() == {"models": {"a": 100, "b": 70, "c": 100}}
+    assert Target.from_dict(o.target.to_dict()) == o.target
+
+
+@pytest.mark.parametrize(
+    "target, message",
+    [
+        ({"models": {"a": 0}}, "weight above 0"),
+        ({"models": {"a": 101}}, "weight above 0"),
+        ({"models": {"a": "x"}}, "weight above 0"),
+        ({"models": {"a": 100}, "filter": {"price": [None, 1]}, "floor": 101}, "from 0 to 100"),
+    ],
+)
+def test_weighted_models_rejected(target, message):
+    with pytest.raises(ScenarioError, match=message):
+        Target.from_dict(target)
+
+
+def test_graded_term_needs_weights(small):
+    with pytest.raises(ScenarioError, match="no weights"):
+        Oracle(Target.from_dict({"models": ["a"]}), small, Scoring.from_list(["graded"]))
+
+
+def test_weighted_models_with_filter_floor(small):
+    t = Target.from_dict({"models": {"a": 100, "b": 60}, "filter": {"price": [None, 400]}})
+    assert t.floor == 25 and t.to_dict()["floor"] == 25
+    o = Oracle(t, small)
+    for it in small:
+        s = slug(it)
+        want = {"a": 1.0, "b": 0.6}.get(s, 0.25 if not o.fails(it) else 0.0)
+        assert o.score(s)[0] == pytest.approx(want)
+        if s not in ("a", "b") and not o.fails(it):
+            assert o.judge(s).correct
+    with pytest.raises(ScenarioError, match="floor"):
+        Target.from_dict({"models": {"a": 100}, "floor": 10})

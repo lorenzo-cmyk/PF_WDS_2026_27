@@ -7,7 +7,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from src.decision import assistant_arm, cli, llm_arms
+from src.decision import assistant_arm, cli, llm_arms, report
 from src.decision.dialogue import Step
 from src.decision.scenario import Oracle, Target
 from src.decision.scoring import Scoring
@@ -630,6 +630,9 @@ def failed_turn(error):
 def test_a_failure_of_the_interface_counts_but_one_of_the_infrastructure_does_not(tmp_path, capsys):
     assert cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("TimeoutError()")))
     assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("status_code: 429")))
+    key_limit = "ModelAuthenticationError('status_code: 403, body: {'message': 'Key limit exceeded (total limit).'}')"
+    assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn(key_limit)))
+    assert cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("status_code: 403")))
     assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=[]))  # the run itself crashed
     assert not cli.interface_failure(rec("assistant:m", "a", True))
     rows = [
@@ -717,3 +720,29 @@ def test_the_three_arms_run_together_and_are_compared_in_pairs(setup, tmp_path, 
     ]
     with pytest.raises(SystemExit, match="bare-curated-knowledge arms ran on different instructions"):
         cli.main(["compare", str(write(tmp_path, rows, "c.jsonl"))])
+
+
+def graded(pick, score, violations=(), name=None):
+    """The fields of a record of a graded scenario: the phone bought (top, second or any other)."""
+    sd = {"target": {"models": {"top": 100, "second": 80}, "filter": {"price": [None, 9]}}}
+    return {
+        "scenario_def": sd, "pick": pick, "score": score, "violations": list(violations),
+        "offered": [{"slug": pick, "name": name or pick}] if pick else [],
+    }  # fmt: skip
+
+
+def test_where_the_bought_phone_lands_and_by_scenario(tmp_path, capsys):
+    rows = [
+        rec("assistant:m", "a", True, tests="x", **graded("top", 1.0, name="Top Phone")),
+        rec("assistant:m", "b", True, tests="x", **graded("other", 0.25, name="Other Phone")),
+        rec("bare:m", "a", True, tests="x", **graded("second", 0.8)),
+        rec("bare:m", "b", False, tests="x", **graded("bad", 0.0, ["price"], name="Bad Phone")),
+        rec("bare:m", "c", False, tests="y", **graded(None, 0.0, ["no_choice"])),
+    ]  # fmt: skip
+    assert [report.landing(r) for r in rows] == ["top", "valid", "listed", "wrong", "none"]
+    f = write(tmp_path, rows)
+    cli.main(["compare", str(f), "--by-scenario"])
+    out = capsys.readouterr().out
+    assert "where the phone bought lands" in out and "| 50%" in out
+    assert "1.00 Top Phone" in out and "0.25 Other Phone" in out
+    assert "0.00 Bad Phone (price)" in out and "0.00 (none)" in out and "0.80 second" in out

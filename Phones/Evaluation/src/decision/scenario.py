@@ -10,7 +10,13 @@ YAML file (`scenarios/*.yaml`, a list):
         best_by: battery                            # optional: rank the phones that match, best first
       # or
       target: {models: [google-pixel-10]}           # one particular phone (or a few acceptable ones), by slug
+      # or, graded by hand: slug -> how good that phone is for the person, 0 to 100. The phones at the top weight are
+      # the right ones; any other listed phone earns its weight / 100 as score (the `graded` term, the default score)
+      target: {models: {google-pixel-10: 100, google-pixel-9: 80}}
       # or both: a phone is right if it is one of the models or passes the filter
+      # graded models plus a filter: a phone that passes the filter without being listed is right too, but earns only
+      # `floor` (25 by default, 0 to 100) as score: the persona accepts it, the hand-graded phones are better
+      target: {models: {google-pixel-10: 100}, filter: {price: [null, 300]}, floor: 25}
       score: [accepted, {kind: near, key: price}]   # optional: how well any phone serves the person (see scoring.py)
 
 The persona is what the simulated user knows about itself, in words: nothing is derived from the target, so the two
@@ -42,6 +48,7 @@ from .scoring import LOWEST_FIRST, MINIMUMS, RANGES, Scoring, ScoringError
 LISTS = ("brand", "vendor", "features", "not_brand")
 FILTER_KEYS = frozenset((*RANGES, *MINIMUMS, *LISTS, "weight"))
 RANKABLE = ("price", "battery", "weight", "screen", "charging", "refresh", "ram", "storage")
+FLOOR = 25.0  # the default weight of a phone that passes a graded target's filter without being listed
 STYLES = ("corrects", "reticent", "open")  # how forthcoming the simulated user is; the first is the default
 
 
@@ -67,22 +74,31 @@ def _number(x: Any) -> bool:
 @dataclass(frozen=True)
 class Target:
     """Which phones are right: a list of models, the phones that pass a filter, or both (a phone is right if it is
-    one of the models or passes the filter)."""
+    one of the models or passes the filter). Weighted models may come with a filter too: a phone that passes it
+    without being listed is right and earns `floor`."""
 
     models: tuple[str, ...] = ()
+    weights: dict[str, float] = field(default_factory=dict)  # models written as a mapping: slug -> 0..100
     filter: dict[str, Any] = field(default_factory=dict)
     best_by: str | None = None  # a fact, `-` before it for lowest first (price and weight: lowest first by default)
+    floor: float = FLOOR  # with weighted models and a filter: the weight of a phone that passes the filter, unlisted
 
     @classmethod
     def from_dict(cls, d: dict) -> "Target":
         if not isinstance(d, dict):
             raise ScenarioError("target must be a mapping")
-        unknown = set(d) - {"models", "filter", "best_by"}
+        unknown = set(d) - {"models", "filter", "best_by", "floor"}
         if unknown:
             raise ScenarioError(f"target: unknown keys {sorted(unknown)}")
         models, flt = d.get("models") or [], d.get("filter") or {}
+        weights: dict[str, float] = {}
+        if isinstance(models, dict):
+            if not all(isinstance(m, str) and _number(w) and 0 < w <= 100 for m, w in models.items()):
+                raise ScenarioError("target models: a mapping of slug to a weight above 0 and up to 100")
+            weights = {m: float(w) for m, w in models.items()}
+            models = list(models)
         if not isinstance(models, list) or not all(isinstance(m, str) for m in models):
-            raise ScenarioError("target models: a list of slugs")
+            raise ScenarioError("target models: a list of slugs (or a mapping of slug to weight)")
         if not isinstance(flt, dict):
             raise ScenarioError("target filter: a mapping")
         if not models and not flt:
@@ -91,7 +107,12 @@ class Target:
             raise ScenarioError("best_by ranks the phones of a filter: a list of models has none")
         if d.get("best_by") and not (isinstance(d["best_by"], str) and d["best_by"].lstrip("-") in RANKABLE):
             raise ScenarioError(f"best_by {d['best_by']!r}: one of {', '.join(RANKABLE)}")
-        t = cls(tuple(models), dict(flt), d.get("best_by"))
+        floor = d.get("floor", FLOOR)
+        if "floor" in d and not (weights and flt):
+            raise ScenarioError("target floor: for weighted models together with a filter")
+        if not (_number(floor) and 0 <= floor <= 100):
+            raise ScenarioError("target floor: a number from 0 to 100")
+        t = cls(tuple(models), weights, dict(flt), d.get("best_by"), float(floor))
         t.query()  # raises on a bad filter
         return t
 
@@ -121,9 +142,11 @@ class Target:
         return Query(**args), set(self.filter.get("not_brand") or [])
 
     def to_dict(self) -> dict:
-        return {
-            k: v for k, v in {"models": list(self.models), "filter": self.filter, "best_by": self.best_by}.items() if v
-        }
+        models: Any = {m: int(w) if w == int(w) else w for m, w in self.weights.items()} or list(self.models)
+        out = {k: v for k, v in {"models": models, "filter": self.filter, "best_by": self.best_by}.items() if v}
+        if self.weights and self.filter:
+            out["floor"] = int(self.floor) if self.floor == int(self.floor) else self.floor
+        return out
 
 
 @dataclass(frozen=True)
@@ -157,7 +180,8 @@ class Scenario:
         except ScenarioError as e:
             raise ScenarioError(f"scenario {d['id']}: {e}") from None
         try:
-            scoring = Scoring.from_list(d["score"]) if d.get("score") is not None else Scoring()
+            default = Scoring.from_list(["graded"]) if target.weights else Scoring()
+            scoring = Scoring.from_list(d["score"]) if d.get("score") is not None else default
         except ScoringError as e:
             raise ScenarioError(f"scenario {d['id']}: {e}") from None
         return cls(str(d["id"]), d["persona"].strip(), target, d.get("opening"), d.get("tests"), style, scoring)
@@ -207,7 +231,7 @@ class Oracle:
 
     def __init__(self, target: Target, items: Iterable[Item], scoring: Scoring | None = None):
         self.target = target
-        self.scoring = scoring or Scoring()
+        self.scoring = scoring or (Scoring.from_list(["graded"]) if target.weights else Scoring())
         self.by_slug = {slug(it): it for it in items}
         unknown = [m for m in target.models if m not in self.by_slug]
         if unknown:
@@ -220,7 +244,11 @@ class Oracle:
             self._known(query)
             self._preds = predicates(query)
             passing = [it for it in self.by_slug.values() if not self.fails(it)]
-        chosen = {*target.models, *(slug(it) for it in passing)}
+        models = target.models
+        if target.weights:  # graded models: only those at the top weight are right, the rest earn partial credit
+            top = max(target.weights.values())
+            models = tuple(m for m, w in target.weights.items() if w == top)
+        chosen = {*models, *(slug(it) for it in passing)}
         self.accepted = sorted((self.by_slug[s] for s in chosen), key=slug)
         self.rank = self._ranking()
         self._spans: dict[str, tuple[float, float]] = {}

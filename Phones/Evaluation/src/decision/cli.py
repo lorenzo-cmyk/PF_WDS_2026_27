@@ -86,7 +86,8 @@ def load_catalogue():
 def load_matcher(cat, meta):
     from . import names
 
-    return names.load(Path(meta["data_dir"]), {s: p.facts["price"] for s, p in cat.by_slug.items()})
+    products = [(k.name, s) for s, p in cat.by_slug.items() for k in getattr(p.price, "skus", ())]
+    return names.load(Path(meta["data_dir"]), {s: p.facts["price"] for s, p in cat.by_slug.items()}, products)
 
 
 def load_store(cat, meta):
@@ -821,6 +822,12 @@ def cmd_compare(a) -> None:
     print(report.table(report.COLUMNS, report.summary_rows(records)))
     print("\nwhy the phone bought was wrong (share of the wrong choices; one can break several clauses)")
     print(report.table(report.WHY_COLUMNS, report.why_wrong_rows(records)))
+    print("\nwhere the phone bought lands (the author's top phones, other graded phones, right but not graded)")
+    print(report.table(report.LANDING_COLUMNS, report.landing_rows(records)))
+    if a.by_scenario:
+        print("\nby scenario: the score of the phone bought, and which phone it was")
+        header, rows = report.scenario_rows(records)
+        print(report.table(header, rows))
     if a.by_tests:
         for tag in sorted({r.get("tests") or "-" for r in records}):
             print(f"\ntests: {tag}")
@@ -924,6 +931,7 @@ def parser() -> argparse.ArgumentParser:
         help="leave out every dialogue that ended in an error, the interface's too",
     )
     s.add_argument("--by-tests", action="store_true", help="one more table per `tests` label of the scenarios")
+    s.add_argument("--by-scenario", action="store_true", help="one more table: each scenario's score and phone bought, per arm")
     s.add_argument("--mixed-code", action="store_true", help="compare records of different harness versions")
     s.set_defaults(fn=cmd_compare)
     s = sub.add_parser("rescore", help="judge saved dialogues again, with the scenarios of a file or their own")

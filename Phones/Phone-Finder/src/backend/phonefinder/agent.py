@@ -71,7 +71,7 @@ KNOWLEDGE_PROMPT = (PROMPTS / "knowledge.md").read_text(encoding="utf-8")
 SYSTEM_PROMPT = ROLE_PROMPT + KNOWLEDGE_PROMPT
 UNREACHABLE = "Couldn't reach the assistant. Search and filters still work."
 NO_CREDIT = "The assistant is out of credit for now. Search and filters still work."
-LIMITS = {"request_limit": 64, "total_tokens_limit": 256_000}
+LIMITS = {"request_limit": 64, "total_tokens_limit": 512_000}
 TURN_TIMEOUT_S = config.TURN_TIMEOUT_S
 # The most a single model response may write, thinking included. OpenRouter holds a request's worst case against
 # the key's credit while it runs: without a cap that is the model's whole output window (65,536 tokens for some), and
