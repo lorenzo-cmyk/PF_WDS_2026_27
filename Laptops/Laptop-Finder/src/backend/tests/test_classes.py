@@ -22,7 +22,7 @@ def test_cpu_vendor(name, vendor):
         ("Intel Core Ultra X7 358H", 3), ("Intel Core i7-13620H", 3), ("Intel Core i9-14900HX", 4),
         ("Intel Core i5-1235U", 2), ("Intel Core i3-1115G4", 1), ("Intel Core 5 120U", 2), ("Intel Core 7 250H", 3),
         ("AMD Ryzen 7 7840HS", 3), ("AMD Ryzen 7 7745HX", 4), ("AMD Ryzen AI 9 HX 370", 4), ("AMD Ryzen 5 7530U", 2),
-        ("AMD Ryzen AI Max+ 395", 4), ("AMD Ryzen 3 7320U", 1), ("AMD Athlon Silver 3050U", 1), ("AMD A6-9220", 1),
+        ("AMD Ryzen AI Max+ 395", 4), ("AMD Ryzen 3 7320U", 1), ("AMD Athlon Silver 3050U", 1), ("AMD A6-9220", 1), ("AMD 3020e", 1),
         ("Apple M5", 2), ("Apple M4 Pro", 3), ("Apple M3 Max", 4), ("Apple A18 Pro", 3),
         ("Qualcomm Snapdragon X X1-26-100", 1), ("Qualcomm Snapdragon X Plus X1P-42-100", 2),
         ("Qualcomm Snapdragon X Elite X1E-78-100", 3), ("Qualcomm Snapdragon X2 Elite Extreme X2E-96-100", 4),

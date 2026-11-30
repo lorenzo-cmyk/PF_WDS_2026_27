@@ -49,7 +49,10 @@ def cpu_class(name: str) -> int | None:
         if "elite" in n:
             return 3
         return 2 if "plus" in n else 1
-    if re.search(r"celeron|pentium|processor n|processor u|athlon|kompanio|\bn\d{3}\b|\bamd a\d|\bsilver|\bgold", n):
+    if re.search(
+        r"celeron|pentium|processor n|processor u|athlon|\bamd \d{4}[a-z]?\b|kompanio|\bn\d{3}\b|\bamd a\d|\bsilver|\bgold",
+        n,
+    ):
         return 1
     if "xeon" in n or "ai max" in n:
         return 4

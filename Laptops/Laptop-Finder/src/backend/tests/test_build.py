@@ -187,7 +187,7 @@ def test_pretty_names_and_brands():
 
 
 def test_sku_config_is_what_idealo_states():
-    assert build.sku_config({}) == {}
+    assert not build.sku_config({})
     both = build.sku_config(
         {
             "ram": {"amount": 16, "unit": "GB"},
