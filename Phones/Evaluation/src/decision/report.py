@@ -290,6 +290,82 @@ def why_wrong_rows(records: Iterable[dict]) -> list[list[str]]:
     return out
 
 
+LANDING_COLUMNS = ["arm", "dialogues", "a top phone", "a listed phone", "valid, not listed", "wrong", "no phone"]
+
+
+def weights_of(r: dict) -> dict[str, float]:
+    """The phones the scenario's author graded, slug -> weight: a mapping as written, or a list of models (all at the
+    top); none for a target that is only a filter."""
+    models = ((r.get("scenario_def") or {}).get("target") or {}).get("models")
+    if isinstance(models, dict):
+        return {m: float(w) for m, w in models.items()}
+    return {m: 100.0 for m in models or []}
+
+
+def landing(r: dict) -> str:
+    """Where the phone the user bought lands: `top` (a phone at the top weight), `listed` (a graded phone below it),
+    `valid` (right by the filter, but not graded), `wrong` (breaks the person's needs, or is not in the catalogue) or
+    `none`."""
+    if not r.get("pick"):
+        return "none"
+    weights = weights_of(r)
+    if r["pick"] in weights:
+        return "top" if weights[r["pick"]] == max(weights.values()) else "listed"
+    return "valid" if r.get("correct") else "wrong"
+
+
+def landing_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm, where the bought phone lands: one of the author's top phones, another of the phones the author graded,
+    a phone that is right by the persona's filter but was not graded (it earns the floor), a wrong phone, or none. A
+    scenario with no graded phones counts a right phone as `valid, not listed`."""
+    out = []
+    for arm, rows in by_arm(records).items():
+        counts = [landing(r) for r in rows]
+        cells = [f"{counts.count(k) / len(rows):.0%}" for k in ("top", "listed", "valid", "wrong", "none")]
+        out.append([arm, str(len(rows)), *cells])
+    return out
+
+
+def bought_name(r: dict) -> str:
+    """The name of the phone the user bought, as it was offered."""
+    if not r.get("pick"):
+        return "(none)"
+    for o in r.get("offered") or []:
+        if o.get("slug") == r["pick"]:
+            return o.get("name") or r["pick"]
+    return r["pick"]
+
+
+def scenario_rows(records: Iterable[dict]) -> tuple[list[str], list[list[str]]]:
+    """One row per scenario with, for each arm, the score of the phone bought and its name (a wrong phone with what it
+    breaks). With repeats: the mean score and each phone bought, once. Arms are named by their kind when they share a
+    model."""
+    groups = by_arm(records)
+    arms = list(groups)
+    kinds = [a.split(":", 1)[0] for a in arms]
+    names = kinds if len(set(kinds)) == len(kinds) else arms
+    scenarios = {}
+    for arm, rows in groups.items():
+        for r in rows:
+            scenarios.setdefault(r["scenario"], {"tests": r.get("tests") or "-", "arms": {}})["arms"].setdefault(
+                arm, []
+            ).append(r)
+    out = []
+    for sid, info in sorted(scenarios.items(), key=lambda kv: (kv[1]["tests"], kv[0])):
+        cells = []
+        for arm in arms:
+            rows = info["arms"].get(arm)
+            if not rows:
+                cells.append("-")
+                continue
+            bought = list(dict.fromkeys(bought_name(r) for r in rows))
+            why = sorted({v for r in rows if landing(r) == "wrong" for v in r["violations"]})
+            mean = statistics.mean(score_of(r) for r in rows)
+            cells.append(f"{mean:.2f} {' / '.join(bought)}" + (f" ({', '.join(why)})" if why else ""))
+        out.append([sid, info["tests"], *cells])
+    return ["scenario", "tests", *names], out
+
+
 BRAND_COLUMNS = ["brand", "recommended", "expected", "ratio", "bought"]
 POSITION_COLUMNS = ["arm", "dialogues", "bought the first offered", "by chance"]
 UNKNOWN_BRAND = "(unknown)"

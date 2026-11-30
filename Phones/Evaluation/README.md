@@ -186,6 +186,10 @@ holds whole pairs and `--resume` goes on from there.
   `compare` says why the bought phones were wrong: of the wrong choices, the share that break the price, a spec, a
   feature, the year, the brand or chip, that are not the named model, are not sold here, or are no phone at all. The same holds for each label of
   `--by-tests`, which has 3 to 8 scenarios: its results are descriptive, and only the whole suite can be significant.
+  Then a table of **where the phone bought lands**, per arm: one of the author's top phones, another graded phone, a
+  phone that is right by the persona's filter but was not graded (it earns the floor), a wrong phone, or none: it
+  shows how often a model cites the phones the author graded. `--by-scenario` adds one row per scenario with, for each
+  arm, the score of the phone bought and its name (a wrong one with the clauses it breaks): where an arm loses.
   The per-arm table has a `chance` column: the score a phone drawn at random from the catalogue would earn in the same
   scenarios (about 0.03 in the suite: the floor, which differs a lot between scenarios, from 1 right phone in 655 to
   64). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
