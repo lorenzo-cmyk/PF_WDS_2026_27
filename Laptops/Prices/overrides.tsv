@@ -113,3 +113,17 @@
 214821119	none	Dell Pro 16 Plus BTO601_PB16255_EMEA: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
 214974532	none	Medion Erazer Beast 16 X1 Ultimate 30042501: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
 214977527	none	Dell Pro 16 Plus P5DYC: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206607721	none	Acer TravelMate P4 TMP414-55: medium match read by hand: the page is the Spin TMP414RN-54: another model code
+206725471	none	Acer TravelMate P4 TMP414-55-TCO-51CH: medium match read by hand: the page is the Spin TMP414RN-54: another model code
+214791930	none	ASUS Chromebook CM14 CM1405: medium match read by hand: the page is the CM1402FM2A: another model code
+214974554	none	ASUS Chromebook CM14 CM1405 CM1405C4-S60004: medium match read by hand: the page is the CM1402FM2A: another model code
+213613722	none	ASUS Chromebook Plus 14 (Intel Core 3, 8GB): medium match read by hand: not the CX3402 of the page (its processor, weight and generation differ)
+209599968	none	Lenovo Yoga Slim 7 14 G11 2026 Aura Edition: medium match read by hand: the page is the Slim 7a (AMD): the Aura Edition is the Intel one
+214764955	none	Apple MacBook Pro 14 M5 ProLED XDR 2026: medium match read by hand: idealo says M5, the page is the M5 Pro
+209610795	none	Apple MacBook Pro 14 M5 2026 MJ3E4FN/A: medium match read by hand: idealo says M5, the page is the M5 Pro
+212248078	none	HP Victus 15-fa2046nf: medium match read by hand: the page is the 15-fa0000TX: another generation of the line
+212245985	none	HP Victus 15-fa2042nf: medium match read by hand: the page is the 15-fa1000na: another generation of the line
+204564936	none	HP Omen 16-B0005NL: medium match read by hand: a 2021 model (Core i7-11800H); the page is the 2024 Omen 16
+204683350	none	MSI Katana 17 B13UCRK-1426: medium match read by hand: the page is the B12UDXK: another generation
+208391293	none	ASUS ExpertBook B3 B3405CVA-LY0299X: medium match read by hand: the page is the B3405CAA: another model code
+208143290	none	ASUS ROG Strix G18 G815JPR-S8006W: medium match read by hand: the page is the G815LP (Arrow Lake): another generation
