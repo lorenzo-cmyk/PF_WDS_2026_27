@@ -50,7 +50,8 @@ def cpu_class(name: str) -> int | None:
             return 3
         return 2 if "plus" in n else 1
     if re.search(
-        r"celeron|pentium|processor n|processor u|athlon|\bamd \d{4}[a-z]?\b|kompanio|\bn\d{3}\b|\bamd a\d|\bsilver|\bgold",
+        r"celeron|pentium|processor n|processor u|athlon|\bamd \d{4}[a-z]?\b|kompanio|\bn\d{3}\b"
+        r"|\bamd a\d|\bsilver|\bgold",
         n,
     ):
         return 1

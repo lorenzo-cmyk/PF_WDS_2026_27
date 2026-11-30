@@ -205,4 +205,4 @@ def test_sku_config_is_what_idealo_states():
     }
     assert build.sku_config({"hdd": {"amount": 1000, "unit": "GB"}}) == {"storage_gb": 1000, "storage_kind": "HDD"}
     assert build.sku_config({"os": "senza"})["os_family"] == "None"
-    assert build.sku_config({"ram": {"unit": "GB"}}) == {}
+    assert not build.sku_config({"ram": {"unit": "GB"}})
