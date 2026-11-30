@@ -115,7 +115,7 @@ function Item({ it, openLaptop }: { it: ThreadItem; openLaptop: (href: string, e
   if (it.kind === "compare") {
     return (
       <CompareTable
-        laptops={it.data.phones}
+        laptops={it.data.laptops}
         rows={it.data.rows}
         note={it.data.note}
         onOpen={(ph, e) => openLaptop(ph.href!, e)}

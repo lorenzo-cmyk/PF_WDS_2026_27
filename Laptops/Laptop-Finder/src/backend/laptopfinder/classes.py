@@ -40,9 +40,9 @@ def cpu_class(name: str) -> int | None:
     if n.startswith("apple"):
         if re.search(r"\b(max|ultra)\b", n):
             return 4
-        if re.search(r"\bpro\b", n):
+        if re.search(r"\bm\d+ pro\b", n):
             return 3
-        return 2 if re.search(r"\bm\d", n) else None
+        return 2 if re.search(r"\b[ma]\d", n) else None
     if n.startswith("qualcomm"):
         if "extreme" in n:
             return 4
@@ -71,7 +71,9 @@ def cpu_class(name: str) -> int | None:
 
 
 _DEDICATED = re.compile(
-    r"geforce|\brtx\b|\bgtx\b|quadro|radeon rx \d{4}[ms]?\b|radeon pro|arc a\d{3}m|arc pro|arc b[5-9]\d0\b", re.I
+    r"geforce|\brtx\b|\bgtx\b|quadro|nvidia t\d{3,4}\b|radeon rx \d{4}[ms]?\b|radeon pro|arc a\d{3}m|arc pro"
+    r"|arc b[5-9]\d0\b",
+    re.I,
 )
 _DGPU_NUMBER = re.compile(r"\b(?:rtx|gtx|rx|mx)\s*(?:pro\s*|a)?(\d{3,4})", re.I)
 
@@ -100,8 +102,10 @@ def gpu_class(name: str, cpu_name: str | None = None) -> int | None:
         return 2 if re.search(r"radeon (8060|8050)s", n) else 1
     m = _DGPU_NUMBER.search(name)
     num = int(m.group(1)) if m else 0
-    if "mx" in n or "geforce gtx" in n or "quadro" in n:
+    if "mx" in n or "geforce gtx" in n or "quadro" in n or re.search(r"nvidia t\d{3,4}\b", n):
         return 2
+    if "rtx" in n and re.search(r"\b(ada|blackwell)\b", n) and "pro" not in n:  # RTX 2000 Ada ... RTX 5000 Ada
+        return 4 if num >= 4000 else 3 if num >= 2000 else 2
     if re.search(r"rtx\s*(pro\s*)?a\d", n) or re.search(r"rtx a\d", n):
         return 4 if num >= 3000 else 2
     if "pro" in n and "rtx" in n:
@@ -128,6 +132,16 @@ def os_family(name: str | None) -> str | None:
     return "None"
 
 
+def workstation_gpu(name: str | None) -> bool:
+    """A card made for CAD and 3D (RTX PRO, RTX A, Ada, Quadro, Radeon Pro, Arc Pro, NVIDIA T): not a gaming card."""
+    return bool(
+        name
+        and re.search(
+            r"rtx pro|rtx a\d|\b(ada|blackwell) generation|quadro|radeon pro|arc pro|nvidia t\d{3,4}\b", name, re.I
+        )
+    )
+
+
 def use_cases(
     *,
     category: str | None,
@@ -140,11 +154,13 @@ def use_cases(
     width_px: int | None,
     oled: bool,
     apple: bool,
+    gpu_dedicated: bool = True,
+    gpu_workstation: bool = False,
 ) -> list[str]:
     """The uses a laptop suits, by rules on its datasheet (a laptop can suit several). `category` is Notebookcheck's own
     (Gaming, Office, Multimedia, Subnotebook, Convertible, Workstation), `system` the system family:
 
-    - gaming: a mid or high-end dedicated GPU, or Notebookcheck's Gaming category;
+    - gaming: a mid or high-end dedicated GPU that is not a workstation card, or Notebookcheck's Gaming category;
     - creator: 16 GB of RAM or more and either a dedicated GPU (entry or above) or Apple's Pro/Max chips or a
       high-resolution (2.5K and up) or OLED screen with a Performance or Top processor; or the Workstation category;
     - ultraportable: 1.4 kg or less on a screen of 14.5" or less, or the Subnotebook category;
@@ -152,7 +168,7 @@ def use_cases(
     - office: not gaming.
     """
     out = []
-    gaming = (gpu or 0) >= 3 or category == "Gaming"
+    gaming = ((gpu or 0) >= 3 and gpu_dedicated and not gpu_workstation) or category == "Gaming"
     if gaming:
         out.append("gaming")
     strong_cpu = (cpu or 0) >= 3

@@ -22,8 +22,9 @@ def test_cpu_vendor(name, vendor):
         ("Intel Core Ultra X7 358H", 3), ("Intel Core i7-13620H", 3), ("Intel Core i9-14900HX", 4),
         ("Intel Core i5-1235U", 2), ("Intel Core i3-1115G4", 1), ("Intel Core 5 120U", 2), ("Intel Core 7 250H", 3),
         ("AMD Ryzen 7 7840HS", 3), ("AMD Ryzen 7 7745HX", 4), ("AMD Ryzen AI 9 HX 370", 4), ("AMD Ryzen 5 7530U", 2),
-        ("AMD Ryzen AI Max+ 395", 4), ("AMD Ryzen 3 7320U", 1), ("AMD Athlon Silver 3050U", 1), ("AMD A6-9220", 1), ("AMD 3020e", 1),
-        ("Apple M5", 2), ("Apple M4 Pro", 3), ("Apple M3 Max", 4), ("Apple A18 Pro", 3),
+        ("AMD Ryzen AI Max+ 395", 4), ("AMD Ryzen 3 7320U", 1), ("AMD Athlon Silver 3050U", 1), ("AMD A6-9220", 1),
+        ("AMD 3020e", 1),
+        ("Apple M5", 2), ("Apple M4 Pro", 3), ("Apple M3 Max", 4), ("Apple A18 Pro", 2),
         ("Qualcomm Snapdragon X X1-26-100", 1), ("Qualcomm Snapdragon X Plus X1P-42-100", 2),
         ("Qualcomm Snapdragon X Elite X1E-78-100", 3), ("Qualcomm Snapdragon X2 Elite Extreme X2E-96-100", 4),
         ("Intel Celeron N4500", 1), ("Intel Pentium Silver N5030", 1), ("Intel Processor N150", 1),
@@ -112,3 +113,17 @@ def test_creator_rules():
     assert "creator" in uses(ram_gb=32, width_px=2560, cpu=3) and "creator" in uses(ram_gb=32, oled=True, cpu=4)
     assert "creator" not in uses(ram_gb=32, width_px=2560, cpu=2) and "creator" not in uses(ram_gb=32, cpu=3)
     assert uses(ram_gb=32, gpu=3) == ["gaming", "creator"]
+
+
+def test_workstation_cards_are_classed_by_number_and_are_not_gaming_cards():
+    assert c.gpu_class("NVIDIA RTX 5000 Ada Generation", None) == 4
+    assert c.gpu_class("NVIDIA RTX 3000 Ada Generation", None) == 3
+    assert c.gpu_class("NVIDIA RTX 1000 Ada Generation", None) == 2
+    assert c.gpu_kind("NVIDIA T1200") == "dedicated" and c.gpu_class("NVIDIA T1200", None) == 2
+    assert c.workstation_gpu("NVIDIA RTX PRO 2000 Blackwell Generation") and c.workstation_gpu("RTX A2000")
+    assert not c.workstation_gpu("NVIDIA GeForce RTX 5070") and not c.workstation_gpu(None)
+    base = {"category": None, "system": "Windows", "cpu": 3, "gpu": 4, "ram_gb": 32, "weight_kg": 2, "inches": 16}
+    base |= {"width_px": 1920, "oled": False, "apple": False}
+    assert "gaming" in c.use_cases(**base)
+    assert "gaming" not in c.use_cases(**base, gpu_workstation=True)  # a workstation card
+    assert "gaming" not in c.use_cases(**base, gpu_dedicated=False)  # Apple's integrated Max GPU

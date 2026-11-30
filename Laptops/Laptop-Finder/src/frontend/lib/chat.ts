@@ -37,7 +37,7 @@ export type ChatEvent =
     }
   | {
       type: "compare";
-      phones: { slug: string; brand: string; name: string; image?: string; href: string }[];
+      laptops: { slug: string; brand: string; name: string; image?: string; href: string }[];
       rows: CompareRow[];
       note?: string;
     }

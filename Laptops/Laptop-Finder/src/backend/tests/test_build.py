@@ -206,3 +206,30 @@ def test_sku_config_is_what_idealo_states():
     assert build.sku_config({"hdd": {"amount": 1000, "unit": "GB"}}) == {"storage_gb": 1000, "storage_kind": "HDD"}
     assert build.sku_config({"os": "senza"})["os_family"] == "None"
     assert not build.sku_config({"ram": {"unit": "GB"}})
+
+
+def test_a_value_that_cannot_be_right_is_dropped():
+    out = build._plausible(  # pylint: disable=protected-access
+        {"display": {"inches": 1.0, "ppi": 2264, "refresh_hz": 1650, "panel": "IPS"}, "ram": {"gb": 166}}
+    )
+    assert out == {"display": {"panel": "IPS"}}
+    ok = {"display": {"inches": 16, "refresh_hz": 165}, "ram": {"gb": 32}}
+    assert build._plausible(ok) == ok  # pylint: disable=protected-access
+    assert not build._plausible({"display": {"inches": 30}})  # pylint: disable=protected-access
+    assert build._storage_gb(8192) == 8000  # pylint: disable=protected-access
+
+
+def test_vram_is_read_from_the_name_when_the_page_gives_none():
+    assert build._gpu("NVIDIA GeForce RTX 3050 6GB", None)["vram_gb"] == 6  # pylint: disable=protected-access
+    assert build._gpu("NVIDIA GeForce RTX 4070", None, 8)["vram_gb"] == 8  # pylint: disable=protected-access
+    assert "vram_gb" not in build._gpu("NVIDIA GeForce RTX 4070", None)  # pylint: disable=protected-access
+
+
+def test_pages_with_one_name_get_their_processor_added_and_the_slug_drops_the_reviews_suffix():
+    a = {"full_name": "Acme Air", "name": "Air", "specs": {"cpu": {"name": "AMD Ryzen 7 8840HS"}}}
+    b = {"full_name": "Acme Air", "name": "Air", "specs": {"cpu": {"name": "Intel Core Ultra 7 155H"}}}
+    c = {"full_name": "Acme Solo", "name": "Solo", "specs": {}}
+    build._tell_apart([a, b, c])  # pylint: disable=protected-access
+    assert a["name"] == "Air (Ryzen 7 8840HS)" and b["full_name"] == "Acme Air (Core Ultra 7 155H)"
+    assert c["name"] == "Solo"
+    assert build.slugify(build.REVIEWS_SUFFIX.sub("", "Acme Air 14 - Reviews and Specs")) == "acme-air-14"

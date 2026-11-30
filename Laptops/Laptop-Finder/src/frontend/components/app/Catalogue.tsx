@@ -102,7 +102,7 @@ export function Catalogue({ initial }: { initial?: Initial | null }) {
   const narrow = useNarrow();
   const chat = useChat();
   const filters = useMemo(() => parse(new URLSearchParams(sp.toString())), [sp]);
-  const page = Math.max(1, Number(sp.get("page")) || 1);
+  const page = Math.max(1, Math.trunc(Number(sp.get("page"))) || 1);
   const qs = serialize(filters, page);
   const { data, state, retry } = useCatalogue(qs, initial);
   const top = useRef<HTMLDivElement>(null);

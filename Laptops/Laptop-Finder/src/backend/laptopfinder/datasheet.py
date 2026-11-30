@@ -71,7 +71,6 @@ def _body(s: dict) -> list[dict]:
                 else None
             ),
         ),
-        ("Battery life", f"{fmt.num(bat['hours'])} h (idealo)" if bat.get("hours") else None),
         ("System", s.get("os")),
     )
 

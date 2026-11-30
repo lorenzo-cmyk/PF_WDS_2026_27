@@ -107,7 +107,7 @@ def test_facets_ignore_their_own_filter(catalogue):
 def test_option_facets(catalogue):
     r = C.search(catalogue, C.Query(), with_items=False)["facets"]
     use = {o["value"]: o["count"] for o in r["use"]}
-    assert use["gaming"] == 3 and use["chromebook"] == 1 and use["2in1"] == 1 and use["ultraportable"] == 3
+    assert use["gaming"] == 2 and use["chromebook"] == 1 and use["2in1"] == 1 and use["ultraportable"] == 3
     assert set(use) == set(C.classes.USE_CASES)
     assert {o["value"]: o["label"] for o in r["use"]}["2in1"] == "2-in-1"
     assert [o["count"] for o in r["use"]] == sorted((o["count"] for o in r["use"]), reverse=True)
@@ -340,8 +340,6 @@ def test_group_rows_of_other_shapes(catalogue):
     assert datasheet_groups(one)[1]["rows"][1] == {"label": "Based on", "value": "1 review"}
     glossy = datasheet_groups({"specs": {"display": {"glossy": True}}})
     assert glossy[0]["rows"] == [{"label": "Surface", "value": "Glossy"}]
-    battery_life = datasheet_groups({"specs": {"battery": {"hours": 10}}})
-    assert battery_life[0]["rows"] == [{"label": "Battery life", "value": "10 h (idealo)"}]
 
 
 # ---------------------------------------------------------------- glance
@@ -400,3 +398,10 @@ def test_the_loaded_catalogue_skips_blank_lines(tmp_path, data_dir):
 
 def test_ui_error_is_a_value_error():
     assert issubclass(C.UiError, ValueError)
+
+
+def test_an_unknown_sort_falls_back_to_the_default_sort(catalogue):
+    default = C.search(catalogue, C.Query(), with_items=False)
+    odd = C.search(catalogue, C.Query(sort="nonsense"))
+    offers = [catalogue.by_slug[s].rec["idealo"]["offers"] for s in slugs(odd)]
+    assert offers == sorted(offers, reverse=True) and odd["total"] == default["total"]

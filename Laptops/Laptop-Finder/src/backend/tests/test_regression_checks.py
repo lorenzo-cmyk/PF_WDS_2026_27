@@ -65,7 +65,7 @@ def test_text_contains_sql_wants_the_queried_number(store):
 
 
 def test_slugs_exist_reads_picks_and_compares(store):
-    cmp_ = {"type": "compare", "phones": [{"slug": "nope"}]}
+    cmp_ = {"type": "compare", "laptops": [{"slug": "nope"}]}
     ok, detail = K.slugs_exist(make_run([pick("acme-blaze-16-b16-101"), cmp_]), None, store)
     assert not ok and detail == "unknown: nope"
     assert K.slugs_exist(make_run([pick("acme-blaze-16-b16-101")]), None, store)[0]

@@ -14,7 +14,7 @@ These are floors for what you put forward with `show_picks`, `compare` or in wor
 
 **Gaming and creator laptops:** a dedicated graphics card with 8 GB of VRAM or more (`vram_gb`); also 16 GB of RAM or more. For anyone else, VRAM does not matter: do not ask for it.
 
-**When the data does not say:** the datasheet's storage size is missing for most laptops (the page only says "M.2 PCIe"), and some have no operating system listed. Look at the products too: `skus.storage_gb`, `storage_kind`, `ram_gb` and `os` are what idealo states for each configuration on sale, and the floors apply to the configuration the user would buy: recommend a laptop through a product that passes ("the 512 GB version, €X") and name that product, never the cheapest one if it falls below a floor. A laptop with no product that states its storage is kept, with "storage size not listed"; a stated value below the floor excludes that product.
+**When the data does not say:** the datasheet's storage size is missing for most laptops (the page only says "M.2 PCIe"), and some have no operating system listed. Look at the products too: `skus.storage_gb`, `storage_kind`, `ram_gb` and `os` are what idealo states for each configuration on sale, and the floors apply to the configuration the user would buy: recommend a laptop through a product that passes ("the 512 GB version, €X") and name that product, never the cheapest one if it falls below a floor. A laptop with no product that states its storage is kept, with "storage size not listed"; a stated value below the floor excludes that product. A dedicated card with no `vram_gb` has an unknown size: do not drop it for the VRAM floor, say the size is not listed.
 
 ## How to read the classes and the uses
 

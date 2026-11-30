@@ -38,8 +38,8 @@ LAPTOPS_DOC = """\
 laptops: one row per laptop (the catalogue): a Notebookcheck datasheet with the idealo.it products matched to it. Every
 technical fact is the datasheet's (the unit Notebookcheck tested); idealo gives prices. Prefer it for anything on the list below.
   slug VARCHAR         key; also datasheets.slug and skus.slug
-  brand, name          name is the model without the brand ("ROG Strix G16 G614"); brand as idealo writes it
-                       ("ASUS", "HP", "GigaByte"): match brands with lower(brand) = 'asus'
+  brand, name          name is the model without the brand ("ROG Strix G16 G614"); brand as Notebookcheck writes it
+                       ("ASUS", "HP", "GIGABYTE"): match brands with lower(brand) = 'asus'
   price_eur DOUBLE     the lowest price on idealo.it in EUR: the cheapest of the laptop's products (skus), seen on one
                        day, never NULL; there is no list price (MSRP) here
   idealo_offers INTEGER  offers idealo lists for that cheapest product; sku_count INTEGER the laptop's products on idealo
@@ -55,7 +55,7 @@ technical fact is the datasheet's (the unit Notebookcheck tested); idealo gives 
                        storage is often NULL: the datasheet lists just "M.2 PCIe"
   screen_in DOUBLE     diagonal in inches; resolution VARCHAR ("1920 × 1200"); panel VARCHAR (IPS, OLED...); refresh_hz INTEGER
   weight_kg DOUBLE; battery_wh DOUBLE
-  os VARCHAR (as written), os_family VARCHAR (Windows, macOS, ChromeOS, Linux, None)
+  os VARCHAR (as written), os_family VARCHAR (Windows, macOS, ChromeOS, Linux, None; the products' when the datasheet names none)
   use VARCHAR[]        what it suits: gaming, creator, ultraportable, office, 2in1, chromebook (a laptop can suit
                        several: list_contains(use, 'gaming'))
   dgpu, oled, usb4, hdmi, card_reader, wifi7  BOOLEAN. dgpu is a dedicated GPU; the others are read from the
@@ -175,8 +175,8 @@ class DuckStore:
                     g(r, "notebookcheck", "score", "average_percent"), g(s, "cpu", "name"), f["vendor"], f["cpu"],
                     g(s, "gpu", "name"), g(s, "gpu", "kind"), f["gpu"], g(s, "gpu", "vram_gb"), f["perf"], f["ram"],
                     f["storage"], g(s, "storage", "kind"), f["screen"], fmt.resolution(r), g(s, "display", "panel"),
-                    f["refresh"], f["weight"], f["battery"], s.get("os"), f["os"], sorted(f["use"]), f["dgpu"],
-                    f["oled"], f["usb4"], f["hdmi"], f["card"], f["wifi7"],
+                    f["refresh"], f["weight"], f["battery"], s.get("os"), (sorted(f["os_any"]) or [None])[0],
+                    sorted(f["use"]), f["dgpu"], f["oled"], f["usb4"], f["hdmi"], f["card"], f["wifi7"],
                 )
             )  # fmt: skip
             for k in r["skus"]:

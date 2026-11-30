@@ -70,6 +70,13 @@ describe("parse and serialize", () => {
   });
 });
 
+describe("a link with a bad number", () => {
+  it("falls back to the defaults for a weight that is not a number", () => {
+    expect(parse(qs("weight=abc")).weight).toBe(DEFAULTS.weight);
+    expect(parse(qs("weight=1.6")).weight).toBe(1.6);
+  });
+});
+
 describe("words", () => {
   it("formats euros without decimals", () => {
     expect(eur(278.6)).toBe("€279");

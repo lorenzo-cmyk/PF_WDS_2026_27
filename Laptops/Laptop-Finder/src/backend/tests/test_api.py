@@ -161,7 +161,7 @@ def test_a_crash_in_the_scripted_demo_ends_the_stream_with_an_error_event(client
 
 def test_catalogue_search_and_filters_over_http(client):
     r = client.get("/api/laptops?use=gaming&sort=price&dir=asc").json()
-    assert r["total"] == 3 and [i["slug"] for i in r["items"]][0] == "acme-nitro-15-n15-113"
+    assert r["total"] == 2 and [i["slug"] for i in r["items"]][0] == "acme-nitro-15-n15-113"
     assert r["items"][0]["price"] == "€899" and r["items"][0]["href"] == "/laptop/acme-nitro-15-n15-113"
     assert client.get("/api/laptops?items=0").json().get("items") is None
     assert client.get("/api/laptops?q=rtx 4050&chip=AMD&os=Windows&f=oled&cpu=3&gpu=2").json()["total"] == 1

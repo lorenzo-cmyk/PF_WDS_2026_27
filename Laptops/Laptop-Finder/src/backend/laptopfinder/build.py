@@ -30,6 +30,9 @@ NBC_LABELS = (
 )  # fmt: skip
 
 
+REVIEWS_SUFFIX = re.compile(r"\s*[-–]?\s*Reviews and Specs$", re.I)
+
+
 def slugify(text: str) -> str:
     """ "Acer Nitro V 16 AI" -> "acer-nitro-v-16-ai"."""
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
@@ -50,7 +53,9 @@ def read_jsonl(path: Path) -> list[dict]:
 
 def _storage_gb(gb: float | None) -> float | None:
     """Notebookcheck writes 1 TB as 1,024 GB sometimes: both sides then say 1,000 (2,000, 4,000)."""
-    return {1024.0: 1000.0, 2048.0: 2000.0, 4096.0: 4000.0}.get(gb, gb) if gb else None
+    return (
+        {1024.0: 1000.0, 2048.0: 2000.0, 4096.0: 4000.0, 8192.0: 8000.0, 16384.0: 16000.0}.get(gb, gb) if gb else None
+    )
 
 
 def _num(x: float) -> int | float:
@@ -83,6 +88,8 @@ def _gpu(name: str, cpu_name: str | None, vram_gb: float | None = None) -> dict 
     out = {"name": name, "kind": classes.gpu_kind(name)}
     if cls := classes.gpu_class(name, cpu_name):
         out["class"] = cls
+    if not vram_gb and (m := re.search(r"\b(\d{1,2})\s?GB\b", name)):  # "RTX 3050 6GB": the size is in the name
+        vram_gb = float(m.group(1))
     if vram_gb and out["kind"] == "dedicated":
         out["vram_gb"] = _num(vram_gb)
     return out
@@ -93,6 +100,25 @@ def _element(page: dict, label: str) -> str | None:
         if e["label"] == label:
             return e["text"]
     return None
+
+
+RAM_SIZES = {2, 3, 4, 6, 8, 12, 16, 18, 20, 24, 32, 36, 40, 48, 64, 96, 128, 192, 256, 512}
+
+
+def _plausible(out: dict) -> dict:
+    """Drops a value that cannot be right (a typing error or a parsing slip on the page: a 1.0" screen, a 1,650 Hz
+    panel, 166 GB of RAM); the laptop then has no value there, and the filters say so."""
+    d = out.get("display") or {}
+    if d.get("inches") is not None and not 9 <= d["inches"] <= 20:
+        d.pop("inches")
+        d.pop("ppi", None)
+    if d.get("refresh_hz") is not None and not 24 <= d["refresh_hz"] <= 500:
+        d.pop("refresh_hz")
+    if out.get("display") is not None and not d:
+        del out["display"]
+    if (out.get("ram") or {}).get("gb") not in RAM_SIZES and "ram" in out:
+        del out["ram"]
+    return out
 
 
 def page_specs(page: dict) -> dict:
@@ -134,7 +160,7 @@ def page_specs(page: dict) -> dict:
         out["os"] = s["os"]
     if s.get("bluetooth"):
         out["bluetooth"] = s["bluetooth"]
-    return out
+    return _plausible(out)
 
 
 def nbc_block(page: dict) -> dict:
@@ -223,6 +249,8 @@ def derive(specs: dict, category: str | None) -> dict:
         width_px=d.get("width_px"),
         oled="OLED" in (d.get("panel") or "").upper(),
         apple=cpu.get("vendor") == "Apple",
+        gpu_dedicated=(specs.get("gpu") or {}).get("kind") == "dedicated",
+        gpu_workstation=classes.workstation_gpu((specs.get("gpu") or {}).get("name")),
     )
     return out
 
@@ -269,7 +297,7 @@ def build_record(page: dict, skus: list[dict], snapshot: str, library: dict | No
     rec = {
         "_schema": SCHEMA,
         "id": page["id"],
-        "slug": f"{slugify(title)}-{page['id']}",
+        "slug": f"{slugify(REVIEWS_SUFFIX.sub('', title))}-{page['id']}",
         "brand": brand,
         "name": name or title,
         "full_name": f"{brand} {name}",
@@ -282,10 +310,27 @@ def build_record(page: dict, skus: list[dict], snapshot: str, library: dict | No
         },
         "skus": skus,
         "specs": specs,
+        **({"category": library["category"]} if (library or {}).get("category") else {}),
         **derive(specs, (library or {}).get("category")),
         "notebookcheck": {"url": page["url"], **nbc_block(page)},
     }
     return rec
+
+
+def _tell_apart(records: list[dict]) -> None:
+    """Two Notebookcheck pages can carry one name (a model with two processors): the processor is added to the names
+    that collide, so a card and the assistant's "brand + name" say which."""
+    seen: dict[str, list[dict]] = {}
+    for rec in records:
+        seen.setdefault(rec["full_name"], []).append(rec)
+    for same in seen.values():
+        if len(same) > 1:
+            for rec in same:
+                cpu = ((rec["specs"].get("cpu") or {}).get("name") or "").strip()
+                if cpu:
+                    short = re.sub(r"^(Intel|AMD|Qualcomm|MediaTek|Apple) ", "", cpu)
+                    rec["name"] += f" ({short})"
+                    rec["full_name"] += f" ({short})"
 
 
 def build(
@@ -317,9 +362,10 @@ def build(
             counts["no_offer"] += 1
         else:
             by_page.setdefault(m["nbc_id"], []).append(sku_record(p, m))
+    records = [build_record(pages[nid], by_page[nid], snap.name, library.get(nid)) for nid in sorted(by_page)]
+    _tell_apart(records)
     with open(out_dir / "laptops.jsonl.tmp", "w", encoding="utf-8") as f:
-        for nid in sorted(by_page):
-            rec = build_record(pages[nid], by_page[nid], snap.name, library.get(nid))
+        for rec in records:
             src = next(
                 (images_dir / f"{k['id']}.jpg" for k in rec["skus"] if (images_dir / f"{k['id']}.jpg").exists()), None
             )

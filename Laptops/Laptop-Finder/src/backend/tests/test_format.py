@@ -58,8 +58,8 @@ def test_resolution_prefers_the_pixels():
         fmt.resolution({"specs": {"display": {"width_px": 1920, "height_px": 1200, "resolution": "WUXGA"}}})
         == "1920 × 1200"
     )
-    assert fmt.resolution({"specs": {"display": {"resolution": "WUXGA"}}}) == "WUXGA"
-    assert fmt.resolution({"specs": {}}) is None and fmt.refresh_hz({"specs": {}}) is None
+    assert fmt.resolution({"specs": {"display": {"resolution": "WUXGA"}}}) is None  # idealo's label is not used
+    assert fmt.resolution({"specs": {}}) is None
 
 
 def test_memory_line_variants():
@@ -89,9 +89,9 @@ def test_card_of_a_full_and_a_sparse_record(catalogue):
     assert old["memory"] == {"value": "8 GB RAM"}
 
 
-def test_a_battery_in_hours_alone(catalogue):
+def test_a_battery_without_wh_has_no_battery_line(catalogue):
     rec = {**catalogue.by_slug["acme-blaze-16-b16-101"].rec, "specs": {"battery": {"hours": 9}}}
-    assert fmt.card(rec)["specs"]["battery"] == {"value": "9 h"}
+    assert "battery" not in fmt.card(rec)["specs"]
 
 
 def test_a_card_without_a_picture(catalogue):

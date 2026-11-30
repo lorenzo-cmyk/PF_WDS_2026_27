@@ -20,7 +20,7 @@ export interface Filters {
   storage: string; // GB
   cpu: string; // processor class, "any" or at least 2..4
   gpu: string; // graphics class, "any" or at least 2..4
-  f: string[]; // switches: dgpu oled ai usb4 hdmi card wifi7
+  f: string[]; // switches: dgpu oled usb4 hdmi card wifi7
   sort: string;
   dir: "asc" | "desc";
 }
@@ -127,7 +127,6 @@ export const SLIDERS: Record<"price" | "battery" | "screen" | "weight", RangeSli
 export const FEATURES: { key: string; label: string; tag: string; hint?: string }[] = [
   { key: "dgpu", label: "Dedicated graphics", tag: "Dedicated GPU" },
   { key: "oled", label: "OLED display", tag: "OLED", hint: "Only laptops with a Notebookcheck datasheet say" },
-  { key: "ai", label: "Built-in AI", tag: "AI", hint: "Copilot+, Apple Intelligence and similar, as idealo lists" },
   { key: "usb4", label: "USB4 or Thunderbolt", tag: "USB4", hint: "From the Notebookcheck datasheet" },
   { key: "hdmi", label: "HDMI port", tag: "HDMI", hint: "From the Notebookcheck datasheet" },
   { key: "card", label: "Card reader", tag: "Card reader", hint: "From the Notebookcheck datasheet" },
@@ -162,7 +161,7 @@ export function parse(sp: URLSearchParams): Filters {
     use: list(sp.get("use")),
     os: list(sp.get("os")),
     screen: parseRange(sp.get("screen"), DEFAULTS.screen),
-    weight: sp.get("weight") ? Number(sp.get("weight")) : DEFAULTS.weight,
+    weight: Number.isFinite(Number(sp.get("weight"))) && sp.get("weight") ? Number(sp.get("weight")) : DEFAULTS.weight,
     battery: parseRange(sp.get("battery"), DEFAULTS.battery),
     refresh: sp.get("refresh") || "any",
     ram: sp.get("ram") || "any",

@@ -79,15 +79,11 @@ def gpu_short(name: str | None) -> str | None:
 
 
 def resolution(rec: dict) -> str | None:
-    """ "1920 × 1200" when the page gave the pixels, else idealo's label ("Full HD", "WUXGA")."""
+    """ "1920 × 1200" when the page gave the pixels."""
     d = g(rec, "specs", "display") or {}
     if d.get("width_px") and d.get("height_px"):
         return f"{d['width_px']} × {d['height_px']}"
-    return d.get("resolution")
-
-
-def refresh_hz(rec: dict) -> float | None:
-    return g(rec, "specs", "display", "refresh_hz")
+    return None
 
 
 def memory_line(rec: dict) -> dict | None:
@@ -130,12 +126,7 @@ def card(rec: dict) -> dict:
         specs["screen"] = {"value": value, **({"detail": detail} if detail else {})}
     bat = s.get("battery") or {}
     if bat.get("wh"):
-        specs["battery"] = {
-            "value": f"{num(bat['wh'])} Wh",
-            **({"detail": f"{num(bat['hours'])} h"} if bat.get("hours") else {}),
-        }
-    elif bat.get("hours"):
-        specs["battery"] = {"value": f"{num(bat['hours'])} h"}
+        specs["battery"] = {"value": f"{num(bat['wh'])} Wh"}
     if s.get("weight_kg"):
         specs["weight"] = f"{num(s['weight_kg'])} kg"
     out = {

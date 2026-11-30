@@ -86,7 +86,7 @@ def picks_where(run, arg, store):
 
 
 def slugs_exist(run, arg, store):
-    slugs = _picked(run) + [p["slug"] for e in _all_events(run) if e["type"] == "compare" for p in e["phones"]]
+    slugs = _picked(run) + [p["slug"] for e in _all_events(run) if e["type"] == "compare" for p in e["laptops"]]
     known = store.catalogue.by_slug
     bad = [s for s in slugs if s not in known]
     return not bad, "unknown: " + ", ".join(bad)

@@ -8,7 +8,7 @@ type SP = Record<string, string | string[] | undefined>;
 async function first(sp: SP): Promise<Initial | null> {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (typeof v === "string") params.set(k, v);
-  const page = Math.max(1, Number(params.get("page")) || 1);
+  const page = Math.max(1, Math.trunc(Number(params.get("page"))) || 1);
   const qs = serialize(parse(params), page);
   try {
     const r = await fetch(`${BACKEND}/api/laptops${qs ? "?" + qs : ""}`, { cache: "no-store" });

@@ -101,7 +101,7 @@ describe("ChatProvider: a turn", () => {
       { type: "typing" },
       question(),
       { type: "text", delta: "After" },
-      { type: "compare", phones: [], rows: [] },
+      { type: "compare", laptops: [], rows: [] },
       { type: "table", items: [] },
       {
         type: "meter",

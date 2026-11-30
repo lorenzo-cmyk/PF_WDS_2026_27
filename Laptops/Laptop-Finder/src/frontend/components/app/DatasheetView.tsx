@@ -72,7 +72,13 @@ function BackRow() {
 export function DatasheetNotFound({ slug }: { slug: string }) {
   const router = useRouter();
   const back = useBack();
-  const words = decodeURIComponent(slug).replace(/-\d+$/, "").replace(/[_-]+/g, " ").trim();
+  let readable = slug;
+  try {
+    readable = decodeURIComponent(slug);
+  } catch {
+    /* a malformed link: show it as it is */
+  }
+  const words = readable.replace(/-\d+$/, "").replace(/[_-]+/g, " ").trim();
   const name = words.replace(/\b\w/g, (c) => c.toUpperCase());
   return (
     <>

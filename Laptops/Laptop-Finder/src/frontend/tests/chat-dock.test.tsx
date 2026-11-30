@@ -97,7 +97,7 @@ describe("ChatDock: the thread", () => {
       turn: "t",
       data: {
         type: "compare",
-        phones: [
+        laptops: [
           { slug: "a", brand: "A", name: "One", href: "/laptop/a" },
           { slug: "b", brand: "B", name: "Two", href: "/laptop/b" },
         ],

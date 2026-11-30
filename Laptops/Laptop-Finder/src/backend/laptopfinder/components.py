@@ -91,7 +91,7 @@ class Pick(BaseModel):
     slug: str
     note: str = Field(
         max_length=200,
-        description="One line, built only from values you read in the data, e.g. '6.3\", 186 g, 5,100 mAh'",
+        description="One line, built only from values you read in the data, e.g. '14\", 1.2 kg, 70 Wh'",
     )
 
 
@@ -337,7 +337,7 @@ def compare_event(laptops: list[Laptop]) -> dict:
         rows.append(row)
     return {
         "type": "compare",
-        "phones": [
+        "laptops": [
             {
                 "slug": p.rec["slug"],
                 "brand": p.card["brand"],
@@ -348,8 +348,8 @@ def compare_event(laptops: list[Laptop]) -> dict:
             for p in laptops
         ],
         "rows": rows,
-        "note": "Prices are the lowest on idealo.it. Specs are the product's own where idealo lists them; battery is "
-        "in Wh and only known for laptops with a Notebookcheck page.",
+        "note": "Prices are the lowest on idealo.it. Specs are the datasheet's (Notebookcheck's); battery is in Wh, "
+        "and a blank is a value the page does not give.",
     }
 
 

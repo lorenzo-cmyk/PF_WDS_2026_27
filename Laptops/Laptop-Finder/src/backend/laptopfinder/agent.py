@@ -305,8 +305,8 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
                 _ask_range,
                 name="ask_range",
                 description=(
-                    "Ask the user for a range with a slider (budget in €, battery in mAh, screen in inches, weight in "
-                    "grams); `low` and `high` set the starting position. "
+                    "Ask the user for a range with a slider (budget in €, battery in Wh, screen in inches, weight in "
+                    "kg); `low` and `high` set the starting position. "
                     "This ends your turn: the answer comes as the next message."
                 ),
             ),
@@ -529,7 +529,7 @@ def answer_text(answer: dict, pending: dict | None) -> str:
     q = pending or {}
     if q.get("kind") == "range" and isinstance(v, (list, tuple)) and len(v) == 2:
         field = (q.get("range") or {}).get("field", "price")
-        unit = {"price": "€", "battery": " mAh", "screen": '"', "weight": " g"}.get(field, "")
+        unit = {"price": "€", "battery": " Wh", "screen": '"', "weight": " kg"}.get(field, "")
         lo, hi = v
 
         def f(x: Any) -> str:

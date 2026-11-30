@@ -369,7 +369,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
 
     facets["brand"] = _options(counts("brand", "brand", cat.brands))
     facets["vendor"] = _options(counts("chip", "vendor", cat.vendors))
-    facets["os"] = _options(counts("os", "os_any", cat.systems, many=True))
+    facets["os"] = _options(counts("os", "os_any", cat.systems, many=True), {"None": "No system (FreeDOS)"})
     facets["use"] = _options(counts("use", "use", list(classes.USE_CASES), many=True), classes.USE_CASES)
     for key, steps in THRESHOLDS.items():
         b = base(key)
@@ -382,7 +382,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
     # For the empty state: how many laptops each filter would bring back if removed alone.
     relax = {k: len(results) + len(v) for k, v in near.items()}
 
-    fact = SORTS.get(q.sort, "price")
+    fact = SORTS.get(q.sort, SORTS[DEFAULT_SORT])
     desc = q.dir == "desc"
     have = [p for p in results if p.facts[fact] is not None]
     unsorted = [p for p in results if p.facts[fact] is None]

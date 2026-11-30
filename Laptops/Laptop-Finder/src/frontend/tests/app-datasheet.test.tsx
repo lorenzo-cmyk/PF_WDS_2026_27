@@ -99,6 +99,11 @@ describe("the datasheet's other states", () => {
     expect(push).toHaveBeenCalledTimes(3);
   });
 
+  it("does not break on a malformed link", () => {
+    render(<DatasheetNotFound slug="acme-%E0%A4%A-1234" />);
+    expect(screen.getByText(/The link points to/)).toBeTruthy();
+  });
+
   it("has a generic message when the link names nothing", () => {
     render(<DatasheetNotFound slug="-" />);
     expect(screen.getByText("This link doesn't point to a laptop in our catalogue.")).toBeTruthy();

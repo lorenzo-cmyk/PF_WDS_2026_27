@@ -195,7 +195,7 @@ def test_compare_table_values_come_from_the_catalogue(store, catalogue):
     m = scripted([[ToolCallPart("compare", {"slugs": [a, b]})], [TextPart("ok")]])
     r = Assistant(store, m).run_sync(Conversation(), "x")
     ev = next(e for e in r.events if e["type"] == "compare")
-    assert [p["slug"] for p in ev["phones"]] == [a, b]
+    assert [p["slug"] for p in ev["laptops"]] == [a, b]
     price = next(row for row in ev["rows"] if row["label"] == "Price")
     assert price["values"][0] == catalogue.by_slug[a].card.get("price")
 

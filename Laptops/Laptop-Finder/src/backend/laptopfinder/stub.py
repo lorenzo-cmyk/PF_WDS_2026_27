@@ -10,7 +10,7 @@ Events streamed back, one JSON object each (SSE `data:` lines):
     {"type": "text", "delta": "..."}                        appended to the assistant's message
     {"type": "picks", "items": [{"slug", "note"}], "more": {"count", "href"}}
     {"type": "question", "id", "kind": "range"|"choice", "question", "range"?, "options"?, "multiple"?, "context"}
-    {"type": "compare", "phones": [...], "rows": [...], "note"?}
+    {"type": "compare", "laptops": [...], "rows": [...], "note"?}
     {"type": "done", "suggestions": [...]}
 """
 
