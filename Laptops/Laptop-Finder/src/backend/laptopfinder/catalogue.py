@@ -33,6 +33,7 @@ _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
 SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery", "screen", "weight")}
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
+FILTER_FACT = {"storage": "storage_any"}  # the fact a threshold filter reads, when it is not the one of the same name
 UNKNOWN_PASSES = ("cpu", "gpu")  # the thresholds a laptop with no value still passes
 # Switches, by key: a laptop has it when its datasheet says so (a datasheet that does not list the ports has none).
 SWITCHES = ["dgpu", "oled", "usb4", "hdmi", "card", "wifi7"]
@@ -98,6 +99,18 @@ def _perf(cpu: int | None, gpu: int | None) -> int | None:
     return None if cpu is None else cpu + (gpu or 1)
 
 
+def storage_any(rec: dict) -> float | None:
+    """The most storage a laptop is known to come with: the datasheet's, or an idealo product's (an SSD, never an
+    HDD alone). The storage filter matches on this, because most datasheets give no size and the products do."""
+    sizes = [g for g in (fmt.g(rec, "specs", "storage", "gb"),) if g]
+    sizes += [
+        k["config"]["storage_gb"]
+        for k in rec["skus"]
+        if (k.get("config") or {}).get("storage_gb") and k["config"].get("storage_kind") != "HDD"
+    ]
+    return max(sizes) if sizes else None
+
+
 def _facts(rec: dict) -> dict:
     g = fmt.g
     s = rec["specs"]
@@ -114,6 +127,7 @@ def _facts(rec: dict) -> dict:
         "refresh": g(s, "display", "refresh_hz"),
         "ram": g(s, "ram", "gb"),
         "storage": g(s, "storage", "gb"),
+        "storage_any": storage_any(rec),
         "cpu": cpu,
         "gpu": gpu,
         "perf": _perf(cpu, gpu),
@@ -231,8 +245,8 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
         if threshold := getattr(q, key):
             # A laptop whose processor or graphics class is unknown stays: the class is read off a name, and a page
             # with no name must not drop out of "at least Performance".
-            keep = key in UNKNOWN_PASSES
-            p[key] = lambda f, k=key, t=threshold, keep=keep: (f[k] is None and keep) or (f[k] or 0) >= t
+            keep, fact = key in UNKNOWN_PASSES, FILTER_FACT.get(key, key)
+            p[key] = lambda f, k=fact, t=threshold, keep=keep: (f[k] is None and keep) or (f[k] or 0) >= t
     for k in q.features:
         if k in SWITCHES:
             p[k] = lambda f, k=k: bool(f[k])
@@ -320,7 +334,7 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
     # that spec leaves them out (except the processor and graphics classes, which keep them), and the panel says
     # how many.
     facets["missing"] = {
-        key: sum(1 for p in base(key) if p.facts[key] is None)
+        key: sum(1 for p in base(key) if p.facts[FILTER_FACT.get(key, key)] is None)
         for key in ("price", "battery", "screen", "weight", *THRESHOLDS)
     }
 
@@ -338,9 +352,9 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
     facets["use"] = _options(counts("use", "use", list(classes.USE_CASES), many=True), classes.USE_CASES)
     for key, steps in THRESHOLDS.items():
         b = base(key)
-        keep = key in UNKNOWN_PASSES
+        keep, fact = key in UNKNOWN_PASSES, FILTER_FACT.get(key, key)
         facets[key] = {
-            str(t): sum(1 for p in b if (p.facts[key] is None and keep) or (p.facts[key] or 0) >= t) for t in steps
+            str(t): sum(1 for p in b if (p.facts[fact] is None and keep) or (p.facts[fact] or 0) >= t) for t in steps
         }
     facets["features"] = {k: sum(1 for p in base(k) if p.facts[k]) for k in SWITCHES}
 

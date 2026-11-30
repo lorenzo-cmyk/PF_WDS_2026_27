@@ -134,6 +134,19 @@ def test_an_unknown_processor_or_graphics_class_is_kept_by_the_class_filters(cat
     assert BLAZE not in slugs(C.search(cat, C.Query(ram=64)))  # the other thresholds still leave it out when unknown
 
 
+def test_the_storage_filter_matches_the_datasheet_or_any_product(catalogue):
+    """A datasheet with no size is kept when one of its products states enough; an HDD alone does not count."""
+    bare = without(catalogue, BLAZE, storage=None, storage_any=None)
+    assert BLAZE not in slugs(C.search(bare, C.Query(storage=500)))
+    rec = catalogue.by_slug[BLAZE].rec
+    assert C.storage_any({**rec, "specs": {**rec["specs"], "storage": {}}, "skus": []}) is None  # nothing stated
+    one = {"id": 1, "config": {"storage_gb": 2000, "storage_kind": "SSD"}}
+    assert C.storage_any({**rec, "specs": {}, "skus": [one]}) == 2000
+    hdd = {"id": 2, "config": {"storage_gb": 4000, "storage_kind": "HDD"}}
+    assert C.storage_any({**rec, "specs": {}, "skus": [hdd]}) is None
+    assert C.storage_any({**rec, "specs": {"storage": {"gb": 512}}, "skus": [one, hdd]}) == 2000
+
+
 def test_relax_says_what_removing_a_filter_brings_back(catalogue):
     r = C.search(catalogue, C.Query(brand=["Acme"], ram=64))
     assert r["total"] == 0 and r["items"] == []
