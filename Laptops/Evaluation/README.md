@@ -47,9 +47,10 @@ says, so a run means the same wherever it is started.
 **Scope: the catalogue.** The oracle only accepts laptops of Laptop Finder's catalogue (a Notebookcheck datasheet with a
 price on idealo.it: 638 laptops on the 2026-11-29 snapshot), and that is part of the suite: it is what the harness knows and what the app
 sells. The bare LLM is told it too (its instructions are matched). A laptop it recommends outside that scope anyway (an
-laptop Notebookcheck lists but idealo does not sell, a misnamed one) is a laptop the user could not buy here, so it is a wrong choice
+laptop Notebookcheck lists but idealo does not sell, a misnamed one) is not one Laptop Finder offers, so it is a wrong choice
 (`unavailable`), reported in its own column; it is not left out and not counted as no choice. It measures what the
-bare LLM does not know or makes up.
+bare LLM does not know or makes up. The catalogue is the laptops that have a Notebookcheck review and a price on idealo.it, so `unavailable` covers both
+wrong answers: a laptop nobody sells here, and one sold here that has no review to recommend it by.
 
 ## Scenarios
 

@@ -1,6 +1,9 @@
 """Laptop names, as an LLM writes them, to one laptop of the catalogue.
 
-A name is cut into words, in order: lowercase ASCII, decimals kept whole ("13.8"), "Gen 12" as "g12", "14-inch" as
+A product's name on idealo (the assistant's versions widget shows them: "Acer TravelMate P6 TMP614-53-TCO-557Y") is
+the laptop it is a version of, whatever the catalogue's own name for it says.
+
+A name is cut into words, in order: lowercase ASCII, a short number stuck to a word split off ("Book3" as "Book 3"), decimals kept whole ("13.8"), "Gen 12" as "g12", "14-inch" as
 "14", no memory size ("16 GB/512 GB"), no filler ("laptop", "notebook"). Notebookcheck's names are long and carry the
 model code ("ASUS ROG Strix G16 G614JV"), and an LLM writes the part it knows, so a name is placed by its words:
 
@@ -16,7 +19,8 @@ model code ("ASUS ROG Strix G16 G614JV"), and an LLM writes the part it knows, s
      laptop, not an addition: no match.
 
 The same is tried with the years left out of both sides ("MacBook Air 13 (M4, 2025)"), and, for a name written with
-more than its model, with what follows its first comma or parenthesis left out.
+more than its model, with what follows its first comma or parenthesis left out, unless that is a model code the
+laptop found does not have ("Zenbook 14 OLED (UX3405)" is not the UM3406KA).
 
 Every named laptop lands in one of three places:
 
@@ -48,6 +52,7 @@ CODE = re.compile(r"(?=.*[a-z])(?=.*\d)[a-z0-9]{4,}")  # "g614jv", "16adr10": a 
 def words(name: str, years: bool = True) -> list[str]:
     text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     text = GEN.sub(r"g\1", INCHES.sub(r"\1 ", MEMORY.sub(" ", text))).replace("+", " plus ")
+    text = re.sub(r"\b([a-z]{3,})(\d{1,2})\b", r"\1 \2", text)  # "Book3" is "Book 3", "Legion5" "Legion 5"
     found = re.findall(r"\d+\.\d+|[a-z0-9]+", text)
     return [w for w in found if w not in FILLER and (years or not YEAR.match(w))]
 
@@ -90,9 +95,16 @@ class Match:
 
 
 class Matcher:
-    def __init__(self, laptops: Iterable[Known], prices: dict[str, float], library: Iterable[tuple[str, str]] = ()):
+    def __init__(
+        self,
+        laptops: Iterable[Known],
+        prices: dict[str, float],
+        library: Iterable[tuple[str, str]] = (),
+        products: Iterable[tuple[str, str]] = (),
+    ):
         """`laptops`: the catalogue's; `prices`: its lowest price per slug; `library`: (manufacturer, name) of every
-        laptop Notebookcheck lists (the dataset beyond the catalogue), if known."""
+        laptop Notebookcheck lists (the dataset beyond the catalogue), if known; `products`: (name on idealo, slug) of
+        every product matched to a catalogue laptop."""
         self.laptops = list(laptops)
         self.prices = prices
         self.names = [words(k.name) for k in self.laptops]
@@ -100,6 +112,10 @@ class Matcher:
         self.exact: dict[tuple[str, ...], list[int]] = {}
         for i, w in enumerate(self.names):
             self.exact.setdefault(key(w), []).append(i)
+        self.products: dict[tuple[str, ...], list[str]] = {}
+        for name, slug in products:
+            self.products.setdefault(key(words(name)), []).append(slug)
+        self.by_slug = {k.slug: k for k in self.laptops}
         self.library: dict[tuple[str, ...], str] = {}
         for maker, name in library:
             w, m = words(name), words(maker)[:1]
@@ -137,10 +153,26 @@ class Matcher:
             return self._cheapest(closest) if len({key(names[i]) for i in closest}) == 1 else None
         return None
 
+    def _drops_a_code(self, name: str, form: str, hit: Known) -> bool:
+        """The form left out a model code ("(UX3405)") that the laptop it found does not have: another laptop."""
+        left = set(words(name)) - set(words(form))
+        return any(CODE.fullmatch(w) for w in left - set(words(hit.name)))
+
+    def _product(self, name: str) -> Known | None:
+        """The laptop an idealo product name is of (one laptop: a name two laptops share says nothing)."""
+        for form in forms(name):
+            slugs = set(self.products.get(key(words(form)), ()))
+            if len(slugs) == 1:
+                return self.by_slug[next(iter(slugs))]
+        return None
+
     def match(self, name: str) -> Match:
+        if key(words(name)) not in self.exact and (hit := self._product(name)):  # a laptop's own name comes first
+            return Match(name, "catalogue", [hit.slug], hit.brand)
         for form in forms(name):
             for years, names in ((True, self.names), (False, self.names_no_year)):
-                if hit := self._find(words(form, years), names):
+                hit = self._find(words(form, years), names)
+                if hit and not self._drops_a_code(name, form, hit):
                     return Match(name, "catalogue", [hit.slug], hit.brand)
         for form in forms(name):
             if key(words(form)) in self.library:
@@ -161,4 +193,5 @@ def load(cat, library_file: Path | None = None) -> Matcher:
         (Known(lp.rec["brand"], lp.rec["full_name"], lp.rec["slug"]) for lp in cat.laptops),
         {lp.rec["slug"]: lp.facts["price"] for lp in cat.laptops},
         library,
+        [(k["name"], lp.rec["slug"]) for lp in cat.laptops for k in lp.rec.get("skus") or ()],
     )

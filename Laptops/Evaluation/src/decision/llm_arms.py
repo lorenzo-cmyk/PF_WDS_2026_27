@@ -38,7 +38,8 @@ from .simuser import Usage, dump_messages, new_messages, run_with_retry, usage_o
 # part of it before replying), the history it is sent (`trim_history`: whole turns, as many as the assistant keeps) and,
 # read when a turn runs, the seconds a turn may take (the app's, or `--turn-timeout`).
 REPLY_MAX_TOKENS = laptop_finder.MAX_OUTPUT_TOKENS
-EXTRACT_MAX_TOKENS = 2000
+# A thinking model spends part of the cap on its thinking: with 2000, one reply in four was not read (deepseek flash).
+EXTRACT_MAX_TOKENS = 8000
 OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
 KINDS = ("bare", "bare-curated-knowledge")

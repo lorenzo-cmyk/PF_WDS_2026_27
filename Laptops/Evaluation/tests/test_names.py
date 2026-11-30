@@ -62,6 +62,8 @@ def test_words():
     assert names.words('MacBook Air 13" M4') == ["macbook", "air", "13", "m4"]
     assert names.words("Surface Laptop 13.8") == ["surface", "13.8"]
     assert names.words("MacBook Pro 14 2024 M4 Pro", years=False) == ["macbook", "pro", "14", "m4", "pro"]
+    assert names.words("Galaxy Book3 360") == names.words("Galaxy Book 3 360") == ["galaxy", "book", "3", "360"]
+    assert names.words("Legion5 RTX5070 G16 UX3405 M4 A16") == ["legion", "5", "rtx5070", "g16", "ux3405", "m4", "a16"]
     assert names.words("MSI Prestige A16 AI+") == ["msi", "prestige", "a16", "ai", "plus"]
     assert names.forms("Zenbook 14 (Core Ultra 7, 32 GB)") == ["Zenbook 14 (Core Ultra 7, 32 GB)", "Zenbook 14"]
     assert names.forms("Zenbook 14") == ["Zenbook 14"]
@@ -114,6 +116,13 @@ def test_a_name_with_more_than_the_laptop_says(matcher):
     assert matcher.match("ThinkPad X1 Carbon Gen 14").where == "unknown"  # another generation
 
 
+def test_a_trimmed_name_may_not_drop_a_model_code(matcher):
+    assert matcher.match("Dell XPS 13 (2026)").slugs == ["xps13"]  # a year in parentheses: left out
+    assert matcher.match("ASUS ROG Strix G16 (G999XX)").where == "unknown"  # a code the laptops lack: another laptop
+    assert matcher.match("ASUS ROG Strix G16 G615LP (RTX 5070)").slugs == ["strix_g16_lp_5070"]  # a processor: left out
+    assert matcher.match("ASUS ROG Strix G16 (G614JV)").slugs == ["strix_g16_jv"]  # the code the laptop has
+
+
 def test_names_too_short_to_say_which_land_nowhere(matcher):
     assert matcher.match("").where == "unknown" and matcher.match("MacBook").where == "unknown"
     assert matcher.match("Laptop").where == "unknown"
@@ -126,6 +135,23 @@ def test_places(matcher):
     assert matcher.match("Acemagic AX15").where == "dataset"  # the library's name already has the maker
     assert matcher.match("Latitude 7440").where == "dataset" and matcher.match("Latitude 7440").brand == "Dell"
     assert matcher.match("Acme Laptop 3000").where == "unknown"
+
+
+def test_an_idealo_product_is_the_laptop_it_is_a_version_of():
+    m = names.Matcher(
+        CATALOGUE,
+        PRICES,
+        products=[
+            ("Dell XPS 13 J5NMC", "xps13"),
+            ("Acer TravelMate P6 TMP614-53-TCO-557Y", "aspire17"),
+            ("Shared", "a"),
+            ("Shared", "b"),
+        ],
+    )
+    assert m.match("Dell XPS 13 J5NMC").slugs == ["xps13"] and m.match("Dell J5NMC").where == "unknown"
+    assert m.match("Acer TravelMate P6 TMP614-53-TCO-557Y").slugs == ["aspire17"]
+    assert m.match("Acer TravelMate P6 TMP614-53-TCO-557Y (16 GB)").slugs == ["aspire17"]
+    assert m.match("Shared").where == "unknown"  # a name two laptops share does not say which
 
 
 def test_a_match_knows_the_brand_whatever_its_place(matcher):
@@ -170,4 +196,5 @@ def test_every_name_of_the_real_catalogue_lands_on_a_laptop_with_the_same_words(
     assert not wrong
     # a named chip is not another chip of the line, and the real laptops a bare line name does not pin down land nowhere
     assert m.match("Apple MacBook Pro 14 M4 Pro").slugs == ["apple-macbook-pro-14-2024-m4-pro-917501"]
+    assert m.match("Acer TravelMate P6 TMP614-53-TCO-557Y").slugs == ["acer-travelmate-p6-tmp614-53-i5-1335u-851734"]
     assert m.match("MacBook Air").where != "catalogue"
