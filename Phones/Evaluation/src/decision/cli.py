@@ -931,7 +931,9 @@ def parser() -> argparse.ArgumentParser:
         help="leave out every dialogue that ended in an error, the interface's too",
     )
     s.add_argument("--by-tests", action="store_true", help="one more table per `tests` label of the scenarios")
-    s.add_argument("--by-scenario", action="store_true", help="one more table: each scenario's score and phone bought, per arm")
+    s.add_argument(
+        "--by-scenario", action="store_true", help="one more table: each scenario's score and phone bought, per arm"
+    )
     s.add_argument("--mixed-code", action="store_true", help="compare records of different harness versions")
     s.set_defaults(fn=cmd_compare)
     s = sub.add_parser("rescore", help="judge saved dialogues again, with the scenarios of a file or their own")

@@ -146,7 +146,7 @@ uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml
 `run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
 `--turn-timeout` (default: the web app's, `PHONE_FINDER_TURN_TIMEOUT`, 90 s: a turn that takes longer is an error the
-user sees, and a failure of the assistant), `--max-turns` (default 8: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
+user sees, and a failure of the assistant), `--max-turns` (default 12: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
 bill; nothing runs), `--cost-from RUN.jsonl` (with `--dry-run`: what the run would cost, from an earlier run's cost
 per dialogue), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
 `<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns` and readers of

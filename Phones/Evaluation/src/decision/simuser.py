@@ -33,7 +33,7 @@ from .scenario import Scenario
 
 DONE = "DONE"
 # Caps on what a reply may cost: OpenRouter reserves a request's worst case against the key's credit while it runs.
-SIM_MAX_TOKENS = 2000  # thinking models spend part of it before the reply
+SIM_MAX_TOKENS = 8000  # thinking models spend part of it before the reply
 RETRIES = 4
 RETRY_WAIT_S = 20.0  # at most, per wait; a Retry-After header asks for less or more
 START = "(The conversation starts. Write your first message to the assistant.)"

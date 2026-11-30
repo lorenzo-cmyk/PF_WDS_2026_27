@@ -149,6 +149,8 @@ class MentionReader:
         self.log += res.all_messages()
         named, slugs = [], []
         for m in res.output.phones:
+            if self.matcher.not_a_phone(m.name):
+                continue  # a brand, a colour or a memory version: no phone is put forward
             hit = self.matcher.match(m.name)
             named.append(
                 {"name": m.name, "price_eur": m.price_eur, "where": hit.where, "slugs": hit.slugs, "brand": hit.brand}

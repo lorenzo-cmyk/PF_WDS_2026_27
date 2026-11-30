@@ -28,7 +28,7 @@ from phonefinder.catalogue import Catalogue
 
 from .simuser import SimulatedUser, dump_messages
 
-MAX_TURNS = 8  # user turns, the opening included
+MAX_TURNS = 12  # user turns, the opening included
 
 
 @dataclass

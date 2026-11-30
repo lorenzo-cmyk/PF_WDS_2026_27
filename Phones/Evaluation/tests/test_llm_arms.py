@@ -200,3 +200,15 @@ def test_the_bare_llm_samples_like_the_assistant(matcher):
     iface = llm_arms.LLMInterface(TestModel(), "m", reader(matcher, {"phones": []}), TODAY)
     assert iface.agent.model_settings == {"temperature": TEMPERATURE}
     assert llm_arms.LLMInterface("test", "m", reader(matcher, {"phones": []}), TODAY).agent.model_settings is None
+
+
+def test_the_reader_drops_what_is_no_phone(matcher):
+    out = {
+        "phones": [
+            {"name": "iPhone 16", "price_eur": 700.0},
+            {"name": "Motorola", "price_eur": None},
+            {"name": "12/512 GB in green", "price_eur": 252.0},
+        ]
+    }
+    ev = asyncio.run(reader(matcher, out).read("Here is the phone and its versions."))
+    assert [n["name"] for n in ev["named"]] == ["iPhone 16"]
