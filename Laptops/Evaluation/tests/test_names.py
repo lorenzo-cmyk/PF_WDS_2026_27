@@ -17,6 +17,15 @@ CATALOGUE = [
     K("Dell", "Dell XPS 13 (2026) DX13260", "xps13"),
     K("HP", "HP EliteBook 840 G11", "eb840"),
     K("HP", "HP 255 G8, R5 5500U", "hp255"),
+    K("Apple", "Apple MacBook Pro 14 2024 M4", "mbp14_m4"),
+    K("Apple", "Apple MacBook Pro 14 2024 M4 Pro", "mbp14_m4pro"),
+    K("Microsoft", "Microsoft Surface Laptop 7 13.8, Ultra 5 238V", "surf7"),
+    K("Microsoft", "Microsoft Surface Laptop 8 13.8 (Core Ultra 5 335)", "surf8"),
+    K("Acer", "Acer Aspire 17 A17-51M, Core 5 120U", "aspire17"),
+    K("Lenovo", "Lenovo IdeaPad Duet 3", "duet3"),
+    K("Lenovo", "Lenovo IdeaPad 3 15IRU8", "ideapad3"),
+    K("ASUS", "ASUS Zenbook S16 UM5606GA", "zs16_a"),
+    K("ASUS", "ASUS ZenBook S16 UM5606GA", "zs16_b"),
 ]
 PRICES = {
     "strix_g16_jv": 1500.0,
@@ -29,6 +38,15 @@ PRICES = {
     "xps13": 1100.0,
     "eb840": 1300.0,
     "hp255": 500.0,
+    "mbp14_m4": 1900.0,
+    "mbp14_m4pro": 2000.0,
+    "surf7": 800.0,
+    "surf8": 1900.0,
+    "aspire17": 700.0,
+    "duet3": 300.0,
+    "ideapad3": 500.0,
+    "zs16_a": 2900.0,
+    "zs16_b": 2000.0,
 }
 LIBRARY = [("ASUS", "ASUS ROG Strix G14 G401"), ("Acemagic", "Acemagic AX15"), ("Dell", "Latitude 7440")]
 
@@ -42,6 +60,8 @@ def test_words():
     assert names.words("ThinkPad X1 Carbon Gen 12 (16 GB/512 GB)") == ["thinkpad", "x1", "carbon", "g12"]
     assert names.words("Lenovo Yoga 7 14-inch laptop") == ["lenovo", "yoga", "7", "14"]
     assert names.words('MacBook Air 13" M4') == ["macbook", "air", "13", "m4"]
+    assert names.words("Surface Laptop 13.8") == ["surface", "13.8"]
+    assert names.words("MacBook Pro 14 2024 M4 Pro", years=False) == ["macbook", "pro", "14", "m4", "pro"]
     assert names.words("MSI Prestige A16 AI+") == ["msi", "prestige", "a16", "ai", "plus"]
     assert names.forms("Zenbook 14 (Core Ultra 7, 32 GB)") == ["Zenbook 14 (Core Ultra 7, 32 GB)", "Zenbook 14"]
     assert names.forms("Zenbook 14") == ["Zenbook 14"]
@@ -50,16 +70,33 @@ def test_words():
 def test_the_whole_name_is_that_laptop(matcher):
     assert matcher.match("ASUS ROG Strix G16 G614JV").slugs == ["strix_g16_jv"]
     assert matcher.match("rog strix g16 g614jv asus").slugs == ["strix_g16_jv"]  # the words, in any order
+    assert matcher.match("Apple MacBook Pro 14 M4 Pro 2024").slugs == ["mbp14_m4pro"]  # a repeated word counts
+    assert matcher.match("MacBook Pro 14 2024 M4").slugs == ["mbp14_m4"]
+    assert matcher.match("ASUS Zenbook S16 UM5606GA").slugs == ["zs16_b"]  # one page twice: the cheaper
     assert matcher.match("Dell XPS 13 (2026) DX13260").where == "catalogue"
 
 
 def test_a_shorter_name_is_the_closest_laptop_then_the_cheapest(matcher):
     assert matcher.match("Dell XPS 13").slugs == ["xps13"]
-    assert matcher.match("Apple MacBook Air M4").slugs == ["air13_m4"]  # two sizes: the cheaper
+    assert matcher.match("Apple MacBook Air M4").where == "unknown"  # two sizes: the name does not say which
     assert matcher.match("MacBook Air 15 M4").slugs == ["air15_m4"]
     assert matcher.match("ThinkPad X1 Carbon Gen 13").slugs == ["x1c_g13"]
     assert matcher.match("ASUS ROG Strix G16 G615LP").slugs == ["strix_g16_lp"]  # the closest: the fewest words more
     assert matcher.match("HP 255 G8").slugs == ["hp255"]
+
+
+def test_a_name_is_a_run_of_words_and_decimals_stay_whole(matcher):
+    assert matcher.match("Surface Laptop 8 13.8").slugs == ["surf8"]  # not the Laptop 7, whose 13.8 has no 8
+    assert matcher.match("Microsoft Surface Laptop 7").slugs == ["surf7"]
+    assert matcher.match("Acer Aspire 5").where == "unknown"  # the 5 of "Core 5" is not the Aspire 5
+    assert matcher.match("Lenovo IdeaPad 3").slugs == ["ideapad3"]  # not the IdeaPad Duet 3
+    assert matcher.match("MacBook Pro 14 M4 Pro").slugs == ["mbp14_m4pro"]
+
+
+def test_a_year_in_the_name_does_not_hide_the_rest(matcher):
+    assert matcher.match("MacBook Air 13-inch (M4, 2025)").slugs == ["air13_m4"]
+    assert matcher.match("Apple MacBook Air 15 (2025, M4)").slugs == ["air15_m4"]
+    assert matcher.match("MacBook Pro 14 (2026, M4)").slugs == ["mbp14_m4"]  # the line and chip, whatever the year
 
 
 def test_the_brand_written_is_one_of_the_words(matcher):
@@ -114,3 +151,23 @@ def test_load_matcher_command_helper():
     cat = catalogue([laptop("air", brand="Apple", price=1100.0)])
     cat.laptops[0].rec["full_name"] = "Apple MacBook Air 13 M4"
     assert cli.load_matcher(cat, {}).match("MacBook Air 13 M4").slugs == ["air"]
+
+
+def test_every_name_of_the_real_catalogue_lands_on_a_laptop_with_the_same_words():
+    from laptopfinder import config
+
+    if config.missing_dataset():
+        pytest.skip("no dataset in this checkout")
+    cat, meta = cli.load_catalogue()
+    m = cli.load_matcher(cat, meta)
+    wrong = []
+    for lp in cat.laptops:
+        got = m.match(lp.rec["full_name"]).slugs
+        if not got or sorted(names.words(cat.by_slug[got[0]].rec["full_name"])) != sorted(
+            names.words(lp.rec["full_name"])
+        ):
+            wrong.append(lp.rec["full_name"])
+    assert not wrong
+    # a named chip is not another chip of the line, and the real laptops a bare line name does not pin down land nowhere
+    assert m.match("Apple MacBook Pro 14 M4 Pro").slugs == ["apple-macbook-pro-14-2024-m4-pro-917501"]
+    assert m.match("MacBook Air").where != "catalogue"

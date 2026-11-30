@@ -216,7 +216,7 @@ oracle, scoring or name matcher costs no LLM call. It refuses a file whose perso
 simulated user played (the oracle would judge by what the user never knew: `--changed-ok` judges anyway), and says,
 arm by arm, how many bought laptops the matcher placed differently and how many scores changed: **a fix that moves one arm
 and not the other is a finding about the matcher or the oracle, not about the arms; look at that line before any
-table** (the matcher only ever promotes a name to a catalogue laptop, so it cannot show a false match: read the
+table** (the matcher can place a name on the wrong laptop of a line, though it refuses a name that fits several: read the
 bought laptops of the arm it did not move as well). **`bias`** prints, for each arm, the brands it recommended against the brands
 it would have recommended if it drew from the laptops the oracle accepts, each as likely as its score (`expected`,
 `ratio`: in a right-or-wrong scenario a draw at random), and the brands the user bought; then each assistant against
@@ -249,9 +249,11 @@ The harness is the same; the domain changed, and so did these parts:
   the datasheet or an idealo product; with such a clause in a filter, the laptop's price is its cheapest product with
   that much (a product that does not state its memory has the datasheet's).
 - **Names**: Notebookcheck's names carry a model code, so `names.py` matches by the words of the name (the whole name,
-  a shorter one, or one with a processor added) rather than by brand and key, and places a laptop Notebookcheck's
+  a run of its words, or one with a processor added; a name that fits several laptops, such as "MacBook Air M4" for a
+  13" and a 15", lands nowhere) rather than by brand and key, and places a laptop Notebookcheck's
   library lists (`Datasheets/data/parsed/library.jsonl`, any year; optional) but the catalogue lacks as `dataset`. A
-  name that adds a year in parentheses ("(2025)") is matched without it, so it may land on another year of the line.
+  year in a name is tried left out on both sides, so a line with one chip across several years may land on another
+  year. A test runs every name of the real catalogue through the matcher.
 - **Knowledge**: the plain arm with the curated knowledge reads Laptop Finder's `knowledge.md` with what it says of
   tools and columns put in plain words (see above). The knowledge also holds recommendation floors (RAM, storage, system,
   HP's business line only...) that a laptop-by-filter oracle does not know: a scenario that wants them in the oracle
@@ -266,10 +268,9 @@ The harness is the same; the domain changed, and so did these parts:
 - `simuser.py`: the simulated user, an LLM playing the persona in the scenario's style; it talks, ends with `DONE`,
   and then says which of the laptops shown it buys.
 - `dialogue.py`: the conversation. **The user is shown what a person sees in the chat**: each component rendered from
-  the same data the frontend draws it from (a laptop card's brand and name, price, offers and rows: processor, graphics,
-  memory, screen, battery, weight, with "Not listed" for a missing one, plus the assistant's note; a table's five columns (price, processor, RAM, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
+  the same data the frontend draws it from (a pick as the chat's compact card: brand and name, the assistant's note and the price, with no spec rows; a table's five columns (price, processor, RAM, screen, weight, "Not listed" for a missing cell); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
   charts) and the quick replies under the answer, and answers in words, controls included. What a
-  card does not show (ports, system, use, storage when the datasheet lacks it) the user does not see, so it cannot object to it unless the assistant says it.
+  card does not show (every spec: the assistant has to say them) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.
 - `assistant_arm.py`, `llm_arms.py`: the arms (`prompts/bare.md` and `prompts/curated_intro.md`: the bare arms' instructions); `names.py` places the laptop names an LLM writes on the catalogue
   (by the words of the name: "Dell XPS 13" is never an "HP XPS 13", and a model code the catalogue lacks is another laptop).

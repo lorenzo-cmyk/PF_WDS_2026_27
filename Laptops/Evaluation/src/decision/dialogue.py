@@ -60,18 +60,11 @@ def shown_slugs(ev: dict) -> list[str]:
 
 
 # What the simulated user is shown must be what a person sees in the chat: the cards, tables and comparisons the
-# frontend draws from the same catalogue, with the same rows, and the quick replies under the answer. Not the facts the
-# oracle judges by (a card shows no ports, no system, no use: a user who does not read them cannot object to them).
+# frontend draws from the same catalogue, with the same rows, and the quick replies under the answer. The chat draws a
+# pick as the compact card (name, the assistant's note, price: no spec rows), so a spec the assistant does not say is
+# one the user does not know. Not the facts the oracle judges by.
 # Bump this when `render` shows the user something else: records of two versions are not comparable.
-RENDER_VERSION = "ui-1"
-SPEC_ROWS = (  # a laptop card's rows, as the frontend lists them (a row the datasheet lacks reads "Not listed")
-    ("cpu", "Processor"),
-    ("gpu", "Graphics"),
-    ("memory", "Memory"),
-    ("screen", "Screen"),
-    ("battery", "Battery"),
-    ("weight", "Weight"),
-)
+RENDER_VERSION = "ui-2"
 CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not graphics, storage, refresh, battery, system)
     ("price", "price"),
     ("cpu", "processor"),
@@ -96,27 +89,20 @@ def _spec(v: Any) -> str:
 
 
 def _card(cat: Catalogue, slug: str, note: str | None = None) -> str:
-    """A laptop card as the frontend draws it: its brand and name, price and offers, the note the assistant wrote and
-    the rows the card has (a row the datasheet lacks is "Not listed")."""
+    """A laptop card as the chat draws it (the compact one): its brand and name, the note the assistant wrote and the
+    price. The spec rows and the offers belong to the catalogue's full card, not to the chat's."""
     lp = cat.by_slug.get(slug)
     if lp is None:
         return f"- {slug}"
-    c = lp.card
-    offers = c.get("offers")
-    head = f"- {lp.rec['full_name']}, {c['price']}" if c.get("price") else f"- {lp.rec['full_name']}, Price not listed"
-    head += f" ({offers} offer{'s' * (offers != 1)})" if offers is not None else ""
-    rows = "; ".join(
-        f"{label}: {_spec(c['specs'][key]) if (c.get('specs') or {}).get(key) else 'Not listed'}"
-        for key, label in SPEC_ROWS
-    )
-    return "\n".join([head, f"    {rows}", *([f"    {note}"] if note else [])])
+    price = lp.card.get("price") or "Price not listed"
+    return "\n".join([f"- {lp.rec['full_name']}, {price}", *([f"    {note}"] if note else [])])
 
 
 def _table_row(cat: Catalogue, item: dict) -> str:
     ph = cat.by_slug.get(item["slug"])
     cells = item.get("cells") or (ph.cells if ph else {})
     name = ph.rec["full_name"] if ph else item["slug"]
-    return f"- {name}: " + ", ".join(f"{label} {cells[key]}" for key, label in CELLS if cells.get(key))
+    return f"- {name}: " + ", ".join(f"{label} {cells.get(key) or 'Not listed'}" for key, label in CELLS)
 
 
 def _name(cat: Catalogue, slug: str) -> str:
@@ -189,7 +175,8 @@ RENDERERS = {
     "meter": _meter,
     "versions": _versions,
     "chart": lambda cat, ev: f"[Chart: {ev.get('title', '')}] "
-    + ", ".join(f"{b['label']} {b.get('display', b['value'])}" for b in ev.get("bars", [])),
+    + ", ".join(f"{b['label']} {b.get('display', b['value'])}" for b in ev.get("bars", []))
+    + (f"\n{ev['note']}" if ev.get("note") else ""),
     "question": _question,
     "followups": lambda cat, ev: "[Quick replies] " + " | ".join(ev.get("items", [])),
     "error": lambda cat, ev: f"[Error] {ev.get('message', '')}",

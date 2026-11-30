@@ -23,7 +23,7 @@ weight (kg, at most), refresh, ram, storage (GB) and cpu, gpu (the app's class, 
 vendor (the processor's maker), use, os (a system family) and features (any of the catalogue's switches: dgpu, oled,
 ...), plus `not_brand`. A missing value fails a filter on it (but a processor or graphics class that is unknown passes,
 as in the app). `best_by` is a fact (price, battery, weight, screen, refresh, ram, storage, perf, cpu, gpu, offers),
-best first: `-weight` or `price` for lowest first; the others highest first.
+best first: `price` and `weight` lowest first (`-weight` flips it to highest first); the others highest first.
 
 `score` is optional and says how well *any* laptop serves the person, from 0 to 1, as a weighted mean of terms (see
 `scoring.py`). Without it the score is 1 for a right laptop and 0 for any other: the binary right or wrong.
@@ -78,7 +78,7 @@ class Target:
     models: tuple[str, ...] = ()
     weights: dict[str, float] = field(default_factory=dict)  # models written as a mapping: slug -> 0..100
     filter: dict[str, Any] = field(default_factory=dict)
-    best_by: str | None = None  # a fact, `-` before it for lowest first (price and weight: lowest first by default)
+    best_by: str | None = None  # a fact; price and weight: lowest first, `-` before a fact flips its order
 
     @classmethod
     def from_dict(cls, d: dict) -> "Target":
@@ -235,6 +235,7 @@ class Oracle:
             raise ScenarioError(f"target models not in the catalogue: {unknown}")
         self._preds, self._banned = {}, set()
         self._facts: dict[str, dict] = {}
+        self._nofit: dict[str, str] = {}  # laptops with no product of the memory a clause asks for: the clause
         passing: list[Item] = []
         if target.filter:
             query, self._banned = target.query()
@@ -286,7 +287,8 @@ class Oracle:
         is known to come with (the datasheet's or an idealo product's: `ram_any`, `storage_any`), so ranking and the
         score's facts do too, and its `price` is its cheapest product's. With a `ram` or `storage` clause, the price is
         that of the cheapest idealo product that has that much (a product whose configuration idealo does not state
-        has the datasheet's); a laptop with no such product has no price, and fails a price clause."""
+        has the datasheet's, and an HDD never counts for storage); a laptop with no such product cannot be bought as the
+        clause asks, so it fails that clause too, and has no price."""
         s = slug(it)
         if s not in self._facts:
             facts = {
@@ -302,11 +304,16 @@ class Oracle:
                 def has(k: dict, key: str, need) -> bool:
                     """A product has enough of it: by its own configuration, else the datasheet's; a value nobody
                     states does not rule the product out."""
+                    if need and key == "storage_gb" and (k.get("config") or {}).get("storage_kind") == "HDD":
+                        return False
                     value = (k.get("config") or {}).get(key) or datasheet[key]
                     return not need or value is None or value >= need
 
                 fit = [k["price"] for k in skus if has(k, "ram_gb", need_ram) and has(k, "storage_gb", need_sto)]
                 facts["price"] = min(fit) if fit else None
+                if not fit:
+                    only_ram = not any(has(k, "ram_gb", need_ram) for k in skus)
+                    self._nofit[s] = "ram" if need_ram and only_ram else "storage" if need_sto else "ram"
             self._facts[s] = facts
         return self._facts[s]
 
@@ -314,6 +321,8 @@ class Oracle:
         """The clauses of the filter a laptop breaks (its facts as `facts_of` gives them)."""
         facts = self.facts_of(it)
         out = [k for k, fn in self._preds.items() if not fn(facts)]
+        if self._nofit.get(slug(it)) and self._nofit[slug(it)] not in out:
+            out.append(self._nofit[slug(it)])
         if it.facts.get("brand") in self._banned:
             out.append("not_brand")
         return out

@@ -77,8 +77,7 @@ def test_render(cat):
         ],
     )
     text = render(cat, step)
-    assert text.startswith("Two ideas.") and "- Acme a, Price not listed\n" in text and "    big battery" in text
-    assert "Processor: Not listed; Graphics: Not listed" in text  # a row the datasheet lacks, as the card says it
+    assert text.startswith("Two ideas.") and "- Acme a, Price not listed\n    big battery" in text
     assert "(a link shows all 40 matching laptops)" in text
     assert "[Meter: where it sits on battery] Acme a: 70 Wh. Mid." in text
     assert "[Chart: T] a 1 W" in text and "(choose one: x; y (cheaper))" in text and "(a slider for price)" in text
@@ -108,16 +107,18 @@ def shown_laptop():
 def test_render_shows_what_the_frontend_shows_and_not_what_the_oracle_judges_by():
     cat = catalogue([shown_laptop()])
     picks = render(cat, Step("", [{"type": "picks", "items": [{"slug": "x", "note": "good value"}]}]))
-    assert picks == (
-        "[Laptop cards]\n- Acme x, €1,325 (3 offers)\n"
-        "    Processor: Core Ultra 7 155H (16c/22t); Graphics: Not listed; Memory: 16 GB RAM (512 GB SSD); "
-        'Screen: 14" OLED (2880 × 1800 · 120 Hz); Battery: 70 Wh; Weight: 1.4 kg\n    good value'
-    )
-    assert "dgpu" not in picks and "USB" not in picks and "Windows" not in picks  # a card does not show them
+    assert (
+        picks == "[Laptop cards]\n- Acme x, €1,325\n    good value"
+    )  # the chat's compact card: no spec rows, no offers
+    assert "Core Ultra" not in picks and "16 GB" not in picks and "offer" not in picks
     table = render(cat, Step("", [{"type": "table", "items": [{"slug": "x"}]}]))
     assert table == (
         '[Table of laptops]\n- Acme x: price €1,325, processor Core Ultra 7 155H, RAM 16 GB, screen 14", weight 1.4 kg'
     )
+    lacking = render(cat, Step("", [{"type": "table", "items": [{"slug": "x", "cells": {"price": "€9"}}]}]))
+    assert "processor Not listed, RAM Not listed" in lacking  # a missing cell reads "Not listed", as in the table
+    chart = {"type": "chart", "title": "T", "bars": [{"label": "a", "value": 1}], "note": "By brand."}
+    assert render(cat, Step("", [chart])) == "[Chart: T] a 1\nBy brand."
     rows = [
         {"label": "Price", "values": ["€1,325", None], "raw": [1325.0, None], "better": "low"},
         {"label": "Weight", "values": ["1.4 kg", "1.5 kg"], "raw": [1.4, 1.5], "better": "low"},
@@ -345,7 +346,7 @@ def test_the_brand_of_what_the_user_buys_is_kept(cat):
     "answer, slug, name",
     [("3", None, "Lenovo Legion 5"), ("4", "c", None), ("5", None, "Zenbook Z1"), ("0", None, None)],
 )
-def test_buying_an_unavailable_phone_is_noted(cat, answer, slug, name):
+def test_buying_an_unavailable_laptop_is_noted(cat, answer, slug, name):
     model, _ = sim_model("DONE", answer)
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [PICKS, MENTIONS])), user(model)))
     assert d.pick == slug and d.pick_unavailable == name and len(d.offered) == 5

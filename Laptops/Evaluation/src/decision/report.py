@@ -278,8 +278,7 @@ WHY_COLUMNS = ["arm", "wrong", *(name for name, _ in REASONS[:2]), "features", *
 def why_wrong_rows(records: Iterable[dict]) -> list[list[str]]:
     """Per arm, why the laptop the user bought was wrong: of the wrong choices, the share that break each kind of
     clause (price, specs, features, use or system, brand or chip), that are not the named model, are not sold here, or
-    are no
-    laptop at all. One choice can break several, so a row can add up to more than 100%."""
+    are no laptop at all. One choice can break several, so a row can add up to more than 100%."""
     out = []
     for arm, rows in by_arm(records).items():
         wrong = [set(r["violations"]) for r in rows if not r["correct"]]

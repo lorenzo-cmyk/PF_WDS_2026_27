@@ -51,6 +51,38 @@ CURATED_INTRO = (PROMPTS / "curated_intro.md").read_text(encoding="utf-8")
 # that is left (a code name in the prompt of an arm with no tools).
 KNOWLEDGE_NO_TOOL = (
     (
+        "A laptop whose system is not listed is unknown: it can be offered, with the system said to be unlisted.",
+        "A laptop whose system you do not know can be offered, with the system said to be unknown.",
+    ),
+    (
+        "the data does not say whether the RAM is soldered, so do not say it either.",
+        "do not say whether the RAM is soldered unless you know.",
+    ),
+    (
+        "Capacity alone does not give battery life, and the dataset has no measured runtimes.",
+        "Capacity alone does not give battery life, and you have no measured runtimes.",
+    ),
+    (
+        "This part is general knowledge about laptops, not data. Use it to rank and explain; when a spec in the data "
+        "contradicts it, the data wins. It does not replace",
+        "This part is general knowledge about laptops. Use it to rank and explain. It does not replace",
+    ),
+    (
+        "its power limit (watts) is not in the data, so do not state a speed.",
+        "its power limit (watts) varies by laptop, so do not state a speed.",
+    ),
+    (
+        "are not in the data: do not say a screen is bright or colour-accurate. A glossy touch screen reflects light; "
+        "say so only if the data says it is glossy.",
+        "vary by laptop: do not say a screen is bright or colour-accurate unless you know. A glossy touch screen "
+        "reflects light; say so only if you know it is glossy.",
+    ),
+    (
+        'Most Notebookcheck pages only say "M.2 PCIe", so the size is often missing: say it is not listed, '
+        "never guess.",
+        "A laptop is often sold in several sizes: say you are not sure of the size rather than guess.",
+    ),
+    (
         "These are floors for what you put forward with `show_picks`, `compare` or in words. Apply them in the SQL you "
         "write (`ram_gb`, `storage_gb`, `storage_kind`, `os_family`, `os` for the Windows version, `resolution` "
         '("1920 × 1200": the first number is the width, which a few laptops lack), `cpu_maker`) and check the picks '
@@ -111,6 +143,9 @@ def curated_knowledge() -> str:
         if text.count(old) != 1:
             raise RuntimeError(f"Laptop Finder's knowledge.md does not have exactly one {old[:60]!r}: update llm_arms")
         text = text.replace(old, new)
+    stale = re.findall(r"\b(?:dataset|the data|our data)\b", text)
+    if stale:
+        raise RuntimeError(f"Laptop Finder's knowledge.md still speaks of its data for an arm with none: {stale}")
     if "`" in text:
         left = re.findall(r"`[^`]*`", text)
         raise RuntimeError(

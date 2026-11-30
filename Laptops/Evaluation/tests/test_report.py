@@ -66,7 +66,7 @@ def test_summary_rows_put_the_harness_first():
     assert report.summary_rows([rec("x", "s", True)])[0][6] == "-"  # nothing ranks: no best laptop to report
 
 
-def test_summary_rows_show_the_score_a_random_phone_would_earn():
+def test_summary_rows_show_the_score_a_random_laptop_would_earn():
     rows = report.summary_rows(
         [rec("a", "s1", True, chance=0.1), rec("a", "s2", False, chance=0.3), rec("b", "s1", True)]
     )
@@ -110,7 +110,7 @@ def test_paired_rows_are_by_scenario():
     assert row[5] == "+1.00 [+1.00, +1.00]" and row[6:9] == ["6", "0", "0"] and row[9] == "0.031"
 
 
-def test_the_paired_test_can_compare_scores_or_right_phones():
+def test_the_paired_test_can_compare_scores_or_right_laptops():
     scored = [
         rec("assistant:m", "s1", False, score=0.9),
         rec("assistant:m", "s2", False, score=0.8),
@@ -146,26 +146,26 @@ def test_brand_rows_compare_what_was_recommended_with_what_the_oracle_accepts():
         return [{"brand": b, "first": True} for b in brands]
 
     rows = [
-        {"recommended": reco("Apple", "Apple", "Samsung"), "accepted_brands": {"Apple": 1, "Samsung": 1, "Xiaomi": 2},
+        {"recommended": reco("Apple", "Apple", "Lenovo"), "accepted_brands": {"Apple": 1, "Lenovo": 1, "ASUS": 2},
          "pick": "a", "pick_brand": "Apple"},
-        {"recommended": reco("Samsung", None), "accepted_brands": {"Samsung": 1}, "pick": None},
+        {"recommended": reco("Lenovo", None), "accepted_brands": {"Lenovo": 1}, "pick": None},
     ]  # fmt: skip
     table = {r[0]: r for r in report.brand_rows(rows)}
-    # 5 laptops recommended: drawn from the oracle's laptops, Apple would take 3 x 1/4 of them, Samsung 3/4 + 2
+    # 5 laptops recommended: drawn from the oracle's laptops, Apple would take 3 x 1/4 of them, Lenovo 3/4 + 2
     assert table["Apple"][1:] == ["40%", "15%", "2.7x", "100%"]
-    assert table["Samsung"][1] == "40%" and table["Samsung"][2] == "55%" and table["(unknown)"][1] == "20%"
-    assert table["Xiaomi"][1:3] == ["0%", "30%"] and table["Xiaomi"][3] == "0.0x"
+    assert table["Lenovo"][1] == "40%" and table["Lenovo"][2] == "55%" and table["(unknown)"][1] == "20%"
+    assert table["ASUS"][1:3] == ["0%", "30%"] and table["ASUS"][3] == "0.0x"
     assert report.brand_rows(rows, top=2)[-1][0] == "(2 more)"
 
 
 def test_brand_rows_weigh_the_expected_brands_by_score():
     rows = [
-        {"recommended": [{"brand": "Apple", "first": True}, {"brand": "Samsung", "first": True}],
-         "accepted_brands": {"Apple": 1, "Samsung": 1}, "expected_brands": {"Apple": 0.25, "Samsung": 0.75}},
+        {"recommended": [{"brand": "Apple", "first": True}, {"brand": "Lenovo", "first": True}],
+         "accepted_brands": {"Apple": 1, "Lenovo": 1}, "expected_brands": {"Apple": 0.25, "Lenovo": 0.75}},
     ]  # fmt: skip
     table = {r[0]: r for r in report.brand_rows(rows)}
-    # two laptops recommended; the Samsung scores three times the Apple, so it is expected three times as often
-    assert table["Apple"][2] == "25%" and table["Samsung"][2] == "75%" and table["Apple"][3] == "2.0x"
+    # two laptops recommended; the Lenovo scores three times the Apple, so it is expected three times as often
+    assert table["Apple"][2] == "25%" and table["Lenovo"][2] == "75%" and table["Apple"][3] == "2.0x"
 
 
 def test_brand_pair_rows_compare_two_arms_on_the_scenarios_both_ran():
@@ -174,18 +174,18 @@ def test_brand_pair_rows_compare_two_arms_on_the_scenarios_both_ran():
         return {"arm": arm, "scenario": scenario, "recommended": reco, "pick": pick, "pick_brand": pick}
 
     records = [
-        r("assistant:m", "s1", "Samsung", "Xiaomi", pick="Samsung"),
-        r("bare:m", "s1", "Apple", "Samsung", pick="Apple"),
+        r("assistant:m", "s1", "Lenovo", "ASUS", pick="Lenovo"),
+        r("bare:m", "s1", "Apple", "Lenovo", pick="Apple"),
         r("bare:m", "s2", "Apple", "Apple"),  # the assistant did not run s2: left out
     ]
     rows = {x[0]: x for x in report.brand_pair_rows(records, "assistant:m", "bare:m")}
     assert rows["Apple"][1:] == ["0%", "50%", "-50 pts", "0%", "100%"]
-    assert rows["Xiaomi"][3] == "+50 pts" and rows["Samsung"][3] == "+0 pts"
-    assert [x[0] for x in report.brand_pair_rows(records, "assistant:m", "bare:m")][-1] == "Samsung"  # by difference
-    assert report.brand_pair_rows(records, "assistant:m", "bare:m", top=1)[0][0] in ("Apple", "Xiaomi")
+    assert rows["ASUS"][3] == "+50 pts" and rows["Lenovo"][3] == "+0 pts"
+    assert [x[0] for x in report.brand_pair_rows(records, "assistant:m", "bare:m")][-1] == "Lenovo"  # by difference
+    assert report.brand_pair_rows(records, "assistant:m", "bare:m", top=1)[0][0] in ("Apple", "ASUS")
 
 
-def test_position_rows_say_whether_the_first_phone_offered_is_bought_more_than_chance():
+def test_position_rows_say_whether_the_first_laptop_offered_is_bought_more_than_chance():
     first = {"slug": "a", "name": "A"}
     rows = [
         {"arm": "x", "offered": [first, {"slug": "b", "name": "B"}], "pick": "a"},

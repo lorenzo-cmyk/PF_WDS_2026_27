@@ -323,9 +323,9 @@ def test_dry_run_projects_the_cost_from_a_pilot(setup, tmp_path, capsys):
     assert "no assistant arm in the pilot: assistant:good not counted" in capsys.readouterr().out
 
 
-def test_run_refuses_a_bare_prompt_that_drifted_from_phone_finders(setup, tmp_path, monkeypatch, capsys):
+def test_run_refuses_a_bare_prompt_that_drifted_from_laptop_finders(setup, tmp_path, monkeypatch, capsys):
     path, _ = setup
-    monkeypatch.setattr(llm_arms, "drift", lambda system_prompt: ["### Cameras"])
+    monkeypatch.setattr(llm_arms, "drift", lambda system_prompt: ["- Numbers with units and a space"])
     out = tmp_path / "r.jsonl"
     with pytest.raises(SystemExit, match="copy them over"):
         cli.main(run_args(path, out, "-a", "bare:m", "--dry-run"))
@@ -536,7 +536,7 @@ def test_bias_reports_brands_and_positions(setup, tmp_path, capsys, monkeypatch)
         cli.main(["bias", str(write(tmp_path, [rec("bare:m", "a", True)], "old.jsonl"))])
 
 
-def test_check_scores_the_phones_asked_for(setup, tmp_path, capsys):
+def test_check_scores_the_laptops_asked_for(setup, tmp_path, capsys):
     path, _ = setup
     path.write_text(
         "- {id: s, persona: p, target: {filter: {price: [null, 120]}},"
@@ -550,7 +550,7 @@ def test_check_scores_the_phones_asked_for(setup, tmp_path, capsys):
         cli.main(["check", "-s", str(path), "--score-of", "p00,nope"])
 
 
-def test_check_scores_the_phones_asked_for_on_a_right_or_wrong_scenario(setup, tmp_path, capsys):
+def test_check_scores_the_laptops_asked_for_on_a_right_or_wrong_scenario(setup, tmp_path, capsys):
     path, _ = setup
     path.write_text("- {id: s, persona: p, target: {filter: {price: [null, 120]}}}", encoding="utf-8")
     cli.main(["check", "-s", str(path), "--score-of", "p00,p05"])
@@ -590,8 +590,8 @@ def test_compare_pairs_each_assistant_with_its_bare_arm(tmp_path, capsys):
     assert "arms of different models compare the models too" in capsys.readouterr().out
 
 
-def test_a_right_phone_shown_counts_though_a_wrong_one_scores_more(big):
-    # p01 (110 euros, 3100 mAh) is right; p25 (350 euros, 5500 mAh) is not, but battery outweighs being right
+def test_a_right_laptop_shown_counts_though_a_wrong_one_scores_more(big):
+    # p01 (110 euros, 3100 Wh) is right; p25 (350 euros, 5500 Wh) is not, but battery outweighs being right
     target = Target.from_dict({"filter": {"price": [None, 120]}})
     scoring = Scoring.from_list(["accepted", {"kind": "fact", "fact": "battery", "lo": 3000, "hi": 5500, "weight": 3}])
     o = Oracle(target, big, scoring)
@@ -600,7 +600,7 @@ def test_a_right_phone_shown_counts_though_a_wrong_one_scores_more(big):
     assert not cli.verdict(o, "p25", None, ["p25", "p26"])["shown_right"]
 
 
-def test_rematch_places_a_version_name_on_its_phone(big):
+def test_rematch_places_a_version_name_on_its_laptop(big):
     cat = catalogue(big)
     r = {
         "pick": None,

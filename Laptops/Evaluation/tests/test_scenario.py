@@ -59,7 +59,7 @@ def test_choose_takes_the_best_accepted_shown(small):
     assert o.choose(["nope"]) is None and o.choose([]) is None
 
 
-def test_no_phone_is_right(small):
+def test_no_laptop_is_right(small):
     o = oracle(small, filter={"price": [None, 10]})
     assert o.accepted == [] and o.best == [] and o.judge("a").violations == ["price"]
 
@@ -212,6 +212,22 @@ def test_with_a_memory_clause_the_price_is_that_of_a_version_with_that_memory():
     assert plain.facts_of(laptops[0])["price"] == 600.0  # no memory clause: the laptop's own lowest price
 
 
+def test_a_laptop_with_no_product_of_the_memory_asked_is_not_accepted():
+    from .conftest import laptop
+
+    # the datasheet's tested unit has 16 GB and 512 GB, but every product on sale has less (or an HDD)
+    a = laptop("a", price=500.0, ram=16, storage=512)
+    a.rec["skus"] = [{"price": 500.0, "config": {"ram_gb": 8, "storage_gb": 512, "storage_kind": "SSD"}}]
+    b = laptop("b", price=500.0, ram=16, storage=1000)
+    b.rec["skus"] = [{"price": 500.0, "config": {"ram_gb": 16, "storage_gb": 1000, "storage_kind": "HDD"}}]
+    c = laptop("c", price=600.0, ram=16, storage=512)
+    c.rec["skus"] = [{"price": 600.0, "config": {"ram_gb": 16, "storage_gb": 512, "storage_kind": "SSD"}}]
+    ram = oracle([a, b, c], filter={"ram": 16})
+    assert slugs(ram) == ["b", "c"] and ram.fails(a) == ["ram"] and ram.facts_of(a)["price"] is None
+    sto = oracle([a, b, c], filter={"storage": 512})
+    assert slugs(sto) == ["a", "c"] and sto.fails(b) == ["storage"]  # an HDD does not count for storage
+
+
 def test_ranking_and_facts_read_the_most_memory_known():
     from .conftest import laptop
 
@@ -240,7 +256,7 @@ def test_use_os_and_class_filters():
             oracle(items, filter=bad)
 
 
-def test_chance_is_what_a_phone_drawn_at_random_scores(small):
+def test_chance_is_what_a_laptop_drawn_at_random_scores(small):
     assert oracle(small, filter={"features": ["dgpu"], "price": [None, 300]}).chance == pytest.approx(2 / 5)
     # with a finer scoring it is the mean score of every laptop, the wrong ones included
     o = Oracle(

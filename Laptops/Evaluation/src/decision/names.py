@@ -1,28 +1,30 @@
 """Laptop names, as an LLM writes them, to one laptop of the catalogue.
 
-A name is cut into words: lowercase ASCII, "Gen 12" as "g12", "14-inch" as "14", no memory size ("16 GB/512 GB"), no
-filler ("laptop", "notebook"). Notebookcheck's names are long and carry the model code ("ASUS ROG Strix G16 G614JV"),
-and an LLM writes the part it knows: so a name is placed by its words, not by the whole string:
+A name is cut into words, in order: lowercase ASCII, decimals kept whole ("13.8"), "Gen 12" as "g12", "14-inch" as
+"14", no memory size ("16 GB/512 GB"), no filler ("laptop", "notebook"). Notebookcheck's names are long and carry the
+model code ("ASUS ROG Strix G16 G614JV"), and an LLM writes the part it knows, so a name is placed by its words:
 
-  1. the words of the name are the words of a catalogue laptop, in any order: that laptop;
-  2. the words of the name are among those of one or several catalogue laptops ("Dell XPS 13", "MacBook Air M4"): the
-     closest of them (the fewest words more than the name has), and the cheapest of those. A brand written at the start
-     is one of the words, so "Dell XPS 13" is never an "HP XPS 13";
-  3. the words of a catalogue laptop are among those of the name, which only adds what the laptop does not say
-     ("Lenovo Legion Pro 5 RTX 5070"): the one with the most words. A word that looks like a model code ("16ADR10",
-     "G614JV": letters and digits, four or more characters) that the laptop does not have is another laptop, not an
-     addition: no match.
+  1. the same words, in any order, as a catalogue laptop: that laptop (the cheapest, if the catalogue has the page
+     twice);
+  2. its words are a run of the words of a catalogue laptop ("Dell XPS 13" in "Dell XPS 13 (2026) DX13260"): the
+     laptop with the fewest words more. A run, not a scatter of words: "Aspire 5" is not "Aspire 17, Core 5", nor
+     "IdeaPad 3" the "IdeaPad Duet 3". When several laptops tie ("MacBook Air M4": a 13" and a 15"), the name does not
+     say which one: it lands nowhere;
+  3. a run of the words of the name are all the words of a catalogue laptop, which only adds what the laptop does not
+     say ("Lenovo Legion Pro 5 RTX 5070"): the one with the most words. A word that looks like a model code
+     ("16ADR10", "G614JV": letters and digits, four or more characters) that the laptop does not have is another
+     laptop, not an addition: no match.
 
-A name written with more than its model (a processor, a colour: "ASUS Zenbook 14 (Core Ultra 7, 32 GB)") that matches
-nothing as written is tried again without what follows its first comma or parenthesis.
+The same is tried with the years left out of both sides ("MacBook Air 13 (M4, 2025)"), and, for a name written with
+more than its model, with what follows its first comma or parenthesis left out.
 
 Every named laptop lands in one of three places:
 
   catalogue  a laptop of the catalogue (it has an idealo price): it counts as recommended
   dataset    a laptop Notebookcheck's library lists (any year) that the catalogue does not hold: not on idealo.it or
-             not matched to it; the library is read by its exact name only
+             not matched to it; the library is read by its exact words only
   unknown    neither: a misspelling, a laptop that does not exist, one the library does not have, or a name that is
-             too short to say which
+             too short or too general to say which
 """
 
 from __future__ import annotations
@@ -38,14 +40,16 @@ from typing import Iterable
 MEMORY = re.compile(r"\b\d+\s*(?:gb|tb)?\s*/\s*\d+\s*(?:gb|tb)\b|\b\d+\s*(?:gb|tb)\b", re.I)
 INCHES = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-\s*inch(?:es)?|\s+inch(?:es)?|\")", re.I)
 GEN = re.compile(r"\bgen(?:eration)?\s*(\d+)\b")
+YEAR = re.compile(r"^20\d\d$")
 FILLER = frozenset({"laptop", "notebook", "pc"})
 CODE = re.compile(r"(?=.*[a-z])(?=.*\d)[a-z0-9]{4,}")  # "g614jv", "16adr10": a model code
 
 
-def words(name: str) -> list[str]:
+def words(name: str, years: bool = True) -> list[str]:
     text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     text = GEN.sub(r"g\1", INCHES.sub(r"\1 ", MEMORY.sub(" ", text))).replace("+", " plus ")
-    return [w for w in re.sub(r"[^a-z0-9]+", " ", text).split() if w not in FILLER]
+    found = re.findall(r"\d+\.\d+|[a-z0-9]+", text)
+    return [w for w in found if w not in FILLER and (years or not YEAR.match(w))]
 
 
 def forms(name: str) -> list[str]:
@@ -55,6 +59,17 @@ def forms(name: str) -> list[str]:
     if head and head != out[0]:
         out.append(head)
     return out
+
+
+def contains(name: list[str], run: list[str]) -> bool:
+    """`run` is a run of consecutive words of `name`."""
+    n = len(run)
+    return n > 0 and any(name[i : i + n] == run for i in range(len(name) - n + 1))
+
+
+def key(tokens: list[str]) -> tuple[str, ...]:
+    """The words in any order, a repeated word kept ("Pro" twice is not "Pro" once)."""
+    return tuple(sorted(tokens))
 
 
 @dataclass(frozen=True)
@@ -80,16 +95,18 @@ class Matcher:
         laptop Notebookcheck lists (the dataset beyond the catalogue), if known."""
         self.laptops = list(laptops)
         self.prices = prices
-        self.sets = [frozenset(words(k.name)) for k in self.laptops]
-        self.exact = {frozenset(s): i for i, s in enumerate(self.sets)}
-        self.library: dict[frozenset, str] = {}
+        self.names = [words(k.name) for k in self.laptops]
+        self.names_no_year = [words(k.name, years=False) for k in self.laptops]
+        self.exact: dict[tuple[str, ...], list[int]] = {}
+        for i, w in enumerate(self.names):
+            self.exact.setdefault(key(w), []).append(i)
+        self.library: dict[tuple[str, ...], str] = {}
         for maker, name in library:
-            text = name if words(name)[:1] == words(maker)[:1] else f"{maker} {name}"
-            key = frozenset(words(text))
-            self.library.setdefault(key, maker)
-            bare = key - frozenset(words(maker)[:1])  # written without its maker, as people say it
-            if len(bare) >= 2:
-                self.library.setdefault(bare, maker)
+            w, m = words(name), words(maker)[:1]
+            w = w if w[:1] == m else [*m, *w]
+            self.library.setdefault(key(w), maker)
+            if len(w) > 2:  # written without its maker, as people say it
+                self.library.setdefault(key(w[1:]), maker)
         self.spelled = {" ".join(words(k.brand)): k.brand for k in self.laptops}
         self.spelled |= {" ".join(words(m)): m for m in self.library.values()}
         self.brands = sorted(self.spelled, key=lambda b: (-len(b), b))
@@ -97,34 +114,37 @@ class Matcher:
     def _cheapest(self, found: list[int]) -> Known:
         return min((self.laptops[i] for i in found), key=lambda k: (self.prices.get(k.slug) or 0, k.slug))
 
-    def _catalogue(self, query: frozenset) -> Known | None:
+    def _find(self, query: list[str], names: list[list[str]]) -> Known | None:
         if len(query) < 2:
             return None
-        if query in self.exact:
-            return self.laptops[self.exact[query]]
-        within = [i for i, s in enumerate(self.sets) if query <= s]
+        same = [i for i, w in enumerate(names) if key(w) == key(query)]
+        if same:
+            return self._cheapest(same)
+        within = [i for i, w in enumerate(names) if contains(w, query)]
         if within:
-            fewest = min(len(self.sets[i]) for i in within)
-            return self._cheapest([i for i in within if len(self.sets[i]) == fewest])
+            fewest = min(len(names[i]) for i in within)
+            closest = [i for i in within if len(names[i]) == fewest]
+            # laptops that are one page twice (the same words) are one answer; different ones are not
+            return self._cheapest(closest) if len({key(names[i]) for i in closest}) == 1 else None
         extra = [
             i
-            for i, s in enumerate(self.sets)
-            if len(s) >= 3 and s <= query and not any(CODE.fullmatch(w) for w in query - s)
+            for i, w in enumerate(names)
+            if len(w) >= 3 and contains(query, w) and not any(CODE.fullmatch(x) for x in set(query) - set(w))
         ]
         if extra:
-            most = max(len(self.sets[i]) for i in extra)
-            return self._cheapest([i for i in extra if len(self.sets[i]) == most])
+            most = max(len(names[i]) for i in extra)
+            closest = [i for i in extra if len(names[i]) == most]
+            return self._cheapest(closest) if len({key(names[i]) for i in closest}) == 1 else None
         return None
 
     def match(self, name: str) -> Match:
         for form in forms(name):
-            query = frozenset(words(form))
-            if hit := self._catalogue(query):
-                return Match(name, "catalogue", [hit.slug], hit.brand)
+            for years, names in ((True, self.names), (False, self.names_no_year)):
+                if hit := self._find(words(form, years), names):
+                    return Match(name, "catalogue", [hit.slug], hit.brand)
         for form in forms(name):
-            query = frozenset(words(form))
-            if query in self.library:
-                return Match(name, "dataset", brand=self.library[query])
+            if key(words(form)) in self.library:
+                return Match(name, "dataset", brand=self.library[key(words(form))])
         written = words(name)
         brand = next((b for b in self.brands if written[: len(b.split())] == b.split()), None)
         return Match(name, "unknown", brand=self.spelled.get(brand or ""))
