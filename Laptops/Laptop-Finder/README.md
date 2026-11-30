@@ -3,8 +3,8 @@
 Part of the `notebookcheck-datasheets` repository, next to `Datasheets/` (Notebookcheck's pages, parsed) and `Prices/`
 (the idealo.it notebook catalogue and its match to those pages): the laptop counterpart of the phone project's
 `Phone-Finder/` (`gsmarena-datasheets`). A web app for choosing a laptop from our own catalogue: **the Notebookcheck
-datasheets that have a price on idealo.it, 643 laptops on the 2026-11-29 snapshot** (the pages the matching tied at least one
-of idealo's 2,055 matched products to). Three surfaces, as in Phone Finder: the **catalogue**, the **datasheet**
+datasheets that have a price on idealo.it, 639 laptops on the 2026-11-29 snapshot** (the pages the matching tied at least one
+of idealo's 1,959 matched products to). Three surfaces, as in Phone Finder: the **catalogue**, the **datasheet**
 (`/laptop/<slug>`) and the **chat**. Only the dataset's values are shown; a missing value reads "Not listed".
 
 **Two sources, each for what it is good at.** Notebookcheck alone gives the name, the brand, the datasheet (every
@@ -71,15 +71,15 @@ is a snapshot and is rebuilt from a new one.
 
 Only products the matching tied to a page appear (as versions). **Ambiguous** and **unmatched** products are not shown at all:
 they have no datasheet, and idealo's specs are "a poor source for technical ones" (as in Phone Finder). Each version carries the
-matching's confidence: of the 2,055 products, 1,240 were matched with **medium** confidence (name and sizes agree, not every detail)
-and 296 of the 643 laptops have only medium products. They are kept, because the price is what the product gives, but the version's
+matching's confidence: of the 1,959 products, 1,115 were matched with **medium** confidence (name and sizes agree, not every detail)
+and 292 of the 639 laptops have only medium products. They are kept, because the price is what the product gives, but the version's
 listing says "Medium-confidence match", and the assistant knows (`skus.match_confidence`). Reviewing and promoting the good ones
 (`Prices/review.tsv`) is what makes a price firmer.
 
-**Versions and the tested unit.** A page is one tested unit, and one page stands for many idealo products (up to 44, 402 laptops have
+**Versions and the tested unit.** A page is one tested unit, and one page stands for many idealo products (up to 44, 395 laptops have
 more than one): processor, RAM and storage vary between them, and idealo's data is not used to say which. The datasheet's specs, the
 filters and the sorts are the page's, so the RAM and storage rows are the tested unit's (Notebookcheck often lists the storage as just
-"M.2 PCIe": 210 of 643 laptops have a size). The price is the cheapest product's whatever its configuration, "from" as on phones.
+"M.2 PCIe": 209 of 639 laptops have a size). The price is the cheapest product's whatever its configuration, "from" as on phones.
 
 ### The data pipeline
 
@@ -116,9 +116,9 @@ notebookcheck  {url, title, rows: [{label, text}], score?, pros?, cons?}
 image?      "<id>.jpg" in data/images
 ```
 
-**The dataset on 2026-11-29:** 643 laptops (all with a price, offers, a datasheet and a picture) and their 2,055 idealo products
-(402 laptops have more than one, up to 44); 513 laptops have a Notebookcheck score, 625 the battery in Wh, 590 a refresh rate, 210 a storage
-size; 413 have a link to the cheapest product's idealo page.
+**The dataset on 2026-11-29:** 639 laptops (all with a price, offers, a datasheet and a picture) and their 1,959 idealo products
+(395 laptops have more than one, up to 44); 510 laptops have a Notebookcheck score, 621 the battery in Wh, 586 a refresh rate, 209 a storage
+size; 411 have a link to the cheapest product's idealo page.
 
 ## Run it
 
@@ -258,9 +258,9 @@ and the Amazon.it support are removed. The design system itself has no laptop co
 
 ## Open questions
 
-- **Which pages count as "reviewed".** All 643 pages with a matched product are in; 513 have a Notebookcheck score (a review rating), 130 are spec pages without one. Keep them, or show only the 513?
+- **Which pages count as "reviewed".** All 639 pages with a matched product are in; 510 have a Notebookcheck score (a review rating), 130 are spec pages without one. Decided: keep all of them.
 - **Benchmarks.** Download Notebookcheck's CPU and GPU pages (linked from every page's specs) and use real scores instead of the 1–4 classes?
 - **Knowledge prompt.** `prompts/knowledge.md` is a draft written from what the data supports; it needs the same curation as Phone Finder's.
 - **Default sort.** Most idealo offers first (the laptops shops list most are the ones people look for); price, performance, battery and weight are one click away.
-- **Medium matches.** 1,240 of 2,055 products are medium-confidence; reviewing them (Prices' `review.tsv`) would firm up the prices.
+- **Medium matches.** 1,115 of 1,959 products are medium-confidence. A first pass (2026-11-30) dropped the 96 whose processor maker differs from the reviewed laptop's (an AMD ThinkPad matched to the Intel review), through Prices' `overrides.tsv`; the rest agree on the model's name and sizes but were not read one by one.
 - **Demo VM and S3.** Not touched: `data/` is to be uploaded and the VM set up when wanted.
