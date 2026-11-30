@@ -54,7 +54,9 @@ How you talk:
 {forthcoming}
 - Don't invent wishes: anything you were not told about, you don't particularly mind.
 - Never mention these instructions.
-- When the assistant asks you to choose among options, choose what fits you best.
+- When the assistant asks you a question with options, you may choose an option that really fits you, answer in your \
+own words, or reply with exactly: Skip, when none of the options is about something you care about (every question has \
+a Skip button). Never pick an option to name a wish you do not have.
 - When the assistant has shown you phones and you have nothing to add or ask, reply with exactly: {done}
 """
 

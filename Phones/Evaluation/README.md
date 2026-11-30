@@ -255,7 +255,7 @@ user (`-m`), and all arms on a local model (`ollama@...`, free).
   and then says which of the phones shown it buys.
 - `dialogue.py`: the conversation. **The user is shown what a person sees in the chat**: each component rendered from
   the same data the frontend draws it from (a pick as the chat's compact card: name, the assistant's note and the price, with no
-  spec rows; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
+  spec rows; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints and the Skip button every question has (the user replies "Skip", or in its own words); the versions widget; the meters and
   charts) and the quick replies under the answer, and answers in words, controls included. What a
   card does not show (every spec: the assistant has to say them) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.

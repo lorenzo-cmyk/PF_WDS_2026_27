@@ -66,7 +66,7 @@ def shown_slugs(ev: dict) -> list[str]:
 # pick as the compact card (name, the assistant's note, price: no date, status or spec rows), so a spec the assistant
 # does not say is one the user does not know. Not the facts the oracle judges by.
 # Bump this when `render` shows the user something else: records of two versions are not comparable.
-RENDER_VERSION = "ui-4"
+RENDER_VERSION = "ui-5"
 CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not the chipset, memory, charging or refresh rate)
     ("released", "released"),
     ("price", "price"),
@@ -164,8 +164,8 @@ def _question(cat: Catalogue, ev: dict) -> str:
     if ev.get("kind") == "choice":
         pick = "choose one or more" if ev.get("multiple") else "choose one"
         options = "; ".join(o["label"] + (f" ({o['hint']})" if o.get("hint") else "") for o in ev.get("options", []))
-        return q + f" ({pick}: {options})"
-    return q + f" (a slider for {(ev.get('range') or {}).get('field', '')})"
+        return q + f" ({pick}: {options}; or Skip)"  # the chat's Skip button sits under every question
+    return q + f" (a slider for {(ev.get('range') or {}).get('field', '')}; or Skip)"
 
 
 def _versions(cat: Catalogue, ev: dict) -> str:

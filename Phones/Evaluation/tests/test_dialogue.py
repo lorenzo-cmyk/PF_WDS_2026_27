@@ -86,7 +86,11 @@ def test_render(cat):
     assert text.startswith("Two ideas.") and "- Acme a\n    big battery" in text
     assert "(a link shows all 40 matching phones)" in text
     assert "[Meter: where it sits on battery] Acme a: 5,000 mAh. Mid." in text
-    assert "[Chart: T] a 1 W" in text and "(choose one: x; y (cheaper))" in text and "(a slider for price)" in text
+    assert (
+        "[Chart: T] a 1 W" in text
+        and "(choose one: x; y (cheaper); or Skip)" in text
+        and "(a slider for price; or Skip)" in text
+    )
     assert "[Comparison table: Acme c]" in text and "[Error] boom" in text
     assert "[Quick replies] Show cheaper | Compare them" in text
     assert render(cat, Step("", [])) == "(no answer)"
@@ -415,3 +419,10 @@ def test_the_choice_list_is_shuffled_the_same_way_for_the_same_set():
     other = dialogue.Dialogue("t", "i")
     other.recommended = d.recommended
     assert [c["slug"] for c in dialogue.final_set(other)[0]] != [c["slug"] for c in first]  # per scenario
+
+
+def test_the_user_is_told_a_question_can_be_skipped():
+    from src.decision import simuser
+
+    text = simuser.instructions(scenario())
+    assert "reply with exactly: Skip" in text and "Never pick an option to name a wish you do not have" in text
