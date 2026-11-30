@@ -212,7 +212,9 @@ class Script:
                 elif c == "oled":
                     q.features.append("oled")
                     said.append("OLED")
-            async for e in self.suggest(q, "all are " + ", ".join(said) + ". These are the newest."):
+            async for e in self.suggest(
+                q, "all are " + ", ".join(said) + ". These are the ones with most offers on idealo."
+            ):
                 yield e
             return
         async for e in self.say("Thanks. I'm a scripted demo for now, so I can't use that answer yet."):
