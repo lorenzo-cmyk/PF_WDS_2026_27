@@ -81,7 +81,9 @@ class Facets(BaseModel):
     cpu: dict[str, int] = Field(description='Laptops with a processor of at least this class, by class ("3": 900)')
     gpu: dict[str, int] = Field(description="The same for the graphics class")
     features: dict[str, int] = Field(description="Laptops with the feature, by switch key")
-    missing: dict[str, int] = Field(description="Laptops matching every other filter but lacking this spec's value")
+    missing: dict[str, int] = Field(
+        description="Laptops matching every other filter but lacking this spec's value (for cpu and gpu: kept anyway)"
+    )
 
 
 class DidYouMean(BaseModel):

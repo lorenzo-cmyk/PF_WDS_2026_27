@@ -154,7 +154,7 @@ describe("FilterBody notes", () => {
     expect(text).toContain("2 laptops without a listed weight are hidden while a weight limit is set.");
     expect(text).toContain("1 laptop without listed RAM is hidden");
     expect(text).toContain("1 laptop without a listed capacity is hidden while a battery range is set.");
-    expect(text).toContain("1 laptop without a known processor class is hidden");
+    expect(text).toContain("1 laptop without a known processor class is shown anyway");
   });
 
   it("is silent while the filters are untouched or the facets absent", () => {

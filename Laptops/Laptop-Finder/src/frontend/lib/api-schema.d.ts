@@ -360,7 +360,7 @@ export interface components {
             };
             /**
              * Missing
-             * @description Laptops matching every other filter but lacking this spec's value
+             * @description Laptops matching every other filter but lacking this spec's value (for cpu and gpu: kept anyway)
              */
             missing: {
                 [key: string]: number;

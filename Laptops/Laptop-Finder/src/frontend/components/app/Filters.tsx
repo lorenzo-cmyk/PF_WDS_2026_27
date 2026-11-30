@@ -38,6 +38,12 @@ const seg = (counts: Record<string, number> | undefined, label: (t: string) => s
   ...Object.keys(counts || {}).map((t) => ({ value: t, label: label(t), count: counts?.[t] })),
 ];
 
+/** "4 laptops without a known processor class are shown anyway." (the class filters keep what they cannot tell) */
+function shown(n: number | undefined, what: string): string | null {
+  if (!n) return null;
+  return `${n.toLocaleString("en")} ${n === 1 ? "laptop" : "laptops"} without ${what} ${n === 1 ? "is" : "are"} shown anyway.`;
+}
+
 /** "149 laptops without a listed weight are hidden while a weight limit is set." */
 function hidden(n: number | undefined, what: string, during: string): string | null {
   if (!n) return null;
@@ -97,7 +103,7 @@ export function FilterBody({ value: f, facets, onChange, compact, title }: Props
           label="Processor class, at least"
           note={[
             "A coarse class read off the model name (there are no benchmark scores in our data).",
-            f.cpu !== "any" ? hidden(miss?.cpu, "a known processor class", "a minimum is set") : null,
+            f.cpu !== "any" ? shown(miss?.cpu, "a known processor class") : null,
           ]
             .filter(Boolean)
             .join(" ")}
@@ -113,7 +119,7 @@ export function FilterBody({ value: f, facets, onChange, compact, title }: Props
           label="Graphics class, at least"
           note={[
             "Entry, Mid and High are dedicated graphics cards, by the model name.",
-            f.gpu !== "any" ? hidden(miss?.gpu, "a known graphics class", "a minimum is set") : null,
+            f.gpu !== "any" ? shown(miss?.gpu, "a known graphics class") : null,
           ]
             .filter(Boolean)
             .join(" ")}

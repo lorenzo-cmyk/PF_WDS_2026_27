@@ -33,6 +33,7 @@ _S = json.loads(SCALES_FILE.read_text(encoding="utf-8"))
 SCALES: dict[str, list[float]] = {k: _S[k]["stops"] for k in ("price", "battery", "screen", "weight")}
 BINS_PER_SEGMENT = _S["binsPerSegment"]
 THRESHOLDS: dict[str, list[int]] = _S["thresholds"]
+UNKNOWN_PASSES = ("cpu", "gpu")  # the thresholds a laptop with no value still passes
 # Switches, by key: a laptop has it when its datasheet says so (a datasheet that does not list the ports has none).
 SWITCHES = ["dgpu", "oled", "usb4", "hdmi", "card", "wifi7"]
 SORTS = {  # key -> fact; every sort puts laptops without the value last
@@ -228,7 +229,10 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
         p["battery"] = lambda f, r=q.battery: _in(f["battery"], r)
     for key in ("refresh", "ram", "storage", "cpu", "gpu"):
         if threshold := getattr(q, key):
-            p[key] = lambda f, k=key, t=threshold: (f[k] or 0) >= t
+            # A laptop whose processor or graphics class is unknown stays: the class is read off a name, and a page
+            # with no name must not drop out of "at least Performance".
+            keep = key in UNKNOWN_PASSES
+            p[key] = lambda f, k=key, t=threshold, keep=keep: (f[k] is None and keep) or (f[k] or 0) >= t
     for k in q.features:
         if k in SWITCHES:
             p[k] = lambda f, k=k: bool(f[k])
@@ -313,7 +317,8 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
         vals = [p.facts[key] for p in base(key) if p.facts[key] is not None]
         facets[key] = {"stops": SCALES[key], "bins": histogram(vals, SCALES[key])}
     # Laptops that match every other filter but have no value for a control's spec: a filter set on
-    # that spec leaves them out, and the panel says how many.
+    # that spec leaves them out (except the processor and graphics classes, which keep them), and the panel says
+    # how many.
     facets["missing"] = {
         key: sum(1 for p in base(key) if p.facts[key] is None)
         for key in ("price", "battery", "screen", "weight", *THRESHOLDS)
@@ -333,7 +338,10 @@ def search(cat: Catalogue, q: Query, with_items: bool = True, suggest: bool = Tr
     facets["use"] = _options(counts("use", "use", list(classes.USE_CASES), many=True), classes.USE_CASES)
     for key, steps in THRESHOLDS.items():
         b = base(key)
-        facets[key] = {str(t): sum(1 for p in b if (p.facts[key] or 0) >= t) for t in steps}
+        keep = key in UNKNOWN_PASSES
+        facets[key] = {
+            str(t): sum(1 for p in b if (p.facts[key] is None and keep) or (p.facts[key] or 0) >= t) for t in steps
+        }
     facets["features"] = {k: sum(1 for p in base(k) if p.facts[k]) for k in SWITCHES}
 
     # For the empty state: how many laptops each filter would bring back if removed alone.

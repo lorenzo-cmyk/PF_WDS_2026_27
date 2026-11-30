@@ -126,6 +126,14 @@ def test_histograms_cover_the_laptops_with_the_value(catalogue):
     assert sum(r["battery"]["bins"]) == N - 1 and r["missing"]["battery"] == 1 and r["missing"]["cpu"] == 1
 
 
+def test_an_unknown_processor_or_graphics_class_is_kept_by_the_class_filters(catalogue):
+    cat = without(catalogue, BLAZE, cpu=None, gpu=None)
+    top = C.search(cat, C.Query(cpu=4, gpu=4), with_items=False)
+    assert BLAZE in slugs(C.search(cat, C.Query(cpu=4, gpu=4)))  # no class is not a class below the minimum
+    assert top["facets"]["missing"]["cpu"] == 1 and top["facets"]["cpu"]["4"] >= 1
+    assert BLAZE not in slugs(C.search(cat, C.Query(ram=64)))  # the other thresholds still leave it out when unknown
+
+
 def test_relax_says_what_removing_a_filter_brings_back(catalogue):
     r = C.search(catalogue, C.Query(brand=["Acme"], ram=64))
     assert r["total"] == 0 and r["items"] == []
