@@ -77,7 +77,7 @@ def test_render(cat):
         ],
     )
     text = render(cat, step)
-    assert text.startswith("Two ideas.") and "- Acme a (Date not listed)\n    big battery" in text
+    assert text.startswith("Two ideas.") and "- Acme a\n    big battery" in text
     assert "(a link shows all 40 matching phones)" in text
     assert "[Meter: where it sits on battery] Acme a: 5,000 mAh. Mid." in text
     assert "[Chart: T] a 1 W" in text and "(choose one: x; y (cheaper))" in text and "(a slider for price)" in text
@@ -114,12 +114,8 @@ def shown_phone():
 def test_render_shows_what_the_frontend_shows_and_not_what_the_oracle_judges_by():
     cat = catalogue([shown_phone()])
     picks = render(cat, Step("", [{"type": "picks", "items": [{"slug": "x", "note": "good value"}]}]))
-    assert picks == (
-        "[Phone cards]\n- Acme x, €325 (Released March 2026) [Coming soon]\n"
-        "    Chipset: Exynos 1680; Memory: 8 GB RAM (128 GB storage); Rear camera: 50 MP + 12 MP; "
-        'Battery: 5,000 mAh (45 W wired); Screen: 6.7" AMOLED (120 Hz)\n    good value'
-    )
-    assert "179" not in picks and "5G" not in picks and "NFC" not in picks  # a card does not show them
+    assert picks == "[Phone cards]\n- Acme x, €325\n    good value"  # the chat's compact card: no date, status or rows
+    assert "Exynos" not in picks and "5,000" not in picks and "Released" not in picks and "179" not in picks
     table = render(cat, Step("", [{"type": "table", "items": [{"slug": "x"}]}]))
     assert table == "[Table of phones]\n- Acme x: released Mar 2026, price €325, battery 5,000 mAh, weight 179 g"
     rows = [

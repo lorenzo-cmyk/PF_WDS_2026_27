@@ -60,18 +60,11 @@ def shown_slugs(ev: dict) -> list[str]:
 
 
 # What the simulated user is shown must be what a person sees in the chat: the cards, tables and comparisons the
-# frontend draws from the same catalogue, with the same rows, and the quick replies under the answer. Not the facts the
-# oracle judges by (a card shows no weight, no 5G, no NFC: a user who does not read them there cannot object to them).
+# frontend draws from the same catalogue, with the same rows, and the quick replies under the answer. The chat draws a
+# pick as the compact card (name, the assistant's note, price: no date, status or spec rows), so a spec the assistant
+# does not say is one the user does not know. Not the facts the oracle judges by.
 # Bump this when `render` shows the user something else: records of two versions are not comparable.
-RENDER_VERSION = "ui-2"
-SPEC_ROWS = (  # a phone card's rows, as the frontend lists them
-    ("soc", "Chipset"),
-    ("memory", "Memory"),
-    ("rearCamera", "Rear camera"),
-    ("frontCamera", "Front camera"),
-    ("battery", "Battery"),
-    ("screen", "Screen"),
-)
+RENDER_VERSION = "ui-3"
 CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not the chipset, memory, charging or refresh rate)
     ("released", "released"),
     ("price", "price"),
@@ -87,32 +80,16 @@ def busy(error: str | None) -> bool:
     return bool(error) and any(b in error for b in BUSY)
 
 
-def _spec(v: Any) -> str:
-    return (
-        f"{v['value']} ({v['detail']})"
-        if isinstance(v, dict) and v.get("detail")
-        else str(v.get("value") if isinstance(v, dict) else v)
-    )
-
-
 def _card(cat: Catalogue, slug: str, note: str | None = None) -> str:
-    """A phone card as the frontend draws it: its date, name, price and status, the note the assistant wrote and the
-    rows the card has."""
+    """A phone card as the chat draws it (the compact one): its name and price and the note the assistant wrote. The
+    date, status and spec rows belong to the catalogue's full card, not to the chat's."""
     ph = cat.by_slug.get(slug)
     if ph is None:
         return f"- {slug}"
-    c = ph.card
-    when = (
-        f"Released {c['released']}"
-        if c.get("released")
-        else f"Announced {c['announced']}" if c.get("announced") else "Date not listed"
+    price = ph.card.get("price")
+    return "\n".join(
+        [f"- {ph.rec['name']}, {price}" if price else f"- {ph.rec['name']}", *([f"    {note}"] if note else [])]
     )
-    head = f"- {ph.rec['name']}, {c['price']}" if c.get("price") else f"- {ph.rec['name']}"
-    head += f" ({when})" + (f" [{c['status']}]" if c.get("status") else "")
-    rows = "; ".join(
-        f"{label}: {_spec(c['specs'][key])}" for key, label in SPEC_ROWS if (c.get("specs") or {}).get(key)
-    )
-    return "\n".join([head, *([f"    {rows}"] if rows else []), *([f"    {note}"] if note else [])])
 
 
 def _table_row(cat: Catalogue, item: dict) -> str:

@@ -238,10 +238,10 @@ user (`-m`), and all arms on a local model (`ollama@...`, free).
 - `simuser.py`: the simulated user, an LLM playing the persona in the scenario's style; it talks, ends with `DONE`,
   and then says which of the phones shown it buys.
 - `dialogue.py`: the conversation. **The user is shown what a person sees in the chat**: each component rendered from
-  the same data the frontend draws it from (a phone card's date, price, status and rows: chipset, memory, cameras,
-  battery, screen, plus the assistant's note; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
+  the same data the frontend draws it from (a pick as the chat's compact card: name, the assistant's note and the price, with no
+  spec rows; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
   charts) and the quick replies under the answer, and answers in words, controls included. What a
-  card does not show (weight, 5G, NFC) the user does not see, so it cannot object to it unless the assistant says it.
+  card does not show (every spec: the assistant has to say them) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.
 - `assistant_arm.py`, `llm_arms.py`: the arms (`prompts/bare.md` and `prompts/curated_intro.md`: the bare arms' instructions); `names.py` places the phone names an LLM writes on the catalogue
   (the brand is kept: "Xiaomi 15" is never the OnePlus 15).
