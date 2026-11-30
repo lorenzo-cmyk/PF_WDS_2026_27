@@ -73,8 +73,7 @@ recommend it by.
 
 - **Persona and target are written together**; nothing is derived from the target, and nothing checks that they
   agree. `check` shows what each target accepts, so look at it before running anything (`run` refuses a target that
-  accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton, `scenarios/README.md` a planning sheet (what to
-  cover, hypotheses to write down before the first run).
+  accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton to copy scenarios from.
 - **Graded models** (what `scenarios.yaml` uses): `models` as a mapping of slug to a weight, 0 to 100. The phones at the
   top weight are the right ones (`correct`); any other listed phone scores its weight / 100 (the `graded` term, the
   default score for such a target) and a phone not listed scores 0. With a `filter` too, a phone that passes it without

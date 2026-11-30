@@ -2,8 +2,9 @@
 # See src/decision/scenario.py for the format; `uv run python -m src.decision check` shows what each target accepts.
 #
 # 32 people shopping in Italy for a phone announced 2023 to 2026 (Phone Finder's catalogue). Each persona is written
-# with its target. Labels (`tests:`), as in scenarios/README.md: constraints 8, recent 6, named 4, control 3,
-# unstated 5, brand 6.
+# with its target. Labels (`tests:`; `compare --by-tests` cuts the results by them): constraints 8 (several hard needs
+# at once), recent 6 (2026 phones, fine facts), named 4 (the user names a model), control 3 (easy, a bare LLM should do
+# fine), unstated 5 (the user says little: `style: reticent`), brand 6 (matched pairs that differ in the brand).
 #
 # Every target is a hand-graded list of phones: slug -> 0 to 100, how good that phone is for this person (a `#` after
 # each slug names the phone; a `#` above the target says why the weights differ), and a `filter` with what the persona
