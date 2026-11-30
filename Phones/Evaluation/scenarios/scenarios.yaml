@@ -171,6 +171,8 @@
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       xiaomi_poco_f8_pro_5g-14303: 100   # Poco F8 Pro
+      realme_gt_7_5g-13863: 100   # Realme GT 7
+      realme_gt_7t_5g-13869: 100   # Realme GT 7T
       vivo_v70_5g-14505: 95   # Vivo V70
       honor_600_pro_5g-14604: 90   # Honor 600 Pro
       oppo_reno15_5g_(global)-14395: 90   # Oppo Reno15
@@ -184,11 +186,12 @@
     at least 5500 mAh. You want wireless charging for the car mount, IP68, and 5G. You want a recent phone, from 2025
     or 2026. Your budget is 1,100 euros, and you could go about 50 euros over for the right phone.
   opening: Hi! I need a phone for video, 1 TB of storage, up to 1,100 euros.
-  # Xiaomi 17 Ultra gets higher score because of better cameras, Xiaomi 15T Pro gets lower score because it doesn't make good use of the budget
+  # Xiaomi 17 Ultra gets higher score because of better cameras, Xiaomi 17T Pro and 15T Pro get lower scores because they don't make good use of the budget
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       xiaomi_17_ultra_5g-14380: 100   # Xiaomi 17 Ultra
       xiaomi_poco_f9_ultra_5g-14876: 90   # Poco F9 Ultra
+      xiaomi_17t_pro_5g-14651: 80   # Xiaomi 17T Pro
       xiaomi_15t_pro_5g-14178: 75   # Xiaomi 15T Pro
     filter: {price: [null, 1100], storage: 1024, battery: [5500, null], features: [wireless, ip68, 5g], year: [2025, null]}
 
@@ -251,6 +254,8 @@
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       samsung_galaxy_z_flip7_fe_5g-13844: 100   # Samsung Galaxy Z Flip 7 FE
       motorola_razr_70-14643: 50   # Motorola Razr 70
+      motorola_razr_60-13749: 50   # Motorola Razr 60
+      zte_nubia_flip2-13625: 35   # ZTE nubia Flip2
 
 - id: see-through-london
   tests: named
@@ -324,15 +329,15 @@
   tests: control
   persona: >
     Your daughter is 11 and needs her first phone, for WhatsApp with the family and sharing her location when she
-    takes the bus. You don't want to spend more than 160 euros. It should last a full day easily (at least 5000 mAh), have at
+    takes the bus. You don't want to spend more than 180 euros. It should last a full day easily (at least 5000 mAh), have at
     least 128 GB because she takes a lot of photos, and not be too big for her small hands: 200 grams at most. 5G is
     not needed.
-  opening: Hi, I'm looking for her first phone for my 11-year-old daughter, up to 160 euros.
+  opening: Hi, I'm looking for her first phone for my 11-year-old daughter, up to 180 euros.
   target:
     models:   # slug: how good the phone is for this person, 0 to 100 (the 100s are the right ones)
       samsung_galaxy_a16_5g-13346: 100   # Samsung Galaxy A16 5G
       samsung_galaxy_a07-14066: 85   # Samsung Galaxy A07 4G
-    filter: {price: [null, 160], battery: [5000, null], storage: 128, weight: 200}
+    filter: {price: [null, 180], battery: [5000, null], storage: 128, weight: 200}
 
 # --------------------------------------------------------------------------------------------------- unstated
 # The user says little and only answers what it is asked (`style: reticent`): does the interface find the needs?
