@@ -1,7 +1,7 @@
 """Models for the evaluation, named `provider@model` (OpenRouter's ids when there is no `provider@`: `deepseek/x`,
-`ollama@qwen3:8b`, `alibaba@qwen-plus`, `opencode@deepseek-v4.1-flash`), so that each arm, the simulated user and the readers of replies can be served
-by a different provider. A model on OpenRouter has Phone Finder's settings (its key, provider policy, usage
-accounting and prompt caching) plus what long runs need:
+`ollama@qwen3:8b`, `alibaba@qwen-plus`, `opencode@deepseek-v4.1-flash`), so that each arm, the simulated user and the
+readers of replies can be served by a different provider. A model on OpenRouter has Phone Finder's settings (its key,
+provider policy, usage accounting and prompt caching) plus what long runs need:
 
 - an HTTP client that waits and tries again on 429, 502 and 503 (honouring Retry-After), so a rate limit slows a
   run down instead of ending a dialogue. Free models allow about 20 requests a minute.
@@ -11,9 +11,10 @@ accounting and prompt caching) plus what long runs need:
 - OpenCode Go (`opencode@<id>`, the ids of its public list `https://opencode.ai/inference/go/v1/models`): a
   subscription with an allowance, not a bill, so no cost is reported and `--cost-from` counts it as free. Its key is
   OPENCODE_API_KEY. It asks every client for its own User-Agent and a stable `x-opencode-session` per conversation
-  (a model is built per dialogue here, so each has its own); every text model is reached through its OpenAI Chat
-  Completions API, which the Console translates for the others. What a model takes (no temperature, the field its
-  reasoning comes in) is read from that list.
+  (a model is built per dialogue here, so each has its own); a text model is reached through the API that list
+  recommends: Chat Completions, or Responses for OpenAI's (GPT-6 Luna ends its turn with an empty message after
+  showing its answer with tools, which `EndsTurnOnEmpty` takes for the end of the turn). What a model takes (no
+  temperature, the field its reasoning comes in) is read from that list.
 - for free models (ids ending in ':free'), prompts may be used by the provider: OpenRouter routes free models only
   to such providers. The evaluation's prompts are synthetic personas and the catalogue, nothing personal.
 """
@@ -22,8 +23,12 @@ from __future__ import annotations
 
 import functools
 import uuid
+from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import httpx2 as httpx  # what pydantic-ai 2.x wants for OpenAI-compatible providers (httpx is deprecated)
+from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.retries import AsyncHTTPX2TenacityTransport, RetryConfig, wait_retry_after
 from tenacity import retry_if_exception_type, stop_after_attempt, wait_exponential
 
@@ -124,9 +129,47 @@ def opencode_profile(entry: dict) -> dict:
     return profile
 
 
+END_OF_TURN = " "  # the text that stands for a final message a model left empty
+
+
+def end_turn_if_empty(response: ModelResponse, messages: list) -> ModelResponse:
+    """GPT-6 Luna writes its answer, calls the tools that show it, and then ends with a message whose text is empty:
+    it has nothing left to say. Pydantic AI takes an empty reply for no output, asks again and gets the same, until the
+    turn fails. A reply with no text and no tool call, to a request that carried tool results, ends the turn: the user
+    has seen the answer already. A first reply that is empty stays empty (a real failure)."""
+    last = messages[-1] if messages else None
+    after_tools = isinstance(last, ModelRequest) and any(isinstance(p, ToolReturnPart) for p in last.parts)
+    said = any(isinstance(p, ToolCallPart) or (isinstance(p, TextPart) and p.content.strip()) for p in response.parts)
+    if said or not after_tools:
+        return response
+    return replace(response, parts=[*response.parts, TextPart(END_OF_TURN)])
+
+
+class EndsTurnOnEmpty(OpenAIResponsesModel):
+    """A Responses model whose empty final message, after tool calls, ends the turn (`end_turn_if_empty`)."""
+
+    async def request(self, messages, *args, **kwargs):
+        return end_turn_if_empty(await super().request(messages, *args, **kwargs), messages)
+
+    @asynccontextmanager
+    async def request_stream(self, messages, *args, **kwargs):
+        async with super().request_stream(
+            messages, *args, **kwargs
+        ) as streamed:  # pylint: disable=contextmanager-generator-missing-cleanup
+            get = streamed.get
+            streamed.get = lambda: end_turn_if_empty(get(), messages)
+            yield streamed
+
+
+def opencode_uses_responses(entry: dict) -> bool:
+    """Whether the list recommends the Responses API for a model: OpenAI's refuse tools together with reasoning over
+    Chat Completions."""
+    return entry.get("recommended_api") == "responses"
+
+
 def opencode_model(name: str):
-    """A model of OpenCode Go through its Chat Completions API. The session header is stable for this model, which is
-    built for one dialogue; the client has its own User-Agent."""
+    """A model of OpenCode Go, through the API its list recommends (Chat Completions, or Responses for OpenAI's). The
+    session header is stable for this model, which is built for one dialogue; the client has its own User-Agent."""
     from phonefinder import agent, config
     from pydantic_ai.models.openai import OpenAIChatModel
     from pydantic_ai.providers.openai import OpenAIProvider
@@ -135,14 +178,21 @@ def opencode_model(name: str):
     if not key:
         raise RuntimeError("OPENCODE_API_KEY is not set")
     headers = {"User-Agent": USER_AGENT, "x-opencode-session": f"ses_{uuid.uuid4().hex}"}
-    return OpenAIChatModel(
-        name,
-        provider=OpenAIProvider(
-            base_url=f"{opencode_base()}/openai/v1", api_key=key, http_client=retrying_client(headers)
-        ),
-        profile=opencode_profile(opencode_models().get(name, {})),
-        settings={"max_tokens": agent.MAX_OUTPUT_TOKENS},
+    provider = OpenAIProvider(
+        base_url=f"{opencode_base()}/openai/v1", api_key=key, http_client=retrying_client(headers)
     )
+    entry = opencode_models().get(name, {})
+    settings = {"max_tokens": agent.MAX_OUTPUT_TOKENS}
+    if opencode_uses_responses(entry):
+        return EndsTurnOnEmpty(name, provider=provider, settings=settings)
+    return OpenAIChatModel(name, provider=provider, profile=opencode_profile(entry), settings=settings)
+
+
+def tool_choice_forced(model) -> bool:
+    """Whether a structured output may be asked for by forcing a tool call. OpenCode Go's models take only
+    `tool_choice: auto` (some of them reject anything else with a 400), so they return it as a JSON schema instead."""
+    client = getattr(model, "client", None)
+    return not (client is not None and "opencode.ai" in str(client.base_url))
 
 
 def make_model(spec: str):

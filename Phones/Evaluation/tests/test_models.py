@@ -122,3 +122,41 @@ def test_an_opencode_model_has_its_own_user_agent_and_a_session_of_its_own(monke
     monkeypatch.delenv("OPENCODE_API_KEY")
     with pytest.raises(RuntimeError, match="OPENCODE_API_KEY"):
         models.make_model("opencode@ds")
+
+
+def _turn(*, tool_return: bool) -> list:
+    from pydantic_ai.messages import ModelRequest, ToolReturnPart, UserPromptPart
+
+    part = ToolReturnPart("show_picks", "Shown to the user.") if tool_return else UserPromptPart("hi")
+    return [ModelRequest(parts=[part])]
+
+
+def test_an_empty_final_message_after_tool_calls_ends_the_turn():
+    from pydantic_ai.messages import ModelResponse, TextPart, ThinkingPart, ToolCallPart
+
+    empty = ModelResponse(parts=[TextPart("")])
+    ended = models.end_turn_if_empty(empty, _turn(tool_return=True))
+    assert [p.content for p in ended.parts] == ["", models.END_OF_TURN]  # something to take as the final text
+    thinking = ModelResponse(parts=[ThinkingPart("")])  # a reply of thinking only is the same
+    assert models.end_turn_if_empty(thinking, _turn(tool_return=True)).parts[-1].content == models.END_OF_TURN
+    # not when the model did answer or call a tool, nor when it is the first reply to the user
+    said = ModelResponse(parts=[TextPart("Here you go")])
+    call = ModelResponse(parts=[ToolCallPart("run_sql", "{}")])
+    assert models.end_turn_if_empty(said, _turn(tool_return=True)) is said
+    assert models.end_turn_if_empty(call, _turn(tool_return=True)) is call
+    assert models.end_turn_if_empty(empty, _turn(tool_return=False)) is empty
+    assert models.end_turn_if_empty(empty, []) is empty
+
+
+def test_an_opencode_model_the_list_recommends_responses_for_is_served_through_it(monkeypatch):
+    from pydantic_ai.models.openai import OpenAIChatModel, OpenAIResponsesModel
+
+    monkeypatch.setattr(models, "opencode_models", lambda: {**LIST, "luna": {"recommended_api": "responses"}})
+    monkeypatch.setenv("OPENCODE_API_KEY", "k-test")
+    luna = models.make_model("opencode@luna")
+    assert isinstance(luna, models.EndsTurnOnEmpty) and isinstance(luna, OpenAIResponsesModel)
+    assert luna.model_name == "luna"
+    assert str(luna.client.base_url) == "https://opencode.ai/inference/go/openai/v1/"
+    assert luna.client._client.headers["user-agent"] == models.USER_AGENT  # pylint: disable=protected-access
+    assert isinstance(models.make_model("opencode@ds"), OpenAIChatModel)  # the others stay on Chat Completions
+    assert not models.tool_choice_forced(luna)  # as every OpenCode model: structured output as a JSON schema

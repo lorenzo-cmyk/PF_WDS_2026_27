@@ -212,3 +212,13 @@ def test_the_reader_drops_what_is_no_phone(matcher):
     }
     ev = asyncio.run(reader(matcher, out).read("Here is the phone and its versions."))
     assert [n["name"] for n in ev["named"]] == ["iPhone 16"]
+
+
+def test_reader_asks_opencode_models_for_a_json_schema_not_a_forced_tool():
+    from types import SimpleNamespace
+
+    from pydantic_ai import NativeOutput
+
+    opencode = SimpleNamespace(client=SimpleNamespace(base_url="https://opencode.ai/inference/go/openai/v1/"))
+    assert llm_arms.mentions_output(TestModel()) is llm_arms.Mentions
+    assert isinstance(llm_arms.mentions_output(opencode), NativeOutput)

@@ -24,11 +24,12 @@ from pathlib import Path
 from phonefinder import agent as phone_finder
 from phonefinder.agent import sampling_settings
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent
+from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 
 from .dialogue import Step
+from .models import tool_choice_forced
 from .names import Matcher
 from .simuser import Usage, dump_messages, new_messages, run_with_retry, usage_of
 
@@ -124,6 +125,12 @@ class Mentions(BaseModel):
     )
 
 
+def mentions_output(model: Model | str):
+    """The reader's output type: a forced tool call, or a JSON schema for models that do not take `tool_choice` other
+    than auto (see `tool_choice_forced`)."""
+    return Mentions if tool_choice_forced(model) else NativeOutput(Mentions)
+
+
 EXTRACT = "List the phones this shopping assistant's message recommends or offers as options to the buyer."
 
 
@@ -136,7 +143,8 @@ class MentionReader:
     def __init__(self, matcher: Matcher, extractor: Model | str, *checkers: Model | str):
         self.matcher = matcher
         self.agents = [
-            Agent(m, output_type=Mentions, instructions=EXTRACT, retries=OUTPUT_RETRIES) for m in (extractor, *checkers)
+            Agent(m, output_type=mentions_output(m), instructions=EXTRACT, retries=OUTPUT_RETRIES)
+            for m in (extractor, *checkers)
         ]
         self.usage = Usage()
         self.log: list[ModelMessage] = []  # one extraction per reply and model, each its own exchange
