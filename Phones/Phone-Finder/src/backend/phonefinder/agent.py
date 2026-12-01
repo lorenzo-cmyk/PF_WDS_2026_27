@@ -166,7 +166,8 @@ class Voice:
         words = "".join(self.words).strip()
         tools = self.tools - {CHROME}
         shows = bool(tools & SHOWS)
-        if not words or words in self.said or (tools and not shows) or (not tools and self.carded):
+        silent = (tools and not shows) or (not tools and self.carded)  # tools that show nothing, or a card already out
+        if not words or words in self.said or silent:
             return ""
         self.said.add(words)
         self.carded = self.carded or shows
