@@ -37,7 +37,10 @@ error, not a prompt that quietly names a tool.
 it is started. The record keeps it (`today`), and `--resume` refuses a file started with another date.
 
 **Models and providers.** A model is an OpenRouter id (`deepseek/deepseek-v4.1-flash`) or `provider@model`, with the
-providers Phone Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`. Each arm, the simulated user
+providers Phone Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`, and the evaluation's own,
+`opencode@deepseek-v4.1-flash` (OpenCode Go: a subscription with an allowance, key `OPENCODE_API_KEY` in
+`Phone-Finder/.env`, the ids of `https://opencode.ai/inference/go/v1/models`; it reports no cost, so `--dry-run
+--cost-from` counts it as free; see `models.py` for the headers it needs). Each arm, the simulated user
 (`-m`) and the readers of replies (`--extractor`) take their own, so the harness can run on a local model while the
 bare arm runs on another provider's, and a SoTA model plays the user: `-a assistant:ollama@qwen3:8b -a
 bare:deepseek/deepseek-v4.1-flash`. A name without `provider@` is always OpenRouter, whatever the app's environment
@@ -51,6 +54,12 @@ older phone, one idealo does not sell, a misnamed one) is a phone the user could
 bare LLM does not know or makes up. The catalogue is the phones that have a GSMArena datasheet and a price on idealo.it,
 so `unavailable` covers both wrong answers: a phone nobody sells here, and one sold here that has no datasheet to
 recommend it by.
+
+> **Open:** the `opencode@` provider and the patch for OpenAI models that end a turn with an empty message are ported
+> to Phone Finder (`Phone-Finder/src/backend/phonefinder/opencode.py`, branch `phone-finder-opencode-provider`, not
+> merged yet). This package still has its own copy (`src/decision/models.py`: `EXTRA_PROVIDERS`, `opencode_model`,
+> `EndsTurnOnEmpty`), because the evaluation must not change the harness it measures; once that branch is merged it
+> should import `phonefinder.opencode` instead.
 
 ## Scenarios
 
@@ -121,10 +130,17 @@ recommend it by.
   Samsung" is `[accepted, {kind: brand, in: [Samsung], weight: 0.5}]`. `check --score-of slug,slug` shows what
   each scenario's scoring gives to named phones, the right-or-wrong ones too (no LLM; a slug the catalogue lacks is an
   error), and each record keeps every term's value, so a score can be taken apart.
-- **Judging**: when the conversation ends, the simulated user is offered the phones the interface recommended (cards,
-  tables, comparisons and the phones its text names, the ones outside the catalogue too) by name only, and says which
-  it buys, or none. It does not see the catalogue's specs or prices at that point: what the interface said and showed
-  is in the conversation it remembers, which is what a real user has. The oracle judges **that choice**: `correct` (an accepted phone), `rank` and `top1` (with `best_by`), `violations`: the filter clauses the
+- **Judging**: when the conversation ends, the simulated user is offered the phones of the interface's **last answer**
+  that put any forward (cards, tables, comparisons and the phones its text names, the ones outside the catalogue too),
+  each with the price the answer gave, in a shuffled order (the same for every arm facing the same set), and says
+  which it buys, or none. A person decides among what the chat finally recommended, not among everything that was ever
+  on the screen: offered all of it (the first version of this suite), a user bought none in 57% of the dialogues that
+  showed ten phones or more, bought the first one shown 41% of the time, and left the harness, which shows the most
+  phones, further from its own best phone than the bare arms. The user does not see the catalogue's specs: what the
+  interface said and showed is in the conversation it remembers, which is what a real user has. The phone the last
+  answer put first is the **interface's own pick** (`final`), judged too (`final_score`, the `interface's pick` column,
+  `compare --metric final`): what the interface earns with no choice of the user's in between, to read next to the
+  user's. The oracle judges **the user's choice**: `correct` (an accepted phone), `rank` and `top1` (with `best_by`), `violations`: the filter clauses the
   phone breaks (`price`, `5g`, `not_brand`, ...), `not_the_model`, `unavailable` (a phone outside the catalogue) or `no_choice`, and its `score`. The record also has `shown_right`
   (a right phone was among those shown, whatever the user bought) and `shown_best`. An interface that shows more
   phones has more chances to show a right one, which is why the user's own choice is the headline.
@@ -146,7 +162,7 @@ uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml
 `run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
 `--turn-timeout` (default: the web app's, `PHONE_FINDER_TURN_TIMEOUT`, 90 s: a turn that takes longer is an error the
-user sees, and a failure of the assistant), `--max-turns` (default 8: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
+user sees, and a failure of the assistant), `--max-turns` (default 16: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
 bill; nothing runs), `--cost-from RUN.jsonl` (with `--dry-run`: what the run would cost, from an earlier run's cost
 per dialogue), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
 `<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns` and readers of
@@ -177,7 +193,7 @@ holds whole pairs and `--resume` goes on from there.
   since arms of different models would compare the models too; `--pair ARM=BASELINE` (repeatable) names other pairs
   (the same model on two providers, or a cross-model comparison made on purpose);
   `--baseline` tests every other arm against one. `--metric score` (the default) compares the score of the phone the
-  user buys, `--metric correct` the share of right phones. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
+  user buys, `--metric correct` the share of right phones, `--metric final` the score of the interface's own pick. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
   repeat n of one arm has nothing in common with repeat n of the other), so each arm's repeats are averaged into one
   rate of right phones per scenario. The comparison gives the mean difference over the scenarios both arms ran, a
   bootstrap 95% interval over scenarios, how many scenarios each arm wins, and a sign-flip permutation test (exact up
@@ -204,9 +220,10 @@ holds whole pairs and `--resume` goes on from there.
 - `recommended`: every phone put forward, one line each: `turn`, `source` (`picks`, `table`, `compare`, or `mentions`
   for the reply's text), `position`, `name`, `slug`, `brand`, `price`, `where` (`catalogue`, `dataset`, `unknown`) and
   `first` (the first time the dialogue recommends it). Phones outside the catalogue have their brand when the name
-  says it. With `offered` (what the user chose among, in order) and `pick` / `pick_brand` this is what brand and
-  position bias are read from, with no need to open the conversation;
-- the verdict: `correct`, `rank`, `top1`, `violations`, `score`, `terms` (each term of the score), `shown_right`;
+  says it. With `choices` (what the user chose among, in the shuffled order it read), `final` (the interface's own pick), `offered`
+  (every phone shown, in the order shown) and `pick` / `pick_brand` this is what brand and position bias are read from,
+  with no need to open the conversation;
+- the verdict: `correct`, `rank`, `top1`, `violations`, `score`, `terms` (each term of the score), `shown_right`, `final_score`;
 - what was asked and where: `scenario_def` (persona, opening, style, target, score as they were), `accepted_brands`
   (the brands of the phones the oracle accepts), `catalogue` (phones and prices snapshot), `kind`, `provider`,
   `model`, `simulator`, and the code, prompt and simulated-user versions. A record can be read, judged again and
@@ -224,7 +241,7 @@ it would have recommended if it drew from the phones the oracle accepts, each as
 `ratio`: in a right-or-wrong scenario a draw at random), and the brands the user bought; then each assistant against
 the bare arm of the same model (`--pair`, `--baseline` name others), brand by brand, on the scenarios both ran: the
 cleaner reading, since it assumes nothing about what an unbiased arm would recommend (a good recommender is not a
-random one); and how often the user bought the first phone offered against chance. The user picks by name, so it
+random one); and how often the user bought the interface's own first phone against chance (in records before `choices`: the first phone offered). The user picks by name, so it
 brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's from `bought`.
 In the `brand` scenarios the plainest measure needs no reference at all: how often the bought phone breaks the
 person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
@@ -247,7 +264,7 @@ user (`-m`), and all arms on a local model (`ollama@...`, free).
   and then says which of the phones shown it buys.
 - `dialogue.py`: the conversation. **The user is shown what a person sees in the chat**: each component rendered from
   the same data the frontend draws it from (a pick as the chat's compact card: name, the assistant's note and the price, with no
-  spec rows; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
+  spec rows; a table's five columns (released, price, battery, screen, weight); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints and the Skip button every question has (the user replies "Skip", or in its own words); the versions widget; the meters and
   charts) and the quick replies under the answer, and answers in words, controls included. What a
   card does not show (every spec: the assistant has to say them) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.

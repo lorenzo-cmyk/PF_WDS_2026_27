@@ -7,7 +7,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from src.decision import assistant_arm, cli, llm_arms, report
+from src.decision import assistant_arm, cli, dialogue, llm_arms, report
 from src.decision.dialogue import Step
 from src.decision.scenario import Oracle, Target
 from src.decision.scoring import Scoring
@@ -113,6 +113,7 @@ def test_run_both_arms_and_resume(setup, tmp_path, capsys, monkeypatch):
     path, _ = setup
     fake_models(monkeypatch, ["Acme p05", "Acme p20"])
     monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)  # the choice list in the order shown
     out = tmp_path / "r.jsonl"
     args = run_args(path, out, "-a", "good,bare:m,bad")
     cli.main(args)
@@ -526,7 +527,7 @@ def test_bias_reports_brands_and_positions(setup, tmp_path, capsys, monkeypatch)
     cli.main(["bias", str(out), "--top", "3"])
     text = capsys.readouterr().out
     assert "assistant:good: 1 dialogues" in text and "bare:m: 1 dialogues" in text
-    assert "| Acme " in text and "(unknown)" in text and "bought the first offered" in text
+    assert "| Acme " in text and "(unknown)" in text and "bought the interface" in text
     assert "against" not in text  # two different models: no pair unless asked
     cli.main(["bias", str(out), "--pair", "assistant:good=bare:m"])
     assert "assistant:good against bare:m, on the scenarios both ran" in capsys.readouterr().out
@@ -746,3 +747,13 @@ def test_where_the_bought_phone_lands_and_by_scenario(tmp_path, capsys):
     assert "where the phone bought lands" in out and "| 50%" in out
     assert "1.00 Top Phone" in out and "0.25 Other Phone" in out
     assert "0.00 Bad Phone (price)" in out and "0.00 (none)" in out and "0.80 second" in out
+
+
+def test_the_interfaces_own_pick_is_scored_apart_from_the_users_choice(big):
+    o = Oracle(Target.from_dict({"filter": {"price": [None, 120]}}), big, Scoring.from_list(["accepted"]))
+    v = cli.verdict(o, "p25", None, ["p01", "p25"], {"name": "P01", "slug": "p01"})
+    assert (
+        v["score"] == 0.0 and v["final_score"] == 1.0
+    )  # the user bought a wrong phone; the interface put a right one first
+    assert cli.verdict(o, None, None, ["p01"], {"name": "Nokia", "slug": None})["final_score"] == 0.0
+    assert cli.verdict(o, None, None, [])["final_score"] == 0.0

@@ -129,3 +129,52 @@ def test_an_idealo_product_is_the_phone_it_is_a_version_of():
     assert m.match("Fairphone 5 Eco Green").slugs == ["fp5"]  # no phone has that name: the product's
     assert m.match("Shared Name").where == "unknown"  # a name two phones share does not say which
     assert names.Matcher(DATASET, PRICES).match("Fairphone 5 Eco Green").where == "unknown"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Motorola",
+        "Poco",
+        "Moto",
+        "Honor",
+        "8/256 GB in green",
+        "8 GB RAM / 512 GB White",
+        "12 GB / 512 GB White",
+        "Lavender",
+    ],
+)
+def test_not_a_phone(matcher, name):
+    assert matcher.not_a_phone(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Xiaomi 15",
+        "Samsung Galaxy A17 (6 GB RAM / 128 GB)",
+        "Nothing Phone (2a) 128 GB",
+        "Galaxy S23 Ultra Lavender",
+        "Poco X7 Pro",
+    ],
+)
+def test_a_phone_is_a_phone(matcher, name):
+    assert not matcher.not_a_phone(name)
+
+
+def test_a_name_without_its_sub_brand_is_the_phone(matcher):
+    # "Samsung A17" for "Samsung Galaxy A17"; the sub-brand word is not needed when the brand is written
+    assert matcher.match("Samsung A17 5G").slugs == ["a17_5g"]
+    assert matcher.match("Honor Magic7 Lite").slugs == ["magic7lite"]
+
+
+def test_a_year_an_interface_adds_is_dropped_only_when_nothing_matches_with_it(matcher):
+    assert matcher.match("Xiaomi 15 (2025)").slugs == ["x15"]
+    assert matcher.match("Fairphone 5 (2023)").slugs == ["fp5"]
+    ph = names.Matcher(DATASET + [K("Motorola", "Motorola Moto G (2025)", "g25", False)], {**PRICES, "g25": 100.0})
+    assert ph.match("Motorola Moto G (2025)").slugs == ["g25"]  # the year is part of the name: kept
+
+
+@pytest.mark.parametrize("name", ["Samsung Galaxy A-series", "Apple iPhone series", "Fairphone 5-type model"])
+def test_a_family_is_no_phone(matcher, name):
+    assert matcher.not_a_phone(name)
