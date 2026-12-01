@@ -116,8 +116,8 @@ def provider_api_key(provider: str | None = None) -> str:
 
 
 def llm_configured() -> bool:
-    """True when the assistant can be the LLM: OpenRouter with a key, Alibaba or OpenCode with a key and a model, or Ollama
-    (which needs no key) with a model. Otherwise the chat answers with the scripted demo."""
+    """True when the assistant can be the LLM: OpenRouter with a key, Alibaba or OpenCode with a key and a model, or
+    Ollama (which needs no key) with a model. Otherwise the chat answers with the scripted demo."""
     if PROVIDER == "ollama":
         return bool(MODEL)
     if PROVIDER == "alibaba":
@@ -140,7 +140,8 @@ def check_provider() -> None:
         sys.exit("Phone Finder: PHONE_FINDER_PROVIDER=ollama needs PHONE_FINDER_MODEL (a model `ollama list` shows).")
     if PROVIDER == "alibaba" and not MODEL:
         sys.exit(
-            "Phone Finder: PHONE_FINDER_PROVIDER=alibaba needs PHONE_FINDER_MODEL (a Model Studio model, e.g. qwen-plus)."
+            "Phone Finder: PHONE_FINDER_PROVIDER=alibaba needs PHONE_FINDER_MODEL "
+            "(a Model Studio model, e.g. qwen-plus)."
         )
     if PROVIDER == "opencode" and not MODEL:
         sys.exit("Phone Finder: PHONE_FINDER_PROVIDER=opencode needs PHONE_FINDER_MODEL (an id of OpenCode Go's list).")
