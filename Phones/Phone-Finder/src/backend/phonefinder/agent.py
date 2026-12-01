@@ -458,6 +458,10 @@ def make_model(
             provider=AlibabaProvider(api_key=key, base_url=config.ALIBABA_BASE_URL),
             settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
         )
+    if provider == "opencode":  # OpenCode Go: its own key, URL and per-model settings (see opencode.py)
+        from .opencode import opencode_model
+
+        return opencode_model(name, api_key, {"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})})
     if provider != "openrouter":
         raise RuntimeError(f"unknown provider {provider!r}: use one of {', '.join(config.PROVIDERS)}")
 
