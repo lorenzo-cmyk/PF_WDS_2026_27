@@ -600,7 +600,7 @@ source = { editable = "../Phone-Finder/src/backend" }
 dependencies = [
     { name = "duckdb" },
     { name = "pydantic" },
-    { name = "pydantic-ai-slim", extra = ["openrouter"] },
+    { name = "pydantic-ai-slim", extra = ["openrouter", "retries"] },
     { name = "python-dotenv" },
 ]
 
@@ -608,7 +608,7 @@ dependencies = [
 requires-dist = [
     { name = "duckdb", specifier = ">=1.1" },
     { name = "pydantic", specifier = ">=2.8" },
-    { name = "pydantic-ai-slim", extras = ["openrouter"], specifier = ">=2.0,<3" },
+    { name = "pydantic-ai-slim", extras = ["openrouter", "retries"], specifier = ">=2.0,<3" },
     { name = "python-dotenv", specifier = ">=1" },
 ]
 
