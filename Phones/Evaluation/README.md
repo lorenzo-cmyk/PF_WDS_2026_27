@@ -1,7 +1,8 @@
 # Evaluation
 
 Part of the `gsmarena-datasheets` repository. The measurements: **does Phone Finder's harness lead a
-person to the right phone, compared with the same LLM without it?**
+person to the right phone, compared with the same LLM without it?** What the first full run found, on six models, is in
+[RESULTS.md](RESULTS.md).
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
 simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Three kinds of
