@@ -55,11 +55,9 @@ bare LLM does not know or makes up. The catalogue is the phones that have a GSMA
 so `unavailable` covers both wrong answers: a phone nobody sells here, and one sold here that has no datasheet to
 recommend it by.
 
-> **Open:** the `opencode@` provider and the patch for OpenAI models that end a turn with an empty message are ported
-> to Phone Finder (`Phone-Finder/src/backend/phonefinder/opencode.py`, branch `phone-finder-opencode-provider`, not
-> merged yet). This package still has its own copy (`src/decision/models.py`: `EXTRA_PROVIDERS`, `opencode_model`,
-> `EndsTurnOnEmpty`), because the evaluation must not change the harness it measures; once that branch is merged it
-> should import `phonefinder.opencode` instead.
+> The `opencode@` provider, and the patch for OpenAI models that end a turn with an empty message, live in Phone Finder
+> (`Phone-Finder/src/backend/phonefinder/opencode.py`); the evaluation builds its OpenCode models through it
+> (`src/decision/models.py`), the harness it measures unchanged.
 
 ## Scenarios
 
