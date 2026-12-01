@@ -205,14 +205,14 @@ def test_datasheet_has_glance_and_groups(catalogue):
 def test_glance_is_three_meters_or_six(catalogue):
     """The page lays the meters out three to a row: a phone gets three, six, or none (fewer than three values)."""
     sizes = {len(C.glance(catalogue, p)) for p in catalogue.phones}
-    assert sizes <= {0, 3, 6} and {3, 6} <= sizes
+    assert {3, 6} <= sizes <= {0, 3, 6}
     for p in catalogue.phones:
         have = sum(1 for k in ("price", "battery", "screen", "weight", "charging", "ram") if p.facts[k])
         assert len(C.glance(catalogue, p)) == (6 if have >= 6 else 3 if have >= 3 else 0), p.rec["slug"]
     bare = copy.deepcopy(catalogue.phones[0])
     for k in ("battery", "screen", "weight", "charging", "ram"):
         bare.facts[k] = None
-    assert C.glance(catalogue, bare) == []
+    assert not C.glance(catalogue, bare)
 
 
 # Odd strings the formatter must never produce, checked on every datasheet of the catalogue.
