@@ -72,9 +72,9 @@ recommend it by.
   target:                          # the oracle: the rule for the right phone, `filter` and/or `models`
     filter: {price: [null, 300], features: [5g], battery: [5000, null], not_brand: [Apple]}
     best_by: battery               # optional: rank the matching phones, best first
-  # or:  target: {models: [google-pixel-10]}     (one particular phone, or several acceptable ones, by slug)
+  # or:  target: {models: [google_pixel_10_5g-13979]}     (one particular phone, or several acceptable ones, by slug)
   # or both: a phone is right if it is one of the models or passes the filter
-  # or graded by hand: target: {models: {google-pixel-10: 100, google-pixel-9: 80}}  (slug: 0 to 100; see below)
+  # or graded by hand: target: {models: {google_pixel_10_5g-13979: 100, google_pixel_9a-13478: 80}}  (slug: 0 to 100; see below)
   #   with a filter too: the unlisted phones that pass it are right, at `floor` (25) / 100
   score: [accepted, {kind: near, key: price}]    # optional: how well any phone serves the person (below)
 ```

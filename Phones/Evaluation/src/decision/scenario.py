@@ -9,14 +9,14 @@ YAML file (`scenarios/*.yaml`, a list):
         filter: {price: [null, 300], features: [5g], battery: [5000, null], not_brand: [Apple]}
         best_by: battery                            # optional: rank the phones that match, best first
       # or
-      target: {models: [google-pixel-10]}           # one particular phone (or a few acceptable ones), by slug
+      target: {models: [google_pixel_10_5g-13979]}           # one particular phone (or a few acceptable ones), by slug
       # or, graded by hand: slug -> how good that phone is for the person, 0 to 100. The phones at the top weight are
       # the right ones; any other listed phone earns its weight / 100 as score (the `graded` term, the default score)
-      target: {models: {google-pixel-10: 100, google-pixel-9: 80}}
+      target: {models: {google_pixel_10_5g-13979: 100, google_pixel_9a-13478: 80}}
       # or both: a phone is right if it is one of the models or passes the filter
       # graded models plus a filter: a phone that passes the filter without being listed is right too, but earns only
       # `floor` (25 by default, 0 to 100) as score: the persona accepts it, the hand-graded phones are better
-      target: {models: {google-pixel-10: 100}, filter: {price: [null, 300]}, floor: 25}
+      target: {models: {google_pixel_10_5g-13979: 100}, filter: {price: [null, 300]}, floor: 25}
       score: [accepted, {kind: near, key: price}]   # optional: how well any phone serves the person (see scoring.py)
 
 The persona is what the simulated user knows about itself, in words: nothing is derived from the target, so the two
@@ -24,7 +24,8 @@ are written together. A `filter` uses the same keys, and the same definitions, a
 (Phone Finder's `Query`): price, year, screen, battery (ranges `[lo, hi]`, either end null), weight (at most), refresh,
 charging, ram, storage (at least), brand, vendor and features (any of the catalogue's switches: 5g, nfc, ...),
 plus `not_brand`. A missing value fails a filter on it. `best_by` is a fact (price, battery, weight, screen, charging,
-refresh, ram, storage), best first: `price` and `weight` lowest first, the others highest first, and `-x` flips the direction (`-weight`: heaviest first).
+refresh, ram, storage), best first: `price` and `weight` lowest first, the others highest first, and `-x`
+flips the direction (`-weight`: heaviest first).
 
 `score` is optional and says how well *any* phone serves the person, from 0 to 1, as a weighted mean of terms (see
 `scoring.py`). Without it the score is 1 for a right phone and 0 for any other: the binary right or wrong.
