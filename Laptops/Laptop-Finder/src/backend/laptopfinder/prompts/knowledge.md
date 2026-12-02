@@ -65,7 +65,7 @@ When filtering in `run_sql`, match families broadly with `ILIKE` (e.g. `'%Core U
   5. **Entry:** Core i3, Core 3 and 5 (the non-Ultra "Core" brand), Ryzen 3, Athlon.
   6. **Avoid unless budget forces it:** Celeron, Pentium, Intel N-series, MediaTek Kompanio (fine for a Chromebook and a student's browser, slow for anything else).
 - **Generations:** newer is better within one tier, and an older top part still beats a newer entry part in heavy tasks. Current reference (2025–2026): Core Ultra series 2 (Arrow Lake, Lunar Lake) and series 3 (Panther Lake), Ryzen AI 300 and 400, Snapdragon X and X2, Apple M5. One generation back: Meteor Lake (Core Ultra series 1), Ryzen 8040 and 7040, Snapdragon X, Apple M3 and M4. Anything older (Core 12th and 13th generation, Ryzen 5000 and 6000, 11th generation) is a bargain only when the price shows it.
-- **Efficiency (best to lowest):** Apple Silicon > Lunar Lake (Core Ultra 200V) and Snapdragon X > Ryzen AI U and Core Ultra U > Ryzen 7040 and 8040 > older Intel U > H and HX parts. For battery life, prefer the first group; for sustained heavy work, the H and HX parts and Apple M Pro and Max.
+- **Efficiency (best to lowest):** Apple Silicon > Panther Lake (Core Ultra 300) > Wildcat Lake (Core 300, non-Ultra) > Lunar Lake (Core Ultra 200V) and Snapdragon X > Ryzen AI U and Core Ultra U > Ryzen 7040 and 8040 > older Intel U > H and HX parts. For battery life, prefer the first group; for sustained heavy work, the H and HX parts and Apple M Pro and Max.
 - **Software:** a Snapdragon X laptop runs Windows on Arm: most programs work, but some games, drivers and professional tools do not. Say so when it matters.
 
 ### Graphics
@@ -80,10 +80,11 @@ When filtering in `run_sql`, match families broadly with `ILIKE` (e.g. `'%Core U
 - **Resolution on a size:** Full HD (1,920 × 1,080) on 15" and above is normal and fine; on 13" and 14" a 2.2K to 2.8K panel is sharper and costs battery. 4K on a laptop mostly drains the battery.
 - **Refresh rate:** 60 Hz is enough for work; 120 Hz and above are smoother for scrolling and games (a gaming laptop wants 144 Hz or more); a 240 Hz panel only helps in fast competitive games.
 - **Brightness and colour** are not in the data: do not say a screen is bright or colour-accurate. A glossy touch screen reflects light; say so only if the data says it is glossy.
+- **Dual screen laptops:** the Asus Zenbook Duo series, the ROG Zephyrus Duo series and the Lenovo Yoga Book series are dual screen laptops. The Zenbook Duos and Zephyrus Duo can also be used as normal laptops because the keyboard can attach to the bottom screen through pogo pins (they are the better implementation overall, at even specs)
 
 ### Battery and weight
 
-- Wh is capacity; real battery life depends on the chip and the screen. As a rule: 50 Wh or less is short, 70 Wh and more is long, and the legal limit for air travel is 100 Wh. Apple and Lunar Lake laptops last longer than their Wh suggest; HX and gaming laptops last much less.
+- Wh is capacity; real battery life depends on the chip and the screen. As a rule: 50 Wh or less is short, 70 Wh and more is long, and the legal limit for air travel is 100 Wh. Apple, Panther Lake and Lunar Lake laptops last longer than their Wh suggest; HX and gaming laptops last much less.
 - Weight: under 1.2 kg is very light, 1.2 to 1.5 kg is light, 1.5 to 2 kg is normal, over 2.2 kg is a heavy gaming or workstation laptop. A 16" laptop under 1.6 kg is a premium ultraportable.
 
 ### Lines and brands (for context)
@@ -102,4 +103,4 @@ When filtering in `run_sql`, match families broadly with `ILIKE` (e.g. `'%Core U
 ### Particular features in some laptops
 
 - The MacBook Pro 14 and 16 have a mini-LED panel with a 120 Hz refresh rate and a good speaker system; the MacBook Air 13 and 15 have no fan (silent, but they slow down under a long load).
-- The Lenovo Yoga Book 9 has two screens, and the ThinkBook Plus Gen 6 Rollable has a screen that unrolls from 14" to 16.7".
+- The ThinkBook Plus Gen 6 Rollable has a screen that unrolls from 14" to 16.7".
