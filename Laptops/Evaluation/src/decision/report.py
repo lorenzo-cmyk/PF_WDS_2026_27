@@ -318,8 +318,6 @@ def landing(r: dict) -> str:
     """Where the laptop the user bought lands: `top` (a laptop at the top weight), `listed` (a graded laptop below it),
     `valid` (right by the filter, but not graded), `wrong` (breaks the person's needs, or is not in the catalogue) or
     `none`."""
-    if r.get("pick_unavailable"):
-        return "wrong"
     if not r.get("pick"):
         return "none"
     weights = weights_of(r)
@@ -341,9 +339,7 @@ def landing_rows(records: Iterable[dict]) -> list[list[str]]:
 
 
 def bought_name(r: dict) -> str:
-    """The name of the laptop the user bought, as it was offered (one the catalogue does not hold too)."""
-    if r.get("pick_unavailable"):
-        return r["pick_unavailable"]
+    """The name of the laptop the user bought, as it was offered."""
     if not r.get("pick"):
         return "(none)"
     for o in (r.get("choices") or []) + (r.get("offered") or []):

@@ -128,7 +128,7 @@ def test_render_shows_what_the_frontend_shows_and_not_what_the_oracle_judges_by(
     lacking = render(cat, Step("", [{"type": "table", "items": [{"slug": "x", "cells": {"price": "€9"}}]}]))
     assert "processor Not listed, RAM Not listed" in lacking  # a missing cell reads "Not listed", as in the table
     chart = {"type": "chart", "title": "T", "bars": [{"label": "a", "value": 1}], "note": "By brand."}
-    assert render(cat, Step("", [chart])) == "[Chart: T] a 1\nBy brand."
+    assert render(cat, Step("", [chart])) == "[Chart: T] a 1"  # the note is not rendered, as in the phone harness
     rows = [
         {"label": "Price", "values": ["€1,325", None], "raw": [1325.0, None], "better": "low"},
         {"label": "Weight", "values": ["1.4 kg", "1.5 kg"], "raw": [1.4, 1.5], "better": "low"},
@@ -329,7 +329,7 @@ def test_every_recommendation_is_kept_with_its_brand_place_and_order(cat):
     first = d.recommended[0]
     assert first == {
         "turn": 0, "source": "picks", "position": 0, "name": "Acme a", "slug": "a", "brand": "Acme",
-        "price": 199.0, "shown_price": 199.0, "where": "catalogue", "first": True,
+        "price": 199.0, "where": "catalogue", "first": True,
     }  # fmt: skip
     legion, acme_c, zen, legion_again, again = d.recommended[2:7]
     assert (
@@ -339,7 +339,6 @@ def test_every_recommendation_is_kept_with_its_brand_place_and_order(cat):
         and legion["where"] == "dataset"
     )
     assert acme_c["source"] == "mentions" and acme_c["slug"] == "c" and acme_c["price"] == 300.0  # the catalogue's
-    assert acme_c["shown_price"] == 290.0 and legion["shown_price"] == 50.0  # what the reply said
     assert zen["brand"] is None and zen["where"] == "unknown"
     assert [x["first"] for x in (legion, legion_again, again)] == [True, False, False] and again["turn"] == 2
     assert [o["brand"] for o in d.offered] == ["Acme", "Acme", "Lenovo", "Acme", None]
@@ -430,33 +429,3 @@ def test_the_user_is_told_a_question_can_be_skipped():
 
     text = simuser.instructions(scenario())
     assert "reply with exactly: Skip" in text and "Never pick an option to name a wish you do not have" in text
-
-
-def test_skip_under_a_slider_is_what_the_chats_button_sends():
-    from src.decision.assistant_arm import skipped
-
-    price = {"kind": "range", "range": {"field": "price"}}
-    assert skipped("Skip", price) == "Any price" and skipped("skip.", price) == "Any price"
-    assert skipped("Skip", {"kind": "range", "range": {"field": "weight"}}) == "Any weight"
-    assert skipped("Skip", {"kind": "choice"}) == "Skip"  # a choice's Skip sends "Skip"
-    assert skipped("Skip", None) == "Skip" and skipped("Up to 800", price) == "Up to 800"
-
-
-def test_the_choice_shows_only_the_price_the_answer_gave(cat):
-    d = dialogue.Dialogue("s", "i")
-    said = {"name": "Acme c", "where": "catalogue", "slugs": ["c"], "brand": "Acme", "price_eur": None}
-    dialogue.offer(cat, d, {"type": "mentions", "items": [], "named": [said]}, 1)  # named, no price
-    dialogue.offer(cat, d, {"type": "mentions", "items": [], "named": [{**said, "name": "Acme a", "slugs": ["a"]}]}, 1)
-    dialogue.offer(cat, d, {"type": "picks", "items": [{"slug": "a"}]}, 1)  # then on a card: the card's price
-    choices, final = dialogue.final_set(d)
-    prices = {c["slug"]: c["price"] for c in choices}
-    assert prices == {"c": None, "a": 199.0} and final["slug"] == "c"
-    assert [dialogue.line(c) for c in sorted(choices, key=lambda c: c["slug"])] == ["Acme a, €199", "Acme c"]
-
-
-def test_the_turn_keeps_what_the_interface_received_when_it_is_not_the_user_s_words(cat):
-    sim = user(sim_model("Skip", "DONE")[0])
-    steps = [Step("How much?", []), Step("Ok.", [], sent="Any price")]
-    d = asyncio.run(dialogue.converse(cat, Scripted(*steps), sim, max_turns=3))
-    opening, skip = [t for t in d.turns if t["role"] == "user"][:2]
-    assert "sent" not in opening and skip["text"] == "Skip" and skip["sent"] == "Any price"

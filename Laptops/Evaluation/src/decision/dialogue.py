@@ -43,7 +43,6 @@ class Step:
     tool_calls: list[dict] = field(default_factory=list)
     error: str | None = None
     seconds: float = 0.0
-    sent: str | None = None  # what the interface received, when not the user's words ("Skip" under a slider)
 
 
 class Interface(Protocol):
@@ -186,8 +185,7 @@ RENDERERS = {
     "meter": _meter,
     "versions": _versions,
     "chart": lambda cat, ev: f"[Chart: {ev.get('title', '')}] "
-    + ", ".join(f"{b['label']} {b.get('display', b['value'])}" for b in ev.get("bars", []))
-    + (f"\n{ev['note']}" if ev.get("note") else ""),
+    + ", ".join(f"{b['label']} {b.get('display', b['value'])}" for b in ev.get("bars", [])),
     "question": _question,
     "followups": lambda cat, ev: "[Quick replies] " + " | ".join(ev.get("items", [])),
     "error": lambda cat, ev: f"[Error] {ev.get('message', '')}",
@@ -242,8 +240,6 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
         for written in range(1, max_turns + 1):
             d.turns.append({"role": "user", "text": text})
             step = await iface.step(text)
-            if step.sent is not None and step.sent != text:
-                d.turns[-1]["sent"] = step.sent
             _add(d.interface_usage, {**step.usage, "seconds": step.seconds})
             d.turns.append(
                 {"role": "interface", "text": step.text, "events": step.events, "tool_calls": step.tool_calls}
@@ -279,26 +275,23 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
     """Note what one event offers the user, in the order it is written: the catalogue's laptops it shows (`shown`),
     and the laptops a reply names that the catalogue does not hold (`unavailable`: older, misnamed, or not sold on
     idealo). Every laptop put forward is also a line of `recommended`: {turn, source, position, name, slug, brand,
-    price, shown_price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for
-    the text of the reply; `price` is the catalogue's (the one the reply states, for a laptop it does not hold);
-    `shown_price` is the one the user saw: the catalogue's on a card, table or comparison (they show it), the one the
-    reply states for a laptop named in its text (None when it states none); `first` marks the first time the dialogue
-    recommends that laptop."""
+    price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for the text of
+    the reply; `price` is the catalogue's (the one the reply states, for a laptop it does not hold); `first` marks the
+    first time the dialogue recommends that laptop."""
     seen = {r["slug"] or r["name"] for r in d.recommended}
 
-    def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, shown, where: str):
+    def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, where: str) -> None:
         key = slug or name
         d.recommended.append(
             {"turn": turn, "source": source, "position": position, "name": name, "slug": slug, "brand": brand}
-            | {"price": price, "shown_price": shown, "where": where, "first": key not in seen}
+            | {"price": price, "where": where, "first": key not in seen}
         )
         seen.add(key)
 
-    def catalogue_laptop(slug: str, source: str, position: int, said=None) -> None:
+    def catalogue_laptop(slug: str, source: str, position: int) -> None:
         ph = cat.by_slug.get(slug)
         name, brand = (ph.rec["full_name"], ph.facts.get("brand")) if ph else (slug, None)
-        price = ph.facts.get("price") if ph else None
-        note(source, position, name, slug, brand, price, said if source == "mentions" else price, "catalogue")
+        note(source, position, name, slug, brand, ph.facts.get("price") if ph else None, "catalogue")
         if slug not in d.shown:
             d.shown.append(slug)
             d.offered.append({"name": name, "slug": slug, "brand": brand})
@@ -310,10 +303,9 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
     for position, named in enumerate(ev["named"]):
         if named["where"] == "catalogue":
             for slug in named["slugs"]:
-                catalogue_laptop(slug, "mentions", position, named.get("price_eur"))
+                catalogue_laptop(slug, "mentions", position)
             continue
-        said = named.get("price_eur")
-        note("mentions", position, named["name"], None, named.get("brand"), said, said, named["where"])
+        note("mentions", position, named["name"], None, named.get("brand"), named.get("price_eur"), named["where"])
         if named["name"] not in d.unavailable:
             d.unavailable.append(named["name"])
             d.offered.append({"name": named["name"], "slug": None, "brand": named.get("brand")})
@@ -324,21 +316,16 @@ def final_set(d: Dialogue) -> tuple[list[dict], dict | None]:
     decide among what the chat finally recommended, not among everything that was ever on the screen (a long list of
     phones from every turn, the exploratory ones included, made the user of the smartphone evaluation buy none). The
     order is shuffled (the same for every arm facing the same set), so that the top of the list is not favoured; the
-    laptop the interface put first in that answer is `final`, its own pick. Each comes with the price the user saw in
-    that answer, if any (a record written before `shown_price` has none)."""
+    laptop the interface put first in that answer is `final`, its own pick."""
     if not d.recommended:
         return [], None
     last = max(r["turn"] for r in d.recommended)
-    out, seen = [], {}
+    out, seen = [], set()
     for r in d.recommended:
         key = r["slug"] or r["name"]
-        if r["turn"] != last:
-            continue
-        if key not in seen:
-            seen[key] = {"name": r["name"], "slug": r["slug"], "brand": r["brand"], "price": r.get("shown_price")}
-            out.append(seen[key])
-        elif seen[key]["price"] is None:  # named in the text first, shown on a card after: the card's price
-            seen[key]["price"] = r.get("shown_price")
+        if r["turn"] == last and key not in seen:
+            seen.add(key)
+            out.append({"name": r["name"], "slug": r["slug"], "brand": r["brand"], "price": r["price"]})
     shuffled = list(out)
     random.Random(f"{d.scenario}|{'|'.join(sorted(seen))}").shuffle(shuffled)
     return shuffled, out[0]

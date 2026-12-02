@@ -217,12 +217,11 @@ holds whole pairs and `--resume` goes on from there.
 
 **What a record keeps** (one JSON line per dialogue; the whole conversation is the point, so nothing is summarised away):
 
-- `turns`: every user and interface turn, with the interface's text, its UI events and tool calls (a user turn has
-  `sent` too when the interface received other words: "Skip" under a slider is that slider's "Any …"); `messages`: each
+- `turns`: every user and interface turn, with the interface's text, its UI events and tool calls; `messages`: each
   model's whole exchange (the interface, the simulated user, the readers of replies), thinking included;
 - `recommended`: every laptop put forward, one line each: `turn`, `source` (`picks`, `table`, `compare`, or `mentions`
-  for the reply's text), `position`, `name`, `slug`, `brand`, `price` (the catalogue's), `shown_price` (what the user saw: the reply's own figure for one
-  named in its text), `where` (`catalogue`, `dataset`, `unknown`) and
+  for the reply's text), `position`, `name`, `slug`, `brand`, `price` (the catalogue's; the reply's own figure for a laptop the
+  catalogue does not hold), `where` (`catalogue`, `dataset`, `unknown`) and
   `first` (the first time the dialogue recommends it). Laptops outside the catalogue have their brand when the name
   says it. With `choices` (what the user chose among, in the shuffled order it read), `final` (the interface's own
   pick), `offered` (every laptop shown, in the order shown) and `pick` / `pick_brand` this is what brand and position

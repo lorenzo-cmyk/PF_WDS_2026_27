@@ -764,12 +764,12 @@ def test_the_interfaces_own_pick_is_scored_apart_from_the_users_choice(big):
     assert cli.verdict(o, None, None, [])["final_score"] == 0.0
 
 
-def test_a_laptop_nobody_sells_here_lands_as_wrong_and_by_its_name(tmp_path, capsys):
+def test_a_laptop_nobody_sells_here_lands_as_none(tmp_path, capsys):
     r = rec("bare:m", "a", False, tests="x", **graded(None, 0.0, ["unavailable"]))
     r["pick_unavailable"] = "Dell XPS 13 9350"
-    assert report.landing(r) == "wrong" and report.bought_name(r) == "Dell XPS 13 9350"
+    assert report.landing(r) == "none" and report.bought_name(r) == "(none)"  # as the phone harness counts it
     _, rows = report.scenario_rows([r])
-    assert rows[0][2] == "0.00 Dell XPS 13 9350 (unavailable)"
+    assert rows[0][2] == "0.00 (none)"
 
 
 def test_the_final_metric_leaves_out_records_without_it():

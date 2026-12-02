@@ -228,7 +228,6 @@ def test_not_a_laptop(matcher, name):
         "HP EliteBook 840 G11 Silver",
         "ASUS ROG Strix G16 G614JV",
         "Latitude 7440",
-        "Dell Latitude 7440 (base configuration)",  # the library's: kept, a laptop the catalogue does not hold
         "Latitude 7440 32 GB",
     ],
 )

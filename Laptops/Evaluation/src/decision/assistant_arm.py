@@ -16,16 +16,6 @@ from .dialogue import Step, busy
 from .simuser import RETRIES, RETRY_WAIT_S, dump_messages, new_messages
 
 STREAM_ONLY = ("typing", "text", "done")  # events that carry no content of their own
-# What the chat's Skip button under a slider sends as the user's words: the slider's "any" label (the frontend's
-# `anyLabel`, lib/filters.ts). Under a choice it sends "Skip", which the simulated user writes itself.
-SKIP_RANGE = {"price": "Any price", "battery": "Any capacity", "screen": "Any size", "weight": "Any weight"}
-
-
-def skipped(text: str, pending: dict | None) -> str:
-    """The user's reply as the chat would send it: "Skip" to a slider is that slider's Skip button."""
-    if pending and pending.get("kind") == "range" and text.strip().rstrip(".!").lower() == "skip":
-        return SKIP_RANGE.get((pending.get("range") or {}).get("field", ""), "Any")
-    return text
 
 
 class AssistantInterface:
@@ -46,7 +36,7 @@ class AssistantInterface:
         assistant keeps a turn only when it ends well) after a wait, like the other arms; what a refused attempt
         spent is not reported back by the assistant, so it is not in the record (the key's spend has it)."""
         pending = self.conv.pending_question  # the assistant clears it at the start of a turn
-        turn = {"text": skipped(text, pending), "context": {"lastPicks": self.last_picks}}
+        turn = {"text": text, "context": {"lastPicks": self.last_picks}}
         for attempt in range(RETRIES + 1):
             self.conv.pending_question = pending
             sink = RunResult([], "", {}, [])
@@ -66,7 +56,7 @@ class AssistantInterface:
             mentions = await self.reader.read(sink.text)
             if mentions:
                 ui.append(mentions)
-        return Step(sink.text, ui, sink.usage, sink.tool_calls, sink.error, sink.seconds, sent=turn["text"])
+        return Step(sink.text, ui, sink.usage, sink.tool_calls, sink.error, sink.seconds)
 
     @property
     def extractor_usage(self):

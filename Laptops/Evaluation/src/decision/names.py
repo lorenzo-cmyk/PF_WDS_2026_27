@@ -179,13 +179,13 @@ class Matcher:
         if not ws or " ".join(ws) in self.spelled:
             return True
         if MEMORY.search(name) and not any(ch.isdigit() for ch in MEMORY.sub(" ", name)):
-            # no model number besides the memory: a version's description, unless the words name a laptop of the
-            # catalogue or the library ("HP OmniBook Ultra Flip 32 GB")
-            return self.match(name).where == "unknown"
+            # no model number besides the memory: a version's description, unless the words name a laptop
+            # ("HP OmniBook Ultra Flip 32 GB")
+            return self.match(name).where != "catalogue"
         if MEMORY.search(name):
             return False
-        if FAMILY & set(ws):  # "MacBook Air M3 (base configuration)" is a laptop the library knows: kept
-            return self.match(name).where == "unknown"
+        if FAMILY & set(ws):
+            return self.match(name).where != "catalogue"
         return len(ws) == 1 and self.match(name).where == "unknown"
 
     def match(self, name: str) -> Match:
