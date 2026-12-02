@@ -288,7 +288,9 @@ def brand_of(page: dict, library: dict | None) -> str:
 def build_record(page: dict, skus: list[dict], snapshot: str, library: dict | None = None) -> dict:
     """One laptop of the dataset: a Notebookcheck page with the idealo products matched to it (cheapest first)."""
     skus = sorted(skus, key=lambda k: (k["price"], k["id"]))
-    cheapest = skus[0]
+    # The price is the cheapest product the matching is sure of: a medium-confidence one can be another model (a
+    # Latitude at 9,792 euro), so it sets the price only when no other product does.
+    cheapest = next((k for k in skus if k.get("confidence") != "medium"), skus[0])
     raw = brand_of(page, library)
     title = page["title"]
     name = pretty_name(title[len(raw) :].strip() if title.lower().startswith(raw.lower()) else title)
@@ -378,7 +380,7 @@ def build(
         if p is None:
             continue
         if m["status"] != "matched":
-            counts[m["status"]] += 1
+            counts[m["status"]] = counts.get(m["status"], 0) + 1
         elif m["nbc_id"] not in pages:
             counts["no_page"] += 1
         elif not (p.get("price") or {}).get("amount") or not p.get("offers"):

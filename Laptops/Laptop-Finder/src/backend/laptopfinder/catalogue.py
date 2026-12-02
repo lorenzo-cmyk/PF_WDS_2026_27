@@ -5,9 +5,9 @@ and histogram apply every other filter in force, but not its own, so every numbe
 the user would get by moving that control.
 
 The unit is the laptop: a Notebookcheck page (its datasheet) with the idealo products matched to it as its versions
-(`build.py`). Every laptop has a price, the cheapest of its products'; every technical fact is the datasheet's. A spec
-the datasheet lacks is None in the facts, and a filter on that spec leaves the laptop out (the panel says how many,
-`facets.missing`).
+(`build.py`). Every laptop has a price, the cheapest of its products' that the matching is sure of; every technical
+fact is the datasheet's. A spec the datasheet lacks is None in the facts, and a filter on that spec leaves the
+laptop out (the panel says how many, `facets.missing`).
 """
 
 from __future__ import annotations
@@ -226,9 +226,12 @@ def parse_range(s: str | None) -> tuple[float | None, float | None]:
         return (None, None)
     lo, hi = s.split("-", 1)
     try:
-        return (float(lo) if lo else None, float(hi) if hi else None)
+        bounds = (float(lo) if lo else None, float(hi) if hi else None)
     except ValueError:
         return (None, None)
+    if any(b is not None and not math.isfinite(b) for b in bounds):  # 'nan' and 'inf' parse as floats
+        return (None, None)
+    return bounds
 
 
 def _in(v: float | None, r: tuple[float | None, float | None]) -> bool:

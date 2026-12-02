@@ -79,8 +79,9 @@ def test_specific_facts(catalogue):
     assert f[BLAZE]["dgpu"] and not f[AIR]["dgpu"] and f[AIR]["oled"] and f[STUDIO]["oled"]
     assert f[BLAZE]["usb4"] and f[PRO17]["usb4"] and f[BLAZE]["hdmi"] and f[BLAZE]["card"] and not f[BLAZE]["wifi7"]
     assert f[AIR]["wifi7"] and not f[NITRO]["card"]
-    # the cheapest product's price and offers; memory is the datasheet's alone (the page gave no storage size)
-    assert f[BLAZE]["price"] == 1199 and f[BLAZE]["offers"] == 4 and f[OLD]["storage"] is None
+    # the price and offers of the cheapest product the matching is sure of (17 is cheaper, but a medium match);
+    # `ram` and `storage` are the datasheet's alone (the page gave no storage size)
+    assert f[BLAZE]["price"] == 1499 and f[BLAZE]["offers"] == 12 and f[OLD]["storage"] is None
     assert f[BLAZE]["ram"] == 32 and f[BLAZE]["storage"] == 1000
     assert f[BLAZE]["use"] == {"gaming", "creator"} and f[MAC]["vendor"] == "Apple"
 
@@ -226,9 +227,9 @@ def sheet(cat, slug):
 def test_a_datasheet(catalogue):
     d = sheet(catalogue, BLAZE)
     assert d["reviewUrl"].endswith("P.101.0.html") and d["image"] == "/images/1.jpg"
-    assert d["priceNote"] == "Lowest price on idealo.it, 29 Nov 2026 · 4 offers" and d["price"] == "€1,199"
+    assert d["priceNote"] == "Lowest price on idealo.it, 29 Nov 2026 · 12 offers" and d["price"] == "€1,499"
     assert d["fullName"] == "Acme Blaze 16 B16" and d["catalogueSize"] == "11" and d["use"] == ["gaming", "creator"]
-    assert d["priceUrl"] == "https://www.idealo.it/confronta-prezzi/17/x.html" and d["name"] == "Blaze 16 B16"
+    assert d["priceUrl"] == "https://www.idealo.it/confronta-prezzi/1/x.html" and d["name"] == "Blaze 16 B16"
     assert {"match", "matchNote", "notices", "candidates"}.isdisjoint(d)
     assert [g["title"] for g in d["groups"]] == [
         "Processor", "Graphics", "Memory and storage", "Display", "Body and system",
@@ -253,7 +254,7 @@ def test_versions_are_the_products_cheapest_first(catalogue):
         ("Acme Blaze 16 B16", "€1,499"),
         ("Acme Blaze 16 B16 White", "€1,549"),
     ]
-    assert [x.get("source") for x in v] == [True, None, None]  # the price above comes from the first line
+    assert [x.get("source") for x in v] == [None, True, None]  # the price above comes from the first sure match
     assert [x["detail"] for x in v][:2] == [  # what idealo states of each product, then its offers
         "16 GB RAM · 512 GB SSD · 4 offers on idealo.it",
         "32 GB RAM · 1 TB SSD · Windows 11 Home · 12 offers on idealo.it",
@@ -349,7 +350,7 @@ def test_glance_is_three_meters_or_six(catalogue):
     full = sheet(catalogue, BLAZE)["glance"]
     assert [m["label"] for m in full] == ["Price", "Weight", "Screen", "Battery", "RAM", "Storage"]
     price = full[0]
-    assert price["value"] == "€1,199" and price["at"] == 1199 and sum(price["bins"]) == N and len(price["bins"]) == 24
+    assert price["value"] == "€1,499" and price["at"] == 1499 and sum(price["bins"]) == N and len(price["bins"]) == 24
     assert price["sentence"] == "More expensive than 64% of laptops"  # 7 of 11 cost less, 3 more: the larger share
     assert full[4]["min"] == 0 and full[4]["max"] == 64 and full[4]["value"] == "32 GB"
     cat = without(catalogue, BLAZE, battery=None, ram=None, storage=None)
@@ -405,3 +406,7 @@ def test_an_unknown_sort_falls_back_to_the_default_sort(catalogue):
     odd = C.search(catalogue, C.Query(sort="nonsense"))
     offers = [catalogue.by_slug[s].rec["idealo"]["offers"] for s in slugs(odd)]
     assert offers == sorted(offers, reverse=True) and odd["total"] == default["total"]
+
+
+def test_parse_range_ignores_non_finite_ends():
+    assert C.parse_range("nan-5") == (None, None) and C.parse_range("1-inf") == (None, None)

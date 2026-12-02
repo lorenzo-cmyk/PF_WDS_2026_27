@@ -177,9 +177,9 @@ def test_catalogue_search_and_filters_over_http(client):
 
 def test_the_datasheet_over_http(client):
     d = client.get("/api/laptops/acme-blaze-16-b16-101").json()
-    assert d["reviewUrl"].endswith("P.101.0.html") and d["fullName"] == "Acme Blaze 16 B16" and d["price"] == "€1,199"
+    assert d["reviewUrl"].endswith("P.101.0.html") and d["fullName"] == "Acme Blaze 16 B16" and d["price"] == "€1,499"
     assert d["priceUrl"].startswith("https://www.idealo.it/") and {"match", "candidates", "notices"}.isdisjoint(d)
-    assert [v["price"] for v in d["versions"]] == ["€1,199", "€1,499", "€1,549"] and d["versions"][0]["source"] is True
+    assert [v["price"] for v in d["versions"]] == ["€1,199", "€1,499", "€1,549"] and d["versions"][1]["source"] is True
     assert d["versions"][0]["listings"][0]["note"].startswith("Medium")
     assert client.get("/api/laptops/nope").status_code == 404
     assert client.get("/api/laptops/beta-flip-13-f13-7").status_code == 404  # the old slugs are gone

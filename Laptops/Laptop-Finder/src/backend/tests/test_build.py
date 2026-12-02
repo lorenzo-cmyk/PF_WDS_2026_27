@@ -38,8 +38,9 @@ def test_a_laptop_is_a_page_with_the_products_matched_to_it(built):
         r["slug"] == "acme-blaze-16-b16-101" and r["name"] == "Blaze 16 B16" and r["full_name"] == "Acme Blaze 16 B16"
     )
     assert [k["id"] for k in r["skus"]] == [17, 1, 18]  # cheapest first
-    assert r["idealo"] == {"id": 17, "price": 1199.0, "offers": 4, "snapshot": "2026-11-29",
-                           "url": "https://www.idealo.it/confronta-prezzi/17/x.html"}  # fmt: skip
+    # the price is the cheapest product the matching is sure of: 17 is cheaper, but a medium match
+    assert r["idealo"] == {"id": 1, "price": 1499.0, "offers": 12, "snapshot": "2026-11-29",
+                           "url": "https://www.idealo.it/confronta-prezzi/1/x.html"}  # fmt: skip
     assert r["notebookcheck"]["url"] == "https://www.notebookcheck.net/P.101.0.html"
     assert r["_schema"] == "laptopfinder.laptop/1"
 

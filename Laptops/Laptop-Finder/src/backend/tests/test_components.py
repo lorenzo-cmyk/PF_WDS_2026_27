@@ -60,7 +60,11 @@ def test_the_datasheet_rows_put_the_versions_first(catalogue):
 def test_versions_come_from_the_catalogue_and_are_summarised_for_the_model(catalogue):
     lp = max(catalogue.laptops, key=lambda p: len(p.rec["skus"]))
     ev = ui.versions_event(catalogue, lp.rec["slug"])
-    assert ev["type"] == "versions" and ev["href"] == lp.card["href"] and ev["versions"][0]["price"] == lp.card["price"]
+    assert (
+        ev["type"] == "versions"
+        and ev["href"] == lp.card["href"]
+        and next(v for v in ev["versions"] if v.get("source"))["price"] == lp.card["price"]
+    )
     assert sum(len(v["listings"]) for v in ev["versions"]) == len(lp.rec["skus"])
     text = ui.versions_summary(ev)
     assert text.startswith("Shown to the user, ") and ev["versions"][0]["label"] in text and "offer" in text

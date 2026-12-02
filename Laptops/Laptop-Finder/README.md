@@ -52,8 +52,10 @@ about phones works as it does there:
 **CPU and GPU classes.** Our data has no benchmark scores: Notebookcheck's pages name the processor and graphics and
 link their benchmark pages, which are not downloaded. So performance is a **class from 1 to 4 read off the model name**
 (`laptopfinder/classes.py`, every rule a regular expression): processor 1 Basic, 2 Mainstream, 3 Performance, 4 Top
-(Core Ultra 5 / Ryzen 5 / Apple M are 2, the 7s 3, the 9s and HX parts 4…); graphics 1 Integrated, 2 Entry dedicated, 3 Mid
-dedicated, 4 High-end dedicated (RTX xx50 is 2, xx60 and xx70 are 3, xx80 and up 4; Apple's graphics follow the chip).
+(Core Ultra 5 / Ryzen 5 / Apple M are 2, the 7s 3, the 9s and the HX parts of a 7 or 9 4; the HX parts of a 5 and the
+low-power 9s, Core Ultra 9 V and Ryzen AI 9 without HX, 3…); graphics 1 Integrated, 2 Entry dedicated, 3 Mid
+dedicated, 4 High-end dedicated (RTX xx50 is 2, xx60 and xx70 are 3, xx80 and up 4; Apple's graphics follow the chip;
+the strong integrated ones are 2, Radeon 8050S and Intel Arc B390, and 3, Radeon 8060S).
 It orders a Core Ultra 9 above a Core Ultra 5 and says nothing within a class; the filters, the table's sort
 (`perf` = CPU class + GPU class) and the assistant all use it, and say that it is the app's own. Real scores would need
 Notebookcheck's CPU and GPU benchmark pages downloaded (an open question, below).
@@ -105,7 +107,7 @@ A record of `laptops.jsonl` (`laptopfinder.laptop/1`; optional fields are left o
 
 ```
 id (the Notebookcheck page id), slug, brand (Notebookcheck's), name (without the brand), full_name (the page's title)
-idealo      the cheapest product: {id, url?, price, offers, snapshot}
+idealo      the product the price comes from, the cheapest one the matching is sure of: {id, url?, price, offers, snapshot}
 skus        [{id, name, url?, price, offers, method, confidence?, config?: {ram_gb, storage_gb, storage_kind, os, os_family}}]  cheapest first: idealo's products, name as idealo writes it
 specs       the datasheet's: cpu {name, vendor, class, cores?, threads?, max_ghz?}   gpu {name, kind, class, vram_gb?}
             ram {gb, type?}   storage {gb, kind}   display {inches, aspect_ratio?, width_px?, height_px?, ppi?, panel?, glossy?, refresh_hz?}
@@ -253,7 +255,8 @@ Fonts: `next/font` serves Instrument Sans.
 ## Decisions
 
 - The unit is the Notebookcheck datasheet, as the GSMArena datasheet is for phones; idealo gives prices, versions and pictures. Ambiguous and unmatched products are not in the app.
-- Medium-confidence products are kept as versions, flagged; the picture is the cheapest product's.
+- Medium-confidence products are kept as versions, flagged, and set the price only when the laptop has no other product (a medium match can be another model: a Latitude at 9,792 euro); the picture is the cheapest product's.
+  A laptop whose products are all medium has no better price to use, so a wrong match can show through: on the 2026-11-29 snapshot the Dell Latitude 14 5440 (9,792 euro), the Dell Precision 7780 (13,876 euro) and the Getac X600 (14,520 euro) are such cases, left as they are. Evaluation scenarios should not rest on a price extreme.
 - Everything but prices, offers, links, pictures and each product's configuration (RAM, storage, system, shown on the version lines and in `skus`, used for the assistant's recommendation floors) is Notebookcheck's: idealo's other specs and its categories are not used. 536 of the 639 laptops have a product that states its storage, against 209 whose datasheet does.
 - Performance is a class read off the model name until benchmark pages are in the data.
 - Python formatting is Phone Finder's (black and pylint at 120) rather than the 100 of Datasheets and Prices, so code can move between the two apps.

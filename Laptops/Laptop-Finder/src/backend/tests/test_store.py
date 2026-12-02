@@ -9,7 +9,7 @@ def test_laptops_matches_catalogue(store, catalogue):
         "select price_eur, idealo_offers, sku_count, score_pct, battery_wh, cpu_class, gpu_class, perf, "
         "list_contains(use, 'gaming'), cpu_maker, gpu_type from laptops where slug = 'acme-blaze-16-b16-101'"
     ).to_json()["rows"][0]
-    assert row == [1199, 4, 3, 84, 90, 4, 3, 7, True, "Intel", "dedicated"]
+    assert row == [1499, 12, 3, 84, 90, 4, 3, 7, True, "Intel", "dedicated"]
     assert row[0] == lp.facts["price"] and row[7] == lp.facts["perf"]
 
 
@@ -22,7 +22,7 @@ def test_every_flat_fact_is_the_catalogues(store, catalogue):
     for slug, price, offers, ram, sto, screen, hz, kg, dgpu, oled in rows:
         f = catalogue.by_slug[slug].facts
         assert (price, offers, ram, sto, screen, hz, kg, dgpu, oled) == (
-            f["price"], f["offers"], f["ram"], f["storage"], f["screen"], f["refresh"], f["weight"],
+            f["price"], f["offers"], f["ram_any"], f["storage_any"], f["screen"], f["refresh"], f["weight"],
             f["dgpu"], f["oled"],
         )  # fmt: skip
 
@@ -42,9 +42,11 @@ def test_the_skus_table_is_every_product_of_every_laptop(store, catalogue):
         *("storage_kind", "os", "os_family", "match_confidence"),
     ]  # the configuration idealo states
     assert store.query("select match_confidence from skus where idealo_id = 5").rows == [[None]]  # by hand
-    # a laptop's price is its cheapest product's
+    # a laptop's price is its cheapest product's that is not a medium match (any, when all of them are)
     assert store.query(
-        "select count(*) from laptops l where price_eur = (select min(price_eur) from skus s where s.slug = l.slug)"
+        "select count(*) from laptops l where price_eur = coalesce("
+        "(select min(price_eur) from skus s where s.slug = l.slug and coalesce(match_confidence, 'high') <> 'medium'), "
+        "(select min(price_eur) from skus s where s.slug = l.slug))"
     ).rows == [[len(catalogue.laptops)]]
 
 
@@ -159,3 +161,19 @@ def test_all_slots_busy_is_an_error_not_a_wait_forever(store, monkeypatch):
 def test_the_datasheets_table_holds_every_laptop(store, catalogue):
     assert store.query("select count(*) from datasheets").to_json()["rows"][0] == [len(catalogue.laptops)]
     assert store.query("select count(*) from laptops").to_json()["rows"][0] == [len(catalogue.laptops)]
+
+
+def test_jsonable_turns_non_finite_numbers_into_null():
+    from laptopfinder import store as S
+
+    got = S._jsonable({"a": float("nan"), "b": [float("inf"), 2.0, 1.5]})  # pylint: disable=protected-access
+    assert got == {"a": None, "b": [None, 2, 1.5]}
+
+
+def test_the_systems_in_sql_are_the_filters(store, catalogue):
+    rows = store.query("select slug, os_family, os_families from laptops").rows
+    assert len(rows) == len(catalogue.laptops)
+    for slug, family, families in rows:
+        systems = catalogue.by_slug[slug].facts["os_any"]
+        assert sorted(families) == sorted(systems) and (family in systems if systems else family is None)
+        assert family != "None" or systems == {"None"}  # a real system comes before "None"

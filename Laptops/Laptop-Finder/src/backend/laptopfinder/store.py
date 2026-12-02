@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import decimal
 import logging
+import math
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,9 +41,10 @@ technical fact is the datasheet's (the unit Notebookcheck tested); idealo gives 
   slug VARCHAR         key; also datasheets.slug and skus.slug
   brand, name          name is the model without the brand ("ROG Strix G16 G614"); brand as Notebookcheck writes it
                        ("ASUS", "HP", "GIGABYTE"): match brands with lower(brand) = 'asus'
-  price_eur DOUBLE     the lowest price on idealo.it in EUR: the cheapest of the laptop's products (skus), seen on one
+  price_eur DOUBLE     the lowest price on idealo.it in EUR: the cheapest of the laptop's products (skus) that the
+                       matching is sure of (high confidence; a medium one only when there is no other), seen on one
                        day, never NULL; there is no list price (MSRP) here
-  idealo_offers INTEGER  offers idealo lists for that cheapest product; sku_count INTEGER the laptop's products on idealo
+  idealo_offers INTEGER  offers idealo lists for that product; sku_count INTEGER the laptop's products on idealo
   score_pct INTEGER    Notebookcheck's review score in percent, NULL when the page has none
   cpu VARCHAR, cpu_maker VARCHAR (Intel, AMD, Apple, Qualcomm, MediaTek, NVIDIA), cpu_class INTEGER
                        1 Basic, 2 Mainstream, 3 Performance, 4 Top: a coarse class read off the model name
@@ -51,11 +53,15 @@ technical fact is the datasheet's (the unit Notebookcheck tested); idealo gives 
   gpu VARCHAR, gpu_type VARCHAR (dedicated | integrated), gpu_class INTEGER
                        1 Integrated, 2 Entry dedicated, 3 Mid dedicated, 4 High-end dedicated; vram_gb DOUBLE (dedicated)
   perf INTEGER         cpu_class + gpu_class (1 when the graphics class is unknown): one number to sort by, coarse
-  ram_gb, storage_gb   DOUBLE: of the unit Notebookcheck tested (1 TB is 1000); storage_kind VARCHAR (SSD, HDD, eMMC).
-                       storage is often NULL: the datasheet lists just "M.2 PCIe"
+  ram_gb, storage_gb   DOUBLE: the most the laptop is known to come with, as the catalogue filters read them: the
+                       datasheet's value, else the largest of its products' (skus; an SSD, never an HDD alone) (1 TB is
+                       1000); storage_kind VARCHAR (SSD, HDD, eMMC) is the datasheet's. NULL when neither says: the
+                       datasheet often lists just "M.2 PCIe"
   screen_in DOUBLE     diagonal in inches; resolution VARCHAR ("1920 × 1200"); panel VARCHAR (IPS, OLED...); refresh_hz INTEGER
   weight_kg DOUBLE; battery_wh DOUBLE
-  os VARCHAR (as written), os_family VARCHAR (Windows, macOS, ChromeOS, Linux, None; the products' when the datasheet names none)
+  os VARCHAR (as written), os_family VARCHAR (Windows, macOS, ChromeOS, Linux, None; the products' when the datasheet
+                       names none; a real system before "None" when the products differ), os_families VARCHAR[] (all of
+                       them: list_contains(os_families, 'Windows') is the catalogue's own system filter)
   use VARCHAR[]        what it suits: gaming, creator, ultraportable, office, 2in1, chromebook (a laptop can suit
                        several: list_contains(use, 'gaming'))
   dgpu, oled, usb4, hdmi, card_reader, wifi7  BOOLEAN. dgpu is a dedicated GPU; the others are read from the
@@ -69,7 +75,8 @@ laptops.price_eur, which is the lowest skus.price_eur of the laptop. idealo give
 product is a configuration of the datasheet's model: its RAM, storage and system are what idealo states for it
 (NULL when it does not say) and may differ from the datasheet's tested unit, so never say a price is for the
 datasheet's RAM, storage or processor. To apply the recommendation floors to what the user would buy, use these
-columns; the datasheet's own are laptops.ram_gb and the like. Show the products with show_versions.
+columns; laptops.ram_gb and the like are the most any of them (or the datasheet) gives. Show the products with
+show_versions.
   slug VARCHAR         the laptop (laptops.slug); a laptop has one or more rows
   idealo_id BIGINT     idealo's product id
   name VARCHAR         idealo's product name as written
@@ -121,6 +128,8 @@ def _jsonable(v: Any) -> Any:
         return v.isoformat()
     if isinstance(v, decimal.Decimal):
         return float(v)
+    if isinstance(v, float) and not math.isfinite(v):  # NaN and infinity are not JSON
+        return None
     if isinstance(v, float) and v.is_integer():
         return int(v)
     if isinstance(v, dict):
@@ -158,8 +167,8 @@ class DuckStore:
             score_pct INTEGER, cpu VARCHAR, cpu_maker VARCHAR, cpu_class INTEGER, gpu VARCHAR, gpu_type VARCHAR,
             gpu_class INTEGER, vram_gb DOUBLE, perf INTEGER, ram_gb DOUBLE, storage_gb DOUBLE, storage_kind VARCHAR,
             screen_in DOUBLE, resolution VARCHAR, panel VARCHAR, refresh_hz INTEGER, weight_kg DOUBLE,
-            battery_wh DOUBLE, os VARCHAR, os_family VARCHAR, use VARCHAR[], dgpu BOOLEAN, oled BOOLEAN,
-            usb4 BOOLEAN, hdmi BOOLEAN, card_reader BOOLEAN, wifi7 BOOLEAN)""")
+            battery_wh DOUBLE, os VARCHAR, os_family VARCHAR, os_families VARCHAR[], use VARCHAR[],
+            dgpu BOOLEAN, oled BOOLEAN, usb4 BOOLEAN, hdmi BOOLEAN, card_reader BOOLEAN, wifi7 BOOLEAN)""")
         con.execute(
             "CREATE TABLE skus (slug VARCHAR, idealo_id BIGINT, name VARCHAR, price_eur DOUBLE, "
             "idealo_offers INTEGER, ram_gb DOUBLE, storage_gb DOUBLE, storage_kind VARCHAR, os VARCHAR, "
@@ -173,9 +182,10 @@ class DuckStore:
                 (
                     r["slug"], f["brand"], r["name"], f["price"], f["offers"], len(r["skus"]),
                     g(r, "notebookcheck", "score", "average_percent"), g(s, "cpu", "name"), f["vendor"], f["cpu"],
-                    g(s, "gpu", "name"), g(s, "gpu", "kind"), f["gpu"], g(s, "gpu", "vram_gb"), f["perf"], f["ram"],
-                    f["storage"], g(s, "storage", "kind"), f["screen"], fmt.resolution(r), g(s, "display", "panel"),
-                    f["refresh"], f["weight"], f["battery"], s.get("os"), (sorted(f["os_any"]) or [None])[0],
+                    g(s, "gpu", "name"), g(s, "gpu", "kind"), f["gpu"], g(s, "gpu", "vram_gb"), f["perf"], f["ram_any"],
+                    f["storage_any"], g(s, "storage", "kind"), f["screen"], fmt.resolution(r), g(s, "display", "panel"),
+                    f["refresh"], f["weight"], f["battery"], s.get("os"),
+                    min(f["os_any"], key=lambda o: (o == "None", o), default=None), sorted(f["os_any"]),
                     sorted(f["use"]), f["dgpu"], f["oled"], f["usb4"], f["hdmi"], f["card"], f["wifi7"],
                 )
             )  # fmt: skip
@@ -185,7 +195,7 @@ class DuckStore:
                     (r["slug"], k["id"], k["name"], k["price"], k["offers"], c.get("ram_gb"), c.get("storage_gb"),
                      c.get("storage_kind"), c.get("os"), c.get("os_family"), k.get("confidence"))
                 )  # fmt: skip
-        con.executemany("INSERT INTO laptops VALUES (" + ",".join("?" * 33) + ")", rows)
+        con.executemany("INSERT INTO laptops VALUES (" + ",".join("?" * 34) + ")", rows)
         con.executemany("INSERT INTO skus VALUES (" + ",".join("?" * 11) + ")", skus)
 
     # ------------------------------------------------------------------ schema

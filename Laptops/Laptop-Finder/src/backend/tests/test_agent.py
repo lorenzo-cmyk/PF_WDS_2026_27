@@ -259,7 +259,7 @@ def test_versions_are_shown_and_handed_back_to_the_model(store, catalogue):
     m = scripted([[ToolCallPart("show_versions", {"slug": lp.rec["slug"]})], [TextPart("These are the versions.")]])
     r = Assistant(store, m).run_sync(Conversation(), "x")
     ev = next(e for e in r.events if e["type"] == "versions")
-    assert ev["versions"][0]["price"] == lp.card["price"]
+    assert next(v for v in ev["versions"] if v.get("source"))["price"] == lp.card["price"]
     result = next(c["result"] for c in r.tool_calls if c["tool"] == "show_versions")
     assert result.startswith("Shown to the user, ") and ev["versions"][0]["label"] in result
     assert "These are the versions." in r.text
