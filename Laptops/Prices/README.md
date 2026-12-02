@@ -121,6 +121,9 @@ uv run python -m src.matching                          # the latest parsed snaps
 uv run python -m src.matching --snapshot 2026-11-29
 ```
 
+`--library PATH` and `--overrides PATH` point it at other inputs (defaults: `../Datasheets/data/parsed/library.jsonl`,
+`overrides.tsv`).
+
 Offline: reads `data/parsed/<date>/products.jsonl` and `../Datasheets/data/parsed/library.jsonl`
 (the parsed Notebookcheck library: `uv run python -m src.parsers.library` in `Datasheets/`; the two
 subprojects meet at that file, not at imports), and writes `matches.jsonl` (one document per product,
