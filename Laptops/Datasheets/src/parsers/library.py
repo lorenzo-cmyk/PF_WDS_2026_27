@@ -117,10 +117,19 @@ def parse_details(line: str) -> dict:
     if items and (found := WEIGHT_RE.match(items[-1])):
         doc["weight_kg"] = number(found.group(1))
         items = items[:-1]
-    items = [item for item in items if item.lower() != "unknown"]
-    if len(items) == 2:  # the order of the page: the graphics, then the processor
-        doc["gpu"], doc["cpu"] = items
+    placed = [item.lower() != "unknown" for item in items]
+    if len(items) == 2 and placed != [
+        False,
+        False,
+    ]:  # the order of the page: the graphics, then the processor
+        if all(placed):
+            doc["gpu"], doc["cpu"] = items
+        else:  # one of the two is "unknown": its place says which the other is
+            doc["cpu" if not placed[0] else "gpu"] = items[placed.index(True)]
+        items = []
     else:
+        items = [item for item in items if item.lower() != "unknown"]
+    if items:
         other += items  # one item alone cannot be told to be the graphics or the processor
     if other:
         doc["other"] = other

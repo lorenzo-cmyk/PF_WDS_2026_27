@@ -116,6 +116,19 @@ def test_an_entry_with_what_the_page_leaves_out():
         ),
         ("09/18/2026,  ,  ", {"date": "2026-09-18"}),
         (
+            '03/04/2025, 14.00",  unknown, Raptor Lake-U Core i5-1335U, 1.3 kg',
+            {
+                "date": "2025-03-04",
+                "display_inches": 14,
+                "cpu": "Raptor Lake-U Core i5-1335U",
+                "weight_kg": 1.3,
+            },
+        ),  # the graphics are unknown: the item left is the processor
+        (
+            '03/04/2025, 14.00",  GeForce RTX 4060 Laptop, unknown',
+            {"date": "2025-03-04", "display_inches": 14, "gpu": "GeForce RTX 4060 Laptop"},
+        ),  # the processor is unknown: the item left is the graphics
+        (
             '12/07/2020, 15.60",  GeForce GTX 1660 Ti Mobile',
             {"date": "2020-12-07", "display_inches": 15.6, "other": ["GeForce GTX 1660 Ti Mobile"]},
         ),  # which is it?

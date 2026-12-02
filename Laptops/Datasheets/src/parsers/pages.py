@@ -713,7 +713,12 @@ def wanted_files(argv: list[str] | None) -> tuple[list[Path], list[str]]:
     """The page files to parse: those of the ids given (a missing file or a name that is not an
     id is a problem, named), else every saved page in id order."""
     if not argv:
-        return sorted(PAGES_DIR.glob("*.html"), key=lambda p: int(p.stem)), []
+        return (
+            sorted(
+                (p for p in PAGES_DIR.glob("*.html") if p.stem.isdigit()), key=lambda p: int(p.stem)
+            ),
+            [],
+        )
     files, problems = [], []
     for item in argv:
         file = PAGES_DIR / f"{item}.html"
