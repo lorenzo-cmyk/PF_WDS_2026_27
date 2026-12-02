@@ -18,7 +18,7 @@ from .score import MODEL_SUFFIXES, Candidate, Vocabulary, score_candidate, share
 from .variants import learn_lexicon
 
 ACCEPT = 5.0  # the best candidate must score at least this to be a match
-REVIEW = 3.0  # below this, nothing is close enough to be worth a look
+REVIEW = 3.0  # below this a product is unmatched (review.tsv still lists those from REVIEW_FROM, in cli.py)
 MARGIN = 1.0  # ... and beat the next different phone by this much
 SPARSE_ACCEPT, SPARSE_MARGIN = 3.0, 4.0  # a phone far ahead of all the others is a match even when
 # little is known about it (a new phone: few facts to agree on), if the name is right

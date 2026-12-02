@@ -161,6 +161,9 @@ uv run python -m src.matching                          # the latest parsed snaps
 uv run python -m src.matching --snapshot 2026-11-23
 ```
 
+`--datasheets PATH` and `--overrides PATH` point it at other inputs (defaults: `../Datasheets/data/parsed/`,
+`overrides.tsv`).
+
 Offline: reads `data/parsed/<date>/products.jsonl` and the phones of `../Datasheets/data/parsed/`
 (`devices.jsonl`, `datasheets.jsonl`; the two subprojects meet at those files, not at imports),
 and writes `matches.jsonl` (one document per product, `schema/match.schema.json`), `matches.csv`
@@ -190,15 +193,16 @@ the document as `facts`):
 - A phone sold with more than one chipset (Galaxy A14 5G: Exynos 1330 or Dimensity 700; the S24
   and S26 too) agrees with a product that has any of them.
 - Idealo's year can be a year early (a phone announced in January 2024 listed as 2023), so a
-  phone announced the year after the product's still agrees; two years before or later does not.
+  phone announced up to two years before the product's year, or one year after, still agrees.
 - 'Fort1' and 'Fort 1' are the same name: a phone is a candidate when the product's first words,
   written with other spaces, are its name.
 - What is sold with a phone (`... Black + Charger + Headphones`) is not part of its name.
 - A brand the two sites name differently (idealo's Caterpillar is GSMArena's Cat) is an alias in
   `names.py`; the other brand differences are found through the model's name.
-- An Oppo 'FS' is an 'F' sold under another name: when GSMArena has no FS of that generation
-  (Reno12, 13 and 14), the F with the same display, battery and chipset is the match (checked
-  by hand). Where it has both (Reno15), they are two phones.
+- An Oppo 'FS' is an 'F' sold under another name (a case the name rule above does not decide, and
+  `overrides.tsv` does: no code of its own). When GSMArena has no FS of that generation (Reno12, 13
+  and 14), the F with the same display, battery and chipset is the match, checked by hand. Where it
+  has both (Reno15), they are two phones.
 
 **When facts are not enough.** If exactly one phone has the product's name (a colour or an
 edition after it is fine, 'Pro' or a number is not) and display, battery, chipset and generation
@@ -222,7 +226,7 @@ Silver' has none in the description; '1000GB' is 1 TB, as in the descriptions; '
 and 1 TB; a single size under 32 GB in a name is RAM, unless the description gives it as the
 storage; what is sold with the phone, after ' + ', is not read, and a name with more than two
 sizes is not believed; `Galaxy S23+` is a name, not a RAM). The configuration is the one with both sizes, or the one with that storage when it is
-the only one and has no RAM to contradict. No configuration when idealo gives no storage (its
+the only one with that storage and either the product gives no RAM or that pair has none to contradict. No configuration when idealo gives no storage (its
 listing of the model as a whole), when its description and name disagree ('Galaxy Z Fold6 1TB'
 described as 512 GB), when GSMArena lists the storage with several RAMs and idealo gives none, or
 when the sizes are not one of GSMArena's (GSMArena lists them only partly, and idealo is
@@ -232,7 +236,7 @@ the 2,959 matched products.
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`, `gsmarena_id` or
 `none`, a note. It always wins, and keeps the answer across snapshots. Work through `review.tsv`
 (ambiguous products and near misses), add lines to `overrides.tsv`, run again. The 2026-11-20
-review decided every product that was left open (Samsung Galaxy A14 5G, TCL 50 Pro NxtPaper, Vivo
+review decided every product that was left open (TCL 50 Pro NxtPaper, Vivo
 Y28 4G, Telekom T-Phone Pro = T-Mobile REVVL 6 Pro) by hand, from GSMArena's pages: idealo's data
 for some of them is wrong (Vivo Y28 shows the specs of the 2014 phone).
 
@@ -258,6 +262,9 @@ whatever reads idealo's files does not see it.
 uv run python -m src.amazon.products     # the scraped catalogue -> data/extra/amazon/parsed/products.jsonl
 uv run python -m src.amazon.matching     # products.jsonl -> matches.jsonl, matches.csv
 ```
+
+Options: `products` takes `--input` and `--output`; `matching` takes `--directory` (where `products.jsonl`
+is), `--datasheets` and `--idealo` (the idealo snapshot to learn colours from).
 
 **Parsing** is offline and follows the same rules as idealo's: typed fields, nothing null, every
 document validated with its model before anything is written, and what could not be placed is a
