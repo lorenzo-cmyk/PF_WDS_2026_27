@@ -191,7 +191,11 @@ def chip(text: str | None) -> tuple[set[str], set[str]]:
     'Raptor Lake-H i7-13620H' ({'13620h'}, {}) and 'NVIDIA GeForce RTX 5070 Ti' ({'5070'}, {'ti'}).
     Short ones ('i7') are in too many chips to tell one from another."""
     words = tokens(text or "")
-    named = {w for w in words if (len(w) >= 3 and re.search(r"\d", w)) or APPLE_RE.match(w)}
+    named = {
+        w
+        for w in words
+        if (len(w) >= 3 and re.search(r"\d", w) and not is_memory(w)) or APPLE_RE.match(w)
+    }
     return named, {w for w in words if w in CHIP_VARIANTS}
 
 

@@ -654,3 +654,8 @@ def test_codes_that_are_the_start_of_one_another_msi_style():
         notebook(name="Asus ROG Zephyrus G16 GU605M", cpu=None),
     )
     assert exact.score > family.score  # the entry with the very code beats the family's
+
+
+def test_a_memory_size_does_not_identify_a_graphics_chip():
+    assert score.chip("RTX 4050 6GB")[0] == {"4050"}
+    assert score.chip_fact("gpu", "RTX 4050 6GB", "RTX 4060 Laptop GPU 6GB").agrees is False
