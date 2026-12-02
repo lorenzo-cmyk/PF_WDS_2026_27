@@ -5,7 +5,7 @@ cells, slider scales and histograms, meters, combos) is filled in here from the 
 number on screen is never typed by the model. Each builder returns one chat event, the same
 events the scripted stub speaks, so the frontend renders them with the design system's
 components: PhoneCard, ChatQuestion (RangeSlider / choices), CompareTable, PhoneTable,
-SpecMeter, NetworkCombos, BarChart (whose bars come from a query the assistant writes, run here).
+SpecMeter, NetworkCombos, VersionsCard, BarChart (whose bars come from a query the assistant writes, run here).
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 // Generates app/styles/tokens.css from design/tokens.json (the design system's single source
 // of truth): CSS custom properties for the light theme on :root and the dark theme on
-// [data-theme="dark"]. Run by `npm run dev` and `npm run build`; never edit the output.
+// [data-theme="dark"]. Run by `npm run dev`, `build` and `test`; never edit the output.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

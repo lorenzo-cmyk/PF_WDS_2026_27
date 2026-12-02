@@ -268,7 +268,7 @@ def predicates(q: Query) -> dict[str, Callable[[dict], bool]]:
         if k in SWITCHES:
             p[k] = lambda f, k=k: bool(f[k])
     if q.sort == "price":
-        # A price sort leaves phones without a € price out (brand book, Prices).
+        # A price sort leaves phones without a € price out (Phone Finder's brand book).
         p["sortprice"] = lambda f: f["price"] is not None
     return p
 

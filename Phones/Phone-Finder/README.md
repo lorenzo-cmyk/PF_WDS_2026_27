@@ -71,6 +71,7 @@ frontend both read it.
 | `OLLAMA_BASE_URL`              | `ollama`: its OpenAI-compatible API. Ollama gives a model 4,096 tokens of context by default, too few for the assistant's prompt: raise it on the server (`OLLAMA_CONTEXT_LENGTH=32768`).                | `http://127.0.0.1:11434/v1`                                              |
 | `PHONE_FINDER_TURN_TIMEOUT`    | The most a chat turn may take, in seconds: a slow local model needs more (e.g. 300).                                                                                                                     | `90`                                                                     |
 | `PHONE_FINDER_DATA_COLLECTION` | `openrouter`: `deny` keeps prompts off providers that may train on them (this rules out OpenRouter's free models), `allow` lifts it.                                                                     | `deny`                                                                   |
+| `PHONE_FINDER_ZDR`             | `openrouter`: `true` also restricts routing to endpoints with zero data retention (some models have none). | `false` |
 | `PHONE_FINDER_HOST`            | Where clients connect to the frontend: an IPv4 or IPv6 address of the machine, or `0.0.0.0` / `::` for all.                                                                                              | every address (`::`: IPv4 and IPv6; `0.0.0.0` on a machine without IPv6) |
 | `PHONE_FINDER_PORT`            | The frontend's port (above 1024: no root needed); open it in the firewall.                                                                                                                               | `8080`                                                                   |
 | `PHONE_FINDER_API_HOST`        | Where the backend listens. Keep it local: only the frontend talks to it.                                                                                                                                 | `::1` (`127.0.0.1` without IPv6)                                         |
@@ -78,6 +79,7 @@ frontend both read it.
 | `PHONE_FINDER_DATA_DIR`        | The scraper's `data/` folder (`parsed/datasheets.jsonl`, `parsed/combos.jsonl`, `images/`).                                                                                                              | `../Datasheets/data` here                                                |
 | `PHONE_FINDER_PRICES_DIR`      | Prices' `data/parsed/` folder: the newest `<date>/` in it (`products.jsonl`, `matches.jsonl`) gives the prices and says which phones are in the catalogue. Required.                                     | `../Prices/data/parsed` here                                             |
 | `PHONE_FINDER_AMAZON_DIR`      | Prices' `data/extra/amazon/parsed/` folder (`products.jsonl`, `matches.jsonl`, no dated folders): Amazon.it listings, an extra beside idealo's. Optional: without it the datasheets show idealo's alone. | `../Prices/data/extra/amazon/parsed` here                                |
+| `PHONE_FINDER_SCALES`          | The scales file shared with the frontend (slider stops, steps and "at least" thresholds). | `src/shared/scales.json` here |
 | `BACKEND_URL`                  | Where the Next.js server reaches the backend, only if it is somewhere else.                                                                                                                              | `http://localhost:` plus the API port                                    |
 
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
@@ -182,6 +184,7 @@ The chat's events (below) are not part of the OpenAPI schema; `src/frontend/lib/
 | `GET /api/phones`          | Catalogue search. Filters `q`, `price=lo-hi`, `brand=a,b`, `chip=a,b` (chipset vendor), `year`, `screen`, `weight` (at most), `battery`, `refresh`/`charging`/`ram`/`storage` (at least), `f=5g,nfc,esim,wireless,jack,card,ip68,oled`; `sort` (`released`, `price`, `battery`, `screen`, `weight`, `ram`, `storage`, `charging`, `refresh`) and `dir`; `page` (24 per page); `items=0` for counts only. Returns card props and table cells, plus facets computed on the filtered set (each control's counts and histogram apply every _other_ filter), `relax` (phones each filter would bring back if removed, for the empty state), `facets.missing` (phones a filter leaves out because they lack that value; the panel says so), `hiddenBySort` and `didYouMean`. |
 | `GET /api/phones/{slug}`   | The datasheet: header fields, At a glance (six SpecMeters: price, battery, screen, weight, wired charging, RAM; three when the phone lacks some values, none below three), every group with the design system's row labels, "Network combos" from the `capabilities` block of `combos.jsonl` only, and `versions` (the memory configurations priced on idealo.it, for the list under the price). 404 when the slug isn't in the catalogue.                                                                                                                                                                                                                                                                                                                             |
 | `GET /api/cards?slugs=a,b` | Card props for the chat's picks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `GET /api/health`          | `{ok, phones, combos}`: whether the catalogue loaded, and how many phones and combos it holds. |
 | `GET /api/chat/info`       | `{"mode": "stub"}` while the scripted demo answers (the welcome says so), else `{"mode": "llm", "model": ...}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `POST /api/chat`           | The chat turn as Server-Sent Events. 400 when the body isn't JSON, 413 when it is over 16 KB, 422 when it isn't a valid turn.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `GET /images/{file}`       | The dataset's pictures.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -207,7 +210,7 @@ says how many.
 
 `src/backend/phonefinder/` is a plain Python library; the API, the regression suite, Evaluation or a notebook all
 import the same `Assistant`. The loop, tool schemas, retries, streaming and usage accounting come from
-[Pydantic AI](https://pydantic.dev/docs/ai/); the model is reached through OpenRouter.
+[Pydantic AI](https://pydantic.dev/docs/ai/); the model is reached through the configured provider (OpenRouter by default).
 
 ```
 phonefinder/catalogue.py   the catalogue in memory: filters, facets, histograms, sort, search, datasheet
@@ -258,12 +261,12 @@ Events streamed to the UI (Server-Sent Events), one JSON object each:
 {"type": "typing"}
 {"type": "text", "delta": "..."}
 {"type": "picks", "items": [{"slug", "note"}], "more": {"count", "href"}}
-{"type": "question", "id", "kind": "range"|"choice", "question", "range": {"field", "value"}, "options", "multiple"}
+{"type": "question", "id", "kind": "range"|"choice", "question", "context", "range": {"field", "value"}, "options", "multiple"}
 {"type": "compare", "phones": [...], "rows": [...], "note"}
 {"type": "table", "items": [card props + "cells"]}
 {"type": "meter", "slug", "brand", "name", "label", "value", "at", "min", "max", "bins", "sentence"}
 {"type": "combos", "slug", "brand", "name", "capabilities": {...}}
-{"type": "versions", "slug", "brand", "name", "href", "versions": [{"label", "price", "detail", "source", "listings": [{"name", "price", "offers", "href"}]}]}
+{"type": "versions", "slug", "brand", "name", "href", "versions": [{"label", "price", "detail", "source", "listings": [{"name", "price", "offers", "href"}], "amazon"?: {"price", "detail", "listings"}}]}
 {"type": "chart", "title", "bars": [{"label", "value", "display"}], "note"}
 {"type": "notice", "message"}
 {"type": "error", "message"}
@@ -286,7 +289,7 @@ A conversation is gone after 2 h idle or a backend restart while the browser sti
 turn with `resume` that finds no history starts with a `notice` event, shown as its own message, saying that the
 assistant no longer remembers the messages above and answers this one on its own. A request is validated (`turn.py`): wrong types are refused, a longer message is cut, and the page
 context is only used for slugs that are in the catalogue. Limits: 16 KB per request, 2,000
-characters per message, 4 turns at once, at most 25 model requests and 120k tokens per turn, 16k output tokens per response (OpenRouter holds a request's
+characters per message, 4 turns at once, at most 64 model requests and 512k tokens per turn, 16k output tokens per response (OpenRouter holds a request's
 worst case against the key's credit), 90 s per turn. A key out of credit gets its own message in the chat.
 
 **From a script.**
@@ -314,7 +317,7 @@ OpenRouter for the model you choose.
 **Prompt caching.** Every request asks for it (`make_model`): the tool definitions, the fixed system prompt (up to the
 per-turn page context) and the conversation up to its last message are marked for caching, with five-minute entries.
 Pydantic AI marks them only where the model takes them (Claude through OpenRouter); models that cache on their own,
-such as OpenAI's, get no marks. The largest saving is inside a turn: each of its up to 25 requests starts with the
+such as OpenAI's, get no marks. The largest saving is inside a turn: each of its up to 64 requests starts with the
 whole of the one before. Past 8 turns, dropping the oldest one changes the prefix and the cache is written again once.
 
 **Regression suite.** It checks that the assistant's answers are right, not whether they lead to a right phone (that is
@@ -339,9 +342,9 @@ cd src/backend && uv run python -m phonefinder.regression run -m anthropic/claud
 ## Frontend structure
 
 - `design/`: the design system's sources, copied from the artifact: `tokens.json`, `bundle.css`,
-  `index.d.ts`, `bundle.reference.js` (the React reference), `BRAND.md`. `npm run tokens` (run by `dev` and
-  `build`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
-  `bundle.css` to `app/styles/components.css`. No Tailwind; `app/styles/app.css` holds page layout and uses
+  `index.d.ts`, `bundle.reference.js` (the React reference), `BRAND.md`. `npm run tokens` (run by `dev`, `build` and `test`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
+  `bundle.css` to `app/styles/components.css` minus its first line, the Google Fonts `@import` (Instrument Sans is
+  self-hosted by `next/font`). No Tailwind; `app/styles/app.css` holds page layout and uses
   tokens only.
 - `components/pf/`: the design system's 31 components ported to typed React (plus `Plate`, the picture or brand plate they share), same markup, classes and focus rules.
 - `components/app/`: the surfaces: `Catalogue`, `Filters`, `DatasheetView`, `ChatProvider` (one
@@ -361,12 +364,13 @@ artifact's, and `BRAND.md` is its `README.md`. That update took over what had be
 `Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
 with `PriceVersions`, and `VersionsCard` shows the same list on a card in the chat, for the assistant's `show_versions`.
 Both have their guidelines and a preview in the design system, and their styles come from its `bundle.css`. An earlier
-update (2026-11-23, version `1795466625-fc37`) took `new` on `Phone` and `priceHref` on `Datasheet`. The datasheet's own
-"Price" row (Misc) stays GSMArena's list price.
+update (2026-11-23, version `1795466625-fc37`) took `new` on `Phone` and `priceHref` on `Datasheet`. The datasheet has no
+"Price" row of its own (Misc): GSMArena's list price (`misc.price`) is not shown.
 
-**One departure.** `PriceVersions` (and so `VersionsCard`, which wraps it) shows Amazon.it listings beside idealo's: a
+**Two departures.** The font: `components.css` has no `@import` of Google Fonts, `next/font` serves it (BRAND.md, React 18 and
+`window.PhoneFinder` describe the artifact, not this app). And Amazon: `PriceVersions` (and so `VersionsCard`, which wraps it) shows Amazon.it listings beside idealo's: a
 `PhoneVersion` may have `amazon` (`AmazonVersion`, `AmazonListing`, in `components/pf/types.ts`), and the heading names both
 shops when one does. A version without it is the design system's, to the DOM. Its few styles are at the end of
 `app/styles/app.css` (`.pf-version-amazon`, `.pf-version-amazon-price`, `.pf-listing-source`, `.pf-listing-list-amazon`),
-made of the design system's tokens; `design/` is still byte for byte the artifact's. The design system does not have it
+made of the design system's tokens; `design/` itself is still byte for byte the artifact's. The design system does not have it
 yet: when it takes it in, `types.ts` and those styles go.
