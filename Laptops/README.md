@@ -45,6 +45,6 @@ listings carry.
 Datasheets, Prices and Laptop-Finder are done. Evaluation has its scenarios format, oracle, scoring and runner, three
 arms (the assistant, a plain LLM with Laptop Finder's curated knowledge, and a plain LLM with nothing) and a first,
 draft set of 24 scenarios (`Evaluation/scenarios/`) to be reworked (the smartphone project's are graded phone by phone,
-with a filter for the rest); only a pilot has been run (3 scenarios x 3 arms). The harness has the fixes of the
-smartphone project's first full run (the user chooses among the last answer's laptops, the interface's own pick is
-scored, 16 turns, the OpenCode Go provider).
+with a filter for the rest). No evaluation has been run yet: it waits on the reworked scenarios. The harness has the
+fixes of the smartphone project's first full run (the user chooses among the last answer's laptops, the interface's own
+pick is scored, 16 turns, the OpenCode Go provider) and behaves as its harness does.

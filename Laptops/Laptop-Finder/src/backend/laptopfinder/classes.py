@@ -35,14 +35,17 @@ def cpu_vendor(name: str) -> str | None:
 
 def cpu_class(name: str) -> int | None:
     """1 Basic, 2 Mainstream, 3 Performance, 4 Top: Core Ultra 5 / Core i5 / Ryzen 5 are 2, 7 are 3, 9 and the
-    HX parts of a 7 are 4; Apple M is 2, Pro 3, Max 4; Snapdragon X is 1, X Plus 2, X Elite 3, Extreme 4."""
+    HX parts of a 7 are 4; Apple M is 2, Pro 3, Max 4, and the A chips (a phone's, in the MacBook Neo) 1; Snapdragon X
+    is 1, X Plus 2, X Elite 3, Extreme 4."""
     n = name.lower()
     if n.startswith("apple"):
         if re.search(r"\b(max|ultra)\b", n):
             return 4
         if re.search(r"\bm\d+ pro\b", n):
             return 3
-        return 2 if re.search(r"\b[ma]\d", n) else None
+        if re.search(r"\ba\d", n):  # A18 Pro: a phone's chip, below the M ones
+            return 1
+        return 2 if re.search(r"\bm\d", n) else None
     if n.startswith("qualcomm"):
         if "extreme" in n:
             return 4
@@ -91,7 +94,8 @@ def gpu_kind(name: str) -> str | None:
 def gpu_class(name: str, cpu_name: str | None = None) -> int | None:
     """1 Integrated; 2 Entry dedicated (xx50, MX, entry Radeon and RTX A/PRO); 3 Mid (xx60, xx70); 4 High-end
     (xx80, xx90, RTX PRO 3000 and up; Quadro RTX by its number: 3000 Mid, 4000 and up High-end). Apple's graphics
-    follow the chip (M 1, Pro 2, Max 3)."""
+    follow the chip (M 1, Pro 2, Max 3); Ryzen AI Max's are the strongest integrated ones: the Radeon 8050S is 2, the
+    8060S (about an RTX 4060 to 4070) 3."""
     kind = gpu_kind(name)
     if kind is None:
         return None
@@ -100,7 +104,9 @@ def gpu_class(name: str, cpu_name: str | None = None) -> int | None:
         if n.startswith("apple") or (cpu_name or "").lower().startswith("apple"):
             cc = cpu_class(cpu_name or name)
             return {2: 1, 3: 2, 4: 3}.get(cc or 0, 1)
-        return 2 if re.search(r"radeon (8060|8050)s", n) else 1
+        if "radeon 8060s" in n:
+            return 3
+        return 2 if "radeon 8050s" in n else 1
     m = _DGPU_NUMBER.search(name)
     num = int(m.group(1)) if m else 0
     if "quadro rtx" in n:  # Turing workstation cards: the 3000 is about an RTX 2070, the 4000 and 5000 an RTX 2080

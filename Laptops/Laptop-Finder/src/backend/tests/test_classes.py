@@ -24,7 +24,7 @@ def test_cpu_vendor(name, vendor):
         ("AMD Ryzen 7 7840HS", 3), ("AMD Ryzen 7 7745HX", 4), ("AMD Ryzen AI 9 HX 370", 4), ("AMD Ryzen 5 7530U", 2),
         ("AMD Ryzen AI Max+ 395", 4), ("AMD Ryzen 3 7320U", 1), ("AMD Athlon Silver 3050U", 1), ("AMD A6-9220", 1),
         ("AMD 3020e", 1),
-        ("Apple M5", 2), ("Apple M4 Pro", 3), ("Apple M3 Max", 4), ("Apple A18 Pro", 2),
+        ("Apple M5", 2), ("Apple M4 Pro", 3), ("Apple M3 Max", 4), ("Apple A18 Pro", 1),
         ("Qualcomm Snapdragon X X1-26-100", 1), ("Qualcomm Snapdragon X Plus X1P-42-100", 2),
         ("Qualcomm Snapdragon X Elite X1E-78-100", 3), ("Qualcomm Snapdragon X2 Elite Extreme X2E-96-100", 4),
         ("Intel Celeron N4500", 1), ("Intel Pentium Silver N5030", 1), ("Intel Processor N150", 1),
@@ -53,7 +53,8 @@ def test_gpu_kind(name, kind):
 @pytest.mark.parametrize(
     "name,cpu,cls",
     [
-        ("", None, None), ("Intel Arc Graphics", None, 1), ("AMD Radeon 780M", None, 1), ("AMD Radeon 8060S", None, 2),
+        ("", None, None), ("Intel Arc Graphics", None, 1), ("AMD Radeon 780M", None, 1),
+        ("AMD Radeon 8060S", None, 3), ("AMD Radeon 8050S", None, 2),
         ("Apple M5 Graphics", "Apple M5", 1), ("Apple M4 Pro Graphics", "Apple M4 Pro", 2),
         ("Apple M3 Max Graphics", "Apple M3 Max", 3), ("Adreno X1-85", "Apple M5", 1),
         ("NVIDIA GeForce RTX 5050", None, 2),
