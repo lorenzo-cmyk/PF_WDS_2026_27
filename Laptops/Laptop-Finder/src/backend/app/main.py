@@ -60,7 +60,8 @@ async def lifespan(app: FastAPI):
     state["assistant"] = None
     state["sessions"] = Sessions()
     state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)
-    # With an OpenRouter or Alibaba key, or Ollama (which needs none), the assistant is the LLM; else the scripted demo.
+    # With a key (and a model) for the configured provider, or Ollama (which needs none), the assistant is the LLM;
+    # else the scripted demo.
     config.check_provider()
     if config.llm_configured():
         state["assistant"] = Assistant(
@@ -98,6 +99,12 @@ def _int(s: str | None) -> int | None:
         return int(float(s)) if s else None
     except (ValueError, OverflowError):  # "abc", "nan", "inf", "1e999"
         return None
+
+
+def _class(s: str | None) -> int | None:
+    """A processor or graphics class, 1 to 4, or no filter: any other value ("7", "2.9", "abc") filters nothing, since
+    "at least 7" would keep only the laptops whose class is unknown (they pass the class filters)."""
+    return int(s) if s and s.strip() in ("1", "2", "3", "4") else None
 
 
 def _float(s: str | None) -> float | None:
@@ -163,8 +170,8 @@ def laptops(
         refresh=_int(refresh),
         ram=_int(ram),
         storage=_int(storage),
-        cpu=_int(cpu),
-        gpu=_int(gpu),
+        cpu=_class(cpu),
+        gpu=_class(gpu),
         features=_list(f),
         sort=sort if sort in C.SORTS else C.DEFAULT_SORT,
         dir=dir,

@@ -63,7 +63,8 @@ def test_gpu_kind(name, kind):
         ("NVIDIA GeForce GTX 1650", None, 2), ("NVIDIA RTX A1000", None, 2), ("NVIDIA RTX A3000", None, 4),
         ("NVIDIA RTX PRO 500", None, 2), ("NVIDIA RTX PRO 2000", None, 3), ("NVIDIA RTX PRO 3000", None, 4),
         ("AMD Radeon RX 7600M XT", None, 3), ("AMD Radeon RX 6500M", None, 2), ("AMD Radeon RX 7900M", None, 4),
-        ("Intel Arc B570", None, 2), ("NVIDIA Quadro T1000", None, 2),
+        ("Intel Arc B570", None, 2), ("NVIDIA Quadro T1000", None, 2), ("NVIDIA Quadro P2000", None, 2),
+        ("NVIDIA Quadro RTX 3000 (Laptop)", None, 3), ("NVIDIA Quadro RTX 5000 Max-Q", None, 4),
     ],
 )  # fmt: skip
 def test_gpu_class(name, cpu, cls):

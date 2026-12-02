@@ -33,7 +33,7 @@ export const STOPS = {
 };
 export const THRESHOLDS = scales.thresholds;
 const top = (s: number[]) => s[s.length - 1];
-/** Ticks mark every other stop, so they sit evenly and never collide (RangeSlider README). */
+/** Ticks mark every other stop, so they sit evenly and never collide (the design system's RangeSlider guidelines). */
 const everyOther = (s: number[]) => s.filter((_, i) => i % 2 === 0 || i === s.length - 1);
 
 const end = (s: number[]): Range => [s[0], s[s.length - 1]];
@@ -64,6 +64,9 @@ export const GPU_CLASSES: Record<string, string> = {
   "3": "Mid dedicated",
   "4": "High-end dedicated",
 };
+/** A class threshold from the URL: the panel's 2, 3 or 4; anything else (1 is every laptop, "7", "2.9") is "any". */
+const classParam = (v: string | null) => (v === "2" || v === "3" || v === "4" ? v : "any");
+
 /** The labels on the class selectors, short enough for four options in a narrow panel (the full names are above). */
 export const CPU_SHORT: Record<string, string> = { "1": "Basic", "2": "Mid", "3": "Perf.", "4": "Top" };
 export const GPU_SHORT: Record<string, string> = { "1": "Integr.", "2": "Entry", "3": "Mid", "4": "High" };
@@ -166,8 +169,8 @@ export function parse(sp: URLSearchParams): Filters {
     refresh: sp.get("refresh") || "any",
     ram: sp.get("ram") || "any",
     storage: sp.get("storage") || "any",
-    cpu: sp.get("cpu") || "any",
-    gpu: sp.get("gpu") || "any",
+    cpu: classParam(sp.get("cpu")),
+    gpu: classParam(sp.get("gpu")),
     f: list(sp.get("f")),
     sort: sp.get("sort") || DEFAULTS.sort,
     dir,

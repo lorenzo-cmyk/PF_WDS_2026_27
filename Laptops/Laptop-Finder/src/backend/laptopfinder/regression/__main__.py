@@ -71,9 +71,11 @@ def main() -> None:
         make = offline
 
     elif config.PROVIDER == "openrouter" and not os.environ.get("OPENROUTER_API_KEY"):
-        sys.exit("OPENROUTER_API_KEY is not set (put it in src/backend/.env or the environment)")
+        sys.exit("OPENROUTER_API_KEY is not set (put it in Laptop-Finder/.env or the environment)")
     elif config.PROVIDER == "alibaba" and not config.alibaba_api_key():
         sys.exit("ALIBABA_API_KEY is not set (put it in .env or the environment)")
+    elif config.PROVIDER == "opencode" and not config.opencode_api_key():
+        sys.exit("OPENCODE_API_KEY is not set (put it in .env or the environment)")
     out = Path(a.out) if a.out else Path("runs") / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
     done = []

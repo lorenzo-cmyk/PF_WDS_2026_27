@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// The settings live in Laptop-Finder/.env (also read by the backend); `npm run build` and `npm start` load it
+// The settings live in Laptop-Finder/.env (also read by the backend); `npm run dev`, `build` and `start` load it
 // through scripts/run.mjs, this covers anything else that loads the config. Variables already set win.
 try {
   process.loadEnvFile(new URL("../../.env", import.meta.url));

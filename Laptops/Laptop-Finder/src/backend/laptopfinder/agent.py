@@ -64,6 +64,7 @@ from pydantic_ai.usage import UsageLimits
 
 from . import components as ui
 from . import config
+from .opencode import session_settings
 from .config import MODEL
 from .store import Store
 from .turn import Turn
@@ -183,7 +184,8 @@ class Voice:
         tools = self.tools - {CHROME}
         shows = bool(tools & SHOWS)
         # pylint: disable-next=too-many-boolean-expressions
-        if not words or words in self.said or (tools and not shows) or (not tools and self.carded):
+        silent = (tools and not shows) or (not tools and self.carded)  # tools that show nothing, or a card already out
+        if not words or words in self.said or silent:
             return ""
         self.said.add(words)
         self.carded = self.carded or shows
@@ -474,6 +476,10 @@ def make_model(
             provider=AlibabaProvider(api_key=key, base_url=config.ALIBABA_BASE_URL),
             settings={"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})},
         )
+    if provider == "opencode":  # OpenCode Go: its own key, URL and per-model settings (see opencode.py)
+        from .opencode import opencode_model
+
+        return opencode_model(name, api_key, {"max_tokens": MAX_OUTPUT_TOKENS, **(settings or {})})
     if provider != "openrouter":
         raise RuntimeError(f"unknown provider {provider!r}: use one of {', '.join(config.PROVIDERS)}")
 
@@ -623,6 +629,7 @@ class Assistant:
                     deps=deps,
                     message_history=conv.messages,
                     usage_limits=self.limits,
+                    model_settings=session_settings(self.model, conv.id) or None,  # OpenCode: its session id
                 ) as stream:
                     async for ev in stream:
                         if isinstance(ev, (OutputToolCallEvent, FunctionToolCallEvent, AgentRunResultEvent)):

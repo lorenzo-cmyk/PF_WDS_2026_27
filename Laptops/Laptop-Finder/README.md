@@ -35,7 +35,7 @@ about phones works as it does there:
   tools (`show_picks`, `compare`, `show_table`, `show_meter`, `show_chart`, `ask_range`, `ask_choice`,
   `suggest_followups`), the streamed chat events, the limits, the logs and privacy rules, the prompt caching, the
   scripted stub that answers without a key, and the regression suite;
-- providers (OpenRouter, Alibaba Model Studio, Ollama), sessions, the request limits, the `.env`.
+- providers (OpenRouter, Alibaba Model Studio, Ollama, OpenCode Go), sessions, the request limits, the `.env`.
 
 ### What changes for laptops
 
@@ -133,8 +133,8 @@ cd src/backend && uv sync && uv run python -m laptopfinder.build
 ```
 
 **2. Settings.** Copy `.env.example` to `.env` here (untracked): the backend and the frontend both read it. The variables
-are Phone Finder's with the `LAPTOP_FINDER_` prefix (`PROVIDER`, `MODEL`, `TURN_TIMEOUT`, `DATA_COLLECTION`, `HOST`, `PORT`,
-`API_HOST`, `API_PORT`, as there), `OPENROUTER_*`, `ALIBABA_*` and `OLLAMA_BASE_URL`, plus:
+are Phone Finder's with the `LAPTOP_FINDER_` prefix (`PROVIDER`, `MODEL`, `TURN_TIMEOUT`, `DATA_COLLECTION`, `ZDR`, `HOST`,
+`PORT`, `API_HOST`, `API_PORT`, as there), `OPENROUTER_*`, `ALIBABA_*`, `OPENCODE_*` and `OLLAMA_BASE_URL`, plus:
 
 | Variable                   | What                                                                                       | Default                                   |
 | -------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
@@ -145,7 +145,8 @@ are Phone Finder's with the `LAPTOP_FINDER_` prefix (`PROVIDER`, `MODEL`, `TURN_
 | `LAPTOP_FINDER_LIBRARY`    | The build's input: Datasheets' `library.jsonl` (Notebookcheck's category)                  | `../Datasheets/data/parsed/library.jsonl` |
 | `LAPTOP_FINDER_SCALES`     | The slider scales and thresholds shared with the frontend                                  | `src/shared/scales.json`                  |
 
-Without an API key the chat answers with the scripted demo (the welcome says so).
+Without an API key for the provider (and, for every provider but OpenRouter, a model) the chat answers with the
+scripted demo (the welcome says so).
 
 **3. Backend** (Python 3.12+, managed with [uv](https://docs.astral.sh/uv/); `uv.lock` pins the dependencies):
 
@@ -246,7 +247,8 @@ Departures, all in `components/pf/laptop.tsx` and the end of `app/styles/app.css
 memory, screen, battery and weight (not chipset and cameras), its meta shows the offer count (no date, "New" or status badge),
 and the datasheet shows the uses, a link to Notebookcheck's review and the Versions list (idealo's products with the RAM, storage
 and system each states), as the phone datasheet does without Amazon.it, whose support is removed. `NetworkCombos` is not used.
-The design system itself has no laptop components yet.
+The design system itself has no laptop components yet. As in Phone Finder, `components.css` has no `@import` of Google
+Fonts: `next/font` serves Instrument Sans.
 
 ## Decisions
 

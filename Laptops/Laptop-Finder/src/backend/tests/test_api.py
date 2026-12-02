@@ -99,6 +99,13 @@ def test_non_finite_filters_do_not_crash(client, q):
     assert client.get(f"/api/laptops?{q}&items=0").status_code == 200
 
 
+@pytest.mark.parametrize("q", ["cpu=7", "cpu=2.9", "cpu=0", "cpu=abc", "gpu=9", "gpu=-1"])
+def test_a_class_outside_1_to_4_filters_nothing(client, q):
+    """Not "only the laptops whose class is unknown", which is all an impossible threshold would leave."""
+    every = client.get("/api/laptops?items=0").json()["total"]
+    assert client.get(f"/api/laptops?{q}&items=0").json()["total"] == every
+
+
 @pytest.mark.parametrize(
     "body",
     [

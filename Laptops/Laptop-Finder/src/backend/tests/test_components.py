@@ -98,3 +98,11 @@ def test_table_keeps_the_laptops_without_the_value_last(catalogue):
     got = [catalogue.by_slug[i["slug"]].facts["battery"] for i in ev["items"]]
     have = [x for x in got if x is not None]
     assert got[: len(have)] == sorted(have, reverse=True) and all(x is None for x in got[len(have) :])
+
+
+def test_the_link_leaves_out_a_class_of_1_which_filters_nothing():
+    from laptopfinder.catalogue import Query
+    from laptopfinder.components import query_href
+
+    assert "cpu" not in query_href(Query(cpu=1, gpu=1)) and "gpu" not in query_href(Query(cpu=1, gpu=1))
+    assert "cpu=3" in query_href(Query(cpu=3)) and "gpu=2" in query_href(Query(gpu=2))

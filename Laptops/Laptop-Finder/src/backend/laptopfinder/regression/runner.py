@@ -166,7 +166,7 @@ async def run_matrix(
     on_done=None,
 ) -> list[ScenarioRun]:
     """Every scenario n times on every model. `make_assistant(model_name) -> Assistant` lets scripts
-    plug their own (default: OpenRouter, key from OPENROUTER_API_KEY)."""
+    plug their own (default: the app's provider, `LAPTOP_FINDER_PROVIDER`, with its key)."""
     make = make_assistant or (lambda m: Assistant(store, model_name=m))
     assistants = {m: make(m) for m in models}
     sem = asyncio.Semaphore(concurrency)

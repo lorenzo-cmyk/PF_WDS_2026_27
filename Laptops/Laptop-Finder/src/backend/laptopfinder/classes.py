@@ -90,7 +90,8 @@ def gpu_kind(name: str) -> str | None:
 
 def gpu_class(name: str, cpu_name: str | None = None) -> int | None:
     """1 Integrated; 2 Entry dedicated (xx50, MX, entry Radeon and RTX A/PRO); 3 Mid (xx60, xx70); 4 High-end
-    (xx80, xx90, RTX PRO 3000 and up). Apple's graphics follow the chip (M 1, Pro 2, Max 3)."""
+    (xx80, xx90, RTX PRO 3000 and up; Quadro RTX by its number: 3000 Mid, 4000 and up High-end). Apple's graphics
+    follow the chip (M 1, Pro 2, Max 3)."""
     kind = gpu_kind(name)
     if kind is None:
         return None
@@ -102,6 +103,8 @@ def gpu_class(name: str, cpu_name: str | None = None) -> int | None:
         return 2 if re.search(r"radeon (8060|8050)s", n) else 1
     m = _DGPU_NUMBER.search(name)
     num = int(m.group(1)) if m else 0
+    if "quadro rtx" in n:  # Turing workstation cards: the 3000 is about an RTX 2070, the 4000 and 5000 an RTX 2080
+        return 4 if num >= 4000 else 3 if num >= 3000 else 2
     if "mx" in n or "geforce gtx" in n or "quadro" in n or re.search(r"nvidia t\d{3,4}\b", n):
         return 2
     if "rtx" in n and re.search(r"\b(ada|blackwell)\b", n) and "pro" not in n:  # RTX 2000 Ada ... RTX 5000 Ada

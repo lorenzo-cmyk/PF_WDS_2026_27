@@ -5,7 +5,7 @@ cells, slider scales and histograms, meters) is filled in here from the catalogu
 number on screen is never typed by the model. Each builder returns one chat event, the same
 events the scripted stub speaks, so the frontend renders them with the design system's
 components: the laptop card, ChatQuestion (RangeSlider / choices), CompareTable, the laptop table,
-SpecMeter, BarChart (whose bars come from a query the assistant writes, run here).
+SpecMeter, VersionsCard, BarChart (whose bars come from a query the assistant writes, run here).
 """
 
 from __future__ import annotations
@@ -277,8 +277,8 @@ def query_href(q: Query) -> str:
     if q.os:
         p["os"] = ",".join(q.os)
     for key in ("refresh", "ram", "storage", "cpu", "gpu"):
-        if getattr(q, key) is not None:
-            p[key] = str(getattr(q, key))
+        if getattr(q, key) is not None and not (key in ("cpu", "gpu") and getattr(q, key) <= 1):
+            p[key] = str(getattr(q, key))  # class 1 is every laptop: the panel has no such option, so no filter
     if q.features:
         p["f"] = ",".join(q.features)
     if q.sort != DEFAULT_SORT or q.dir != DEFAULT_DIR:

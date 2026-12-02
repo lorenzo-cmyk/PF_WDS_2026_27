@@ -47,6 +47,13 @@ describe("parse and serialize", () => {
     expect(parse(qs(serialize(f)))).toEqual(f);
   });
 
+  it("takes a class threshold of 2, 3 or 4 from the URL, and anything else as any", () => {
+    expect(parse(qs("cpu=3&gpu=4"))).toMatchObject({ cpu: "3", gpu: "4" });
+    for (const v of ["1", "7", "2.9", "abc", "0"]) {
+      expect(parse(qs(`cpu=${v}&gpu=${v}`))).toMatchObject({ cpu: "any", gpu: "any" });
+    }
+  });
+
   it("writes only what differs, and the page only past the first", () => {
     expect(serialize({ ...DEFAULTS, ram: "8" })).toBe("ram=8");
     expect(serialize(DEFAULTS, 1)).toBe("");
