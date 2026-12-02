@@ -35,7 +35,8 @@ def cpu_vendor(name: str) -> str | None:
 
 def cpu_class(name: str) -> int | None:
     """1 Basic, 2 Mainstream, 3 Performance, 4 Top: Core Ultra 5 / Core i5 / Ryzen 5 are 2, 7 are 3, 9 and the
-    HX parts of a 7 are 4; Apple M is 2, Pro 3, Max 4, and the A chips (a phone's, in the MacBook Neo) 1; Snapdragon X
+    HX parts of a 7 or 9 are 4 (the HX parts of a 5 are 3, and so are the low-power 9s: Core Ultra 9 V, Ryzen AI 9
+    without HX); Apple M is 2, Pro 3, Max 4, and the A chips (a phone's, in the MacBook Neo) 1; Snapdragon X
     is 1, X Plus 2, X Elite 3, Extreme 4."""
     n = name.lower()
     if n.startswith("apple"):
@@ -68,8 +69,10 @@ def cpu_class(name: str) -> int | None:
     tier = _TIER.get(next(g for g in m.groups() if g))
     if tier is None:
         return None
-    if tier >= 3 and re.search(r"\d(hx|hx3d)\b|\bhx\b", n):
-        tier = 4
+    if re.search(r"\d(hx|hx3d)\b|\bhx\b", n):  # the desktop-class parts: a 5 is then Performance, a 7 or 9 Top
+        return 3 if tier == 2 else 4 if tier >= 3 else tier
+    if tier == 4 and re.search(r"core ultra 9 \d{3}v\b|ryzen ai 9 (?!hx)\d{3}\b", n):
+        return 3  # a 9 in name only: 8 to 10 cores at 28 to 30 W (Lunar Lake, Strix Point), as a 7 performs
     return tier
 
 
@@ -106,7 +109,8 @@ def gpu_class(name: str, cpu_name: str | None = None) -> int | None:
             return {2: 1, 3: 2, 4: 3}.get(cc or 0, 1)
         if "radeon 8060s" in n:
             return 3
-        return 2 if "radeon 8050s" in n else 1
+        # Panther Lake's 12-core Xe3 graphics (B390) are about as strong as the Radeon 8050S; the 4-core ones are not
+        return 2 if re.search(r"radeon 8050s|arc b3[89]0", n) else 1
     m = _DGPU_NUMBER.search(name)
     num = int(m.group(1)) if m else 0
     if "quadro rtx" in n:  # Turing workstation cards: the 3000 is about an RTX 2070, the 4000 and 5000 an RTX 2080
@@ -120,7 +124,13 @@ def gpu_class(name: str, cpu_name: str | None = None) -> int | None:
     if "pro" in n and "rtx" in n:
         return 4 if num >= 3000 else 3 if num >= 2000 else 2
     if "radeon rx" in n:
-        return 4 if num >= 7900 else 3 if num >= 7600 else 2
+        if num >= 9000:  # RX 9060 is about an RTX 5060, the 9070 an RTX 5070 Ti
+            return 4 if num >= 9070 else 3
+        if num >= 7000:
+            return 4 if num >= 7900 else 3 if num >= 7600 else 2
+        return 3 if num >= 6700 else 2  # RX 6700S and up are about an RTX 3060
+    if m := re.search(r"arc a(\d+)", n):  # Arc A3 and A5 are entry, the A7 about an RTX 3060
+        return 3 if int(m.group(1)) >= 700 else 2
     tier = num % 100
     return 4 if tier >= 80 else 3 if tier >= 60 else 2
 

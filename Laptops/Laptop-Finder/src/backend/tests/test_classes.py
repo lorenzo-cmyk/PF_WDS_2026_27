@@ -29,7 +29,10 @@ def test_cpu_vendor(name, vendor):
         ("Qualcomm Snapdragon X Elite X1E-78-100", 3), ("Qualcomm Snapdragon X2 Elite Extreme X2E-96-100", 4),
         ("Intel Celeron N4500", 1), ("Intel Pentium Silver N5030", 1), ("Intel Processor N150", 1),
         ("MediaTek Kompanio 520", 1), ("Intel Xeon W-11955M", 4), ("NVIDIA RTX Spark N1 6", 3),
-        ("Intel Core Ultra 3 205", 1), ("Apple Whatever", None), ("Zhaoxin KX-7000", None),
+        ("Intel Core Ultra 3 205", 1),
+        ("Intel Core i5-13450HX", 3), ("Intel Core Ultra 9 288V", 3), ("AMD Ryzen AI 9 365", 3),
+        ("AMD Ryzen AI 9 HX 370", 4), ("Intel Core Ultra 9 285H", 4), ("AMD Ryzen 9 7940HS", 4),
+        ("Apple Whatever", None), ("Zhaoxin KX-7000", None),
     ],
 )  # fmt: skip
 def test_cpu_class(name, cls):
@@ -54,7 +57,10 @@ def test_gpu_kind(name, kind):
     "name,cpu,cls",
     [
         ("", None, None), ("Intel Arc Graphics", None, 1), ("AMD Radeon 780M", None, 1),
-        ("AMD Radeon 8060S", None, 3), ("AMD Radeon 8050S", None, 2),
+        ("AMD Radeon 8060S", None, 3), ("AMD Radeon 8050S", None, 2), ("Intel Arc B390", None, 2),
+        ("Intel Arc B390 12 Xe3 Panther Lake iGPU", None, 2), ("Intel Graphics 4 Xe3 (Panther Lake)", None, 1),
+        ("Intel Arc Graphics 140V", None, 1), ("AMD Radeon RX 9060 XT", None, 3), ("AMD Radeon RX 9070", None, 4),
+        ("AMD Radeon RX 6800M", None, 3), ("Intel Arc A770M", None, 3), ("Intel Arc A370M", None, 2),
         ("Apple M5 Graphics", "Apple M5", 1), ("Apple M4 Pro Graphics", "Apple M4 Pro", 2),
         ("Apple M3 Max Graphics", "Apple M3 Max", 3), ("Adreno X1-85", "Apple M5", 1),
         ("NVIDIA GeForce RTX 5050", None, 2),
