@@ -6,9 +6,9 @@ with its own README (start there), dependencies and tests.
 
 | Folder                           | What                                                                                                                                                                                                                                                                                        |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`Datasheets/`](Datasheets/)     | Snapshot of the GSMArena spec page and picture of every phone announced 2023–2026, parsers to validated JSON Lines, CA / EN-DC combos. Standard library only.                                                                                                                               |
-| [`Prices/`](Prices/)             | Raw HTML snapshot of idealo.it's smartphone catalogue (fetched by driving a real Chrome with Playwright), parsers to JSON Lines, and the matching of its products to GSMArena phones and to their memory configurations.                                                                    |
-| [`Phone-Finder/`](Phone-Finder/) | The web app: catalogue, datasheet (with the price of each version) and an LLM assistant (OpenRouter, or a local Ollama model) over the phones that have an idealo price. FastAPI backend, Next.js frontend built from the Phone Finder design system, a regression suite for the assistant. |
+| [`Datasheets/`](Datasheets/)     | Snapshot of the GSMArena spec page and picture of every phone announced 2023–2026, parsers to validated JSON Lines, CA / EN-DC combos. The scraper uses the standard library only; the parsers use Pydantic.                                                                                                                               |
+| [`Prices/`](Prices/)             | Raw HTML snapshot of idealo.it's smartphone catalogue (fetched by driving a real Chrome with Playwright), parsers to JSON Lines, and the matching of its products to GSMArena phones and to their memory configurations (and Amazon.it listings, as an extra).                                                                    |
+| [`Phone-Finder/`](Phone-Finder/) | The web app: catalogue, datasheet (with the price of each version) and an LLM assistant (OpenRouter, Alibaba, OpenCode Go or a local Ollama model) over the phones that have an idealo price. FastAPI backend, Next.js frontend built from the Phone Finder design system, a regression suite for the assistant. |
 | [`Evaluation/`](Evaluation/)     | The measurements: simulated users with a persona choose a phone with Phone Finder's assistant or with a plain LLM, and a hand-written oracle (a filter or particular models) judges the phone they end up with. |
 
 ## How the parts fit
@@ -32,13 +32,12 @@ Phone-Finder when its backend restarts.
 - Every part has the same checks: black (line length 100 in Datasheets and Prices, 120 in the others), pylint, and pytest with coverage that fails below 90%
   (`uv run pytest --cov`). Phone-Finder's frontend: `npm run check`. Each README has the exact commands.
 - Downloaded and generated data stays out of git and is kept in an S3 bucket with rclone, under
-  `gsmarena-datasheets/`, in the same folders as here (`Datasheets/data`, `Prices/data`, `Evaluation/…`): see each
-  part's README for its `rclone sync` command.
+  `gsmarena-datasheets/`, in the same folders as here (`Datasheets/data`, `Prices/data`, `Evaluation/…`): see the
+  Datasheets and Prices READMEs for the `rclone sync` command (Evaluation's runs go to the same bucket, see its README).
 - One `.gitignore`, at the root, for the whole repository: a section for what every part shares, then one per part.
 
-## Status (2026-11-29)
+## Status (2026-12-02)
 
-Datasheets, Prices and Phone-Finder are done. Evaluation has its scenarios format, oracle, scoring and runner, three
-arms (the assistant, a plain LLM with Phone Finder's curated knowledge, and a plain LLM with nothing) and a first set of
-hand-written scenarios (`Evaluation/scenarios/`), being redone; no run is kept, and the hypotheses are still to be
-written down before the first confirmatory run.
+All four parts are done. Evaluation has its scenarios format, oracle, scoring and runner, three arms (the assistant, a
+plain LLM with Phone Finder's curated knowledge, and a plain LLM with nothing), 32 hand-written scenarios
+(`Evaluation/scenarios/`) and a first full run on six models: see `Evaluation/RESULTS.md` for what it found.
