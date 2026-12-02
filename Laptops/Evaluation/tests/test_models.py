@@ -75,3 +75,37 @@ def test_make_model_on_other_providers(monkeypatch):
     monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
     monkeypatch.setattr(config, "PROVIDER", "ollama")  # the app's environment does not change an evaluation's model
     assert models.make_model("x/y").settings["openrouter_usage"] == {"include": True}
+
+
+def test_a_provider_that_cannot_serve_a_model_is_left_out(monkeypatch):
+    from laptopfinder import config
+
+    monkeypatch.setattr(config, "openrouter_api_key", lambda: "sk-test")
+    ember = models.make_model("meta/muse-ember").settings["openrouter_provider"]
+    assert ember["ignore"] == ["Meta"] and ember["data_collection"] == config.DATA_COLLECTION
+    assert "ignore" not in models.make_model("x/y").settings["openrouter_provider"]
+
+
+def test_opencode_is_a_provider_of_the_evaluation():
+    assert models.split_spec("opencode@deepseek-v4.1-flash") == ("opencode", "deepseek-v4.1-flash")
+    assert models.label("opencode@x") == "opencode@x" and "opencode" in models.providers()
+    with pytest.raises(ValueError, match="opencode"):
+        models.split_spec("nowhere@x")
+
+
+def test_an_opencode_model_is_laptop_finders(monkeypatch):
+    """OpenCode's code lives in Laptop Finder (`laptopfinder.opencode`, tested there): here, that the evaluation builds
+    its models through it, with the app's output cap, and asks for structured output the way those models take it."""
+    from laptopfinder import agent, opencode
+
+    monkeypatch.setattr(opencode, "models_list", lambda base: {"luna": {"recommended_api": "responses"}})
+    monkeypatch.setenv("OPENCODE_API_KEY", "k-test")
+    chat, luna = models.make_model("opencode@ds"), models.make_model("opencode@luna")
+    assert chat.model_name == "ds" and chat.settings["max_tokens"] == agent.MAX_OUTPUT_TOKENS
+    assert isinstance(luna, opencode.EndsTurnOnEmpty) and luna.settings["max_tokens"] == agent.MAX_OUTPUT_TOKENS
+    assert not models.tool_choice_forced(chat) and not models.tool_choice_forced(
+        luna
+    )  # a JSON schema, not a forced tool
+    monkeypatch.delenv("OPENCODE_API_KEY")
+    with pytest.raises(RuntimeError, match="OPENCODE_API_KEY"):
+        models.make_model("opencode@ds")

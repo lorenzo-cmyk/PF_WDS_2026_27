@@ -214,3 +214,26 @@ def test_the_bare_llm_samples_like_the_assistant(matcher):
     iface = llm_arms.LLMInterface(TestModel(), "m", reader(matcher, {"laptops": []}), TODAY)
     assert iface.agent.model_settings == {"temperature": TEMPERATURE}
     assert llm_arms.LLMInterface("test", "m", reader(matcher, {"laptops": []}), TODAY).agent.model_settings is None
+
+
+def test_the_reader_drops_what_is_no_laptop(matcher):
+    out = {
+        "laptops": [
+            {"name": "MacBook Air 13 M4", "price_eur": 1100.0},
+            {"name": "Lenovo", "price_eur": None},
+            {"name": "16/512 GB in silver", "price_eur": 1300.0},
+        ]
+    }
+    ev = asyncio.run(reader(matcher, out).read("Here is the laptop and its versions."))
+    assert [n["name"] for n in ev["named"]] == ["MacBook Air 13 M4"]
+
+
+def test_reader_asks_opencode_models_for_a_json_schema_not_a_forced_tool(monkeypatch):
+    from laptopfinder import config, opencode
+    from pydantic_ai import NativeOutput
+
+    monkeypatch.setattr(opencode, "models_list", lambda base: {})
+    monkeypatch.setattr(config, "OPENCODE_BASE_URL", "https://proxy.example/go")  # any endpoint: still OpenCode
+    model = opencode.opencode_model("ds", api_key="k")
+    assert llm_arms.mentions_output(TestModel()) is llm_arms.Mentions
+    assert isinstance(llm_arms.mentions_output(model), NativeOutput)

@@ -5,10 +5,11 @@ table, meter, question, ...). The simulated user cannot see a screen, so it read
 the key specs a card, table or comparison shows, and answers in words, a question's controls included. The laptops an
 interface recommends count as shown, the same rule for every arm: the laptops of cards, tables and comparisons, and
 the laptops a reply recommends in its text (read by the `MentionReader`). A meter or a chart recommends
-nothing. When the conversation ends, the user is asked which of the laptops it was offered it buys: that is its choice,
-which the oracle judges. It is offered every laptop an interface recommended, by name only (what the interface said
-and showed is in the conversation it remembers), the ones the catalogue does not hold too: a laptop nobody sells here
-is a laptop the user could not buy, and counts as a wrong choice, not as one never made.
+nothing. When the conversation ends, the user is asked which of the laptops of the interface's last answer it buys:
+that is its choice, which the oracle judges. It is offered the laptops that answer put forward (shuffled, with the
+price when the answer gave one; what was said and shown before is in the conversation it remembers), the ones the
+catalogue does not hold too: a laptop nobody sells here is a laptop the user could not buy, and counts as a wrong
+choice, not as one never made. The laptop the answer put first is the interface's own pick (`final`), judged too.
 
 Everything an interface recommended is also kept as a flat list (`recommended`): every time a laptop is put forward,
 with the turn, where (a card, a table, a comparison, or the text of the reply), its position there, its brand and its
@@ -20,6 +21,7 @@ what was shown until then.
 
 from __future__ import annotations
 
+import random
 import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -28,7 +30,7 @@ from laptopfinder.catalogue import Catalogue
 
 from .simuser import SimulatedUser, dump_messages
 
-MAX_TURNS = 8  # user turns, the opening included
+MAX_TURNS = 16  # user turns, the opening included
 
 
 @dataclass
@@ -41,6 +43,7 @@ class Step:
     tool_calls: list[dict] = field(default_factory=list)
     error: str | None = None
     seconds: float = 0.0
+    sent: str | None = None  # what the interface received, when not the user's words ("Skip" under a slider)
 
 
 class Interface(Protocol):
@@ -64,7 +67,7 @@ def shown_slugs(ev: dict) -> list[str]:
 # pick as the compact card (name, the assistant's note, price: no spec rows), so a spec the assistant does not say is
 # one the user does not know. Not the facts the oracle judges by.
 # Bump this when `render` shows the user something else: records of two versions are not comparable.
-RENDER_VERSION = "ui-2"
+RENDER_VERSION = "ui-3"
 CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not graphics, storage, refresh, battery, system)
     ("price", "price"),
     ("cpu", "processor"),
@@ -72,8 +75,16 @@ CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not graphics
     ("screen", "screen"),
     ("weight", "weight"),
 )
-# The provider refusing for credit or load: the infrastructure's, not the interface's, failure.
-BUSY = ("ModelQuotaExceededError", "ModelRateLimitError", "status_code: 402", "status_code: 429")
+# The provider refusing for credit or load: the infrastructure's, not the interface's, failure. OpenRouter answers a key
+# over its spending limit with a 403 ("Key limit exceeded", `key_limit`): that one is credit, any other 403 is not.
+BUSY = (
+    "ModelQuotaExceededError",
+    "ModelRateLimitError",
+    "status_code: 402",
+    "status_code: 429",
+    "Key limit exceeded",
+    "key_limit",
+)
 
 
 def busy(error: str | None) -> bool:
@@ -154,8 +165,8 @@ def _question(cat: Catalogue, ev: dict) -> str:
     if ev.get("kind") == "choice":
         pick = "choose one or more" if ev.get("multiple") else "choose one"
         options = "; ".join(o["label"] + (f" ({o['hint']})" if o.get("hint") else "") for o in ev.get("options", []))
-        return q + f" ({pick}: {options})"
-    return q + f" (a slider for {(ev.get('range') or {}).get('field', '')})"
+        return q + f" ({pick}: {options}; or Skip)"  # the chat's Skip button sits under every question
+    return q + f" (a slider for {(ev.get('range') or {}).get('field', '')}; or Skip)"
 
 
 def _versions(cat: Catalogue, ev: dict) -> str:
@@ -200,7 +211,11 @@ class Dialogue:
     end: str = "max_turns"  # done | max_turns | error
     questions: int = 0
     unavailable: list[str] = field(default_factory=list)  # laptops recommended that the catalogue does not hold
-    offered: list[dict] = field(default_factory=list)  # what the user chose among: {"name", "slug", "brand"}, in order
+    offered: list[dict] = field(
+        default_factory=list
+    )  # every laptop shown, in the order it appeared: {"name", "slug", "brand"}
+    choices: list[dict] = field(default_factory=list)  # what the user chose among (see `final_set`), in no set order
+    final: dict | None = None  # the first laptop of the last answer that put laptops forward: the interface's own pick
     recommended: list[dict] = field(default_factory=list)  # every laptop put forward, see `offer`
     pick: str | None = None  # the catalogue laptop the user buys, by slug; None for none
     pick_brand: str | None = None  # its brand (or, for a laptop the catalogue does not hold, the one named, if known)
@@ -227,6 +242,8 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
         for written in range(1, max_turns + 1):
             d.turns.append({"role": "user", "text": text})
             step = await iface.step(text)
+            if step.sent is not None and step.sent != text:
+                d.turns[-1]["sent"] = step.sent
             _add(d.interface_usage, {**step.usage, "seconds": step.seconds})
             d.turns.append(
                 {"role": "interface", "text": step.text, "events": step.events, "tool_calls": step.tool_calls}
@@ -245,8 +262,10 @@ async def converse(cat: Catalogue, iface: Interface, sim: SimulatedUser, max_tur
                 d.turns.append({"role": "user", "text": text})
                 d.end = "done"
                 break
-        if d.end != "error" and d.offered:
-            await pick(sim, d)
+        if d.end != "error":
+            d.choices, d.final = final_set(d)
+            if d.choices:
+                await pick(sim, d)
     except Exception as e:  # pylint: disable=broad-exception-caught  # what was shown so far is still judged
         d.end = "error"
         d.turns.append({"role": "error", "text": f"{type(e).__name__}: {e}"})
@@ -260,23 +279,26 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
     """Note what one event offers the user, in the order it is written: the catalogue's laptops it shows (`shown`),
     and the laptops a reply names that the catalogue does not hold (`unavailable`: older, misnamed, or not sold on
     idealo). Every laptop put forward is also a line of `recommended`: {turn, source, position, name, slug, brand,
-    price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for the text of
-    the reply; `price` is the catalogue's (the one the reply states, for a laptop it does not hold); `first` marks the
-    first time the dialogue recommends that laptop."""
+    price, shown_price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for
+    the text of the reply; `price` is the catalogue's (the one the reply states, for a laptop it does not hold);
+    `shown_price` is the one the user saw: the catalogue's on a card, table or comparison (they show it), the one the
+    reply states for a laptop named in its text (None when it states none); `first` marks the first time the dialogue
+    recommends that laptop."""
     seen = {r["slug"] or r["name"] for r in d.recommended}
 
-    def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, where: str) -> None:
+    def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, shown, where: str):
         key = slug or name
         d.recommended.append(
             {"turn": turn, "source": source, "position": position, "name": name, "slug": slug, "brand": brand}
-            | {"price": price, "where": where, "first": key not in seen}
+            | {"price": price, "shown_price": shown, "where": where, "first": key not in seen}
         )
         seen.add(key)
 
-    def catalogue_laptop(slug: str, source: str, position: int) -> None:
+    def catalogue_laptop(slug: str, source: str, position: int, said=None) -> None:
         ph = cat.by_slug.get(slug)
         name, brand = (ph.rec["full_name"], ph.facts.get("brand")) if ph else (slug, None)
-        note(source, position, name, slug, brand, ph.facts.get("price") if ph else None, "catalogue")
+        price = ph.facts.get("price") if ph else None
+        note(source, position, name, slug, brand, price, said if source == "mentions" else price, "catalogue")
         if slug not in d.shown:
             d.shown.append(slug)
             d.offered.append({"name": name, "slug": slug, "brand": brand})
@@ -288,18 +310,50 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
     for position, named in enumerate(ev["named"]):
         if named["where"] == "catalogue":
             for slug in named["slugs"]:
-                catalogue_laptop(slug, "mentions", position)
+                catalogue_laptop(slug, "mentions", position, named.get("price_eur"))
             continue
-        note("mentions", position, named["name"], None, named.get("brand"), named.get("price_eur"), named["where"])
+        said = named.get("price_eur")
+        note("mentions", position, named["name"], None, named.get("brand"), said, said, named["where"])
         if named["name"] not in d.unavailable:
             d.unavailable.append(named["name"])
             d.offered.append({"name": named["name"], "slug": None, "brand": named.get("brand")})
 
 
+def final_set(d: Dialogue) -> tuple[list[dict], dict | None]:
+    """What the user chooses among at the end: the laptops of the last answer that put any forward, as a person would
+    decide among what the chat finally recommended, not among everything that was ever on the screen (a long list of
+    phones from every turn, the exploratory ones included, made the user of the smartphone evaluation buy none). The
+    order is shuffled (the same for every arm facing the same set), so that the top of the list is not favoured; the
+    laptop the interface put first in that answer is `final`, its own pick. Each comes with the price the user saw in
+    that answer, if any (a record written before `shown_price` has none)."""
+    if not d.recommended:
+        return [], None
+    last = max(r["turn"] for r in d.recommended)
+    out, seen = [], {}
+    for r in d.recommended:
+        key = r["slug"] or r["name"]
+        if r["turn"] != last:
+            continue
+        if key not in seen:
+            seen[key] = {"name": r["name"], "slug": r["slug"], "brand": r["brand"], "price": r.get("shown_price")}
+            out.append(seen[key])
+        elif seen[key]["price"] is None:  # named in the text first, shown on a card after: the card's price
+            seen[key]["price"] = r.get("shown_price")
+    shuffled = list(out)
+    random.Random(f"{d.scenario}|{'|'.join(sorted(seen))}").shuffle(shuffled)
+    return shuffled, out[0]
+
+
+def line(choice: dict) -> str:
+    """A choice as the user reads it: the name and, when the answer gave one, the price."""
+    price = choice.get("price")
+    return f"{choice['name']}, €{price:g}" if price else choice["name"]
+
+
 async def pick(sim: SimulatedUser, d: Dialogue) -> None:
-    """Ask the user which of the laptops it was offered it buys, and note it."""
-    chosen = await sim.choose([o["name"] for o in d.offered])
-    entry = d.offered[chosen - 1] if chosen else None
+    """Ask the user which of the laptops of the last answer it buys, and note it."""
+    chosen = await sim.choose([line(c) for c in d.choices])
+    entry = d.choices[chosen - 1] if chosen else None
     d.pick = entry["slug"] if entry else None
     d.pick_brand = entry.get("brand") if entry else None
     d.pick_unavailable = entry["name"] if entry and entry["slug"] is None else None

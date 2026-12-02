@@ -3,9 +3,10 @@
 A product's name on idealo (the assistant's versions widget shows them: "Acer TravelMate P6 TMP614-53-TCO-557Y") is
 the laptop it is a version of, whatever the catalogue's own name for it says.
 
-A name is cut into words, in order: lowercase ASCII, a short number stuck to a word split off ("Book3" as "Book 3"), decimals kept whole ("13.8"), "Gen 12" as "g12", "14-inch" as
-"14", no memory size ("16 GB/512 GB"), no filler ("laptop", "notebook"). Notebookcheck's names are long and carry the
-model code ("ASUS ROG Strix G16 G614JV"), and an LLM writes the part it knows, so a name is placed by its words:
+A name is cut into words, in order: lowercase ASCII, a short number stuck to a word split off ("Book3" as "Book 3"),
+decimals kept whole ("13.8"), "Gen 12" as "g12", "14-inch" as "14", no memory size ("16 GB/512 GB"), no filler
+("laptop", "notebook"). Notebookcheck's names are long and carry the model code ("ASUS ROG Strix G16 G614JV"), and an
+LLM writes the part it knows, so a name is placed by its words:
 
   1. the same words, in any order, as a catalogue laptop: that laptop (the cheapest, if the catalogue has the page
      twice);
@@ -47,6 +48,9 @@ GEN = re.compile(r"\bgen(?:eration)?\s*(\d+)\b")
 YEAR = re.compile(r"^20\d\d$")
 FILLER = frozenset({"laptop", "notebook", "pc"})
 CODE = re.compile(r"(?=.*[a-z])(?=.*\d)[a-z0-9]{4,}")  # "g614jv", "16adr10": a model code
+# A name that stands for a family or a description, not a laptop ("ThinkPad X1 series", "Zenbook line"). No catalogue
+# name has these words.
+FAMILY = frozenset({"series", "line", "lineup", "family", "type", "configuration"})
 
 
 def words(name: str, years: bool = True) -> list[str]:
@@ -165,6 +169,24 @@ class Matcher:
             if len(slugs) == 1:
                 return self.by_slug[next(iter(slugs))]
         return None
+
+    def not_a_laptop(self, name: str) -> bool:
+        """A name that puts no laptop forward: a brand alone ("Lenovo", "ASUS"), a version's description with no model
+        ("16 GB / 512 GB in silver"), a family ("ThinkPad X1 series"), or one word that is no laptop (a series:
+        "ThinkPad"; a colour: "Silver"). A reader of replies lists these when a reply speaks of versions, brands or
+        families; the user would be offered them as laptops."""
+        ws = words(name)
+        if not ws or " ".join(ws) in self.spelled:
+            return True
+        if MEMORY.search(name) and not any(ch.isdigit() for ch in MEMORY.sub(" ", name)):
+            # no model number besides the memory: a version's description, unless the words name a laptop of the
+            # catalogue or the library ("HP OmniBook Ultra Flip 32 GB")
+            return self.match(name).where == "unknown"
+        if MEMORY.search(name):
+            return False
+        if FAMILY & set(ws):  # "MacBook Air M3 (base configuration)" is a laptop the library knows: kept
+            return self.match(name).where == "unknown"
+        return len(ws) == 1 and self.match(name).where == "unknown"
 
     def match(self, name: str) -> Match:
         if key(words(name)) not in self.exact and (hit := self._product(name)):  # a laptop's own name comes first

@@ -26,11 +26,12 @@ from pathlib import Path
 from laptopfinder import agent as laptop_finder
 from laptopfinder.agent import sampling_settings
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent
+from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 
 from .dialogue import Step
+from .models import tool_choice_forced
 from .names import Matcher
 from .simuser import Usage, dump_messages, new_messages, run_with_retry, usage_of
 
@@ -38,8 +39,11 @@ from .simuser import Usage, dump_messages, new_messages, run_with_retry, usage_o
 # part of it before replying), the history it is sent (`trim_history`: whole turns, as many as the assistant keeps) and,
 # read when a turn runs, the seconds a turn may take (the app's, or `--turn-timeout`).
 REPLY_MAX_TOKENS = laptop_finder.MAX_OUTPUT_TOKENS
-# A thinking model spends part of the cap on its thinking: with 2000, one reply in four was not read (deepseek flash).
-EXTRACT_MAX_TOKENS = 8000
+# A thinking model spends part of the cap on its thinking: with 2000, one reply in four was not read (deepseek flash);
+# in the smartphone evaluation, with 8000, 15 of 368 (4%), all "token limit exceeded before any response"; with 16000,
+# 3 of those 15 still were, and with 32000, one of them (a short reply the model keeps thinking about). A reply that
+# fails is lost to its arm.
+EXTRACT_MAX_TOKENS = 32000
 OUTPUT_RETRIES = 3  # smaller models sometimes get the structured output wrong the first time
 
 KINDS = ("bare", "bare-curated-knowledge")
@@ -209,6 +213,12 @@ class Mentions(BaseModel):
     )
 
 
+def mentions_output(model: Model | str):
+    """The reader's output type: a forced tool call, or a JSON schema for models that do not take `tool_choice` other
+    than auto (see `tool_choice_forced`)."""
+    return Mentions if tool_choice_forced(model) else NativeOutput(Mentions)
+
+
 EXTRACT = "List the laptops this shopping assistant's message recommends or offers as options to the buyer."
 
 
@@ -221,7 +231,8 @@ class MentionReader:
     def __init__(self, matcher: Matcher, extractor: Model | str, *checkers: Model | str):
         self.matcher = matcher
         self.agents = [
-            Agent(m, output_type=Mentions, instructions=EXTRACT, retries=OUTPUT_RETRIES) for m in (extractor, *checkers)
+            Agent(m, output_type=mentions_output(m), instructions=EXTRACT, retries=OUTPUT_RETRIES)
+            for m in (extractor, *checkers)
         ]
         self.usage = Usage()
         self.log: list[ModelMessage] = []  # one extraction per reply and model, each its own exchange
@@ -234,6 +245,8 @@ class MentionReader:
         self.log += res.all_messages()
         named, slugs = [], []
         for m in res.output.laptops:
+            if self.matcher.not_a_laptop(m.name):
+                continue  # a brand, a series, a colour or a memory version: no laptop is put forward
             hit = self.matcher.match(m.name)
             named.append(
                 {"name": m.name, "price_eur": m.price_eur, "where": hit.where, "slugs": hit.slugs, "brand": hit.brand}

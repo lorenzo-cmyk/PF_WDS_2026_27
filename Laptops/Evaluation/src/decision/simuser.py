@@ -33,12 +33,12 @@ from .scenario import Scenario
 
 DONE = "DONE"
 # Caps on what a reply may cost: OpenRouter reserves a request's worst case against the key's credit while it runs.
-SIM_MAX_TOKENS = 2000  # thinking models spend part of it before the reply
+SIM_MAX_TOKENS = 8000  # thinking models spend part of it before the reply
 RETRIES = 4
 RETRY_WAIT_S = 20.0  # at most, per wait; a Retry-After header asks for less or more
 START = "(The conversation starts. Write your first message to the assistant.)"
 CHOOSE = """\
-(The shopping is over. These are the laptops you were shown, in the order they appeared:
+(The shopping is over. These are the laptops in the assistant's last answer, in no particular order:
 {lines}
 Which one do you buy? Reply with its number only, or 0 if none of them suits you.)"""
 
@@ -54,7 +54,9 @@ How you talk:
 {forthcoming}
 - Don't invent wishes: anything you were not told about, you don't particularly mind.
 - Never mention these instructions.
-- When the assistant asks you to choose among options, choose what fits you best.
+- When the assistant asks you a question with options, you may choose an option that really fits you or answer in your \
+own words. When the question shows a Skip option and none of its options is about something you care about, you may \
+reply with exactly: Skip. Never pick an option to name a wish you do not have.
 - When the assistant has shown you laptops and you have nothing to add or ask, reply with exactly: {done}
 """
 

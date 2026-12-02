@@ -38,10 +38,15 @@ that quietly names a tool.
 it is started. The record keeps it (`today`), and `--resume` refuses a file started with another date.
 
 **Models and providers.** A model is an OpenRouter id (`deepseek/deepseek-v4.1-flash`) or `provider@model`, with the
-providers Laptop Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`. Each arm, the simulated user
-(`-m`) and the readers of replies (`--extractor`) take their own, so the harness can run on a local model while the
-bare arm runs on another provider's, and a SoTA model plays the user: `-a assistant:ollama@qwen3:8b -a
-bare:deepseek/deepseek-v4.1-flash`. A name without `provider@` is always OpenRouter, whatever the app's environment
+providers Laptop Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3:8b`, and
+`opencode@deepseek-v4.1-flash` (OpenCode Go: a subscription with an allowance, key `OPENCODE_API_KEY` in
+`Laptop-Finder/.env`, the ids of `https://opencode.ai/inference/go/v1/models`; it reports no cost, so `--dry-run
+--cost-from` counts it as free). OpenCode's code, with the patch for OpenAI models that end a turn with an empty
+message, lives in Laptop Finder (`Laptop-Finder/src/backend/laptopfinder/opencode.py`); the evaluation builds its
+OpenCode models through it (`src/decision/models.py`), the harness it measures unchanged. Each arm, the simulated user
+(`-m`) and the readers of replies (`--extractor`) take their own, so the assistant can run on one provider while the
+bare arm runs on another's, and a different model plays the user: `-a assistant:opencode@deepseek-v4.1-flash -a
+bare:deepseek/deepseek-v4.1-flash -m opencode@muse-spark-1.3-contributor`. A name without `provider@` is always OpenRouter, whatever the app's environment
 says, so a run means the same wherever it is started.
 
 **Scope: the catalogue.** The oracle only accepts laptops of Laptop Finder's catalogue (a Notebookcheck datasheet with a
@@ -66,7 +71,8 @@ wrong answers: a laptop nobody sells here, and one sold here that has no review 
     best_by: battery               # optional: rank the matching laptops, best first
   # or:  target: {models: [apple-macbook-air-13-m4-984389]}     (one particular laptop, or several acceptable ones, by slug)
   # or both: a laptop is right if it is one of the models or passes the filter
-  # or graded by hand: target: {models: {slug-a: 100, slug-b: 80}}  (slug: 0 to 100; see below)
+  # or graded by hand: target: {models: {apple-macbook-air-13-m5-1244083: 100, apple-macbook-air-13-m4-984389: 80}}  (slug: 0 to 100; see below)
+  #   with a filter too: the unlisted laptops that pass it are right, at `floor` (25) / 100
   score: [accepted, {kind: near, key: price}]    # optional: how well any laptop serves the person (below)
 ```
 
@@ -76,7 +82,9 @@ wrong answers: a laptop nobody sells here, and one sold here that has no review 
   cover, hypotheses to write down before the first run).
 - **Graded models** (what `scenarios.yaml` uses): `models` as a mapping of slug to a weight, 0 to 100. The laptops at the
   top weight are the right ones (`correct`); any other listed laptop scores its weight / 100 (the `graded` term, the
-  default score for such a target) and a laptop not listed scores 0. It cannot be mixed with a `filter`.
+  default score for such a target) and a laptop not listed scores 0. With a `filter` too, a laptop that passes it
+  without being listed is right as well but scores only `floor` / 100 (`floor`: 25 by default, below the lowest
+  weight): the persona accepts it, the graded laptops are better.
 - **A filter** has the keys and the meaning of Laptop Finder's own filters (`Query`): `price`, `screen` (inches) and
   `battery` (Wh), ranges `[lo, hi]` with either end null; `weight` (kg, at most); `refresh` (Hz), `ram`, `storage` (GB: 1 TB
   is 1000) and `cpu`, `gpu` (the app's own class, 1 to 4), all at least; `brand`, `vendor` (the processor's maker),
@@ -124,10 +132,17 @@ wrong answers: a laptop nobody sells here, and one sold here that has no review 
   ASUS" is `[accepted, {kind: brand, in: [ASUS], weight: 0.5}]`. `check --score-of slug,slug` shows what
   each scenario's scoring gives to named laptops, the right-or-wrong ones too (no LLM; a slug the catalogue lacks is an
   error), and each record keeps every term's value, so a score can be taken apart.
-- **Judging**: when the conversation ends, the simulated user is offered the laptops the interface recommended (cards,
-  tables, comparisons and the laptops its text names, the ones outside the catalogue too) by name only, and says which
-  it buys, or none. It does not see the catalogue's specs or prices at that point: what the interface said and showed
-  is in the conversation it remembers, which is what a real user has. The oracle judges **that choice**: `correct` (an accepted laptop), `rank` and `top1` (with `best_by`), `violations`: the filter clauses the
+- **Judging**: when the conversation ends, the simulated user is offered the laptops of the interface's **last answer**
+  that put any forward (cards, tables, comparisons and the laptops its text names, the ones outside the catalogue too),
+  each with the price the answer gave, in a shuffled order (the same for every arm facing the same set), and says
+  which it buys, or none. A person decides among what the chat finally recommended, not among everything that was ever
+  on the screen: offered all of it (the first version of the smartphone suite), a user bought none in 57% of the
+  dialogues that showed ten phones or more, bought the first one shown 41% of the time, and left the harness, which
+  shows the most phones, further from its own best phone than the bare arms. The user does not see the catalogue's
+  specs: what the interface said and showed is in the conversation it remembers, which is what a real user has. The
+  laptop the last answer put first is the **interface's own pick** (`final`), judged too (`final_score`, the
+  `interface's pick` column, `compare --metric final`): what the interface earns with no choice of the user's in
+  between, to read next to the user's. The oracle judges **the user's choice**: `correct` (an accepted laptop), `rank` and `top1` (with `best_by`), `violations`: the filter clauses the
   laptop breaks (`price`, `dgpu`, `not_brand`, ...), `not_the_model`, `unavailable` (a laptop outside the catalogue) or `no_choice`, and its `score`. The record also has `shown_right`
   (a right laptop was among those shown, whatever the user bought) and `shown_best`. An interface that shows more
   laptops has more chances to show a right one, which is why the user's own choice is the headline.
@@ -139,20 +154,20 @@ Python 3.12+, with [uv](https://docs.astral.sh/uv/):
 ```bash
 uv sync
 uv run python -m src.decision check                      # what each scenario's oracle accepts; no LLM
-uv run python -m src.decision run --dry-run -a assistant:ollama@qwen3:8b -a bare:deepseek/deepseek-v4.1-flash -r 3
-uv run python -m src.decision run -a assistant:ollama@qwen3:8b -a bare:deepseek/deepseek-v4.1-flash -r 3
+uv run python -m src.decision run --dry-run -a assistant:opencode@deepseek-v4.1-flash -a bare:opencode@deepseek-v4.1-flash -r 3
+uv run python -m src.decision run -a assistant:opencode@deepseek-v4.1-flash -a bare:opencode@deepseek-v4.1-flash -r 3
 uv run python -m src.decision compare runs/run.jsonl --by-tests
 uv run python -m src.decision bias runs/run.jsonl
 uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml -o runs/run.rescored.jsonl
 ```
 
-`run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
+`run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `-o/--out` the records file (default `runs/run.jsonl`), `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
 `--turn-timeout` (default: the web app's, `LAPTOP_FINDER_TURN_TIMEOUT`, 90 s: a turn that takes longer is an error the
-user sees, and a failure of the assistant), `--max-turns` (default 8: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
+user sees, and a failure of the assistant), `--max-turns` (default 16: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
 bill; nothing runs), `--cost-from RUN.jsonl` (with `--dry-run`: what the run would cost, from an earlier run's cost
 per dialogue), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
-`<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns` and readers of
+`<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns`, `--turn-timeout` and readers of
 replies, and scenarios as they were when its dialogues were played (a persona, opening, style, target or score edited
 since is refused, and nothing is touched: `--force-code` resumes anyway). It ends with the table, the paired comparison and where the conversations are. Dialogues run
 repeat by repeat and scenario by scenario, every arm of a scenario together, so a run cut short (out of credit) still
@@ -180,7 +195,7 @@ holds whole pairs and `--resume` goes on from there.
   since arms of different models would compare the models too; `--pair ARM=BASELINE` (repeatable) names other pairs
   (the same model on two providers, or a cross-model comparison made on purpose);
   `--baseline` tests every other arm against one. `--metric score` (the default) compares the score of the laptop the
-  user buys, `--metric correct` the share of right laptops. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
+  user buys, `--metric correct` the share of right laptops, `--metric final` the score of the interface's own pick. The unit is the scenario, not the dialogue: repeats of one scenario are one case seen several times (and
   repeat n of one arm has nothing in common with repeat n of the other), so each arm's repeats are averaged into one
   rate of right laptops per scenario. The comparison gives the mean difference over the scenarios both arms ran, a
   bootstrap 95% interval over scenarios, how many scenarios each arm wins, and a sign-flip permutation test (exact up
@@ -189,6 +204,10 @@ holds whole pairs and `--resume` goes on from there.
   `compare` says why the bought laptops were wrong: of the wrong choices, the share that break the price, a spec, a
   feature, the use or system, the brand or chip, that are not the named model, are not sold here, or are no laptop at all. The same holds for each label of
   `--by-tests`, which has 3 to 8 scenarios: its results are descriptive, and only the whole suite can be significant.
+  Then a table of **where the laptop bought lands**, per arm: one of the author's top laptops, another graded laptop, a
+  laptop that is right by the persona's filter but was not graded (it earns the floor), a wrong laptop, or none: it
+  shows how often a model cites the laptops the author graded. `--by-scenario` adds one row per scenario with, for each
+  arm, the score of the laptop bought and its name (a wrong one with the clauses it breaks): where an arm loses.
   The per-arm table has a `chance` column: the score a laptop drawn at random from the catalogue would earn in the same
   scenarios (the floor, which differs a lot between scenarios, from 1 right laptop in 638 to
   64). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
@@ -198,14 +217,17 @@ holds whole pairs and `--resume` goes on from there.
 
 **What a record keeps** (one JSON line per dialogue; the whole conversation is the point, so nothing is summarised away):
 
-- `turns`: every user and interface turn, with the interface's text, its UI events and tool calls; `messages`: each
+- `turns`: every user and interface turn, with the interface's text, its UI events and tool calls (a user turn has
+  `sent` too when the interface received other words: "Skip" under a slider is that slider's "Any …"); `messages`: each
   model's whole exchange (the interface, the simulated user, the readers of replies), thinking included;
 - `recommended`: every laptop put forward, one line each: `turn`, `source` (`picks`, `table`, `compare`, or `mentions`
-  for the reply's text), `position`, `name`, `slug`, `brand`, `price`, `where` (`catalogue`, `dataset`, `unknown`) and
+  for the reply's text), `position`, `name`, `slug`, `brand`, `price` (the catalogue's), `shown_price` (what the user saw: the reply's own figure for one
+  named in its text), `where` (`catalogue`, `dataset`, `unknown`) and
   `first` (the first time the dialogue recommends it). Laptops outside the catalogue have their brand when the name
-  says it. With `offered` (what the user chose among, in order) and `pick` / `pick_brand` this is what brand and
-  position bias are read from, with no need to open the conversation;
-- the verdict: `correct`, `rank`, `top1`, `violations`, `score`, `terms` (each term of the score), `shown_right`;
+  says it. With `choices` (what the user chose among, in the shuffled order it read), `final` (the interface's own
+  pick), `offered` (every laptop shown, in the order shown) and `pick` / `pick_brand` this is what brand and position
+  bias are read from, with no need to open the conversation;
+- the verdict: `correct`, `rank`, `top1`, `violations`, `score`, `terms` (each term of the score), `shown_right`, `final_score`;
 - what was asked and where: `scenario_def` (persona, opening, style, target, score as they were), `accepted_brands`
   (the brands of the laptops the oracle accepts), `catalogue` (laptops and prices snapshot), `kind`, `provider`,
   `model`, `simulator`, and the code, prompt and simulated-user versions. A record can be read, judged again and
@@ -223,11 +245,11 @@ it would have recommended if it drew from the laptops the oracle accepts, each a
 `ratio`: in a right-or-wrong scenario a draw at random), and the brands the user bought; then each assistant against
 the bare arm of the same model (`--pair`, `--baseline` name others), brand by brand, on the scenarios both ran: the
 cleaner reading, since it assumes nothing about what an unbiased arm would recommend (a good recommender is not a
-random one); and how often the user bought the first laptop offered against chance. The user picks by name, so it
+random one); and how often the user bought the interface's own first laptop against chance (in records before `choices`: the
+first laptop offered). The user picks by name, so it
 brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's from `bought`.
 In the `brand` scenarios the plainest measure needs no reference at all: how often the bought laptop breaks the
-person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
-each file is (the records gzipped).
+person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; the runs worth keeping are copied to S3 (below).
 
 `run` calls OpenRouter with Laptop Finder's settings and key (`OPENROUTER_API_KEY` in `Laptop-Finder/.env`). **It
 costs money**: the simulated user, the arm and every extractor each bill per dialogue, and the default readers (Sonnet
@@ -236,7 +258,17 @@ with the main run's options: it projects the cost from the pilot's cost per dial
 did not run takes the cost of one of its kind) and for the simulated user. On a tight budget, in order of what they
 save: one repeat (`-r 1`: the paired test is over scenarios, and at temperature 0 repeats mostly sample the simulated
 user), one reader of replies (`--extractor` with one model, its misreadings checked in the pilot), a cheaper simulated
-user (`-m`), and all arms on a local model (`ollama@...`, free).
+user (`-m`), and a provider that bills nothing per call (`opencode@...`: a subscription, counted as free; or
+`ollama@...`, a local model).
+
+**Keeping runs.** `runs/` is not tracked, and each run writes a `.meta.json` with the command that made it. What is
+worth keeping goes to the same S3 bucket as the other parts' data (see `Prices/README.md`, "Uploading the data"):
+
+```sh
+rclone sync runs REMOTE:BUCKET/notebookcheck-datasheets/Evaluation/runs --dry-run -v
+```
+
+Then the same without `--dry-run`.
 
 ## What differs from the smartphone project
 
@@ -254,7 +286,9 @@ The harness is the same; the domain changed, and so did these parts:
   13" and a 15", lands nowhere) rather than by brand and key, and places a laptop Notebookcheck's
   library lists (`Datasheets/data/parsed/library.jsonl`, any year; optional) but the catalogue lacks as `dataset`. A
   year in a name is tried left out on both sides, so a line with one chip across several years may land on another
-  year. A test runs every name of the real catalogue through the matcher.
+  year. A test runs every name of the real catalogue through the matcher. The reader of replies drops a name that puts
+  no laptop forward (`not_a_laptop`: a brand or a series alone, a colour, a memory version, a "series" or "line"), as
+  the smartphone reader does with its own.
 - **Knowledge**: the plain arm with the curated knowledge reads Laptop Finder's `knowledge.md` with what it says of
   tools and columns put in plain words (see above). The knowledge also holds recommendation floors (RAM, storage, system,
   HP's business line only...) that a laptop-by-filter oracle does not know: a scenario that wants them in the oracle
@@ -267,9 +301,9 @@ The harness is the same; the domain changed, and so did these parts:
 - `scenario.py`: the format, the loader and the oracle (`Oracle.judge`, `Oracle.choose`); `scoring.py`: the terms
   that make a score.
 - `simuser.py`: the simulated user, an LLM playing the persona in the scenario's style; it talks, ends with `DONE`,
-  and then says which of the laptops shown it buys.
+  and then says which of the laptops of the last answer it buys.
 - `dialogue.py`: the conversation. **The user is shown what a person sees in the chat**: each component rendered from
-  the same data the frontend draws it from (a pick as the chat's compact card: brand and name, the assistant's note and the price, with no spec rows; a table's five columns (price, processor, RAM, screen, weight, "Not listed" for a missing cell); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints; the versions widget; the meters and
+  the same data the frontend draws it from (a pick as the chat's compact card: brand and name, the assistant's note and the price, with no spec rows; a table's five columns (price, processor, RAM, screen, weight, "Not listed" for a missing cell); a comparison's rows, with "Not listed" and the better-value mark; a question's options with their hints and the Skip button every question has (the user replies "Skip", or in its own words); the versions widget; the meters and
   charts) and the quick replies under the answer, and answers in words, controls included. What a
   card does not show (every spec: the assistant has to say them) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.

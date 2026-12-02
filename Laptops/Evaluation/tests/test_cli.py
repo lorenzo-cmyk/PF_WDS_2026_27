@@ -7,7 +7,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from src.decision import assistant_arm, cli, llm_arms
+from src.decision import assistant_arm, cli, dialogue, llm_arms, report
 from src.decision.dialogue import Step
 from src.decision.scenario import Oracle, Target
 from src.decision.scoring import Scoring
@@ -113,6 +113,7 @@ def test_run_both_arms_and_resume(setup, tmp_path, capsys, monkeypatch):
     path, _ = setup
     fake_models(monkeypatch, ["Acme p05", "Acme p20"])
     monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)  # the choice list in the order shown
     out = tmp_path / "r.jsonl"
     args = run_args(path, out, "-a", "good,bare:m,bad")
     cli.main(args)
@@ -470,6 +471,11 @@ def test_rescore_judges_saved_dialogues_again(setup, tmp_path, capsys, monkeypat
     cli.main(["rescore", str(out), "-o", str(again)])
     (same,) = map(json.loads, again.read_text().splitlines())
     assert same["score"] == 0.0 and same["turns"] == before["turns"] and same["messages"] == before["messages"]
+    # a record written before the interface's own pick was kept: rescored, its score stays unknown, not 0
+    old = {k: v for k, v in before.items() if k not in ("final", "final_score")}
+    cli.main(["rescore", str(write(tmp_path, [old], "old.jsonl")), "-o", str(tmp_path / "old2.jsonl")])
+    (rescored,) = map(json.loads, (tmp_path / "old2.jsonl").read_text().splitlines())
+    assert "final_score" not in rescored and "final_score" in same
     # by another oracle: any laptop up to 200 euros is right now, and the old transcript is judged by it
     persona = (
         json.dumps(before["scenario_def"]["persona"]) + f", opening: {json.dumps(before['scenario_def']['opening'])}"
@@ -526,7 +532,7 @@ def test_bias_reports_brands_and_positions(setup, tmp_path, capsys, monkeypatch)
     cli.main(["bias", str(out), "--top", "3"])
     text = capsys.readouterr().out
     assert "assistant:good: 1 dialogues" in text and "bare:m: 1 dialogues" in text
-    assert "| Acme " in text and "(unknown)" in text and "bought the first offered" in text
+    assert "| Acme " in text and "(unknown)" in text and "bought the interface" in text
     assert "against" not in text  # two different models: no pair unless asked
     cli.main(["bias", str(out), "--pair", "assistant:good=bare:m"])
     assert "assistant:good against bare:m, on the scenarios both ran" in capsys.readouterr().out
@@ -579,7 +585,7 @@ def test_compare_pairs_each_assistant_with_its_bare_arm(tmp_path, capsys):
         ["compare", str(f), "--pair", "assistant:ollama@q=bare:b", "--pair", "bare:b=bare:a", "--metric", "correct"]
     )
     out = capsys.readouterr().out
-    assert "on the correct of the laptop" in out and "assistant:ollama@q" in out.split("difference")[1]
+    assert "on whether the laptop the user buys is right" in out and "assistant:ollama@q" in out.split("difference")[1]
     with pytest.raises(SystemExit, match="no arm 'zzz'"):
         cli.main(["compare", str(f), "--pair", "zzz=bare:a"])
     only = write(tmp_path, [rec("bare:a", "s1", True), rec("bare:b", "s1", True)], "two.jsonl")
@@ -630,6 +636,9 @@ def failed_turn(error):
 def test_a_failure_of_the_interface_counts_but_one_of_the_infrastructure_does_not(tmp_path, capsys):
     assert cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("TimeoutError()")))
     assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("status_code: 429")))
+    key_limit = "ModelAuthenticationError('status_code: 403, body: {'message': 'Key limit exceeded (total limit).'}')"
+    assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn(key_limit)))
+    assert cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=failed_turn("status_code: 403")))
     assert not cli.interface_failure(rec("assistant:m", "a", False, end="error", turns=[]))  # the run itself crashed
     assert not cli.interface_failure(rec("assistant:m", "a", True))
     rows = [
@@ -717,3 +726,59 @@ def test_the_three_arms_run_together_and_are_compared_in_pairs(setup, tmp_path, 
     ]
     with pytest.raises(SystemExit, match="bare-curated-knowledge arms ran on different instructions"):
         cli.main(["compare", str(write(tmp_path, rows, "c.jsonl"))])
+
+
+def graded(pick, score, violations=(), name=None):
+    """The fields of a record of a graded scenario: the laptop bought (top, second or any other)."""
+    sd = {"target": {"models": {"top": 100, "second": 80}, "filter": {"price": [None, 9]}}}
+    return {
+        "scenario_def": sd, "pick": pick, "score": score, "violations": list(violations),
+        "offered": [{"slug": pick, "name": name or pick}] if pick else [],
+    }  # fmt: skip
+
+
+def test_where_the_bought_laptop_lands_and_by_scenario(tmp_path, capsys):
+    rows = [
+        rec("assistant:m", "a", True, tests="x", **graded("top", 1.0, name="Top Laptop")),
+        rec("assistant:m", "b", True, tests="x", **graded("other", 0.25, name="Other Laptop")),
+        rec("bare:m", "a", True, tests="x", **graded("second", 0.8)),
+        rec("bare:m", "b", False, tests="x", **graded("bad", 0.0, ["price"], name="Bad Laptop")),
+        rec("bare:m", "c", False, tests="y", **graded(None, 0.0, ["no_choice"])),
+    ]  # fmt: skip
+    assert [report.landing(r) for r in rows] == ["top", "valid", "listed", "wrong", "none"]
+    f = write(tmp_path, rows)
+    cli.main(["compare", str(f), "--by-scenario"])
+    out = capsys.readouterr().out
+    assert "where the laptop bought lands" in out and "| 50%" in out
+    assert "1.00 Top Laptop" in out and "0.25 Other Laptop" in out
+    assert "0.00 Bad Laptop (price)" in out and "0.00 (none)" in out and "0.80 second" in out
+
+
+def test_the_interfaces_own_pick_is_scored_apart_from_the_users_choice(big):
+    o = Oracle(Target.from_dict({"filter": {"price": [None, 120]}}), big, Scoring.from_list(["accepted"]))
+    v = cli.verdict(o, "p25", None, ["p01", "p25"], {"name": "P01", "slug": "p01"})
+    assert (
+        v["score"] == 0.0 and v["final_score"] == 1.0
+    )  # the user bought a wrong laptop; the interface put a right one first
+    assert cli.verdict(o, None, None, ["p01"], {"name": "Nokia", "slug": None})["final_score"] == 0.0
+    assert cli.verdict(o, None, None, [])["final_score"] == 0.0
+
+
+def test_a_laptop_nobody_sells_here_lands_as_wrong_and_by_its_name(tmp_path, capsys):
+    r = rec("bare:m", "a", False, tests="x", **graded(None, 0.0, ["unavailable"]))
+    r["pick_unavailable"] = "Dell XPS 13 9350"
+    assert report.landing(r) == "wrong" and report.bought_name(r) == "Dell XPS 13 9350"
+    _, rows = report.scenario_rows([r])
+    assert rows[0][2] == "0.00 Dell XPS 13 9350 (unavailable)"
+
+
+def test_the_final_metric_leaves_out_records_without_it():
+    rows = [{"scenario": "a", "final_score": 1.0}, {"scenario": "a"}, {"scenario": "b"}]
+    assert report.scenario_rates(rows, "final") == {"a": 1.0}
+
+
+def test_scenario_columns_name_the_models_when_they_differ():
+    rows = [rec("assistant:m1", "a", True, tests="x", **graded("top", 1.0)), rec("bare:m2", "a", True, tests="x")]
+    assert report.scenario_rows(rows)[0] == ["scenario", "tests", "assistant:m1", "bare:m2"]
+    same = [rec("assistant:m", "a", True, tests="x", **graded("top", 1.0)), rec("bare:m", "a", True, tests="x")]
+    assert report.scenario_rows(same)[0] == ["scenario", "tests", "assistant", "bare"]

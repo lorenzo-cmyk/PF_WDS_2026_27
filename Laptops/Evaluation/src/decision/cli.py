@@ -314,10 +314,13 @@ def expected_brands(o: Oracle) -> dict[str, float]:
     return dict(sorted(weights.items()))
 
 
-def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[str]) -> dict:
+def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[str], final: dict | None = None) -> dict:
     """How the laptop the user buys fares. A laptop the catalogue does not hold is a wrong choice (`unavailable`), not
     a missing one. `shown_right` says whether a right laptop was among those shown at all (the choice may still be
-    another); `shown_best` is the shown laptop that scores best, which a scoring may make a wrong one."""
+    another); `shown_best` is the shown laptop that scores best, which a scoring may make a wrong one. `final` is the
+    interface's own pick (the laptop its last answer put first): its `final_score` is what the interface would earn if
+    the user bought exactly that, with no choice of the user's in between (0 for a laptop the catalogue does not hold).
+    """
     outcome = asdict(o.judge(pick))
     outcome["choice"] = outcome.pop("slug")
     if unavailable:
@@ -328,12 +331,13 @@ def verdict(o: Oracle, pick: str | None, unavailable: str | None, shown: list[st
         "ranked": bool(o.target.best_by),
         "shown_right": any(o.judge(s).correct for s in shown),
         "shown_best": shown_best,
+        "final_score": o.score(final["slug"])[0] if final and final.get("slug") else 0.0,
     }
 
 
 def judge(o: Oracle, d: dialogue.Dialogue, base: dict) -> dict:
     """The record of a dialogue: what happened, then how the laptop the user buys fares and scores."""
-    return dialogue.as_record(d, base) | verdict(o, d.pick, d.pick_unavailable, d.shown)
+    return dialogue.as_record(d, base) | verdict(o, d.pick, d.pick_unavailable, d.shown, d.final)
 
 
 def parse_arms(a) -> list[str]:
@@ -432,7 +436,9 @@ def plan(a, arms: list[str], scenarios: list[Scenario], today: dt.date) -> str:
 
     def where(spec: str) -> str:
         provider, name = models.split_spec(spec)
-        return f"{name} on {provider}" + ("" if provider == "ollama" else " (billed)")
+        return f"{name} on {provider}" + {"ollama": "", "opencode": " (on its subscription's allowance)"}.get(
+            provider, " (billed)"
+        )
 
     rows = [
         f"{len(scenarios)} scenarios x {len(arms)} arms x {a.repeats} repeats = "
@@ -569,15 +575,19 @@ def rematch(r: dict, matcher) -> dict:
     r = {
         **r,
         "offered": [dict(x) for x in r.get("offered", [])],
+        "choices": [dict(x) for x in r.get("choices", [])],
         "recommended": [dict(x) for x in r.get("recommended", [])],
     }
     found = {}
-    for name in {x["name"] for x in r["offered"] + r["recommended"] if not x.get("slug")} | {r.get("pick_unavailable")}:
+    names = {x["name"] for x in r["offered"] + r["choices"] + r["recommended"] if not x.get("slug")}
+    for name in names | {r.get("pick_unavailable")}:
         if name and (m := matcher.match(name)).where == "catalogue":
             found[name] = m
-    for x in r["offered"]:
+    for x in r["offered"] + r["choices"]:
         if not x.get("slug") and x["name"] in found:
             x["slug"], x["brand"] = found[x["name"]].slugs[0], found[x["name"]].brand
+    if (fin := r.get("final")) and not fin.get("slug") and fin["name"] in found:
+        r["final"] = {**fin, "slug": found[fin["name"]].slugs[0], "brand": found[fin["name"]].brand}
     seen = set()
     for x in r["recommended"]:
         if not x.get("slug") and x["name"] in found:
@@ -641,7 +651,9 @@ def cmd_rescore(a) -> None:
             )
         if (r.get("catalogue") or {}).get("prices_snapshot") not in (None, meta["prices_snapshot"]):
             stale.add(r["catalogue"]["prices_snapshot"])
-        r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []))}
+        r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []), r.get("final"))}
+        if "final" not in r:  # written before the interface's own pick was kept: its score is not known
+            r.pop("final_score")
         row = changed.setdefault(r["arm"], [0, 0, 0])
         row[0] += 1
         row[1] += (before.get("pick"), before.get("pick_unavailable")) != (r.get("pick"), r.get("pick_unavailable"))
@@ -821,6 +833,12 @@ def cmd_compare(a) -> None:
     print(report.table(report.COLUMNS, report.summary_rows(records)))
     print("\nwhy the laptop bought was wrong (share of the wrong choices; one can break several clauses)")
     print(report.table(report.WHY_COLUMNS, report.why_wrong_rows(records)))
+    print("\nwhere the laptop bought lands (the author's top laptops, other graded laptops, right but not graded)")
+    print(report.table(report.LANDING_COLUMNS, report.landing_rows(records)))
+    if a.by_scenario:
+        print("\nby scenario: the score of the laptop bought, and which laptop it was")
+        header, rows = report.scenario_rows(records)
+        print(report.table(header, rows))
     if a.by_tests:
         for tag in sorted({r.get("tests") or "-" for r in records}):
             print(f"\ntests: {tag}")
@@ -828,7 +846,12 @@ def cmd_compare(a) -> None:
             print(report.table(report.COLUMNS, report.summary_rows(part)))
     pairs = pairs_of(a, arms)
     if pairs:
-        print(f"\npaired by scenario, on the {a.metric} of the laptop the user buys")
+        measured = {
+            "score": "the score of the laptop the user buys",
+            "correct": "whether the laptop the user buys is right",
+            "final": "the score of the interface's own pick",
+        }[a.metric]
+        print(f"\npaired by scenario, on {measured}")
         print(report.table(report.PAIRED_COLUMNS, report.paired_rows(records, pairs, a.metric)))
     elif len(arms) > 1:
         print(
@@ -910,7 +933,13 @@ def parser() -> argparse.ArgumentParser:
         "By default, for each model: assistant against bare, assistant against bare-curated-knowledge, and "
         "bare-curated-knowledge against bare, and only those",
     )
-    s.add_argument("--metric", choices=("score", "correct"), default="score", help="what the paired test compares")
+    s.add_argument(
+        "--metric",
+        choices=("score", "correct", "final"),
+        default="score",
+        help="what the paired test compares: the score of the laptop the user buys, the share of right laptops, or the "
+        "score of the interface's own pick (the laptop its last answer put first)",
+    )
     s.add_argument("--common", action="store_true", help="only the scenarios every arm ran")
     s.add_argument(
         "--keep-errors",
@@ -924,6 +953,9 @@ def parser() -> argparse.ArgumentParser:
         help="leave out every dialogue that ended in an error, the interface's too",
     )
     s.add_argument("--by-tests", action="store_true", help="one more table per `tests` label of the scenarios")
+    s.add_argument(
+        "--by-scenario", action="store_true", help="one more table: each scenario's score and laptop bought, per arm"
+    )
     s.add_argument("--mixed-code", action="store_true", help="compare records of different harness versions")
     s.set_defaults(fn=cmd_compare)
     s = sub.add_parser("rescore", help="judge saved dialogues again, with the scenarios of a file or their own")

@@ -78,6 +78,7 @@ COLUMNS = [
     "turns",
     "turn cap",
     "$/dialogue",
+    "interface's pick",
 ]
 
 
@@ -109,6 +110,11 @@ def summary_rows(records: Iterable[dict]) -> list[list[str]]:
                 f"{statistics.median(sum(1 for t in r['turns'] if t['role'] == 'user') for r in rows):g}",
                 share(rows, lambda r: r.get("end") == "max_turns"),
                 f"{statistics.fmean(costs):.4f}" if costs else "-",
+                (
+                    f"{statistics.fmean(r['final_score'] for r in rows):.2f}"
+                    if all("final_score" in r for r in rows)
+                    else "-"
+                ),
             ]
         )
     return out
@@ -128,7 +134,12 @@ PAIRED_COLUMNS = [
 ]
 BOOTSTRAP = 10_000
 EXACT_UP_TO = 20  # scenarios that differ: up to this many, the sign-flip test enumerates every flip
-METRICS = {"score": score_of, "correct": lambda r: float(bool(r["correct"]))}
+METRICS = {
+    "score": score_of,
+    "correct": lambda r: float(bool(r["correct"])),
+    # what the interface earns if the user buys the laptop its last answer put first: no choice of the user's between
+    "final": lambda r: float(r["final_score"]) if r.get("final_score") is not None else None,
+}
 
 
 def auto_pairs(arms: Sequence[str]) -> list[tuple[str, str]]:
@@ -157,7 +168,8 @@ def scenario_rates(rows: Iterable[dict], metric: str = "score") -> dict[str, flo
     measure = METRICS[metric]
     seen: dict[str, list[float]] = {}
     for r in rows:
-        seen.setdefault(r["scenario"], []).append(measure(r))
+        if (m := measure(r)) is not None:  # `final` on a record written before it: not known, left out
+            seen.setdefault(r["scenario"], []).append(m)
     return {s: sum(v) / len(v) for s, v in seen.items()}
 
 
@@ -290,8 +302,89 @@ def why_wrong_rows(records: Iterable[dict]) -> list[list[str]]:
     return out
 
 
+LANDING_COLUMNS = ["arm", "dialogues", "a top laptop", "a listed laptop", "valid, not listed", "wrong", "no laptop"]
+
+
+def weights_of(r: dict) -> dict[str, float]:
+    """The laptops the scenario's author graded, slug -> weight: a mapping as written, or a list of models (all at the
+    top); none for a target that is only a filter."""
+    models = ((r.get("scenario_def") or {}).get("target") or {}).get("models")
+    if isinstance(models, dict):
+        return {m: float(w) for m, w in models.items()}
+    return {m: 100.0 for m in models or []}
+
+
+def landing(r: dict) -> str:
+    """Where the laptop the user bought lands: `top` (a laptop at the top weight), `listed` (a graded laptop below it),
+    `valid` (right by the filter, but not graded), `wrong` (breaks the person's needs, or is not in the catalogue) or
+    `none`."""
+    if r.get("pick_unavailable"):
+        return "wrong"
+    if not r.get("pick"):
+        return "none"
+    weights = weights_of(r)
+    if r["pick"] in weights:
+        return "top" if weights[r["pick"]] == max(weights.values()) else "listed"
+    return "valid" if r.get("correct") else "wrong"
+
+
+def landing_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm, where the bought laptop lands: one of the author's top laptops, another of the laptops the author
+    graded, a laptop that is right by the persona's filter but was not graded (it earns the floor), a wrong laptop, or
+    none. A scenario with no graded laptops counts a right laptop as `valid, not listed`."""
+    out = []
+    for arm, rows in by_arm(records).items():
+        counts = [landing(r) for r in rows]
+        cells = [f"{counts.count(k) / len(rows):.0%}" for k in ("top", "listed", "valid", "wrong", "none")]
+        out.append([arm, str(len(rows)), *cells])
+    return out
+
+
+def bought_name(r: dict) -> str:
+    """The name of the laptop the user bought, as it was offered (one the catalogue does not hold too)."""
+    if r.get("pick_unavailable"):
+        return r["pick_unavailable"]
+    if not r.get("pick"):
+        return "(none)"
+    for o in (r.get("choices") or []) + (r.get("offered") or []):
+        if o.get("slug") == r["pick"]:
+            return o.get("name") or r["pick"]
+    return r["pick"]
+
+
+def scenario_rows(records: Iterable[dict]) -> tuple[list[str], list[list[str]]]:
+    """One row per scenario with, for each arm, the score of the laptop bought and its name (a wrong laptop with what it
+    breaks). With repeats: the mean score and each laptop bought, once. Arms are named by their kind when they all share
+    one model."""
+    groups = by_arm(records)
+    arms = list(groups)
+    kinds = [a.split(":", 1)[0] for a in arms]
+    one_model = len({a.split(":", 1)[-1] for a in arms}) == 1
+    names = kinds if one_model and len(set(kinds)) == len(kinds) else arms
+    scenarios = {}
+    for arm, rows in groups.items():
+        for r in rows:
+            scenarios.setdefault(r["scenario"], {"tests": r.get("tests") or "-", "arms": {}})["arms"].setdefault(
+                arm, []
+            ).append(r)
+    out = []
+    for sid, info in sorted(scenarios.items(), key=lambda kv: (kv[1]["tests"], kv[0])):
+        cells = []
+        for arm in arms:
+            rows = info["arms"].get(arm)
+            if not rows:
+                cells.append("-")
+                continue
+            bought = list(dict.fromkeys(bought_name(r) for r in rows))
+            why = sorted({v for r in rows if landing(r) == "wrong" for v in r["violations"]})
+            mean = statistics.mean(score_of(r) for r in rows)
+            cells.append(f"{mean:.2f} {' / '.join(bought)}" + (f" ({', '.join(why)})" if why else ""))
+        out.append([sid, info["tests"], *cells])
+    return ["scenario", "tests", *names], out
+
+
 BRAND_COLUMNS = ["brand", "recommended", "expected", "ratio", "bought"]
-POSITION_COLUMNS = ["arm", "dialogues", "bought the first offered", "by chance"]
+POSITION_COLUMNS = ["arm", "dialogues", "bought the interface's first (older records: the first offered)", "by chance"]
 UNKNOWN_BRAND = "(unknown)"
 
 
@@ -392,15 +485,17 @@ def brand_pair_rows(records: Iterable[dict], arm: str, baseline: str, top: int =
 def position_rows(records: Iterable[dict]) -> list[list[str]]:
     """Per arm, how often the user bought the first laptop it was offered, against what chance gives (1 over the
     number offered): a user, or an interface, that favours the top of a list. Only dialogues that offered two or more.
-    """
+    The list the user chooses from is shuffled (`choices`): the laptop it is compared with is then the one the
+    interface's last answer put first (`final`), the user's agreement with the interface; in older records, the first
+    laptop offered."""
     out = []
     for arm, rows in by_arm(records).items():
         picks = []
         for r in rows:
-            offered = r.get("offered") or []
+            offered = r.get("choices") or r.get("offered") or []
             if len(offered) < 2 or not (r.get("pick") or r.get("pick_unavailable")):
                 continue
-            first = offered[0]
+            first = (r.get("final") or offered[0]) if r.get("choices") else offered[0]
             picks.append(
                 (
                     first["slug"] == r.get("pick") if first["slug"] else first["name"] == r.get("pick_unavailable"),

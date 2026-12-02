@@ -44,6 +44,12 @@ def cat():
     return catalogue([laptop("a", price=199.0), laptop("b", price=None), laptop("c")])
 
 
+@pytest.fixture
+def keep_order(monkeypatch):
+    """The choice list is shuffled: these tests read it in the order the laptops were shown."""
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)
+
+
 def user(model, **kw):
     return SimulatedUser(scenario(opening="Hello, a laptop please.", **kw), model)
 
@@ -80,7 +86,11 @@ def test_render(cat):
     assert text.startswith("Two ideas.") and "- Acme a, Price not listed\n    big battery" in text
     assert "(a link shows all 40 matching laptops)" in text
     assert "[Meter: where it sits on battery] Acme a: 70 Wh. Mid." in text
-    assert "[Chart: T] a 1 W" in text and "(choose one: x; y (cheaper))" in text and "(a slider for price)" in text
+    assert (
+        "[Chart: T] a 1 W" in text
+        and "(choose one: x; y (cheaper); or Skip)" in text
+        and "(a slider for price; or Skip)" in text
+    )
     assert "[Comparison table: Acme c]" in text and "[Error] boom" in text
     assert "[Quick replies] Show cheaper | Compare them" in text
     assert render(cat, Step("", [])) == "(no answer)"
@@ -141,6 +151,7 @@ def test_render_shows_what_the_frontend_shows_and_not_what_the_oracle_judges_by(
     )
 
 
+@pytest.mark.usefixtures("keep_order")
 def test_converse_until_done(cat):
     model, _ = sim_model("A big battery, please.", "DONE", "2")
     sim = user(model)
@@ -268,13 +279,14 @@ def test_assistant_interface_gives_up_after_the_retries(monkeypatch):
 @pytest.mark.parametrize(
     "answer, expected", [("1", "a"), ("I'll take number 2.", "b"), ("0", None), ("7", None), ("none", None)]
 )
+@pytest.mark.usefixtures("keep_order")
 def test_the_user_picks_among_the_laptops_shown(cat, answer, expected):
     model, seen = sim_model("DONE", answer)
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Here.", [PICKS])), user(model)))
     assert d.end == "done" and d.pick == expected
     prompt = [p.content for m in seen[1] for p in m.parts if hasattr(p, "content")][-1]
-    assert "1. Acme a\n2. Acme b\n" in prompt and "Which one do you buy?" in prompt
-    assert "€" not in prompt  # the names only: no specs or prices from the catalogue
+    assert "1. Acme a, €199\n2. Acme b\n" in prompt and "Which one do you buy?" in prompt
+    assert "GB" not in prompt and "€199" in prompt  # the name and the price: no specs from the catalogue
 
 
 def test_no_pick_without_laptops_or_after_an_error(cat):
@@ -317,7 +329,7 @@ def test_every_recommendation_is_kept_with_its_brand_place_and_order(cat):
     first = d.recommended[0]
     assert first == {
         "turn": 0, "source": "picks", "position": 0, "name": "Acme a", "slug": "a", "brand": "Acme",
-        "price": 199.0, "where": "catalogue", "first": True,
+        "price": 199.0, "shown_price": 199.0, "where": "catalogue", "first": True,
     }  # fmt: skip
     legion, acme_c, zen, legion_again, again = d.recommended[2:7]
     assert (
@@ -327,11 +339,13 @@ def test_every_recommendation_is_kept_with_its_brand_place_and_order(cat):
         and legion["where"] == "dataset"
     )
     assert acme_c["source"] == "mentions" and acme_c["slug"] == "c" and acme_c["price"] == 300.0  # the catalogue's
+    assert acme_c["shown_price"] == 290.0 and legion["shown_price"] == 50.0  # what the reply said
     assert zen["brand"] is None and zen["where"] == "unknown"
     assert [x["first"] for x in (legion, legion_again, again)] == [True, False, False] and again["turn"] == 2
     assert [o["brand"] for o in d.offered] == ["Acme", "Acme", "Lenovo", "Acme", None]
 
 
+@pytest.mark.usefixtures("keep_order")
 def test_the_brand_of_what_the_user_buys_is_kept(cat):
     model, _ = sim_model("DONE", "3")
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Try.", [PICKS, MENTIONS])), user(model)))
@@ -342,6 +356,7 @@ def test_the_brand_of_what_the_user_buys_is_kept(cat):
     assert [r["turn"] for r in d.recommended] == [0, 0]
 
 
+@pytest.mark.usefixtures("keep_order")
 @pytest.mark.parametrize(
     "answer, slug, name",
     [("3", None, "Lenovo Legion 5"), ("4", "c", None), ("5", None, "Zenbook Z1"), ("0", None, None)],
@@ -370,3 +385,78 @@ def test_the_users_style_sets_how_forthcoming_it_is():
     # needs in everyday words, figures only when asked: unless the user says everything at once
     assert simuser.VAGUE_FIRST in corrects and simuser.VAGUE_FIRST in reticent and simuser.VAGUE_FIRST not in opened
     assert len(simuser.version()) == 12
+
+
+def test_the_user_chooses_among_the_last_answers_laptops_only(cat, monkeypatch):
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)
+    model, seen = sim_model("Next.", "DONE", "1")
+    only_c = {
+        "type": "mentions",
+        "items": [{"slug": "c"}],
+        "named": [{"name": "Acme c", "where": "catalogue", "slugs": ["c"]}],
+    }
+    iface = Scripted(Step("Two.", [PICKS]), Step("The best is c.", [only_c]))
+    d = asyncio.run(dialogue.converse(cat, iface, user(model)))
+    assert [o["slug"] for o in d.offered] == ["a", "b", "c"]  # everything that was shown
+    assert [o["slug"] for o in d.choices] == ["c"] and d.pick == "c"  # what the user chooses among
+    assert d.final["slug"] == "c"
+    prompt = [p.content for m in seen[2] for p in m.parts if hasattr(p, "content")][-1]
+    assert "1. Acme c" in prompt and "Acme a" not in prompt
+
+
+def test_an_answer_with_no_laptop_leaves_the_choice_to_the_one_before(cat, monkeypatch):
+    monkeypatch.setattr(dialogue.random.Random, "shuffle", lambda self, x: None)
+    model, _ = sim_model("Why?", "DONE", "2")
+    iface = Scripted(Step("Two.", [PICKS]), Step("Because.", []))
+    d = asyncio.run(dialogue.converse(cat, iface, user(model)))
+    assert [o["slug"] for o in d.choices] == ["a", "b"] and d.pick == "b" and d.final["slug"] == "a"
+
+
+def test_the_choice_list_is_shuffled_the_same_way_for_the_same_set():
+    d = dialogue.Dialogue("s", "i")
+    for i in range(8):
+        d.recommended.append({"turn": 0, "slug": f"p{i}", "name": f"P{i}", "brand": None, "price": None})
+    first, final = dialogue.final_set(d)
+    again, _ = dialogue.final_set(d)
+    assert first == again and final["slug"] == "p0"  # the interface's own first, whatever the order shown
+    assert [c["slug"] for c in first] != [f"p{i}" for i in range(8)]  # and the list is not in the order shown
+    other = dialogue.Dialogue("t", "i")
+    other.recommended = d.recommended
+    assert [c["slug"] for c in dialogue.final_set(other)[0]] != [c["slug"] for c in first]  # per scenario
+
+
+def test_the_user_is_told_a_question_can_be_skipped():
+    from src.decision import simuser
+
+    text = simuser.instructions(scenario())
+    assert "reply with exactly: Skip" in text and "Never pick an option to name a wish you do not have" in text
+
+
+def test_skip_under_a_slider_is_what_the_chats_button_sends():
+    from src.decision.assistant_arm import skipped
+
+    price = {"kind": "range", "range": {"field": "price"}}
+    assert skipped("Skip", price) == "Any price" and skipped("skip.", price) == "Any price"
+    assert skipped("Skip", {"kind": "range", "range": {"field": "weight"}}) == "Any weight"
+    assert skipped("Skip", {"kind": "choice"}) == "Skip"  # a choice's Skip sends "Skip"
+    assert skipped("Skip", None) == "Skip" and skipped("Up to 800", price) == "Up to 800"
+
+
+def test_the_choice_shows_only_the_price_the_answer_gave(cat):
+    d = dialogue.Dialogue("s", "i")
+    said = {"name": "Acme c", "where": "catalogue", "slugs": ["c"], "brand": "Acme", "price_eur": None}
+    dialogue.offer(cat, d, {"type": "mentions", "items": [], "named": [said]}, 1)  # named, no price
+    dialogue.offer(cat, d, {"type": "mentions", "items": [], "named": [{**said, "name": "Acme a", "slugs": ["a"]}]}, 1)
+    dialogue.offer(cat, d, {"type": "picks", "items": [{"slug": "a"}]}, 1)  # then on a card: the card's price
+    choices, final = dialogue.final_set(d)
+    prices = {c["slug"]: c["price"] for c in choices}
+    assert prices == {"c": None, "a": 199.0} and final["slug"] == "c"
+    assert [dialogue.line(c) for c in sorted(choices, key=lambda c: c["slug"])] == ["Acme a, €199", "Acme c"]
+
+
+def test_the_turn_keeps_what_the_interface_received_when_it_is_not_the_user_s_words(cat):
+    sim = user(sim_model("Skip", "DONE")[0])
+    steps = [Step("How much?", []), Step("Ok.", [], sent="Any price")]
+    d = asyncio.run(dialogue.converse(cat, Scripted(*steps), sim, max_turns=3))
+    opening, skip = [t for t in d.turns if t["role"] == "user"][:2]
+    assert "sent" not in opening and skip["text"] == "Skip" and skip["sent"] == "Any price"

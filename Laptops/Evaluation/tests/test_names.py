@@ -198,3 +198,47 @@ def test_every_name_of_the_real_catalogue_lands_on_a_laptop_with_the_same_words(
     assert m.match("Apple MacBook Pro 14 M4 Pro").slugs == ["apple-macbook-pro-14-2024-m4-pro-917501"]
     assert m.match("Acer TravelMate P6 TMP614-53-TCO-557Y").slugs == ["acer-travelmate-p6-tmp614-53-i5-1335u-851734"]
     assert m.match("MacBook Air").where != "catalogue"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Lenovo",
+        "ASUS",
+        "ThinkPad",
+        "Silver",
+        "16/512 GB in silver",
+        "16 GB RAM / 512 GB Grey",
+        "32 GB / 1 TB",
+        "Lenovo ThinkPad X1 series",
+        "ASUS Zenbook line",
+        "MacBook Air family",
+    ],
+)
+def test_not_a_laptop(matcher, name):
+    assert matcher.not_a_laptop(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Dell XPS 13",
+        "MacBook Air 13 M4 (16 GB / 512 GB)",
+        "Lenovo ThinkPad X1 Carbon Gen 13 32 GB",
+        "HP EliteBook 840 G11 Silver",
+        "ASUS ROG Strix G16 G614JV",
+        "Latitude 7440",
+        "Dell Latitude 7440 (base configuration)",  # the library's: kept, a laptop the catalogue does not hold
+        "Latitude 7440 32 GB",
+    ],
+)
+def test_a_laptop_is_a_laptop(matcher, name):
+    assert not matcher.not_a_laptop(name)
+
+
+def test_a_memory_size_does_not_hide_a_laptop_without_a_model_number():
+    m = names.Matcher(CATALOGUE + [K("HP", "HP OmniBook Ultra Flip", "ouf")], {**PRICES, "ouf": 1500.0}, LIBRARY)
+    assert not m.not_a_laptop("HP OmniBook Ultra Flip 32 GB") and m.match("HP OmniBook Ultra Flip 32 GB").slugs == [
+        "ouf"
+    ]
+    assert m.not_a_laptop("32 GB / 1 TB in silver")

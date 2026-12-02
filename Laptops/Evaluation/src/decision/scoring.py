@@ -28,7 +28,8 @@ Terms (`kind`):
   feature    `features`: the share of these switches (dgpu, oled, ...) the laptop has
   brand      `in`: 1 if the laptop's brand is one of them; `not_in`: 0 if it is one of them; else 1
   model      `models`: 1 if the laptop is one of these slugs
-  graded     the target's weighted `models` (slug -> 0..100): the laptop's weight / 100, 0 if it is not listed
+  graded     the target's weighted `models` (slug -> 0..100): the laptop's weight / 100; a laptop not listed earns the
+             target's `floor` / 100 if it passes the target's filter, else 0
 
 Every term takes `weight` (default 1) and `gate` (default false: when true and the term is 0, the score is 0), and
 a `name` for the record (default: the kind). A choice that is no laptop (none, or one the catalogue does not hold)
@@ -312,7 +313,10 @@ def _model(oracle, item, term) -> float:
 
 
 def _graded(oracle, item, term) -> float:
-    return oracle.target.weights.get(item.rec["slug"], 0.0) / 100
+    w = oracle.target.weights.get(item.rec["slug"])
+    if w is None:  # not listed: a laptop that passes the target's filter earns its floor, any other 0
+        w = oracle.target.floor if oracle.target.filter and not oracle.fails(item) else 0.0
+    return w / 100
 
 
 TERMS = {
