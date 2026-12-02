@@ -184,6 +184,11 @@ first reply is still a failure. A first, adapter-less run of Luna was set aside 
 
 ## Where everything is
 
+- The command of each run (the same for the six models, one model's id each time) is in its `.meta.json`, e.g. `run -a
+  assistant:opencode@MODEL,bare-curated-knowledge:opencode@MODEL,bare:opencode@MODEL -m
+  opencode@muse-spark-1.3-contributor --extractor opencode@muse-spark-1.3-contributor -j 3 -o runs/MODEL.jsonl`. The
+  simulated user and the reader differ from the README's defaults (Opus 5.5; Sonnet 5.5 and Opus 5.5).
+
 - The files: `Evaluation/runs/<model>.jsonl` (the final run), `<model>.before-resume.jsonl` (as it was before the retry),
   `<model>.retried.jsonl` (the first attempts of what was run again), `.log`, `.resume.log` and `.meta.json`. Hy4 flash is
   in `runs/archive/2026-12-01-hy4-flash/`. They are untracked; a copy is on S3 at

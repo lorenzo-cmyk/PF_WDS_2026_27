@@ -1,4 +1,4 @@
-# A template to copy scenarios from. Every entry below is valid: `uv run python -m src.decision check -s scenarios/TEMPLATE.yaml`
+# A template to copy scenarios from. Every uncommented entry below is valid: `uv run python -m src.decision check -s scenarios/TEMPLATE.yaml`
 # shows what each accepts. Replace the placeholders, give each scenario a `tests:` label.
 #
 # Scope: only phones announced 2023 to 2026 with an idealo price are right; never ask for anything outside it.

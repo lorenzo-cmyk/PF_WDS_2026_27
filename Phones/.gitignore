@@ -46,5 +46,5 @@ node_modules/
 /Phone-Finder/src/frontend/lib/scales.json
 
 # --- Evaluation ---------------------------------------------------------------------------------
-# Run outputs: the ones worth keeping are copied to results/<date>-<name>/ with a README
+# Run outputs: kept on S3 (see Evaluation/README.md), not in git
 /Evaluation/runs/

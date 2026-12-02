@@ -24,7 +24,7 @@ are written together. A `filter` uses the same keys, and the same definitions, a
 (Phone Finder's `Query`): price, year, screen, battery (ranges `[lo, hi]`, either end null), weight (at most), refresh,
 charging, ram, storage (at least), brand, vendor and features (any of the catalogue's switches: 5g, nfc, ...),
 plus `not_brand`. A missing value fails a filter on it. `best_by` is a fact (price, battery, weight, screen, charging,
-refresh, ram, storage), best first: `-weight` or `price` for lowest first; the others highest first.
+refresh, ram, storage), best first: `price` and `weight` lowest first, the others highest first, and `-x` flips the direction (`-weight`: heaviest first).
 
 `score` is optional and says how well *any* phone serves the person, from 0 to 1, as a weighted mean of terms (see
 `scoring.py`). Without it the score is 1 for a right phone and 0 for any other: the binary right or wrong.
