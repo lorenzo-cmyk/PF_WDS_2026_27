@@ -60,7 +60,7 @@ async def lifespan(app: FastAPI):
     state["assistant"] = None
     state["sessions"] = Sessions()
     state["slots"] = asyncio.Semaphore(MAX_PARALLEL_TURNS)
-    # With an OpenRouter or Alibaba key, or Ollama (which needs none), the assistant is the LLM; else the scripted demo.
+    # With a key (and a model) for the configured provider, or Ollama (which needs none), the assistant is the LLM; else the scripted demo.
     config.check_provider()
     if config.llm_configured():
         state["assistant"] = Assistant(

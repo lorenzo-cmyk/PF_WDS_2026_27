@@ -31,7 +31,7 @@ export const STOPS = {
 };
 export const THRESHOLDS = scales.thresholds;
 const top = (s: number[]) => s[s.length - 1];
-/** Ticks mark every other stop, so they sit evenly and never collide (RangeSlider README). */
+/** Ticks mark every other stop, so they sit evenly and never collide (the design system's RangeSlider guidelines). */
 const everyOther = (s: number[]) => s.filter((_, i) => i % 2 === 0 || i === s.length - 1);
 const years = () => Array.from({ length: scales.year.max - scales.year.min + 1 }, (_, i) => scales.year.min + i);
 

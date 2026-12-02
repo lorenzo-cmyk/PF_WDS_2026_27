@@ -1,5 +1,5 @@
 """The scripted demo assistant: answers the chat, with the same events as the LLM assistant,
-when no OPENROUTER_API_KEY is set. Its replies are scripted, but every phone, number and
+when the LLM assistant is not configured (no key or no model for the provider, `config.llm_configured`). Its replies are scripted, but every phone, number and
 count in them is read from the catalogue.
 
 Request (one per user turn):

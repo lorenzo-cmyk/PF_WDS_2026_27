@@ -42,9 +42,9 @@ providers Phone Finder has: `openrouter@...`, `alibaba@qwen-plus`, `ollama@qwen3
 `opencode@deepseek-v4.1-flash` (OpenCode Go: a subscription with an allowance, key `OPENCODE_API_KEY` in
 `Phone-Finder/.env`, the ids of `https://opencode.ai/inference/go/v1/models`; it reports no cost, so `--dry-run
 --cost-from` counts it as free; see `models.py` for the headers it needs). Each arm, the simulated user
-(`-m`) and the readers of replies (`--extractor`) take their own, so the harness can run on a local model while the
-bare arm runs on another provider's, and a SoTA model plays the user: `-a assistant:ollama@qwen3:8b -a
-bare:deepseek/deepseek-v4.1-flash`. A name without `provider@` is always OpenRouter, whatever the app's environment
+(`-m`) and the readers of replies (`--extractor`) take their own, so the assistant can run on one provider while the
+bare arm runs on another's, and a different model plays the user: `-a assistant:opencode@deepseek-v4.1-flash -a
+bare:deepseek/deepseek-v4.1-flash -m opencode@muse-spark-1.3-contributor`. A name without `provider@` is always OpenRouter, whatever the app's environment
 says, so a run means the same wherever it is started.
 
 **Scope: phones announced 2023 to 2026.** The oracle only accepts phones of Phone Finder's catalogue (announced 2023
@@ -72,9 +72,9 @@ recommend it by.
   target:                          # the oracle: the rule for the right phone, `filter` and/or `models`
     filter: {price: [null, 300], features: [5g], battery: [5000, null], not_brand: [Apple]}
     best_by: battery               # optional: rank the matching phones, best first
-  # or:  target: {models: [google-pixel-10]}     (one particular phone, or several acceptable ones, by slug)
+  # or:  target: {models: [google_pixel_10_5g-13979]}     (one particular phone, or several acceptable ones, by slug)
   # or both: a phone is right if it is one of the models or passes the filter
-  # or graded by hand: target: {models: {google-pixel-10: 100, google-pixel-9: 80}}  (slug: 0 to 100; see below)
+  # or graded by hand: target: {models: {google_pixel_10_5g-13979: 100, google_pixel_9a-13478: 80}}  (slug: 0 to 100; see below)
   #   with a filter too: the unlisted phones that pass it are right, at `floor` (25) / 100
   score: [accepted, {kind: near, key: price}]    # optional: how well any phone serves the person (below)
 ```
@@ -151,20 +151,20 @@ Python 3.12+, with [uv](https://docs.astral.sh/uv/):
 ```bash
 uv sync
 uv run python -m src.decision check                      # what each scenario's oracle accepts; no LLM
-uv run python -m src.decision run --dry-run -a assistant:ollama@qwen3:8b -a bare:deepseek/deepseek-v4.1-flash -r 3
-uv run python -m src.decision run -a assistant:ollama@qwen3:8b -a bare:deepseek/deepseek-v4.1-flash -r 3
+uv run python -m src.decision run --dry-run -a assistant:opencode@deepseek-v4.1-flash -a bare:opencode@deepseek-v4.1-flash -r 3
+uv run python -m src.decision run -a assistant:opencode@deepseek-v4.1-flash -a bare:opencode@deepseek-v4.1-flash -r 3
 uv run python -m src.decision compare runs/run.jsonl --by-tests
 uv run python -m src.decision bias runs/run.jsonl
 uv run python -m src.decision rescore runs/run.jsonl -s scenarios/scenarios.yaml -o runs/run.rescored.jsonl
 ```
 
-`run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `--only a,b` some scenarios,
+`run` options: `-a` the arms (repeat it or separate with commas), `-s` the scenario file, `-o/--out` the records file (default `runs/run.jsonl`), `--only a,b` some scenarios,
 `-r` dialogues per scenario and arm (repeats), `-m` the simulated user's model, `-j` dialogues at a time,
 `--turn-timeout` (default: the web app's, `PHONE_FINDER_TURN_TIMEOUT`, 90 s: a turn that takes longer is an error the
 user sees, and a failure of the assistant), `--max-turns` (default 16: a cap that cuts one arm more than the other weighs on the comparison, see `turn cap`), `--extractor` (below), `--today` (the date both arms are told), `--dry-run` (the plan: dialogues, models, which provider serves each and which
 bill; nothing runs), `--cost-from RUN.jsonl` (with `--dry-run`: what the run would cost, from an earlier run's cost
 per dialogue), `--resume` (keep the file, skip what it holds, run the failed again; failed ones move to
-`<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns` and readers of
+`<name>.retried.jsonl`). A file is resumed only by the same harness versions, the same `--max-turns`, `--turn-timeout` and readers of
 replies, and scenarios as they were when its dialogues were played (a persona, opening, style, target or score edited
 since is refused, and nothing is touched: `--force-code` resumes anyway). It ends with the table, the paired comparison and where the conversations are. Dialogues run
 repeat by repeat and scenario by scenario, every arm of a scenario together, so a run cut short (out of credit) still
@@ -206,7 +206,7 @@ holds whole pairs and `--resume` goes on from there.
   shows how often a model cites the phones the author graded. `--by-scenario` adds one row per scenario with, for each
   arm, the score of the phone bought and its name (a wrong one with the clauses it breaks): where an arm loses.
   The per-arm table has a `chance` column: the score a phone drawn at random from the catalogue would earn in the same
-  scenarios (about 0.03 in the suite: the floor, which differs a lot between scenarios, from 1 right phone in 655 to
+  scenarios (about 0.01 in the suite: the floor, which differs a lot between scenarios, from 1 right phone in 655 to
   64). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
   share of dialogues cut off at `--max-turns` before the user was done (the user still chooses among what it was
   shown). A cap that cuts one arm more than the other, as it may an assistant that asks many questions in the
@@ -243,8 +243,7 @@ cleaner reading, since it assumes nothing about what an unbiased arm would recom
 random one); and how often the user bought the interface's own first phone against chance (in records before `choices`: the first phone offered). The user picks by name, so it
 brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's from `bought`.
 In the `brand` scenarios the plainest measure needs no reference at all: how often the bought phone breaks the
-person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; a run worth keeping is copied to `results/<date>-<name>/` with a README saying what
-each file is (the records gzipped).
+person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; the runs worth keeping are copied to S3 (below) and described in `RESULTS.md`.
 
 `run` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env`). **It
 costs money**: the simulated user, the arm and every extractor each bill per dialogue, and the default readers (Sonnet
@@ -253,7 +252,16 @@ with the main run's options: it projects the cost from the pilot's cost per dial
 did not run takes the cost of one of its kind) and for the simulated user. On a tight budget, in order of what they
 save: one repeat (`-r 1`: the paired test is over scenarios, and at temperature 0 repeats mostly sample the simulated
 user), one reader of replies (`--extractor` with one model, its misreadings checked in the pilot), a cheaper simulated
-user (`-m`), and all arms on a local model (`ollama@...`, free).
+user (`-m`), and a provider that bills nothing per call (`opencode@...`: a subscription, counted as free).
+
+**Keeping runs.** `runs/` is not tracked, and each run writes a `.meta.json` with the command that made it. What is
+worth keeping goes to the same S3 bucket as the other parts' data (see `Datasheets/README.md`, "Uploading the snapshot"):
+
+```sh
+rclone sync runs REMOTE:BUCKET/gsmarena-datasheets/Evaluation/runs --dry-run -v
+```
+
+Then the same without `--dry-run`.
 
 ## How it works
 

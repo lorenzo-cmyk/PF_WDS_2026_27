@@ -12,7 +12,7 @@
 # scores only 25 / 100 (`floor`, the default): the persona accepts it, the graded phones are better. A listed phone
 # scores its weight / 100, any other phone 0 (the `graded` score term, the default for such a target). The three
 # scenarios with no filter (clamshell-flip, see-through-london, poco-f-ultra) have no unlisted right phone.
-# The weights are from target-phones.yaml (names resolved to slugs by Phone Finder's name matcher).
+# The weights are the author's (phone names were resolved to slugs by Phone Finder's name matcher).
 
 # ---------------------------------------------------------------------------------------------- constraints
 # Several hard needs at once: the harness filters exactly, a bare LLM approximates (and misses a clause or two).

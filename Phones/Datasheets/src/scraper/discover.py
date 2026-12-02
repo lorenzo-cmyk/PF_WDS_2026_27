@@ -414,7 +414,7 @@ def report_issues(issues: dict[str, list[str]]) -> None:
     if issues["mixed"]:
         logger.warning(
             "listing pages changed for %d brand(s), so the saved pages are "
-            "a mix of old and new: run `discover --refresh` once more before the parsers "
+            "a mix of old and new: run a plain `discover` once more before the parsers "
             "(parsers.listings reads those pages): %s",
             len(issues["mixed"]),
             ", ".join(issues["mixed"]),
