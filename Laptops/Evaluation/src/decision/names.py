@@ -48,6 +48,23 @@ GEN = re.compile(r"\bgen(?:eration)?\s*(\d+)\b")
 YEAR = re.compile(r"^20\d\d$")
 FILLER = frozenset({"laptop", "notebook", "pc"})
 CODE = re.compile(r"(?=.*[a-z])(?=.*\d)[a-z0-9]{4,}")  # "g614jv", "16adr10": a model code
+# Words that make another model of the same family when they follow its name ("XPS 13 Plus", "MacBook Air 13 M5" for
+# a page that says no chip): a catalogue laptop whose name lacks them is not the laptop the name means. Elsewhere in a
+# name they are a processor's ("Core Ultra 7", "Ryzen 7 Pro"), which is only an addition.
+TIERS = frozenset({"plus", "pro", "max", "ultra", "air", "lite", "mini", "se", "slim", "flip"})
+CHIP = re.compile(r"m\d")
+
+
+def follows_as_another_model(query: list[str], name: list[str]) -> bool:
+    """The word right after the laptop's name in `query` (its first run) makes another model of it."""
+    n = len(name)
+    for i in range(len(query) - n + 1):
+        if query[i : i + n] == name:
+            after = query[i + n : i + n + 1]
+            return bool(after) and (after[0] in TIERS or CHIP.fullmatch(after[0]) is not None) and after[0] not in name
+    return False
+
+
 # A name that stands for a family or a description, not a laptop ("ThinkPad X1 series", "Zenbook line"). No catalogue
 # name has these words.
 FAMILY = frozenset({"series", "line", "lineup", "family", "type", "configuration"})
@@ -149,7 +166,10 @@ class Matcher:
         extra = [
             i
             for i, w in enumerate(names)
-            if len(w) >= 3 and contains(query, w) and not any(CODE.fullmatch(x) for x in set(query) - set(w))
+            if len(w) >= 3
+            and contains(query, w)
+            and not any(CODE.fullmatch(x) for x in set(query) - set(w))
+            and not follows_as_another_model(query, w)
         ]
         if extra:
             most = max(len(names[i]) for i in extra)

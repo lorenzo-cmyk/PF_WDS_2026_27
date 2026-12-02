@@ -116,6 +116,12 @@ def test_a_name_with_more_than_the_laptop_says(matcher):
     assert matcher.match("ThinkPad X1 Carbon Gen 14").where == "unknown"  # another generation
 
 
+def test_a_tier_after_the_name_is_another_laptop_but_a_processors_is_an_addition(matcher):
+    assert matcher.match("Apple MacBook Pro 14 2024 M4 Ultra").where == "unknown"  # a tier the laptop does not have
+    assert matcher.match("Apple MacBook Air 13 M4 Plus").where == "unknown"
+    assert matcher.match("Dell XPS 13 (2026) DX13260 Core Ultra 7").slugs == ["xps13"]  # "Ultra" in a processor's name
+
+
 def test_a_trimmed_name_may_not_drop_a_model_code(matcher):
     assert matcher.match("Dell XPS 13 (2026)").slugs == ["xps13"]  # a year in parentheses: left out
     assert matcher.match("ASUS ROG Strix G16 (G999XX)").where == "unknown"  # a code the laptops lack: another laptop
