@@ -64,6 +64,8 @@ export const GPU_CLASSES: Record<string, string> = {
   "3": "Mid dedicated",
   "4": "High-end dedicated",
 };
+/** A threshold that is a plain number (a bad one in the address would show as a tag the backend ignores). */
+const numParam = (v: string | null) => (v && /^\d+$/.test(v) ? v : "any");
 /** A class threshold from the URL: the panel's 2, 3 or 4; anything else (1 is every laptop, "7", "2.9") is "any". */
 const classParam = (v: string | null) => (v === "2" || v === "3" || v === "4" ? v : "any");
 
@@ -166,9 +168,9 @@ export function parse(sp: URLSearchParams): Filters {
     screen: parseRange(sp.get("screen"), DEFAULTS.screen),
     weight: Number.isFinite(Number(sp.get("weight"))) && sp.get("weight") ? Number(sp.get("weight")) : DEFAULTS.weight,
     battery: parseRange(sp.get("battery"), DEFAULTS.battery),
-    refresh: sp.get("refresh") || "any",
-    ram: sp.get("ram") || "any",
-    storage: sp.get("storage") || "any",
+    refresh: numParam(sp.get("refresh")),
+    ram: numParam(sp.get("ram")),
+    storage: numParam(sp.get("storage")),
     cpu: classParam(sp.get("cpu")),
     gpu: classParam(sp.get("gpu")),
     f: list(sp.get("f")),
