@@ -782,3 +782,14 @@ def test_scenario_columns_name_the_models_when_they_differ():
     assert report.scenario_rows(rows)[0] == ["scenario", "tests", "assistant:m1", "bare:m2"]
     same = [rec("assistant:m", "a", True, tests="x", **graded("top", 1.0)), rec("bare:m", "a", True, tests="x")]
     assert report.scenario_rows(same)[0] == ["scenario", "tests", "assistant", "bare"]
+
+
+def test_a_fresh_run_does_not_inherit_the_first_attempts_of_an_earlier_one(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    stale = out.with_suffix(".retried.jsonl")
+    stale.write_text("{}\n", encoding="utf-8")
+    cli.main(run_args(path, out, "-a", "good", "--only", "cheap"))
+    assert not stale.exists() and out.read_text()

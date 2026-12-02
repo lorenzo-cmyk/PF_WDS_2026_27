@@ -191,8 +191,11 @@ def read_records(paths: list[Path]) -> list[dict]:
 
 
 def _write_records(path: Path, records: list[dict]) -> None:
-    with open(path, "w", encoding="utf-8") as f:
+    """Replace the file whole: written aside and renamed, so a crash cannot leave it half-written."""
+    aside = path.with_name(path.name + ".tmp")
+    with open(aside, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in records)
+    aside.replace(path)
 
 
 SAME_ON_RESUME = (
@@ -262,6 +265,8 @@ class Recorder:
             print(f"resuming {path}: {len(kept)} kept, {len(retried)} failed ones to run again", file=sys.stderr)
         else:
             path.write_text("", encoding="utf-8")
+            # The first attempts of an earlier run in this file are not this run's: `compare` would read them.
+            path.with_suffix(".retried.jsonl").unlink(missing_ok=True)
             meta = start
         meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
