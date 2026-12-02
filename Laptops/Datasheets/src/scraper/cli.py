@@ -63,7 +63,7 @@ GLOBAL_FLAGS = {
     "--socks5": {
         "metavar": "FILE|LIST",
         "help": "route all traffic through SOCKS5 proxies: a file with one "
-        "[user:pass@]host[:port] per line (# comments ok) or a comma-separated list; "
+        "[user:pass@]host[:port] per line (# comments ok) or a comma- or space-separated list; "
         "the first proxy is used until it stops answering or requests start failing "
         "in a row, then the next one",
     },

@@ -32,7 +32,8 @@ from .score import (
 )
 
 ACCEPT = 3.0  # the best candidate must score at least this to be a match
-REVIEW = 1.0  # below this, nothing is close enough to be worth a look
+# Below REVIEW a product is unmatched (review.tsv still lists those from REVIEW_FROM, in cli.py)
+REVIEW = 1.0
 MARGIN = 1.0  # ... and beat the next entry by this much
 NAME_MATCH = 1.5  # ... and its name must be this good: the facts choose between names, they do not
 # make one (two 14-inch notebooks with the same chip agree on every fact)
