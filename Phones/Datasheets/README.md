@@ -227,8 +227,8 @@ every later device down a slot, so a refreshed page 1 no longer matches the save
 and onwards: the saved pages of a brand that changed are a mix of old and new, and some
 devices fall between two pages. `--new` therefore removes that brand's `.done` marker (so
 a plain `discover` reads it again in full) and ends by naming those brands. Because
-`parsers.listings` parses the saved pages, run `discover --refresh` once before the
-parsers if `--new` reported any; for the final snapshot use `--refresh` anyway.
+`parsers.listings` parses the saved pages, run a plain `discover` before the parsers if `--new`
+reported any brand; for the final snapshot use `--refresh` anyway.
 
 A device's *Announced* date (*Oct 2026*, *Q4 2026* or *2026*) decides whether it is in
 range; rumored *Not announced yet* devices are skipped. The type comes from the listing
@@ -319,7 +319,7 @@ Offline (they never contact any endpoint); they need Pydantic, which `uv run` in
 ```sh
 uv run python -m src.parsers.listings          # brand pages -> data/parsed/{brands,pages,devices}.jsonl
 uv run python -m src.parsers.datasheets        # spec pages -> data/parsed/datasheets.jsonl (after the above)
-uv run python -m src.parsers.datasheets SLUG   # print one phone's document, write nothing
+uv run python -m src.parsers.datasheets SLUG   # print the documents of the given phones (SLUG...), write nothing
 uv run python -m src.parsers.combos            # combos list -> data/parsed/combos.jsonl (after listings)
 uv run python -m src.parsers.schemas           # regenerate schema/ from the models
 uv run python -m src.parsers.schemas --check   # fail if schema/ is out of date
@@ -370,9 +370,9 @@ The tests never touch the network or `data/`: they build small synthetic pages i
   --refresh`, then `parsers.combos`. A row that is not matched to a GSMArena phone shows up
   under "not matched" and needs an entry in `ALIASES` or `DUPLICATE_ROWS` in
   `parsers/combos.py`.
-- **Pages from two different days.** Rebuilding the snapshot with `discover --new` leaves each
-  brand's later listing pages from an earlier run (same devices listed); a full
-  `discover --refresh` gives pages that all come from one day.
+- **Pages from two different days.** Rebuilding the snapshot with `discover --new` alone leaves each
+  brand's later listing pages from an earlier run (same devices listed); a plain `discover` afterwards re-reads
+  the brands that changed, and a full `discover --refresh` gives pages that all come from one day.
 - **Not tested against the real sites** beyond the runs that built the snapshot: the test suite
   (`tests/`) uses synthetic pages and fake transports only.
 
@@ -403,7 +403,7 @@ The snapshot of 2026-11-23 is final. It was made with a full update (`discover -
 |---|---|
 | `phones.tsv` | devices announced in range: slug, brand, kind (phone/tablet/watch), announced |
 | `phones/<slug>.html` | raw spec page, bytes as received |
-| `phones/<slug>.json` | provenance: source (`wayback`/`live`), snapshot, why, sha256, picture |
+| `phones/<slug>.json` | provenance: source (`wayback`/`live`), snapshot, `accepted_because` / `wayback_note`, sha256, picture |
 | `images/<file>` (+ `.json`) | raw main picture, original file name |
 | `listings/` | raw brand index and listing pages used for discovery (+ `.json`); `<brand>.done` marks a brand whose pages were all read in one pass |
 | `combos/phone-combo-data.js` (+ `.json`) | raw combos list, bytes as received |
