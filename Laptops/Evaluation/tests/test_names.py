@@ -154,7 +154,8 @@ def test_an_idealo_product_is_the_laptop_it_is_a_version_of():
             ("Shared", "b"),
         ],
     )
-    assert m.match("Dell XPS 13 J5NMC").slugs == ["xps13"] and m.match("Dell J5NMC").where == "unknown"
+    assert m.match("Dell XPS 13 J5NMC").slugs == ["xps13"]
+    assert m.match("Dell J5NMC").slugs == ["xps13"]  # a product's part number alone: by its code
     assert m.match("Acer TravelMate P6 TMP614-53-TCO-557Y").slugs == ["aspire17"]
     assert m.match("Acer TravelMate P6 TMP614-53-TCO-557Y (16 GB)").slugs == ["aspire17"]
     assert m.match("Shared").where == "unknown"  # a name two laptops share does not say which
@@ -272,7 +273,11 @@ def coded():
     return names.Matcher(
         CODED,
         {"z14_u9": 1300.0, "z14_u7": 1000.0},
-        products=[("Acer Chromebook 315 CB315-8H-824U", "cb315"), ("ASUS ROG Zephyrus Duo GX650", "duo_pz")],
+        products=[
+            ("Acer Chromebook 315 CB315-8H-824U", "cb315"),
+            ("ASUS ROG Zephyrus Duo GX650", "duo_pz"),
+            ("Lenovo IdeaPad Pro 5 G10 83JL0018IX", "cb315"),
+        ],
         chips=["Intel Core Ultra 7 155H", "Intel Core i7-1360P", "Intel Core Ultra 5 125H"],
         inches={"book3_13": 13.3, "book4_16": 16.0},
     )
@@ -285,6 +290,8 @@ def coded():
         ("ASUS Zenbook Duo UX8406CA", "zduo_ca"),  # a word left out
         ("LG gram 16Z90TP", "gram_pro"),  # a tier left out, the code says which
         ("Acer Chromebook 315 -824U", "cb315"),  # the last part of one of its products' codes
+        ("ASUS 83JL0018IX", None),  # a product's part number, but of another brand's laptop
+        ("Acer 83JL0018IX", "cb315"),  # a product's part number
         ("ASUS Zenbook 14 UX3405CA", "z14_u7"),  # one page twice: the cheapest
         ("ASUS Zenbook Duo UX8406", None),  # the CA or the MA
         ("ASUS ROG Zephyrus Duo 16 GX650", None),  # the PY or the PZ: a product's code that says less is not enough

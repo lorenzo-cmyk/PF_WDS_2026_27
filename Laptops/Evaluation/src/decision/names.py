@@ -28,8 +28,8 @@ GX650PY-NM006W", "LG gram 16Z90TP" for "LG gram Pro 16Z90TP"), two fallbacks:
 
   4. its model code: a code of the name ("GX650PY", "UX8406CA", "-824U" of "CB315-8H-824U"; a processor's or a graphics
      card's is no code) that the name of one catalogue laptop has, whole or as the first or last part of a longer one
-     (else a longer code of one of its idealo products: "-824U"), and no other code of the name that another laptop
-     has; the brand, if written, the same.
+     (else a code of one of its idealo products, "-824U" or "83JL0018IX", that is not the start of a laptop's longer
+     code), and no other code of the name that another laptop has; the brand, if written, the same.
      "GX650" says neither the GX650PY nor the GX650PZ, and "SFG14-73" is not the SFG14-72;
   5. a MacBook by its family, size, chip and the chip's tier ("Apple 14" MacBook Pro with the M4 Pro chip" is the
      MacBook Pro 14 2024 M4 Pro; "MacBook Pro 14 M4 Max" is no laptop of a catalogue that has the M4 Max at 16" only).
@@ -287,13 +287,16 @@ class Matcher:
         return self.spelled.get(b) if b else None
 
     def _code_hits(self, q: str) -> set[str]:
-        """The laptops a code is the code of: by their names; if none, by their idealo products, a longer code only
-        (a product matched with medium confidence may carry a code that says less than the laptop: "GX650" on the
-        GX650PZ, which says neither it nor the GX650PY)."""
+        """The laptops a code is the code of: by their names; if none, by their idealo products, unless the code is
+        the start of a longer one in a laptop's name: a family's ("GX650", which a product matched with medium
+        confidence carries on the GX650PZ, says neither it nor the GX650PY). A part number ("83JL0018IX") is the
+        product's."""
         by_name = {s for s, cs in self.codes.items() if any(code_hits(q, c) for c in cs)}
         if by_name:
             return by_name
-        return {s for s, cs in self.product_codes.items() if any(q != c and code_hits(q, c) for c in cs)}
+        if any(c != q and c.startswith(q) for cs in self.codes.values() for c in cs):
+            return set()
+        return {s for s, cs in self.product_codes.items() if any(code_hits(q, c) for c in cs)}
 
     def _by_code(self, name: str) -> Known | None:
         """The laptop a model code of the name is the code of (rule 4)."""
