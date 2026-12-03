@@ -6,7 +6,7 @@
 #
 # A scenario is a simulated user (persona, opening) and the oracle's rule for the right laptop (target).
 #   id        unique, short, kebab-case
-#   tests     what it probes: constraints | fine | unstated | named | control | brand (your own labels work too)
+#   tests     what it probes: knowledge | constraints | control | named | unstated | brand (your own labels work too)
 #   persona   what the user knows about ITSELF, in the second person and in everyday words. Only what it would say
 #             if asked: needs, limits, dislikes. It never says its filter in numbers unless a person would.
 #   opening   its first message (optional: without it the persona writes its own)
@@ -59,7 +59,7 @@
 #    shows in the record's `rank` and `top1`; for "the more, the better" to count in the score the paired test
 #    compares, say it in `score` too (`rank` for the order, or a `fact` term for how much better).
 - id: template-ranked
-  tests: fine
+  tests: constraints
   persona: >
     You travel a lot and hate looking for a socket. You want the biggest battery you can get, and you won't carry
     anything heavier than 1.8 kg. Your budget is 1500 euros.

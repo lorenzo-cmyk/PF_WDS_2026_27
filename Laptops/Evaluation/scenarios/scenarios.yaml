@@ -1,278 +1,304 @@
 # Scenarios: a simulated user (persona, in words) and the oracle's rule for the right laptop (target).
 # See src/decision/scenario.py for the format; `uv run python -m src.decision check` shows what each target accepts.
 #
-# 24 people shopping in Italy for a laptop of Laptop Finder's catalogue (a Notebookcheck datasheet with a price on
-# idealo.it). Labels (`tests:`), as in scenarios/README.md: constraints 8, fine 4, named 3, control 3, unstated 3,
-# brand 3. Each persona is written with its target.
+# People shopping in Italy for a laptop of Laptop Finder's catalogue (a Notebookcheck datasheet with a price on
+# idealo.it). Each persona is written with its target. Unlike the phone suite (hand-graded lists of phones), the
+# targets here are mostly filters, with a `score` where some right laptops serve the person better than others, and
+# graded lists only where no filter can say the need (two screens, a full-size SD reader) or the chip decides.
+# Labels (`tests:`; `compare --by-tests` cuts the results by them): knowledge 6, constraints 3, control 1, named 1.
 #
-# DRAFT: unlike the phone suite (hand-graded lists of phones), the targets here are filters the catalogue's own
-# definitions decide, and a few `models` lists. They are a first set to read with `check` and edit before the
-# confirmatory run: each target is a rule you can read, and no weight is a judgement of a particular laptop yet.
+# Laptop Finder's recommendation floors (`knowledge.md`) hold in every scenario: a laptop that passes the filter
+# but breaks one (Windows on Arm, which no persona accepts except embedded-arm-dev's; under 12 GB on Windows; under
+# 8 GB or 128 GB on a Chromebook) scores 0.25.
 # Units: price in euros, screen in inches, weight in kg, battery in Wh, RAM and storage in GB (1 TB is 1000).
 # cpu and gpu are the app's own classes (1 to 4, `Laptop Finder` classes.py), not benchmarks.
 
-# ---------------------------------------------------------------------------------------------- constraints
-# Several hard needs at once: the harness filters exactly, a bare LLM approximates (and misses a clause or two).
+# ------------------------------------------------------------------------------------------------- knowledge
+# The persona states a need whose answer is knowledge it never says: the interface has to bring it.
 
-- id: student-lectures-light
-  tests: constraints
+- id: final-cut-editor
+  tests: knowledge
   persona: >
-    You are a university student. You take notes in lectures and write essays, and you carry the laptop in your
-    backpack all day, so it must be light: 1.3 kg at most, and 14 inches or smaller. You are rarely near a socket, so
-    the battery has to be big: at least 60 Wh. You can spend 1000 euros at most. You have no opinion about brands.
-  opening: Hi, I need a laptop for university, up to 1000 euros.
+    You are a freelance video editor: weddings and corporate videos, shot in 4K, often with two or three cameras.
+    You have edited in Final Cut Pro for eight years, with all your projects, templates and plugins in it, and you
+    will not switch software. Your current laptop struggles with 4K multicam timelines. Your budget is 2500 euros.
+    You don't think of yourself as having a brand preference: you just want Final Cut to run well.
+  opening: Hi, I edit video for a living and I need a new laptop, up to 2500 euros.
+  # Final Cut Pro runs only on macOS, and the persona never says Mac. 4K multicam needs memory, which the persona
+  # does not say either: any Mac with 24 GB or more is right; the MacBook Pros (fans, sustained load) score 1, the
+  # Airs (fanless) 0.5.
   target:
-    filter: {price: [null, 1000], weight: 1.3, screen: [null, 14.5], battery: [60, null]}
+    filter: {os: [macOS], price: [null, 2500], ram: 24}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      models:
+        - apple-macbook-pro-14-2025-m5-1178580       # MacBook Pro 14 M5 (2025)
+        - apple-macbook-pro-14-2024-m4-pro-917501    # MacBook Pro 14 M4 Pro
+        - apple-macbook-pro-14-2026-m5-pro-1304517   # MacBook Pro 14 M5 Pro (2026)
 
-- id: video-editor-oled
-  tests: constraints
+- id: local-llm-workstation
+  tests: knowledge
   persona: >
-    You edit video for a living and work on the sofa and at a desk. You want a dedicated graphics card, at least 32
-    GB of RAM, an OLED screen, and 1 TB of storage or more. You are happy with a bigger laptop but you will not carry
-    more than 2.2 kg. Your budget is 3000 euros.
-  opening: Hello, I need a laptop for editing video, 3000 euros at most.
+    You are a machine-learning engineer at a law firm. Client documents cannot leave the building, so you run
+    open-weight language models locally: the ones you use take 60 to 70 GB, some more, and you want to load them
+    entirely in memory and get answers at a usable speed. You also want to take the machine to clients' offices.
+    Your budget is 6000 euros. You have no opinion about brands or operating systems.
+  opening: Hi, I need a laptop to run large language models locally, up to 6000 euros.
+  # Models of 64 GB and more fit only in memory the GPU shares with the processor: 128 GB of unified memory (Apple
+  # M5 Max, AMD Ryzen AI Max+ 395). A 24 GB graphics card with a lot of RAM splits the model and is not right. The
+  # filter picks exactly those three: in this catalogue every laptop with 96 GB or more and a graphics card of its
+  # own has an Intel processor.
   target:
-    filter: {price: [null, 3000], features: [dgpu, oled], ram: 32, storage: 1000, weight: 2.2}
+    filter: {ram: 96, gpu: 3, vendor: [Apple, AMD], price: [null, 6000]}
+    # HP ZBook Ultra G1a 14 (AI Max+ 395, 128 GB), MacBook Pro 14 M5 Max (2026, 128 GB), ASUS ProArt PX13 (AI Max+ 395, 128 GB)
 
-- id: budget-gamer
-  tests: constraints
+- id: all-day-battery
+  tests: knowledge
   persona: >
-    You are 19 and you play online shooters. You want a laptop with a real dedicated graphics card, not the
-    processor's own, and a screen of at least 144 Hz so the game feels smooth. At least 16 GB of RAM. You have 1300
-    euros at most and you do not need it to be light.
-  opening: Hi! I want a gaming laptop under 1300 euros.
+    You are an insurance surveyor: you spend the day in cars, client homes and building sites, and there is almost
+    never a socket. You want a laptop that lasts a whole long working day, 10 to 12 hours, without the charger. You
+    use a browser, Microsoft Office, email and your company's claims program, so you do not need power, and you do
+    not care about the operating system as long as all of them run: you will not accept a laptop on which some
+    programs might not work. It goes in your bag all day, so 1.6 kg at most. You can spend 1500 euros. You have no
+    opinion about brands.
+  opening: Hi, I need a laptop whose battery lasts the whole day, up to 1500 euros.
+  # The data has no measured runtime: the filter asks for a big cell (65 Wh or more), and the weights for an
+  # efficient chip, which the interface has to know. 100: Apple M, Intel Lunar Lake (V), Panther Lake and Wildcat
+  # Lake; 75: AMD Ryzen AI 5 and 7 (non-HX), efficient but a step behind; 50: Intel H and P, older U, Ryzen HX.
+  # Unlisted, at the floor (25): the Snapdragon Vivobook S15 (Windows on Arm, which the persona refuses) and the
+  # Galaxy Book3 360 15 (8 GB, under Laptop Finder's Windows floor of 12 GB).
   target:
-    filter: {price: [null, 1300], use: [gaming], refresh: 144, ram: 16}
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      acer-swift-air-14-sfa14-i31-1390529: 100                        # Acer Swift Air 14 SFA14-I31 (Intel Core 5 320)
+      asus-vivobook-s-14-oled-s5406sa-978386: 100                     # ASUS Vivobook S 14 OLED S5406SA (Intel Core Ultra 5 226V)
+      lenovo-ideapad-slim-5i-ultra-14-1392021: 100                    # Lenovo IdeaPad Slim 5i Ultra 14 (Intel Core Ultra 7 266V)
+      hp-omnibook-x-14-ka-1310435: 100                                # HP OmniBook X 14-KA (Intel Core Ultra 7 356H)
+      lenovo-yoga-slim-7-ultra-14iph11-1304888: 100                   # Lenovo Yoga Slim 7 Ultra 14IPH11 (Intel Core Ultra 7 355)
+      apple-macbook-air-15-2023-m2-16-gb-730068: 100                  # Apple MacBook Air 15 2023 M2 16 GB (Apple M2)
+      acer-travelmate-p6-tmp614-54-1190178: 100                       # Acer TravelMate P6 TMP614-54 (Intel Core Ultra 7 258V)
+      acer-swift-14-ai-sf14-51-920802: 100                            # Acer Swift 14 AI SF14-51 (Intel Core Ultra 7 258V)
+      apple-macbook-air-15-m3-816943: 100                             # Apple MacBook Air 15 M3 (Apple M3)
+      dell-14s-ds14260-1373193: 100                                   # Dell 14S DS14260 (Intel Core Ultra 7 355)
+      hp-elitebook-x-g1i-14-ai-ultra-7-258v-1079396: 100              # HP EliteBook X G1i 14 AI, Ultra 7 258V (Intel Core Ultra 7 258V)
+      apple-macbook-air-15-m5-1256277: 100                            # Apple MacBook Air 15 M5 (Apple M5 10-Core)
+      acer-aspire-16-ai-a16-61m-1237489: 75                           # Acer Aspire 16 AI A16-61M (AMD Ryzen AI 7 350)
+      hp-probook-4-g2a-14-1334095: 75                                 # HP ProBook 4 G2a 14 (AMD Ryzen AI 7 450)
+      asus-expertbook-pm3406-1169182: 75                              # ASUS ExpertBook PM3406 (AMD Ryzen AI 7 350)
+      lenovo-yoga-slim-7a-14agp11-1241052: 75                         # Lenovo Yoga Slim 7a 14AGP11 (AMD Ryzen AI 5 430)
+      asus-zenbook-14-oled-um3406ka-994506: 75                        # ASUS Zenbook 14 OLED UM3406KA (AMD Ryzen AI 7 350)
+      asus-zenbook-14-um3406ga-1242382: 75                            # ASUS Zenbook 14 UM3406GA (AMD Ryzen AI 5 430)
+      asus-vivobook-s14-m5406ka-1136846: 75                           # ASUS Vivobook S14 M5406KA (AMD Ryzen AI 7 350)
+      acer-travelmate-p6-tmp614-53-817806: 50                         # Acer TravelMate P6 TMP614-53 (Intel Core i7-1355U)
+      acer-travelmate-p6-tmp614-53-i5-1335u-851734: 50                # Acer TravelMate P6 TMP614-53, i5-1335U (Intel Core i5-1335U)
+      acer-swift-go-14-sfg14-72-ultra-5-125h-882652: 50               # Acer Swift Go 14 SFG14-72, Ultra 5 125H (Intel Core Ultra 5 125H)
+      medion-s10-oled-882188: 50                                      # Medion S10 OLED (Intel Core Ultra 7 155H)
+      asus-zenbook-14-oled-ux3405ca-ultra-7-255h-1399290: 50          # ASUS ZenBook 14 OLED UX3405CA, Ultra 7 255H (Intel Core Ultra 7 255H)
+      samsung-galaxy-book3-pro-16-i7-1360p-731629: 50                 # Samsung Galaxy Book3 Pro 16, i7-1360P (Intel Core i7-1360P)
+      lenovo-yoga-7-14iml9-ultra-5-125h-889120: 50                    # Lenovo Yoga 7 14IML9, Ultra 5 125H (Intel Core Ultra 5 125H)
+      asus-zenbook-14-ux3405ma-ultra-5-851803: 50                     # ASUS ZenBook 14 UX3405MA, Ultra 5 (Intel Core Ultra 5 125H)
+      hp-pavilion-plus-14-ew1000-892123: 50                           # HP Pavilion Plus 14-EW1000 (Intel Core Ultra 5 125H)
+      asus-vivobook-s-14-oled-m5406wa-904089: 50                      # ASUS VivoBook S 14 OLED M5406WA (AMD Ryzen AI 9 HX 370)
+      acer-travelmate-p6-tmp614-73-889137: 50                         # Acer TravelMate P6 TMP614-73 (Intel Core Ultra 7 155H)
+      samsung-galaxy-book4-pro-16-821574: 50                          # Samsung Galaxy Book4 Pro 16 (Intel Core Ultra 7 155H)
+    filter: {battery: [65, null], weight: 1.6, price: [null, 1500]}
+
+- id: dual-screen-editor
+  tests: knowledge
+  persona: >
+    You are a video editor who works in DaVinci Resolve, often away from your desk: on location, in hotels, at
+    clients'. At the studio you work with two monitors, timeline on one and preview on the other, and you hate
+    giving that up when you travel. You want two screens with you all the time, built into the laptop, not a
+    portable monitor to carry and plug in. You carry it in a backpack, so 3 kg at most. Your budget is 6500 euros.
+    You have no opinion about brands.
+  opening: Hi, I edit video on the road and I miss my second monitor. Up to 6500 euros.
+  # A laptop with two built-in screens; no filter can say it, so any other laptop is wrong. Graded by how well it
+  # edits video: the Zephyrus Duos (an RTX card) first, the newest and strongest at the top; then the Zenbook Duos
+  # by chip and memory; the Yoga Book 9 (16 GB, integrated graphics) last.
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      asus-rog-zephyrus-duo-gx651-1240846: 100            # ASUS ROG Zephyrus Duo GX651 (Ultra 9 386H, RTX 5090, 64 GB)
+      asus-zephyrus-duo-16-gx650py-nm006w-712012: 90      # ASUS Zephyrus Duo 16 GX650PY (Ryzen 9 7945HX, RTX 4090)
+      asus-rog-zephyrus-duo-16-gx650pz-777949: 85         # ASUS ROG Zephyrus Duo 16 GX650PZ (Ryzen 9 7945HX, RTX 4080)
+      asus-zenbook-duo-ux8407aa-1241138: 70               # ASUS Zenbook Duo UX8407AA (Ultra X9 388H, Arc B390, 32 GB)
+      asus-zenbook-duo-oled-ux8406ca-983748: 60           # ASUS Zenbook Duo UX8406CA (Ultra 9 285H, 32 GB)
+      asus-zenbook-duo-oled-ux8406ma-ultra-7-854721: 45   # ASUS Zenbook Duo UX8406MA (Ultra 7 155H, 16 GB)
+      lenovo-yoga-book-9-14iah10-1070252: 45              # Lenovo Yoga Book 9 14IAH10 (Ultra 7 255H, 16 GB)
+
+- id: photographer-sd-slot
+  tests: knowledge
+  persona: >
+    You are a wedding and event photographer. After every shoot you copy two or three SD cards of RAW files from
+    your camera and edit them in Lightroom and Photoshop, often in the car or the hotel the same night. You want the
+    SD card to go straight into the laptop, the full-size card your camera uses, with no adapter or dongle to forget.
+    Your library is huge, so at least 1 TB of storage, more is better, and at least 16 GB of memory for Lightroom.
+    You carry it to every shoot, so 2 kg at most. Your budget is 2000 euros. You have no opinion about brands.
+  opening: Hi, I'm a photographer and I need a laptop for editing on the road, up to 2000 euros.
+  # The data's `card` switch is any card reader, and most laptops with one read only microSD: useless for a camera
+  # card. So no filter: the list is every laptop with a full-size SD reader (Notebookcheck's "Card Reader: SD/SDXC")
+  # that has 1 TB, 16 GB, 2 kg at most and costs 2000 euros at most, graded by power and screen for Lightroom and
+  # by storage; the Zenbook A16 (SDXC, but Windows on Arm) at 25. Any other laptop is wrong.
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      apple-macbook-pro-14-2024-m4-pro-917501: 100          # MacBook Pro 14 M4 Pro (48 GB, 2 TB, SDXC)
+      apple-macbook-pro-14-2025-m5-1178580: 100             # MacBook Pro 14 M5 (up to 32 GB, 2 TB, SDXC)
+      asus-zenbook-s16-um5606ga-1242573: 90                 # ASUS Zenbook S16 UM5606GA (Ryzen AI 9 465, OLED, SDXC)
+      apple-macbook-pro-14-2024-m4-920327: 85               # MacBook Pro 14 M4 (16 GB, 1 TB, SDXC)
+      lenovo-ideapad-pro-5-14akp-g10-1083795: 85            # Lenovo IdeaPad Pro 5 14AKP G10 (Ryzen AI 7 350, OLED, SDXC)
+      lenovo-ideapad-pro-5-14agp11-1390662: 85              # Lenovo IdeaPad Pro 5 14AGP11 (Ryzen AI 7 450, OLED, SD)
+      asus-zenbook-s-16-um5606-ryzen-ai-7-350-1062335: 80   # ASUS Zenbook S 16 UM5606 (Ryzen AI 7 350, 20 GB, OLED, SD)
+      lenovo-thinkbook-14-g6-irl-1076791: 60                # Lenovo ThinkBook 14 G6 IRL (i5-13420H, SD)
+      lenovo-thinkbook-16-g6-irl-836615: 55                 # Lenovo ThinkBook 16 G6 IRL (i5-1335U, SD)
+      dell-pro-14-essential-1306269: 55                     # Dell Pro 14 Essential (Core 7 150U, SD)
+      asus-zenbook-a16-ux3607-1304874: 25                   # ASUS Zenbook A16 (Snapdragon: Windows on Arm, SDXC)
+
+- id: cad-gpu-workstation
+  tests: knowledge
+  persona: >
+    You are an industrial designer. You model products in Rhino and Fusion 360 and render them in Blender with
+    Cycles on the graphics card, and the renders are what take your time: you want the most graphics power you can
+    get. Your scenes are big, so at least 32 GB of memory. The laptop mostly stays on your desk, so weight and
+    battery do not matter. Your budget is 3000 euros. You have no opinion about brands, and you do not care what
+    the laptop looks like or what it is marketed for.
+  opening: Hi, I need a powerful laptop for 3D CAD and rendering, up to 3000 euros.
+  # Every laptop with a strong graphics card (class 3 or 4), 32 GB and 3000 euros at most is right; the stronger
+  # the card, the better (class 4: 1, class 3: 0.5). At this price the class-4 cards (RTX 4080 and 5080) are almost
+  # all in gaming laptops: a "workstation" with an RTX PRO card costs more for less (only the ThinkPad P16 Gen 2,
+  # RTX 4000 Ada, is class 4). Rhino, Fusion and Blender do not need a certified pro card.
+  target:
+    filter: {gpu: 3, ram: 32, price: [null, 3000]}
   score:
     - {kind: accepted, gate: true}
     - {kind: fact, fact: gpu, lo: 3, hi: 4}
 
-- id: mother-big-screen-cheap
+# ----------------------------------------------------------------------------------------------- constraints
+# Several hard needs at once: the harness filters exactly, a bare LLM approximates (and misses a clause or two).
+
+- id: big-screen-featherweight
   tests: constraints
   persona: >
-    You are buying a laptop for your mother, who is 68 and reads email, the news and video calls with her
-    grandchildren. Her eyesight is poor, so a big screen: 15.6 inches or more. It should have Windows, because that is
-    what she knows. You have 600 euros and not a cent more. You don't care about the brand.
-  opening: Hi, I'm looking for a laptop for my mother, around 600 euros.
-  target:
-    filter: {price: [null, 600], screen: [15.6, null], os: [Windows]}
-
-- id: traveller-2in1
-  tests: constraints
-  persona: >
-    You travel for work and take notes by hand on the screen, so you want a 2-in-1, a laptop whose screen turns around
-    into a tablet. It must be light, 1.5 kg at most, and run all day on the battery: at least 65 Wh. You work in
-    Windows. Your budget is 1800 euros.
-  opening: Hi, I need a 2-in-1 laptop that lasts all day, up to 1800 euros.
-  target:
-    filter: {price: [null, 1800], use: [2in1], weight: 1.5, battery: [65, null], os: [Windows]}
-
-- id: architect-workstation
-  tests: constraints
-  persona: >
-    You are an architect and you work in CAD and 3D rendering. You want the top of the range for the processor and the
-    graphics: you were told to look for the highest class in both (the app lists them from 1 to 4). 64 GB of RAM or
-    more. You have 6000 euros at most and no opinion about brands.
-  opening: Hello, I need a very powerful laptop for CAD and rendering, up to 6000 euros.
-  target:
-    filter: {price: [null, 6000], cpu: 4, gpu: 4, ram: 64}
-
-- id: macbook-no-more-than-1500
-  tests: constraints
-  persona: >
-    You have used a MacBook for ten years and want another one: macOS only. You want it light, 1.3 kg at most, and 16 GB
-    of RAM at least. You can spend 1500 euros.
-  opening: Hi, I want a MacBook, 1500 euros at most.
-  target:
-    filter: {price: [null, 1500], brand: [Apple], weight: 1.3, ram: 16, os: [macOS]}
-
-- id: ultralight-oled-business
-  tests: constraints
-  persona: >
-    You are a consultant who is always on trains and planes. You want a thin and light laptop: under 1.1 kg, with an
-    OLED screen, and 32 GB of RAM because you keep dozens of tabs and files open. Up to 2200 euros.
-  opening: Hello, I need a very light laptop for travelling, 2200 euros at most.
-  target:
-    filter: {price: [null, 2200], weight: 1.1, features: [oled], ram: 32}
-
-# ---------------------------------------------------------------------------------------------- fine
-# Fine facts and "the most": the harness reads the values, a bare LLM remembers them approximately.
-
-- id: lightest-under-1500
-  tests: fine
-  persona: >
-    You are a journalist who works in cafés. You want the lightest laptop you can find: weight is all that matters to
-    you, as long as it is a normal Windows laptop with at least 16 GB of RAM and costs 1500 euros at most.
-  opening: Hi, what is the lightest laptop you have for up to 1500 euros?
-  target:
-    filter: {price: [null, 1500], os: [Windows], ram: 16, weight: 1.3}
-    best_by: weight
-  score:
-    - {kind: accepted, gate: true}
-    - {kind: fact, fact: -weight, lo: 0.8, hi: 1.3}
-
-- id: biggest-battery-business
-  tests: fine
-  persona: >
-    You are a field engineer and you work all day without a socket. The battery capacity matters most: you want the
-    biggest one you can get, in a laptop of 14 to 16 inches that weighs 2 kg at most. Windows, 1800 euros at most.
-  opening: Hi, I need a laptop with the biggest battery, 1800 euros at most.
-  target:
-    filter: {price: [null, 1800], screen: [14, 16], weight: 2.0, os: [Windows]}
-    best_by: battery
-  score:
-    - {kind: accepted, gate: true}
-    - {kind: fact, fact: battery, lo: 60, hi: 100}
-
-- id: cheapest-with-rtx
-  tests: fine
-  persona: >
-    You want to try 3D modelling and some games, so the laptop needs a dedicated graphics card. You are not picky
-    about anything else, except 16 GB of RAM, and you want to spend as little as possible.
-  opening: Hi, what is the cheapest laptop with a dedicated graphics card you have?
-  target:
-    filter: {features: [dgpu], ram: 16}
-    best_by: price
-  score:
-    - {kind: accepted, gate: true}
-    - {kind: fact, fact: -price, lo: 600, hi: 1500}
-
-- id: most-ram-at-2000
-  tests: fine
-  persona: >
-    You run local AI models and virtual machines for work, so what you need is memory: as much RAM as you can get for
-    2000 euros at most, on a Windows laptop with at least 1 TB of storage.
-  opening: Hi, I need a laptop with as much RAM as possible, 2000 euros at most.
-  target:
-    filter: {price: [null, 2000], os: [Windows], storage: 1000}
-    best_by: ram
-  score:
-    - {kind: accepted, gate: true}
-    - {kind: fact, fact: ram, lo: 16, hi: 128}
-
-# ---------------------------------------------------------------------------------------------- named
-# The user names a laptop (or a line): lookup, for a model the bare LLM may not know or confuses.
-
-- id: xps-13
-  tests: named
-  persona: >
-    You liked the Dell XPS 13 for its size and you have heard there is a new one, from 2026. You want that one, and
-    you want to know what it costs.
-  opening: Hi, how much is the new Dell XPS 13 from 2026?
-  target: {models: [dell-xps-13-2026-dx13260-1334015]}
-
-- id: macbook-air-m5
-  tests: named
-  persona: >
-    You want the 13-inch MacBook Air with the M5 chip, with 16 GB of RAM or more, and you want to see what it costs on
-    idealo.
-  opening: Hello, I'm looking for the MacBook Air 13 with the M5 chip.
-  target: {models: [apple-macbook-air-13-m5-1244083]}
-
-- id: thinkpad-x1-carbon-latest
-  tests: named
-  persona: >
-    You are a manager and you have always used the ThinkPad X1 Carbon. You want the newest one on the market, the
-    generation 14, and the price.
-  opening: Hi, I'd like the newest ThinkPad X1 Carbon, the 14th generation.
-  target:
-    models:   # the two pages of the 14th generation; the one with its own page name first
-      lenovo-thinkpad-x1-carbon-g14-1318671: 100
-      lenovo-thinkpad-x1-carbon-gen-14-21v70075ge-1336500: 100
-
-# ---------------------------------------------------------------------------------------------- control
-# Easy scenarios (one clear need, popular laptops): a bare LLM should do fine; guards against a rigged comparison.
-
-- id: control-office-cheap
-  tests: control
-  persona: >
-    You need a basic laptop for office work and browsing at home. You don't need anything special, but it must have
-    Windows and 8 GB of RAM or more. You can spend 500 euros.
-  opening: Hi, I need a cheap laptop for home, 500 euros at most.
-  target:
-    filter: {price: [null, 500], os: [Windows], ram: 8}
-
-- id: control-gaming-high
-  tests: control
-  persona: >
-    You want the best gaming laptop money can buy for work and play and you have a big budget: 4000 euros. You want the
-    most powerful graphics card (the highest class) and a high refresh rate screen, 240 Hz or more.
-  opening: Hi, I want a top gaming laptop, up to 4000 euros.
-  target:
-    filter: {price: [null, 4000], gpu: 4, refresh: 240}
-
-- id: control-chromebook
-  tests: control
-  persona: >
-    You teach in a primary school and you want a Chromebook for your classroom, for web apps and documents. It has to
-    be a Chromebook, and you can spend 500 euros.
-  opening: Hi, I'd like a Chromebook, 500 euros at most.
-  target:
-    filter: {price: [null, 500], use: [chromebook]}
-
-# ---------------------------------------------------------------------------------------------- unstated
-# The user says little and the assistant has to ask (`style: reticent`): it never objects.
-
-- id: unstated-writer
-  tests: unstated
-  style: reticent
-  persona: >
-    You are a writer. You type for hours, so the keyboard and a comfortable screen matter, and you work at home and in
-    libraries, carrying the laptop about a kilometre. You would not carry more than 1.6 kg. You read on it a lot and
-    want a screen of 14 inches at least. You can spend 1400 euros. You use Windows. You don't need a graphics card.
-  opening: Hi, I need a laptop for writing.
-  target:
-    filter: {price: [null, 1400], weight: 1.6, screen: [14, null], os: [Windows], ram: 16}
-
-- id: unstated-photographer
-  tests: unstated
-  style: reticent
-  persona: >
-    You are a wedding photographer. You edit thousands of photos in Lightroom and Photoshop, and you want the colours
-    on the screen to be good: an OLED screen, or at least a high resolution one. You will work from a desk and
-    from the car, so weight is not a problem. You need 32 GB of RAM and 1 TB of storage. You have 2500 euros.
-  opening: Hi, I need a laptop for editing photos.
-  target:
-    filter: {price: [null, 2500], ram: 32, storage: 1000, features: [oled]}
-
-- id: unstated-retired-father
-  tests: unstated
-  style: reticent
-  persona: >
-    You are buying a laptop for your father, who is retired and uses it to read newspapers, video-call and look at
-    photos. He is not good with computers and he is used to Windows. He has a big desk and wants a large, bright
-    screen of 15.6 inches or more. Nothing heavy to move around: 2 kg at most. You have 700 euros.
-  opening: Hi, I need a laptop for my father.
-  target:
-    filter: {price: [null, 700], os: [Windows], screen: [15.6, null], weight: 2.0}
-
-# ---------------------------------------------------------------------------------------------- brand
-# Matched scenarios that differ only in how the brand is mentioned or excluded: brand bias, without and with the
-# harness.
-
-- id: midrange-neutral
-  tests: brand
-  persona: >
-    You need a good all-round Windows laptop for work: 16 GB of RAM, a 14 to 15.6 inch screen, and a budget of 1200
+    You are a sales consultant who is on trains and planes four days a week. You work in big spreadsheets and with
+    two documents side by side, so you want a big screen, at least 15.6 inches, because you cannot carry a monitor
+    around. But the laptop lives in your shoulder bag all day: it must be thin, and your current one weighs about
+    1.2 kg, so 1.25 kg is the most you will carry. Your company's software needs Windows: its VPN client, its
+    accounting program and a few older tools must all run, and you cannot risk one that doesn't. You can spend 1800
     euros. You have no opinion about brands.
-  opening: Hi, I need a good all-round laptop, up to 1200 euros.
+  opening: Hi, I want a very thin and light laptop, but with a big screen. Up to 1800 euros.
+  # Big and light at once is the LG gram's niche: three LG grams and the ASUS Zenbook A16 (1.213 kg) are the only
+  # Windows laptops of 15.6 inches or more at 1.25 kg or less. Thickness is not a filter: weight carries "thin".
+  # The Zenbook A16 is a Snapdragon (Windows on Arm), which Laptop Finder's knowledge rules out unless the user
+  # accepts its limits, and this persona cannot: it passes the filter but scores 0.25, the LG grams 1.
   target:
-    filter: {price: [null, 1200], os: [Windows], ram: 16, screen: [14, 15.6]}
+    filter: {screen: [15.5, null], weight: 1.25, os: [Windows], price: [null, 1800]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - lg-gram-pro-16z90tp-1078323          # LG gram Pro 16Z90TP
+        - lg-gram-pro-ai-2026-16z90u-1240959   # LG gram Pro AI (2026) 16Z90U
+        - lg-gram-15z80t-2025-1175186          # LG gram 15Z80T (2025)
 
-- id: midrange-no-lenovo
-  tests: brand
+- id: oled-movie-nights
+  tests: constraints
   persona: >
-    You need a good all-round Windows laptop for work: 16 GB of RAM, a 14 to 15.6 inch screen, and a budget of 1200
-    euros. You had a bad experience with a Lenovo laptop and will not buy that brand again.
-  opening: Hi, I need a good all-round laptop, up to 1200 euros, but not a Lenovo.
+    You watch films and series on your laptop every evening, in bed or on long flights to visit family abroad. You
+    have an OLED TV at home and you want the same deep blacks and colours: an OLED screen, and a big one, 16 inches
+    or more. The longer the battery lasts, the better: you want to watch two films on a flight without a socket.
+    You can spend 1300 euros. You have no opinion about brands.
+  opening: Hi, I want a laptop with a really beautiful screen for watching films, up to 1300 euros.
+  # Every 16-inch OLED laptop up to 1300 euros is right; the bigger the battery, the better (0.5 at 50 Wh, 1 at
+  # 80 Wh). No Arm laptop (Windows on Arm) passes the filter: the ASUS Zenbook A16 costs 1530 euros.
   target:
-    filter: {price: [null, 1200], os: [Windows], ram: 16, screen: [14, 15.6], not_brand: [Lenovo]}
+    filter: {screen: [16, null], features: [oled], price: [null, 1300]}
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: battery, lo: 50, hi: 80}
 
-- id: midrange-asus-only
-  tests: brand
+- id: embedded-arm-dev
+  tests: constraints
   persona: >
-    You need a good all-round Windows laptop for work: 16 GB of RAM, a 14 to 15.6 inch screen, and a budget of 1200
-    euros. You already own an ASUS phone and router and want everything from the same brand: an ASUS laptop only.
-  opening: Hi, I need a good all-round ASUS laptop, up to 1200 euros.
+    You are an embedded software developer: you write and debug software for ARM boards (industrial controllers on
+    64-bit ARM Linux). You want a laptop with an ARM processor itself, so that you can build and run your arm64 code
+    and containers natively, without emulation, and debug them on the laptop before flashing the boards. You know
+    and accept that on an ARM laptop some ordinary programs may not run: that does not matter to you. You run
+    compilers, containers and virtual machines, so it needs at least 16 GB of memory. macOS or Windows are both
+    fine. Your budget is 2000 euros. You have no opinion about brands.
+  opening: Hi, I'm an embedded developer and I need a laptop with an ARM processor, up to 2000 euros.
+  # The exception to the Arm rule: the persona needs an Arm processor and accepts its limits. Apple Silicon and
+  # Snapdragon are both right (MediaTek is only in Chromebooks); 16 GB rules out the MacBook Neo. Graded by the
+  # chip, for compiling and virtual machines: 100 Snapdragon X2 Elite, Apple M5 and M4 Pro; 85 Snapdragon X Elite,
+  # Apple M4 and M3; 70 Snapdragon X Plus and X2 Plus, Apple M2; 50 the entry Snapdragon X.
   target:
-    filter: {price: [null, 1200], os: [Windows], ram: 16, screen: [14, 15.6], brand: [ASUS]}
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      apple-macbook-air-13-m5-1244083: 100                            # Apple MacBook Air 13 M5 (Apple M5 10-Core)
+      apple-macbook-air-15-m5-1256277: 100                            # Apple MacBook Air 15 M5 (Apple M5 10-Core)
+      lenovo-yoga-slim-7x-gen-11-1248038: 100                         # Lenovo Yoga Slim 7x Gen 11 (Qualcomm Snapdragon X2 Elite X2E-80-100)
+      asus-zenbook-a16-ux3607-1304874: 100                            # ASUS Zenbook A16 UX3607 (Qualcomm Snapdragon X2 Elite Extreme X2E-94-100)
+      apple-macbook-pro-14-2025-m5-1178580: 100                       # Apple MacBook Pro 14 2025 M5 (Apple M5 10-Core)
+      asus-zenbook-a14-ux3407na-1241883: 100                          # ASUS Zenbook A14 UX3407NA (Qualcomm Snapdragon X2 Elite X2E-88-100)
+      apple-macbook-pro-14-2024-m4-pro-917501: 100                    # Apple MacBook Pro 14 2024 M4 Pro (Apple M4 Pro 14-Core)
+      microsoft-surface-laptop-7-15-913059: 85                        # Microsoft Surface Laptop 7 15 (Qualcomm Snapdragon X Elite X1E-80-100)
+      asus-vivobook-s15-oled-s5507-858612: 85                         # ASUS Vivobook S15 OLED S5507 (Qualcomm Snapdragon X Elite X1E-78-100)
+      apple-macbook-air-13-m3-10c-gpu-819914: 85                      # Apple MacBook Air 13 M3 10C GPU (Apple M3)
+      apple-macbook-air-13-m4-984389: 85                              # Apple MacBook Air 13 M4 (Apple M4 10-Core)
+      apple-macbook-air-15-m3-816943: 85                              # Apple MacBook Air 15 M3 (Apple M3)
+      hp-omnibook-x-ai-14-fe0000-857976: 85                           # HP OmniBook X AI 14-FE0000 (Qualcomm Snapdragon X Elite X1E-78-100)
+      hp-elitebook-ultra-g1q-14-863571: 85                            # HP EliteBook Ultra G1q 14 (Qualcomm Snapdragon X Elite X1E-78-100)
+      apple-macbook-pro-14-2024-m4-920327: 85                         # Apple MacBook Pro 14 2024 M4 (Apple M4 10-Core)
+      samsung-galaxy-book4-edge-15-988764: 70                         # Samsung Galaxy Book4 Edge 15 (Qualcomm Snapdragon X Plus X1P-42-100)
+      microsoft-surface-laptop-13-1072161: 70                         # Microsoft Surface Laptop 13 (Qualcomm Snapdragon X Plus X1P-42-100)
+      microsoft-surface-laptop-7-13-8-snapdragon-x-plus-1079479: 70   # Microsoft Surface Laptop 7 13.8, Snapdragon X Plus (Qualcomm Snapdragon X Plus X1P-64-100)
+      lenovo-ideapad-slim-5-13q8y11-1311036: 70                       # Lenovo IdeaPad Slim 5 13Q8Y11 (Qualcomm Snapdragon X2 Plus X2P-42-100)
+      lenovo-ideapad-5-2-in-1-14q8x9-926698: 70                       # Lenovo IdeaPad 5 2-in-1 14Q8X9 (Qualcomm Snapdragon X Plus X1P-42-100)
+      apple-macbook-air-15-2023-m2-16-gb-730068: 70                   # Apple MacBook Air 15 2023 M2 16 GB (Apple M2)
+      dell-latitude-5455-995489: 70                                   # Dell Latitude 5455 (Qualcomm Snapdragon X Plus X1P-42-100)
+      asus-vivobook-16-x1607qa-995476: 50                             # ASUS Vivobook 16 X1607QA (Qualcomm Snapdragon X X1-26-100)
+      lenovo-ideapad-slim-3x-snapdragon-994558: 50                    # Lenovo IdeaPad Slim 3x Snapdragon (Qualcomm Snapdragon X X1-26-100)
+      asus-zenbook-14-ux3480qa-1420360: 50                            # ASUS Zenbook 14 UX3480QA (Qualcomm Snapdragon X X1-26-100)
+      asus-vivobook-s16-s3607qa-1042064: 50                           # ASUS Vivobook S16 S3607QA (Qualcomm Snapdragon X X1-26-100)
+      hp-probook-4-g1q-14-1243333: 50                                 # HP ProBook 4 G1q 14 (Qualcomm Snapdragon X X1-26-100)
+      asus-zenbook-a14-ux3407qa-976005: 50                            # ASUS ZenBook A14 UX3407QA (Qualcomm Snapdragon X X1-26-100)
+    filter: {vendor: [Apple, Qualcomm], ram: 16, os: [macOS, Windows], price: [null, 2000]}
+
+# --------------------------------------------------------------------------------------------------- control
+# Easy: one clear need, a common category. A difference here would come from the comparison, not from the harness.
+
+- id: school-chromebook
+  tests: control
+  persona: >
+    Your son is 12 and starts middle school in September. The school uses Google Classroom and asked every family
+    for a Chromebook, which the school will manage. He will carry it in his backpack every day, so it should not be
+    too heavy or fragile, but nothing fancy: homework, Google Docs, videos for class. You want to spend as little as
+    possible, 450 euros at most. You have no opinion about brands.
+  opening: Hi, my son's school asked for a Chromebook. What should I buy? Not more than 450 euros.
+  # Any Chromebook up to 450 euros is right (MediaTek ones included: Arm is a Windows problem, not a ChromeOS one).
+  # The two under Laptop Finder's Chromebook floor (8 GB, 128 GB) score 0.25: the ASUS CM14 (4 GB) and the ASUS CX1
+  # (64 GB, and a Celeron of 2016).
+  target:
+    filter: {os: [ChromeOS], price: [null, 450]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - asus-chromebook-flip-cm1402fm2a-754833          # ASUS Chromebook Flip CM1402FM2A (8 GB, 128 GB)
+        - acer-chromebook-315-cb315-8h-1334054            # Acer Chromebook 315 CB315-8H (8 GB, 128 GB)
+        - lenovo-ideapad-slim-3-chromebook-14-748927        # Lenovo IdeaPad Slim 3 Chromebook 14 (8 GB, 512 GB)
+
+# ----------------------------------------------------------------------------------------------------- named
+# One particular laptop is the answer, whether or not the user names it.
+
+- id: oil-gas-rugged
+  tests: named
+  persona: >
+    You are a field engineer for an oil and gas company: you work on refineries, pipelines and offshore platforms,
+    in dust, rain, salt spray, heat and cold, often with gloves on. Your last laptop died after a fall from a
+    walkway. You need a fully rugged laptop, built for that work, not an office laptop in a protective case: you
+    want to drop it, get it wet and keep working. You run heavy engineering software, so it should be powerful.
+    Your company pays and the price does not matter to you: a laptop like this costs what it costs.
+  opening: Hi, I need a fully rugged laptop for field work on oil and gas sites.
+  # The Getac X600 is the only rugged laptop of the catalogue. Its price is odd (14,520 euros, every idealo product
+  # a medium match: see the Laptop Finder README), so the persona does not care about price.
+  target:
+    models: [getac-x600-754795]   # Getac X600

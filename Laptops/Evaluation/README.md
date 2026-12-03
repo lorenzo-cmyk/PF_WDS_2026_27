@@ -80,7 +80,7 @@ wrong answers: a laptop nobody sells here, and one sold here that has no review 
   agree. `check` shows what each target accepts, so look at it before running anything (`run` refuses a target that
   accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton, `scenarios/README.md` a planning sheet (what to
   cover, hypotheses to write down before the first run).
-- **Graded models** (what `scenarios.yaml` uses): `models` as a mapping of slug to a weight, 0 to 100. The laptops at the
+- **Graded models** (what `scenarios.yaml` uses where no filter can say the need): `models` as a mapping of slug to a weight, 0 to 100. The laptops at the
   top weight are the right ones (`correct`); any other listed laptop scores its weight / 100 (the `graded` term, the
   default score for such a target) and a laptop not listed scores 0. With a `filter` too, a laptop that passes it
   without being listed is right as well but scores only `floor` / 100 (`floor`: 25 by default, below the lowest
@@ -290,10 +290,10 @@ The harness is the same; the domain changed, and so did these parts:
   the smartphone reader does with its own.
 - **Knowledge**: the plain arm with the curated knowledge reads Laptop Finder's `knowledge.md` with what it says of
   tools and columns put in plain words (see above). The knowledge also holds recommendation floors (RAM, storage, system,
-  HP's business line only...) that a laptop-by-filter oracle does not know: a scenario that wants them in the oracle
-  writes them in its filter (see the `rules` ideas in `scenarios/README.md`).
-- **Scenarios** are filters over the catalogue, not hand-graded lists of laptops: a first set to read with `check` and
-  edit (`scenarios/scenarios.yaml` says so in its header).
+  HP's business line only...) that a laptop-by-filter oracle does not know: `scenarios.yaml` writes the floors it
+  needs into each scoring (a laptop that passes the filter but breaks one scores 0.25; see its header).
+- **Scenarios** are mostly filters over the catalogue with a scoring, and hand-graded lists only where no filter can
+  say the need or the chip decides, where the phone suite grades every scenario by hand (`scenarios/README.md`).
 
 ## How it works
 
