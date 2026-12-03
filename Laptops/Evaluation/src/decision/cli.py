@@ -585,9 +585,10 @@ def rematch(r: dict, matcher) -> dict:
         "recommended": [dict(x) for x in r.get("recommended", [])],
     }
     found = {}
-    names = {x["name"] for x in r["offered"] + r["choices"] + r["recommended"] if not x.get("slug")}
-    for name in names | {r.get("pick_unavailable")}:
-        if name and (m := matcher.match(name, r.get("shown", []))).where == "catalogue":
+    unplaced = {x["name"] for x in r["offered"] + r["choices"] + r["recommended"] if not x.get("slug")}
+    versions = dialogue.last_versions(r.get("turns", []))
+    for name in unplaced | {r.get("pick_unavailable")}:
+        if name and (m := matcher.match(name, r.get("shown", []), versions)).where == "catalogue":
             found[name] = m
     for x in r["offered"] + r["choices"]:
         if not x.get("slug") and x["name"] in found:

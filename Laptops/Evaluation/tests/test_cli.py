@@ -640,6 +640,17 @@ def test_rematch_places_a_short_name_on_the_laptop_the_conversation_showed(big):
     assert out["pick"] == "p05" and out["unavailable"] == [] and out["offered"][0]["slug"] == "p05"
 
 
+def test_rematch_places_a_listing_of_the_versions_shown(big):
+    versions = {"type": "versions", "slug": "p03", "versions": [{"label": "Acme p03 Nero siderale", "listings": []}]}
+    r = {
+        "pick": None, "pick_unavailable": "Nero siderale", "pick_brand": None, "shown": [],
+        "unavailable": ["Nero siderale"], "offered": [{"name": "Nero siderale", "slug": None, "brand": None}],
+        "recommended": [], "turns": [{"role": "interface", "text": "", "events": [versions]}],
+    }  # fmt: skip
+    out = cli.rematch(r, acme_matcher(catalogue(big)))
+    assert out["pick"] == "p03" and out["shown"] == ["p03"]
+
+
 def failed_turn(error):
     return [{"role": "user", "text": "Hi"}, {"role": "interface", "text": "", "events": [], "error": error}]
 

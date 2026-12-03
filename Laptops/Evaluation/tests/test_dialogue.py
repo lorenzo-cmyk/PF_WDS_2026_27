@@ -440,3 +440,13 @@ def test_a_short_name_of_a_laptop_shown_is_that_laptop(cat):
     other = {"type": "mentions", "items": [], "named": [{"name": 'Acme 13.3"', "where": "unknown", "slugs": []}]}
     dialogue.offer(cat, d, other, 1)
     assert d.unavailable == ['Acme 13.3"']  # no laptop shown has that screen
+
+
+def test_a_listing_of_the_versions_shown_is_their_laptop(cat):
+    d = dialogue.Dialogue("s", "i")
+    versions = {"type": "versions", "slug": "c", "versions": [{"label": "Acme c XY12 Nero siderale", "listings": []}]}
+    d.turns.append({"role": "interface", "text": "", "events": [versions]})
+    colour = {"type": "mentions", "items": [], "named": [{"name": "Nero siderale", "where": "unknown", "slugs": []}]}
+    dialogue.offer(cat, d, colour, 0)
+    assert not d.unavailable and d.shown == ["c"] and d.recommended[-1]["slug"] == "c"
+    assert dialogue.last_versions(d.turns) is versions and dialogue.last_versions([]) is None

@@ -38,7 +38,8 @@ Both find one laptop, or a page twice (the same words before a comma or a parent
 
 A name too short to place on its own ("the Samsung 13.3"", "the MSI 14"") can still be one the conversation showed:
 `among` places it on the one shown laptop of that brand whose name has its other words, a screen size counting as the
-laptop's own.
+laptop's own ("13.3" to a tenth of an inch, "15" as the class of a 15.6"). A name that is one of the listings of the
+versions the conversation last showed ("Nero siderale", a colour) is the laptop they are of (`version_of`).
 
 Every named laptop lands in one of three places:
 
@@ -151,12 +152,29 @@ def among(name: str, shown: list[tuple[Known, float | None]]) -> Known | None:
             continue
         own = set(words(k.name))
 
-        def is_size(w: str, inches=inches) -> bool:  # the laptop's screen, to a tenth of an inch or so
-            return inches is not None and re.fullmatch(NUMBER, w) is not None and abs(float(w) - inches) < 0.15
+        def is_size(w: str, inches=inches) -> bool:
+            """The laptop's screen: to a tenth of an inch or so ("13.3"), or its inch class ("15" for a 15.6")."""
+            if inches is None or re.fullmatch(NUMBER, w) is None:
+                return False
+            return abs(float(w) - inches) < 0.15 if "." in w else int(w) == int(inches)
 
-        if all(w in own or is_size(w) for w in rest):
-            found.append(k)
+        chips = [ws[i : i + 2] for i in range(len(ws) - 1) if CHIP.fullmatch(ws[i]) and ws[i + 1] in TIERS]
+        if all(w in own or is_size(w) for w in rest) and all(contains(words(k.name), c) for c in chips):
+            found.append(k)  # a chip's tier stays the chip's: "M5 Pro" is not the "MacBook Pro ... M5"
     return found[0] if len({k.slug for k in found}) == 1 else None
+
+
+def version_of(name: str, versions: dict | None) -> str | None:
+    """The laptop of a `versions` event (the products of one laptop the conversation showed) whose listing a name
+    is by its words: "Nero siderale" of "Apple MacBook Pro 14" M5 2026 MGDR4T/A Nero siderale"."""
+    ws = set(words(name))
+    if not ws or not versions:
+        return None
+    for v in versions.get("versions", []):
+        for listing in [v.get("label", ""), *(x.get("name", "") for x in v.get("listings", []))]:
+            if ws <= set(words(listing)):
+                return versions.get("slug")
+    return None
 
 
 def contains(name: list[str], run: list[str]) -> bool:
@@ -343,9 +361,9 @@ class Matcher:
             return self.match(name).where != "catalogue"
         return len(ws) == 1 and self.match(name).where == "unknown"
 
-    def match(self, name: str, shown: Iterable[str] = ()) -> Match:
+    def match(self, name: str, shown: Iterable[str] = (), versions: dict | None = None) -> Match:
         """Where a name lands; with `shown` (the slugs a conversation showed), a name that lands nowhere may be a short
-        name of one of them (`among`)."""
+        name of one of them (`among`), and with `versions` (the last versions it showed) one of their listings."""
         if key(words(name)) not in self.exact and (hit := self._product(name)):  # a laptop's own name comes first
             return Match(name, "catalogue", [hit.slug], hit.brand)
         for form in forms(name):
@@ -358,7 +376,7 @@ class Matcher:
         for form in forms(name):
             if key(words(form)) in self.library:
                 return Match(name, "dataset", brand=self.library[key(words(form))])
-        if hit := self.among(name, list(shown)):
+        if hit := self.among(name, list(shown)) or self.by_slug.get(version_of(name, versions) or ""):
             return Match(name, "catalogue", [hit.slug], hit.brand)
         return Match(name, "unknown", brand=self._written_brand(name))
 

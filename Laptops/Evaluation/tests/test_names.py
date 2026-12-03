@@ -331,3 +331,35 @@ def test_a_short_name_is_the_one_shown_laptop_it_can_mean(coded):
     assert coded.among("Samsung 14", shown) is None  # neither
     assert coded.among("Samsung", shown) is None  # a brand alone
     assert coded.among('Samsung 13.3"', ["book4_16"]) is None  # only what the conversation showed
+    assert coded.among("Apple M4 Pro", ["mbp14_m4"]) is None  # the M4 Pro chip is not the MacBook Pro's M4
+    assert coded.among("Apple M4 Pro", ["mbp14_m4", "mbp14_m4pro"]).slug == "mbp14_m4pro"
+
+
+def test_a_whole_number_is_the_class_of_a_screen(coded):
+    m = names.Matcher(CODED, {}, inches={"book3_13": 13.3, "book4_16": 16.0, "gram_pro": 15.6})
+    assert m.among("LG gram 15", ["gram_pro"]).slug == "gram_pro"  # 15 for a 15.6"
+    assert m.among("Samsung 13", ["book3_13", "book4_16"]).slug == "book3_13"
+    assert m.among("LG gram 16", ["gram_pro"]) is None  # a 15.6" is no 16"
+    assert m.among("Samsung 13.6", ["book3_13"]) is None  # a decimal is the size itself
+
+
+VERSIONS = {
+    "type": "versions",
+    "slug": "mbp14_m4pro",
+    "versions": [
+        {"label": 'Apple MacBook Pro 14" M4 Pro MX2H3T/A Nero siderale', "listings": []},
+        {
+            "label": "Apple MacBook Pro 14 M4 Pro",
+            "listings": [{"name": "Apple MacBook Pro 14 M4 Pro Argento MX2E3T/A"}],
+        },
+    ],
+}
+
+
+def test_a_listing_of_the_versions_shown_is_their_laptop(coded):
+    assert names.version_of("Nero siderale", VERSIONS) == "mbp14_m4pro"
+    assert names.version_of("the Argento one", VERSIONS) is None  # words no listing has
+    assert names.version_of("Argento", VERSIONS) == "mbp14_m4pro"  # a listing's, in its products
+    assert names.version_of("Nero siderale", None) is None
+    assert coded.match("Nero siderale", versions=VERSIONS).slugs == ["mbp14_m4pro"]
+    assert coded.match("Nero siderale").where == "unknown"
