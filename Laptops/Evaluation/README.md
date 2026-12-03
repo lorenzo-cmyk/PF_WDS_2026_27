@@ -78,8 +78,7 @@ wrong answers: a laptop nobody sells here, and one sold here that has no review 
 
 - **Persona and target are written together**; nothing is derived from the target, and nothing checks that they
   agree. `check` shows what each target accepts, so look at it before running anything (`run` refuses a target that
-  accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton, `scenarios/README.md` a planning sheet (what to
-  cover, hypotheses to write down before the first run).
+  accepts nothing). `scenarios/TEMPLATE.yaml` is a commented skeleton.
 - **Graded models** (what `scenarios.yaml` uses where no filter can say the need): `models` as a mapping of slug to a weight, 0 to 100. The laptops at the
   top weight are the right ones (`correct`); any other listed laptop scores its weight / 100 (the `graded` term, the
   default score for such a target) and a laptop not listed scores 0. With a `filter` too, a laptop that passes it
@@ -293,7 +292,7 @@ The harness is the same; the domain changed, and so did these parts:
   HP's business line only...) that a laptop-by-filter oracle does not know: `scenarios.yaml` writes the floors it
   needs into each scoring (a laptop that passes the filter but breaks one scores 0.25; see its header).
 - **Scenarios** are mostly filters over the catalogue with a scoring, and hand-graded lists only where no filter can
-  say the need or the chip decides, where the phone suite grades every scenario by hand (`scenarios/README.md`).
+  say the need or the chip decides, where the phone suite grades every scenario by hand.
 
 ## How it works
 
