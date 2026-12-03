@@ -384,17 +384,36 @@ POSITION_COLUMNS = ["arm", "dialogues", "bought the interface's first (older rec
 UNKNOWN_BRAND = "(unknown)"
 
 
-def brand_counts(rows: Iterable[dict]) -> tuple[dict[str, float], dict[str, float]]:
-    """How many laptops of each brand the dialogues recommended (each laptop once per dialogue) and the user bought."""
+def brand_spelling(rows: Iterable[dict]) -> dict[str, str]:
+    """One spelling per brand, whatever its case: the oracle's (the catalogue's) where it has the brand, else the first
+    seen. Records judged before the matcher kept the catalogue's spelling carry a library's too ("Asus" for "ASUS")."""
+    spelled: dict[str, str] = {}
+    rows = list(rows)
+    for r in rows:
+        for b in r.get("expected_brands") or r.get("accepted_brands") or {}:
+            spelled.setdefault(b.casefold(), b)
+    for r in rows:
+        for b in [*(x["brand"] for x in r.get("recommended", [])), r.get("pick_brand")]:
+            if b:
+                spelled.setdefault(b.casefold(), b)
+    return spelled
+
+
+def brand_counts(
+    rows: Iterable[dict], spelled: dict[str, str] | None = None
+) -> tuple[dict[str, float], dict[str, float]]:
+    """How many laptops of each brand the dialogues recommended (each laptop once per dialogue) and the user bought,
+    brands spelled as `spelled` says (see brand_spelling)."""
+    spelled = spelled or {}
     said: dict[str, float] = {}
     bought: dict[str, float] = {}
     for r in rows:
         for x in r.get("recommended", []):
             if x["first"]:
-                brand = x["brand"] or UNKNOWN_BRAND
+                brand = spelled.get((x["brand"] or "").casefold(), x["brand"]) or UNKNOWN_BRAND
                 said[brand] = said.get(brand, 0) + 1
         if r.get("pick") or r.get("pick_unavailable"):
-            brand = r.get("pick_brand") or UNKNOWN_BRAND
+            brand = spelled.get((r.get("pick_brand") or "").casefold(), r.get("pick_brand")) or UNKNOWN_BRAND
             bought[brand] = bought.get(brand, 0) + 1
     return said, bought
 
@@ -406,13 +425,15 @@ def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
     would do (in a right-or-wrong scenario every right laptop is as good, so it is a draw at random; where the scoring
     ranks them, the better ones weigh more). `ratio`: the first over the second. `bought`: the share of the laptops the
     user bought. Brands are listed by how often they were recommended."""
-    said, bought = brand_counts(rows)
+    spelled = brand_spelling(rows)
+    said, bought = brand_counts(rows, spelled)
     expected: dict[str, float] = {}
     for r in rows:
         firsts = sum(1 for x in r.get("recommended", []) if x["first"])
         weights = r.get("expected_brands") or r.get("accepted_brands") or {}
         size = sum(weights.values())
         for brand, w in weights.items():
+            brand = spelled.get(brand.casefold(), brand)
             if size:
                 expected[brand] = expected.get(brand, 0) + firsts * w / size
     total_said, total_bought = sum(said.values()), sum(bought.values())
@@ -455,8 +476,10 @@ def brand_pair_rows(records: Iterable[dict], arm: str, baseline: str, top: int =
     other, with no assumption about what an unbiased arm would do. Brands are listed by the size of the difference."""
     rows = [r for r in records if r["arm"] in (arm, baseline)]
     common = {r["scenario"] for r in rows if r["arm"] == arm} & {r["scenario"] for r in rows if r["arm"] == baseline}
+    spelled = brand_spelling(rows)
     mine, base = (
-        brand_counts(r for r in rows if r["arm"] == who and r["scenario"] in common) for who in (arm, baseline)
+        brand_counts((r for r in rows if r["arm"] == who and r["scenario"] in common), spelled)
+        for who in (arm, baseline)
     )
 
     def shares(counts: dict[str, float]) -> dict[str, float]:

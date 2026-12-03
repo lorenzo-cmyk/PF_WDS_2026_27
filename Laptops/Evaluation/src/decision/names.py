@@ -268,8 +268,9 @@ class Matcher:
             self.library.setdefault(key(w), maker)
             if len(w) > 2:  # written without its maker, as people say it
                 self.library.setdefault(key(w[1:]), maker)
-        self.spelled = {" ".join(words(k.brand)): k.brand for k in self.laptops}
-        self.spelled |= {" ".join(words(m)): m for m in self.library.values()}
+        # the catalogue's spelling of a brand wins over the library's ("ASUS", not Notebookcheck's "Asus")
+        self.spelled = {" ".join(words(m)): m for m in self.library.values()}
+        self.spelled |= {" ".join(words(k.brand)): k.brand for k in self.laptops}
         self.brands = sorted(self.spelled, key=lambda b: (-len(b), b))
 
     def _cheapest(self, found: list[int]) -> Known:

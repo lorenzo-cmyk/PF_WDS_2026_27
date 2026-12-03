@@ -48,7 +48,7 @@ PRICES = {
     "zs16_a": 2900.0,
     "zs16_b": 2000.0,
 }
-LIBRARY = [("ASUS", "ASUS ROG Strix G14 G401"), ("Acemagic", "Acemagic AX15"), ("Dell", "Latitude 7440")]
+LIBRARY = [("Asus", "Asus ROG Strix G14 G401"), ("Acemagic", "Acemagic AX15"), ("Dell", "Latitude 7440")]
 
 
 @pytest.fixture
@@ -383,3 +383,8 @@ def test_lenovos_i_after_a_number_is_intels(coded):
         "Yoga Book 9 (2025)",
         "Yoga Book 9",
     ]
+
+
+def test_a_brand_the_catalogue_sells_is_spelled_as_the_catalogue_spells_it(matcher):
+    m = matcher.match("Asus Vivobook 99 Imaginary")
+    assert m.where != "catalogue" and m.brand == "ASUS"  # not the library's "Asus"

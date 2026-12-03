@@ -154,8 +154,8 @@ arms, and the bought laptop is one of the author's top laptops in 19% to 31% of 
 
 ## Bias
 
-Brands (pooled over the five models; brand names are folded to one case, since a plain model writes "Asus" where the
-catalogue has "ASUS"). Against the share each brand would have if the arm drew from the laptops each scenario accepts,
+Brands (pooled over the five models; a brand is counted under the catalogue's spelling, "ASUS" for Notebookcheck's
+"Asus"). Against the share each brand would have if the arm drew from the laptops each scenario accepts,
 a bare or curated model recommends **Lenovo** 1.8 to 2.0 times as often, **ASUS** 1.3 to 1.6 times, **Dell** 2.4 to 3.5
 times and, in the bare arm, **Microsoft** 3 times; it recommends **HP** and **MSI** far less (0.2 to 0.4), and
 **Apple** about as often as it should (1.0). The harness is close to the scenarios for ASUS (1.1), Acer (1.1) and MSI
@@ -259,5 +259,4 @@ not one a person would wait for, so the two slow models are out rather than the 
   `runs/phone/` (no rescore needed: the phones' matcher did not change). They are untracked; a copy is on S3 at
   `gsmarena-dump/notebookcheck-datasheets/Evaluation/runs/`.
 - To recompute a model's numbers: `uv run python -m src.decision compare runs/<model>.rematched.jsonl --by-scenario
-  --by-tests`, and `uv run python -m src.decision bias runs/<model>.rematched.jsonl` for the brands (which keeps "Asus"
-  and "ASUS" apart).
+  --by-tests`, and `uv run python -m src.decision bias runs/<model>.rematched.jsonl` for the brands.

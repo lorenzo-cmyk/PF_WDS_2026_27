@@ -168,6 +168,15 @@ def test_brand_rows_weigh_the_expected_brands_by_score():
     assert table["Apple"][2] == "25%" and table["Lenovo"][2] == "75%" and table["Apple"][3] == "2.0x"
 
 
+def test_brand_rows_fold_a_brand_spelled_in_another_case_into_the_catalogues_spelling():
+    rows = [
+        {"recommended": [{"brand": "Asus", "first": True}, {"brand": "ASUS", "first": True}],
+         "accepted_brands": {"ASUS": 1}, "pick": "x", "pick_brand": "Asus"},
+    ]  # fmt: skip
+    table = {r[0]: r for r in report.brand_rows(rows)}
+    assert "Asus" not in table and table["ASUS"][1:] == ["100%", "100%", "1.0x", "100%"]
+
+
 def test_brand_pair_rows_compare_two_arms_on_the_scenarios_both_ran():
     def r(arm, scenario, *brands, pick=None):
         reco = [{"brand": b, "first": True} for b in brands]
