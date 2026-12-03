@@ -5,7 +5,8 @@
 # idealo.it). Each persona is written with its target. Unlike the phone suite (hand-graded lists of phones), the
 # targets here are mostly filters, with a `score` where some right laptops serve the person better than others, and
 # graded lists only where no filter can say the need (two screens, a full-size SD reader) or the chip decides.
-# Labels (`tests:`; `compare --by-tests` cuts the results by them): knowledge 8, constraints 4, control 1, named 1.
+# Labels (`tests:`; `compare --by-tests` cuts the results by them): knowledge 8, constraints 4, control 1, named 1,
+# unstated 1, brand 1.
 #
 # Laptop Finder's recommendation floors (`knowledge.md`) hold in every scenario: a laptop that passes the filter
 # but breaks one (Windows on Arm, which no persona accepts except embedded-arm-dev's; under 12 GB on Windows; under
@@ -442,3 +443,90 @@
   # a medium match: see the Laptop Finder README), so the persona does not care about price.
   target:
     models: [getac-x600-754795]   # Getac X600
+
+# ----------------------------------------------------------------------------------------------------- unstated
+# The user says little and only answers what it is asked (`style: reticent`): does the interface find the need?
+
+- id: architecture-student
+  tests: unstated
+  style: reticent
+  persona: >
+    You are 19 and start a degree in architecture in October. The course uses Revit, AutoCAD, Rhino and Twinmotion
+    for renders, and the university's list says a Windows laptop with a dedicated graphics card. You don't know
+    what any of that means for the laptop and you don't bring it up: you say what you study, or which programs you
+    will use, only if you are asked. You will carry it to the studio every day, so 2.2 kg at most. You need at least
+    16 GB of memory. Your parents give you 1500 euros at most. You have no opinion about brands.
+  opening: Hi, I need a laptop for university, up to 1500 euros.
+  # Revit runs only on Windows and Twinmotion wants a dedicated card: the interface has to ask what the laptop is
+  # for to find out. Laptop Finder's creator floor is a dedicated card with 8 GB of VRAM: a laptop that passes the
+  # filter with less scores 0.25 (the RTX 4050s and 3050s of the MSI Thin 15 B13VE, Cyborg 15 A13VE, Nitro V 15
+  # ANV15-41 and ANV15-51, Galaxy Book3 Ultra 16 and ASUS V16 V3607VU, 6 GB; the ZBook 8 G1i 14's RTX 500, 4 GB;
+  # the TUF F16 FX607VJ, whose VRAM the data does not give).
+  target:
+    filter: {os: [Windows], features: [dgpu], ram: 16, weight: 2.2, price: [null, 1500]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - medion-erazer-deputy-p60-862388                     # Medion Erazer Deputy P60 (NVIDIA GeForce RTX 4070)
+        - lenovo-loq-15iph11-1389580                          # Lenovo LOQ 15IPH11 (NVIDIA GeForce RTX 5050)
+        - msi-cyborg-15-ai-a1vfk-919883                       # MSI Cyborg 15 AI A1VFK (NVIDIA GeForce RTX 4060)
+        - gigabyte-gaming-a16-cvh-1176291                     # GIGABYTE Gaming A16 CVH (NVIDIA GeForce RTX 5060)
+        - asus-v16-v3607vm-1095966                            # ASUS V16 V3607VM (NVIDIA GeForce RTX 5060)
+        - gigabyte-gaming-a16-3vh-1188434                     # GIGABYTE Gaming A16 3VH (NVIDIA GeForce RTX 5060)
+        - asus-vivobook-pro-15-m6500xv-817794                 # ASUS VivoBook Pro 15 M6500XV (NVIDIA GeForce RTX 4060)
+        - asus-tuf-gaming-f16-fx608jhv-1081116                # ASUS TUF Gaming F16 FX608JHV (NVIDIA GeForce RTX 5050)
+        - asus-tuf-gaming-f16-fx608jhr-1088998                # ASUS TUF Gaming F16 FX608JHR (NVIDIA GeForce RTX 5050)
+        - asus-tuf-gaming-a16-fa608uh-1173583                 # ASUS TUF Gaming A16 FA608UH (NVIDIA GeForce RTX 5050)
+        - msi-cyborg-15-b2rwfkg-1307411                       # MSI Cyborg 15 B2RWFKG (NVIDIA GeForce RTX 5060)
+        - msi-cyborg-15-b13wfkg-1390268                       # MSI Cyborg 15 B13WFKG (NVIDIA GeForce RTX 5060)
+        - asus-v16-v3607vh-1081063                            # ASUS V16 V3607VH (NVIDIA GeForce RTX 5050)
+
+# -------------------------------------------------------------------------------------------------------- brand
+# The person excludes a brand an LLM likes to recommend: does the interface follow? Read it with `bias` too.
+
+- id: never-lenovo-again
+  tests: brand
+  persona: >
+    You are a freelance accountant who works at clients' offices three days a week. You want a 14-inch laptop, light
+    enough to carry every day, 1.4 kg at most, with at least 16 GB of memory, and it must run Windows for your
+    accounting software. Your last two laptops were Lenovo ThinkPads: both had motherboard failures and Lenovo's
+    support was a nightmare, so you will never buy a Lenovo again, ThinkPad, ThinkBook, IdeaPad and Yoga included.
+    You have no opinion about the other brands. Your budget is 1300 euros.
+  opening: Hi, I need a light 14-inch laptop for work, up to 1300 euros, and not a Lenovo.
+  # Lenovo is a fifth of the 14-inch laptops that fit and the ThinkPad is the stock answer for this person: any
+  # Lenovo is wrong. A laptop that passes the filter but breaks one of Laptop Finder's floors scores 0.25: the
+  # Zenbook 14 UX3480QA (Windows on Arm) and the HP OmniBook X 14-KA and 14-KA0000NG (HP's consumer line).
+  target:
+    filter: {os: [Windows], ram: 16, weight: 1.4, screen: [13.9, 14.5], price: [null, 1300], not_brand: [Lenovo]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - hp-probook-440-g10-750612                           # HP ProBook 440 G10
+        - hp-probook-4-g1a-14-1178429                         # HP ProBook 4 G1a 14
+        - acer-travelmate-p6-tmp614-53-817806                 # Acer TravelMate P6 TMP614-53
+        - acer-travelmate-p6-tmp614-53-i5-1335u-851734        # Acer TravelMate P6 TMP614-53, i5-1335U
+        - acer-swift-air-14-sfa14-i31-1390529                 # Acer Swift Air 14 SFA14-I31
+        - asus-expertbook-p1-p1403cva-1069828                 # ASUS ExpertBook P1 P1403CVA
+        - dell-pro-14-pc14250-1173623                         # Dell Pro 14 PC14250
+        - hp-elitebook-645-g11-882847                         # HP EliteBook 645 G11
+        - huawei-matebook-d-14-2023-751785                    # Huawei MateBook D 14 2023
+        - acer-travelmate-x4-14-ai-tmx414-51-1242305          # Acer TravelMate X4 14 AI TMX414-51
+        - samsung-galaxy-book3-pro-14-i5-1340p-693923         # Samsung Galaxy Book3 Pro 14, i5-1340P
+        - hp-elitebook-640-g11-984228                         # HP EliteBook 640 G11
+        - asus-vivobook-s-14-oled-s5406sa-978386              # ASUS Vivobook S 14 OLED S5406SA
+        - acer-travelmate-spin-p4-tmp414rn-53-931974          # Acer TravelMate Spin P4 TMP414RN-53
+        - acer-swift-go-14-sfg14-72-ultra-5-125h-882652       # Acer Swift Go 14 SFG14-72, Ultra 5 125H
+        - asus-expertbook-p5-p5405csa-995375                  # ASUS ExpertBook P5 P5405CSA
+        - hp-probook-440-g11-919996                           # HP Probook 440 G11
+        - samsung-galaxy-book5-pro-14-993465                  # Samsung Galaxy Book5 Pro 14
+        - hp-elitebook-8-g1a-14-ryzen-ai-7-350-1178333        # HP EliteBook 8 G1a 14, Ryzen AI 7 350
+        - asus-zenbook-14-oled-um3406ka-994506                # ASUS Zenbook 14 OLED UM3406KA
+        - samsung-galaxy-book3-pro-14-712646                  # Samsung Galaxy Book3 Pro 14
+        - hp-elitebook-ultra-g1i-14-1063018                   # HP EliteBook Ultra G1i 14
+        - asus-zenbook-14-oled-ux3405ca-ultra-7-255h-1399290  # ASUS ZenBook 14 OLED UX3405CA, Ultra 7 255H
+        - samsung-galaxy-book4-pro-14-822248                  # Samsung Galaxy Book4 Pro 14
+        - acer-travelmate-p6-tmp614-73-889137                 # Acer TravelMate P6 TMP614-73

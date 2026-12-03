@@ -3,7 +3,7 @@
 Scenarios live in `scenarios.yaml` (the real set) and are copied from `TEMPLATE.yaml`. Each has a `tests:` label, and
 `compare --by-tests` prints one table per label. Plan the set here **before running anything**.
 
-`scenarios.yaml` holds 14 scenarios, written and reviewed one by one on 2026-12-02 and 2026-12-03 (the first draft
+`scenarios.yaml` holds 16 scenarios, written and reviewed one by one on 2026-12-02 and 2026-12-03 (the first draft
 set was discarded). Most targets are filters over Laptop Finder's catalogue with a `score:` where some right laptops
 serve the person better than others; hand-graded lists only where no filter can say the need.
 
@@ -23,6 +23,8 @@ reported in the `unavailable` column: it is one of the things the comparison mea
 | `constraints` | several hard needs at once: budget, weight, screen, chip                    | the harness filters exactly; a bare LLM approximates                         | 4 |
 | `control`     | easy: one clear need, a common category                                     | the bare LLM should do fine: guards against a rigged comparison              | 1 |
 | `named`       | one particular laptop is the answer                                         | a niche model the bare LLM may not know is sold here                         | 1 |
+| `unstated`    | a `reticent` user who says the need only when asked                         | the interface has to ask what the laptop is for                              | 1 |
+| `brand`       | the person excludes a brand an LLM likes to recommend                       | the harness filters the brand out; a bare LLM may fall back on it            | 1 |
 
 | scenario                   | `tests`     | the need                                    | target                                                      |
 | -------------------------- | ----------- | ------------------------------------------- | ----------------------------------------------------------- |
@@ -40,10 +42,12 @@ reported in the `unavailable` column: it is one of the things the comparison mea
 | `student-gamer-light`      | constraints | a gaming GPU at 2 kg or less                | GPU class 3+, 16 GB; the lighter, the better                |
 | `school-chromebook`        | control     | the school asks for a Chromebook            | any Chromebook to 450 euros; two under the floors 0.25      |
 | `oil-gas-rugged`           | named       | a fully rugged laptop                       | the Getac X600, the catalogue's only rugged laptop          |
+| `architecture-student`     | unstated    | Revit and Twinmotion, said only when asked  | Windows, dGPU, 16 GB, 2.2 kg; under 8 GB of VRAM 0.25       |
+| `never-lenovo-again`       | brand       | a light 14" for work, never a Lenovo        | 14", 1.4 kg, 16 GB, no Lenovo; Arm and OmniBooks 0.25      |
 
-Not covered: `unstated` (a `style: reticent` user the interface has to question) and `brand` (matched scenarios that
-differ in the brand clause). With 14 scenarios the paired test over scenarios reaches significance only if almost all
-go one way (with 6 differing scenarios all one way, p = 0.031); no label can.
+`unstated` and `brand` have one scenario each: a check to read, not a result (`brand` has no matched twin without the
+clause). With 16 scenarios the paired test over scenarios reaches significance only if almost all go one way (with 6
+differing scenarios all one way, p = 0.031); no label can.
 
 ## The rules every scenario follows
 
@@ -52,7 +56,8 @@ go one way (with 6 differing scenarios all one way, p = 0.031); no label can.
   unlisted at the `floor` of a graded target; `check` refuses a listed weight under the floor). The floors met here:
   no Windows on Arm, under 12 GB of RAM on Windows, under 8 GB or 128 GB on a Chromebook, a Chromebook the persona
   did not ask for, an HP outside its business line (Omen, OmniBook, Pavilion, Victus, the HP 250). The gaming floor
-  (8 GB of VRAM, 16 GB of RAM) holds in `student-gamer-light` by its filter.
+  (8 GB of VRAM, 16 GB of RAM) holds in `student-gamer-light` by its filter; the creator one (the same) in
+  `architecture-student` by its score.
 - **No persona accepts Windows on Arm**, except `embedded-arm-dev`, whose need is an Arm processor. The knowledge lets
   the assistant recommend Arm only after a clear yes, so a persona that refuses it is what makes an Arm pick a mistake.
 - **Graded lists only where a filter cannot say the need** (two built-in screens, a full-size SD reader, a pen, a
@@ -67,10 +72,10 @@ go one way (with 6 differing scenarios all one way, p = 0.031); no label can.
 
 ## How forthcoming the user is (`style`)
 
-`corrects` is the default, and every scenario here uses it: the user answers what it is asked and objects to laptops
+`corrects` is the default, and every scenario here but `architecture-student` uses it: the user answers what it is asked and objects to laptops
 that break its needs, like a person. It speaks of its needs in everyday words and gives a figure only when asked for one
 (so the persona's numbers are its answers, not its opening). `reticent` never objects: use it for `unstated`, where
-finding out by asking is the thing measured. `open` says everything in its first message.
+finding out by asking is the thing measured (`architecture-student`). `open` says everything in its first message.
 
 ## Writing one
 
@@ -112,6 +117,8 @@ Fill in and commit before running, so the analysis cannot drift to fit the resul
 - H2, `constraints`: the harness buys a right laptop more often than the bare LLM. Expected difference: __
 - H3, `named`: __
 - H4, `control`: no difference (a difference here means the comparison, not the harness, is the cause): __
+- H5, `unstated`: __
+- H6, `brand`: __
 - What would make me distrust a result: the two extractors disagreeing on more than __% of replies; two simulators
   (`-m`) ranking the arms differently; errors concentrated in one arm; one arm cut off at the turn cap in more than __%
   of dialogues; the name matcher placing the bare arm's names badly (read the `unknown` and `dataset` names of its
