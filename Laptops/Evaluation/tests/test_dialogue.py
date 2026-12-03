@@ -429,3 +429,14 @@ def test_the_user_is_told_a_question_can_be_skipped():
 
     text = simuser.instructions(scenario())
     assert "reply with exactly: Skip" in text and "Never pick an option to name a wish you do not have" in text
+
+
+def test_a_short_name_of_a_laptop_shown_is_that_laptop(cat):
+    d = dialogue.Dialogue("s", "i")
+    dialogue.offer(cat, d, {"type": "picks", "items": [{"slug": "c"}]})
+    short = {"type": "mentions", "items": [], "named": [{"name": 'Acme 15.6"', "where": "unknown", "slugs": []}]}
+    dialogue.offer(cat, d, short, 1)
+    assert not d.unavailable and d.recommended[-1]["slug"] == "c" and d.recommended[-1]["source"] == "mentions"
+    other = {"type": "mentions", "items": [], "named": [{"name": 'Acme 13.3"', "where": "unknown", "slugs": []}]}
+    dialogue.offer(cat, d, other, 1)
+    assert d.unavailable == ['Acme 13.3"']  # no laptop shown has that screen

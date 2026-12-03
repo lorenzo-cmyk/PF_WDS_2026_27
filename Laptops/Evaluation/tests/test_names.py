@@ -247,3 +247,80 @@ def test_a_memory_size_does_not_hide_a_laptop_without_a_model_number():
         "ouf"
     ]
     assert m.not_a_laptop("32 GB / 1 TB in silver")
+
+
+CODED = [
+    K("ASUS", "ASUS Zephyrus Duo 16 GX650PY-NM006W", "duo_py"),
+    K("ASUS", "ASUS ROG Zephyrus Duo 16 GX650PZ", "duo_pz"),
+    K("ASUS", "ASUS ZenBook Duo OLED UX8406CA", "zduo_ca"),
+    K("ASUS", "ASUS Zenbook Duo OLED UX8406MA, Ultra 7", "zduo_ma"),
+    K("ASUS", "ASUS Zenbook 14 OLED UX3405CA, Ultra 9 285H", "z14_u9"),
+    K("ASUS", "ASUS ZenBook 14 OLED UX3405CA, Ultra 7 255H", "z14_u7"),
+    K("LG", "LG gram Pro 16Z90TP", "gram_pro"),
+    K("Acer", "Acer Chromebook 315 CB315-8H", "cb315"),
+    K("Acer", "Acer Swift Go 14 SFG14-72, Ultra 5 125H", "swift72"),
+    K("Apple", "Apple MacBook Pro 14 2024 M4", "mbp14_m4"),
+    K("Apple", "Apple MacBook Pro 14 2024 M4 Pro", "mbp14_m4pro"),
+    K("Apple", "Apple MacBook Pro 16 2024 M4 Max", "mbp16_m4max"),
+    K("Samsung", "Samsung Galaxy Book3 360 13, i7-1360P", "book3_13"),
+    K("Samsung", "Samsung Galaxy Book4 Pro 360, Ultra 7 155H", "book4_16"),
+]
+
+
+@pytest.fixture
+def coded():
+    return names.Matcher(
+        CODED,
+        {"z14_u9": 1300.0, "z14_u7": 1000.0},
+        products=[("Acer Chromebook 315 CB315-8H-824U", "cb315"), ("ASUS ROG Zephyrus Duo GX650", "duo_pz")],
+        chips=["Intel Core Ultra 7 155H", "Intel Core i7-1360P", "Intel Core Ultra 5 125H"],
+        inches={"book3_13": 13.3, "book4_16": 16.0},
+    )
+
+
+@pytest.mark.parametrize(
+    "name, slug",
+    [
+        ("ASUS ROG Zephyrus Duo 16 GX650PY", "duo_py"),  # a word added, a version left out
+        ("ASUS Zenbook Duo UX8406CA", "zduo_ca"),  # a word left out
+        ("LG gram 16Z90TP", "gram_pro"),  # a tier left out, the code says which
+        ("Acer Chromebook 315 -824U", "cb315"),  # the last part of one of its products' codes
+        ("ASUS Zenbook 14 UX3405CA", "z14_u7"),  # one page twice: the cheapest
+        ("ASUS Zenbook Duo UX8406", None),  # the CA or the MA
+        ("ASUS ROG Zephyrus Duo 16 GX650", None),  # the PY or the PZ: a product's code that says less is not enough
+        ("Acer Swift Go 14 SFG14-73", None),  # another model
+        ("Samsung Galaxy Book i7-1360P", None),  # a processor's code is no laptop's
+        ("Acer Zephyrus GX650PY", None),  # another brand
+    ],
+)
+def test_a_model_code_places_a_name_whose_words_do_not_line_up(coded, name, slug):
+    got = coded.match(name)
+    assert (got.slugs[0] if got.slugs else None) == slug
+
+
+@pytest.mark.parametrize(
+    "name, slug",
+    [
+        ('Apple 14" MacBook Pro with the M4 Pro chip and 24 GB of memory (512 GB)', "mbp14_m4pro"),
+        ('Apple 14" MacBook Pro M4 with 16 GB and 512 GB', "mbp14_m4"),
+        ("Apple MacBook Pro 16 with M4 Max", "mbp16_m4max"),
+        ('Apple MacBook Pro 14" M4 Max with 128 GB', None),  # the M4 Max is a 16" here
+        ("Apple MacBook Pro M4", "mbp14_m4"),  # no size, but one MacBook Pro has the plain M4
+        ("Apple MacBook Pro M4 Pro 24 GB", "mbp14_m4pro"),
+        ("Apple MacBook Pro 14 M4 Plus", None),  # a tier no MacBook's chip has
+    ],
+)
+def test_a_macbook_by_its_family_size_and_chip(coded, name, slug):
+    got = coded.match(name)
+    assert (got.slugs[0] if got.slugs else None) == slug
+
+
+def test_a_short_name_is_the_one_shown_laptop_it_can_mean(coded):
+    shown = ["book3_13", "book4_16", "gram_pro"]
+    assert coded.among('Samsung 13.3"', shown).slug == "book3_13"  # the size is the laptop's screen
+    assert coded.among("Samsung 16-inch", shown).slug == "book4_16"
+    assert coded.among("LG gram", shown).slug == "gram_pro"
+    assert coded.among("Samsung Galaxy Book", shown) is None  # either
+    assert coded.among("Samsung 14", shown) is None  # neither
+    assert coded.among("Samsung", shown) is None  # a brand alone
+    assert coded.among('Samsung 13.3"', ["book4_16"]) is None  # only what the conversation showed

@@ -73,6 +73,7 @@ def acme_matcher(cat: Catalogue):
     return names.Matcher(
         [names.Known("Acme", f"Acme p{i:02d}", f"p{i:02d}") for i in range(30)],
         {s: p.facts["price"] for s, p in cat.by_slug.items()},
+        inches={s: p.facts["screen"] for s, p in cat.by_slug.items()},
     )
 
 

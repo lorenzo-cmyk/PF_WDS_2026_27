@@ -576,7 +576,8 @@ def cmd_run(a) -> None:
 
 def rematch(r: dict, matcher) -> dict:
     """A record with the laptop names its interfaces wrote placed again by `matcher` (a better one than the run's): a
-    name that now lands on a catalogue laptop becomes that laptop in what was offered, shown, recommended and bought."""
+    name that now lands on a catalogue laptop (by itself, or as a short name of one the conversation showed) becomes
+    that laptop in what was offered, shown, recommended and bought."""
     r = {
         **r,
         "offered": [dict(x) for x in r.get("offered", [])],
@@ -586,7 +587,7 @@ def rematch(r: dict, matcher) -> dict:
     found = {}
     names = {x["name"] for x in r["offered"] + r["choices"] + r["recommended"] if not x.get("slug")}
     for name in names | {r.get("pick_unavailable")}:
-        if name and (m := matcher.match(name)).where == "catalogue":
+        if name and (m := matcher.match(name, r.get("shown", []))).where == "catalogue":
             found[name] = m
     for x in r["offered"] + r["choices"]:
         if not x.get("slug") and x["name"] in found:

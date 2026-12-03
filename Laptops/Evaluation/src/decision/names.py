@@ -23,6 +23,23 @@ The same is tried with the years left out of both sides ("MacBook Air 13 (M4, 20
 more than its model, with what follows its first comma or parenthesis left out, unless that is a model code the
 laptop found does not have ("Zenbook 14 OLED (UX3405)" is not the UM3406KA).
 
+When the words do not line up (a word added or dropped: "ASUS ROG Zephyrus Duo 16 GX650PY" for "ASUS Zephyrus Duo 16
+GX650PY-NM006W", "LG gram 16Z90TP" for "LG gram Pro 16Z90TP"), two fallbacks:
+
+  4. its model code: a code of the name ("GX650PY", "UX8406CA", "-824U" of "CB315-8H-824U"; a processor's or a graphics
+     card's is no code) that the name of one catalogue laptop has, whole or as the first or last part of a longer one
+     (else a longer code of one of its idealo products: "-824U"), and no other code of the name that another laptop
+     has; the brand, if written, the same.
+     "GX650" says neither the GX650PY nor the GX650PZ, and "SFG14-73" is not the SFG14-72;
+  5. a MacBook by its family, size, chip and the chip's tier ("Apple 14" MacBook Pro with the M4 Pro chip" is the
+     MacBook Pro 14 2024 M4 Pro; "MacBook Pro 14 M4 Max" is no laptop of a catalogue that has the M4 Max at 16" only).
+
+Both find one laptop, or a page twice (the same words before a comma or a parenthesis: the cheapest), or nothing.
+
+A name too short to place on its own ("the Samsung 13.3"", "the MSI 14"") can still be one the conversation showed:
+`among` places it on the one shown laptop of that brand whose name has its other words, a screen size counting as the
+laptop's own.
+
 Every named laptop lands in one of three places:
 
   catalogue  a laptop of the catalogue (it has an idealo price): it counts as recommended
@@ -53,6 +70,7 @@ CODE = re.compile(r"(?=.*[a-z])(?=.*\d)[a-z0-9]{4,}")  # "g614jv", "16adr10": a 
 # name they are a processor's ("Core Ultra 7", "Ryzen 7 Pro"), which is only an addition.
 TIERS = frozenset({"plus", "pro", "max", "ultra", "air", "lite", "mini", "se", "slim", "flip"})
 CHIP = re.compile(r"m\d")
+NUMBER = r"\d+(?:\.\d+)?"
 
 
 def follows_as_another_model(query: list[str], name: list[str]) -> bool:
@@ -85,6 +103,60 @@ def forms(name: str) -> list[str]:
     if head and head != out[0]:
         out.append(head)
     return out
+
+
+def ascii_lower(name: str) -> str:
+    return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+
+
+def codes(name: str) -> set[str]:
+    """The model codes of a name, a hyphenated one whole ("cb315-8h-824u", "gx650py-nm006w"), no memory size."""
+    text = MEMORY.sub(" ", ascii_lower(name))
+    return {t for t in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", text) if any(CODE.fullmatch(s) for s in t.split("-"))}
+
+
+def code_hits(query: str, code: str) -> bool:
+    """A code of a name is a catalogue code: the same, or its first or last part, or the code with a version after."""
+    return query == code or code.startswith(query + "-") or code.endswith("-" + query) or query.startswith(code + "-")
+
+
+def macbook(ws: list[str]) -> tuple[str, int | None, str, str] | None:
+    """A MacBook's family, size, chip and the chip's tier, from its words: ("pro", 14, "m4", "pro")."""
+    if "macbook" not in ws:
+        return None
+    i = ws.index("macbook")
+    family = ws[i + 1] if i + 1 < len(ws) and ws[i + 1] in ("air", "pro", "neo") else None
+    chip = next((j for j, w in enumerate(ws) if CHIP.fullmatch(w)), None)
+    if family is None or chip is None:
+        return None
+    sizes = [int(float(w)) for w in ws if re.fullmatch(NUMBER, w) and 12 <= float(w) < 18]
+    tier = ws[chip + 1] if chip + 1 < len(ws) and ws[chip + 1] in TIERS else ""  # "M4 Plus": no MacBook's chip
+    return family, (sizes[0] if sizes else None), ws[chip], tier
+
+
+def head(name: str) -> tuple[str, ...]:
+    """The words of a name before its first comma or parenthesis: two pages of one laptop share them."""
+    return key(words(re.split(r"[,(]", name, maxsplit=1)[0]))
+
+
+def among(name: str, shown: list[tuple[Known, float | None]]) -> Known | None:
+    """The one laptop of `shown` (with its screen, inches) a short name means: of the brand it starts with, with its
+    other words in the laptop's name, a number the size of the laptop's screen counting as one of them."""
+    ws = words(name)
+    found = []
+    for k, inches in shown:
+        brand = words(k.brand)
+        rest = ws[len(brand) :]
+        if ws[: len(brand)] != brand or not rest:
+            continue
+        own = set(words(k.name))
+
+        def is_size(w: str, inches=inches) -> bool:  # the laptop's screen, to a tenth of an inch or so
+            return inches is not None and re.fullmatch(NUMBER, w) is not None and abs(float(w) - inches) < 0.15
+
+        if all(w in own or is_size(w) for w in rest):
+            found.append(k)
+    return found[0] if len({k.slug for k in found}) == 1 else None
 
 
 def contains(name: list[str], run: list[str]) -> bool:
@@ -122,11 +194,16 @@ class Matcher:
         prices: dict[str, float],
         library: Iterable[tuple[str, str]] = (),
         products: Iterable[tuple[str, str]] = (),
+        chips: Iterable[str] = (),
+        inches: dict[str, float] | None = None,
     ):
         """`laptops`: the catalogue's; `prices`: its lowest price per slug; `library`: (manufacturer, name) of every
         laptop Notebookcheck lists (the dataset beyond the catalogue), if known; `products`: (name on idealo, slug) of
-        every product matched to a catalogue laptop."""
+        every product matched to a catalogue laptop; `chips`: the names of the catalogue's processors and graphics
+        cards, whose codes are no laptop's; `inches`: the screen of each slug."""
         self.laptops = list(laptops)
+        products = list(products)
+        self.inches = inches or {}
         self.prices = prices
         self.names = [words(k.name) for k in self.laptops]
         self.names_no_year = [words(k.name, years=False) for k in self.laptops]
@@ -137,6 +214,13 @@ class Matcher:
         for name, slug in products:
             self.products.setdefault(key(words(name)), []).append(slug)
         self.by_slug = {k.slug: k for k in self.laptops}
+        self.chip_codes = {s for c in chips for code in codes(c) for s in [code, *code.split("-")]}
+        self.codes: dict[str, set[str]] = {k.slug: codes(k.name) for k in self.laptops}
+        self.product_codes: dict[str, set[str]] = {}
+        for name, slug in products:
+            if slug in self.codes:
+                self.product_codes.setdefault(slug, set()).update(codes(name))
+        self.macbooks = {k.slug: m for k in self.laptops if (m := macbook(words(k.name)))}
         self.library: dict[tuple[str, ...], str] = {}
         for maker, name in library:
             w, m = words(name), words(maker)[:1]
@@ -190,6 +274,54 @@ class Matcher:
                 return self.by_slug[next(iter(slugs))]
         return None
 
+    def _one(self, slugs: set[str]) -> Known | None:
+        """One laptop, or one page twice (the cheapest), or none."""
+        found = [self.by_slug[s] for s in sorted(slugs)]
+        if not found or len({head(k.name) for k in found}) != 1:
+            return None
+        return min(found, key=lambda k: (self.prices.get(k.slug) or 0, k.slug))
+
+    def _written_brand(self, name: str) -> str | None:
+        ws = words(name)
+        b = next((b for b in self.brands if ws[: len(b.split())] == b.split()), None)
+        return self.spelled.get(b) if b else None
+
+    def _code_hits(self, q: str) -> set[str]:
+        """The laptops a code is the code of: by their names; if none, by their idealo products, a longer code only
+        (a product matched with medium confidence may carry a code that says less than the laptop: "GX650" on the
+        GX650PZ, which says neither it nor the GX650PY)."""
+        by_name = {s for s, cs in self.codes.items() if any(code_hits(q, c) for c in cs)}
+        if by_name:
+            return by_name
+        return {s for s, cs in self.product_codes.items() if any(q != c and code_hits(q, c) for c in cs)}
+
+    def _by_code(self, name: str) -> Known | None:
+        """The laptop a model code of the name is the code of (rule 4)."""
+        brand = self._written_brand(name)
+        mine = {c for c in codes(name) if c not in self.chip_codes and not set(c.split("-")) & self.chip_codes}
+        hits = [self._code_hits(q) for q in mine]
+        hits = [h for h in hits if h]  # a code no laptop has says nothing ("CX34" of "Chromebook Plus CX34 CX3402")
+        if not hits:
+            return None
+        common = set.intersection(*hits)
+        if brand:
+            common = {s for s in common if self.by_slug[s].brand.lower() == brand.lower()}
+        return self._one(common)
+
+    def _by_macbook(self, name: str) -> Known | None:
+        """The MacBook of that family, size, chip and tier (rule 5)."""
+        q = macbook(words(name))
+        if q is None:
+            return None
+        family, size, chip, tier = q
+        return self._one(
+            {s for s, (f, z, c, t) in self.macbooks.items() if (f, c, t) == (family, chip, tier) and size in (None, z)}
+        )
+
+    def among(self, name: str, slugs: list[str]) -> Known | None:
+        """The one laptop of `slugs` (what the conversation showed) a short name means (see `among`)."""
+        return among(name, [(self.by_slug[s], self.inches.get(s)) for s in slugs if s in self.by_slug])
+
     def not_a_laptop(self, name: str) -> bool:
         """A name that puts no laptop forward: a brand alone ("Lenovo", "ASUS"), a version's description with no model
         ("16 GB / 512 GB in silver"), a family ("ThinkPad X1 series"), or one word that is no laptop (a series:
@@ -208,7 +340,9 @@ class Matcher:
             return self.match(name).where != "catalogue"
         return len(ws) == 1 and self.match(name).where == "unknown"
 
-    def match(self, name: str) -> Match:
+    def match(self, name: str, shown: Iterable[str] = ()) -> Match:
+        """Where a name lands; with `shown` (the slugs a conversation showed), a name that lands nowhere may be a short
+        name of one of them (`among`)."""
         if key(words(name)) not in self.exact and (hit := self._product(name)):  # a laptop's own name comes first
             return Match(name, "catalogue", [hit.slug], hit.brand)
         for form in forms(name):
@@ -216,12 +350,14 @@ class Matcher:
                 hit = self._find(words(form, years), names)
                 if hit and not self._drops_a_code(name, form, hit):
                     return Match(name, "catalogue", [hit.slug], hit.brand)
+        if hit := self._by_code(name) or self._by_macbook(name):
+            return Match(name, "catalogue", [hit.slug], hit.brand)
         for form in forms(name):
             if key(words(form)) in self.library:
                 return Match(name, "dataset", brand=self.library[key(words(form))])
-        written = words(name)
-        brand = next((b for b in self.brands if written[: len(b.split())] == b.split()), None)
-        return Match(name, "unknown", brand=self.spelled.get(brand or ""))
+        if hit := self.among(name, list(shown)):
+            return Match(name, "catalogue", [hit.slug], hit.brand)
+        return Match(name, "unknown", brand=self._written_brand(name))
 
 
 def load(cat, library_file: Path | None = None) -> Matcher:
@@ -236,4 +372,11 @@ def load(cat, library_file: Path | None = None) -> Matcher:
         {lp.rec["slug"]: lp.facts["price"] for lp in cat.laptops},
         library,
         [(k["name"], lp.rec["slug"]) for lp in cat.laptops for k in lp.rec.get("skus") or ()],
+        [
+            part["name"]
+            for lp in cat.laptops
+            for part in ((lp.rec.get("specs") or {}).get("cpu"), (lp.rec.get("specs") or {}).get("gpu"))
+            if part and part.get("name")
+        ],
+        {lp.rec["slug"]: lp.facts["screen"] for lp in cat.laptops if lp.facts.get("screen")},
     )

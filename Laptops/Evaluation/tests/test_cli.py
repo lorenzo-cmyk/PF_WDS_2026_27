@@ -629,6 +629,17 @@ def test_rematch_places_a_version_name_on_its_laptop(big):
     assert r["pick"] is None and r["offered"][1]["slug"] is None  # the record itself is left alone
 
 
+def test_rematch_places_a_short_name_on_the_laptop_the_conversation_showed(big):
+    cat = catalogue(big)
+    r = {
+        "pick": None, "pick_unavailable": 'Acme 15.6"', "pick_brand": "Acme", "shown": ["p05"],
+        "unavailable": ['Acme 15.6"'], "offered": [{"name": 'Acme 15.6"', "slug": None, "brand": "Acme"}],
+        "recommended": [{"name": 'Acme 15.6"', "slug": None, "brand": "Acme", "where": "unknown", "first": True}],
+    }  # fmt: skip
+    out = cli.rematch(r, acme_matcher(cat))
+    assert out["pick"] == "p05" and out["unavailable"] == [] and out["offered"][0]["slug"] == "p05"
+
+
 def failed_turn(error):
     return [{"role": "user", "text": "Hi"}, {"role": "interface", "text": "", "events": [], "error": error}]
 
