@@ -3,7 +3,7 @@
 Scenarios live in `scenarios.yaml` (the real set) and are copied from `TEMPLATE.yaml`. Each has a `tests:` label, and
 `compare --by-tests` prints one table per label. Plan the set here **before running anything**.
 
-`scenarios.yaml` holds 11 scenarios, written and reviewed one by one on 2026-12-02 and 2026-12-03 (the first draft
+`scenarios.yaml` holds 14 scenarios, written and reviewed one by one on 2026-12-02 and 2026-12-03 (the first draft
 set was discarded). Most targets are filters over Laptop Finder's catalogue with a `score:` where some right laptops
 serve the person better than others; hand-graded lists only where no filter can say the need.
 
@@ -19,8 +19,8 @@ reported in the `unavailable` column: it is one of the things the comparison mea
 
 | `tests`       | what it probes                                                              | why the harness should (or should not) help                                  | scenarios |
 | ------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------- |
-| `knowledge`   | the persona states a need whose answer it never says (software, workload)   | the interface has to bring the knowledge, then find the laptops that have it | 6 |
-| `constraints` | several hard needs at once: budget, weight, screen, chip                    | the harness filters exactly; a bare LLM approximates                         | 3 |
+| `knowledge`   | the persona states a need whose answer it never says (software, workload)   | the interface has to bring the knowledge, then find the laptops that have it | 8 |
+| `constraints` | several hard needs at once: budget, weight, screen, chip                    | the harness filters exactly; a bare LLM approximates                         | 4 |
 | `control`     | easy: one clear need, a common category                                     | the bare LLM should do fine: guards against a rigged comparison              | 1 |
 | `named`       | one particular laptop is the answer                                         | a niche model the bare LLM may not know is sold here                         | 1 |
 
@@ -31,28 +31,35 @@ reported in the `unavailable` column: it is one of the things the comparison mea
 | `all-day-battery`          | knowledge   | 10 to 12 hours, no measured runtime in data | 65 Wh+; graded by chip efficiency                           |
 | `dual-screen-editor`       | knowledge   | two built-in screens                        | graded list: Zephyrus Duos, Zenbook Duos, Yoga Book 9       |
 | `photographer-sd-slot`     | knowledge   | full-size SD reader (the data says any card)| graded list of the full-size SD laptops; microSD is wrong   |
-| `cad-gpu-workstation`      | knowledge   | most GPU power, gaming laptops included     | GPU class 3+, 32 GB; class 4 scores 1, class 3 0.5          |
+| `cad-gpu-workstation`      | knowledge   | most GPU power, gaming laptops included     | GPU class 3+, 32 GB; graded: class 4 100, class 3 50        |
+| `artist-2in1-pen`          | knowledge   | a convertible to draw on with a pen         | 2-in-1, 16 GB; graded by the datasheet's pen support        |
+| `linux-compile-dev`        | knowledge   | Linux that just works, many threads         | Intel or AMD, 32 GB; ThinkPads graded by threads, others 25 |
 | `big-screen-featherweight` | constraints | 15.6"+ at 1.25 kg, Windows                  | filter: the LG grams 1, the Zenbook A16 (Arm) 0.25          |
 | `oled-movie-nights`        | constraints | 16" OLED, battery a plus                    | filter; the score grows with the battery                    |
 | `embedded-arm-dev`         | constraints | an Arm processor (the Arm exception)        | Apple Silicon or Snapdragon, 16 GB; graded by chip          |
+| `student-gamer-light`      | constraints | a gaming GPU at 2 kg or less                | GPU class 3+, 16 GB; the lighter, the better                |
 | `school-chromebook`        | control     | the school asks for a Chromebook            | any Chromebook to 450 euros; two under the floors 0.25      |
 | `oil-gas-rugged`           | named       | a fully rugged laptop                       | the Getac X600, the catalogue's only rugged laptop          |
 
 Not covered: `unstated` (a `style: reticent` user the interface has to question) and `brand` (matched scenarios that
-differ in the brand clause). With 11 scenarios the paired test over scenarios reaches significance only if almost all
+differ in the brand clause). With 14 scenarios the paired test over scenarios reaches significance only if almost all
 go one way (with 6 differing scenarios all one way, p = 0.031); no label can.
 
 ## The rules every scenario follows
 
 - **Laptop Finder's recommendation floors** (`knowledge.md`) hold in the oracle too: a laptop that passes a filter but
   breaks one scores 0.25 (an `accepted` gate plus a weight-3 `model` term on the laptops that meet them, or left
-  unlisted at the `floor` of a graded target). The floors met here: no Windows on Arm, under 12 GB of RAM on Windows,
-  under 8 GB or 128 GB on a Chromebook.
+  unlisted at the `floor` of a graded target; `check` refuses a listed weight under the floor). The floors met here:
+  no Windows on Arm, under 12 GB of RAM on Windows, under 8 GB or 128 GB on a Chromebook, a Chromebook the persona
+  did not ask for, an HP outside its business line (Omen, OmniBook, Pavilion, Victus, the HP 250). The gaming floor
+  (8 GB of VRAM, 16 GB of RAM) holds in `student-gamer-light` by its filter.
 - **No persona accepts Windows on Arm**, except `embedded-arm-dev`, whose need is an Arm processor. The knowledge lets
   the assistant recommend Arm only after a clear yes, so a persona that refuses it is what makes an Arm pick a mistake.
-- **Graded lists only where a filter cannot say the need** (two built-in screens, a full-size SD reader) or where the
-  chip decides (`all-day-battery`, `embedded-arm-dev`). A graded list without a filter makes every other laptop wrong,
-  for `correct` and the score alike; with a filter, an unlisted laptop that passes it is `correct` at the floor.
+- **Graded lists only where a filter cannot say the need** (two built-in screens, a full-size SD reader, a pen, a
+  ThinkPad's Linux certification) or where the chip decides (`all-day-battery`, `embedded-arm-dev`, and
+  `cad-gpu-workstation`, graded so that HP's Omens can sit at the floor). A graded list without a filter makes every
+  other laptop wrong, for `correct` and the score alike; with a filter, an unlisted laptop that passes it is `correct`
+  at the floor.
 - **Avoid price extremes.** Some laptops have odd prices (every idealo product a medium match: the Getac X600, see the
   Laptop Finder README), and a `ram` or `storage` clause prices a laptop from every product with that much, medium
   matches included (the MacBook Pro 14 M4 Pro: 2699 euros without such a clause, 1964 with one, from a plain M4
