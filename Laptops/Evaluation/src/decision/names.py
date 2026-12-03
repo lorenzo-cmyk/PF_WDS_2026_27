@@ -26,7 +26,9 @@ laptop found does not have ("Zenbook 14 OLED (UX3405)" is not the UM3406KA).
 When the words do not line up (a word added or dropped: "ASUS ROG Zephyrus Duo 16 GX650PY" for "ASUS Zephyrus Duo 16
 GX650PY-NM006W", "LG gram 16Z90TP" for "LG gram Pro 16Z90TP"), two fallbacks:
 
-  4. its model code: a code of the name ("GX650PY", "UX8406CA", "-824U" of "CB315-8H-824U"; a processor's or a graphics
+  4. its model code (the name's numbers and tiers agreeing: "Legion Pro 7 16IAX10" is neither the Legion Pro 5 nor
+     the Legion 7 16IAX10): a code
+     of the name ("GX650PY", "UX8406CA", "-824U" of "CB315-8H-824U"; a processor's or a graphics
      card's is no code) that the name of one catalogue laptop has, whole or as the first or last part of a longer one
      (else a code of one of its idealo products, "-824U" or "83JL0018IX", that is not the start of a laptop's longer
      code), and no other code of the name that another laptop has; the brand, if written, the same.
@@ -98,11 +100,15 @@ def words(name: str, years: bool = True) -> list[str]:
 
 
 def forms(name: str) -> list[str]:
-    """The name as written, then without what follows its first comma or parenthesis."""
+    """The name as written, then without what follows its first comma or parenthesis; each then without Lenovo's "i"
+    after a number ("Yoga Book 9i", Intel's, for the "Yoga Book 9 14IAH10": the catalogue writes it only sometimes)."""
     out = [name.strip()]
     head = re.split(r"[,(]", name, maxsplit=1)[0].strip()
     if head and head != out[0]:
         out.append(head)
+    for form in list(out):
+        if (plain := re.sub(r"\b(\d+)i\b", r"\1", form, flags=re.I)) not in out:
+            out.append(plain)
     return out
 
 
@@ -110,15 +116,31 @@ def ascii_lower(name: str) -> str:
     return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
 
 
+SERIES = re.compile(r"[a-z]{3,}\d{1,2}")  # "book4", "legion5": a series and its number (see `words`), no code
+
+
 def codes(name: str) -> set[str]:
     """The model codes of a name, a hyphenated one whole ("cb315-8h-824u", "gx650py-nm006w"), no memory size."""
     text = MEMORY.sub(" ", ascii_lower(name))
-    return {t for t in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", text) if any(CODE.fullmatch(s) for s in t.split("-"))}
+    found = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", text)
+    return {t for t in found if any(CODE.fullmatch(s) and not SERIES.fullmatch(s) for s in t.split("-"))}
 
 
 def code_hits(query: str, code: str) -> bool:
-    """A code of a name is a catalogue code: the same, or its first or last part, or the code with a version after."""
-    return query == code or code.startswith(query + "-") or code.endswith("-" + query) or query.startswith(code + "-")
+    """A code of a name is a catalogue code: the same, or its first or last part, or the code with a version after,
+    or the same model with another retail suffix ("GX650PY-XS97", "GX650PY-NM006W": the parts that differ are codes
+    themselves, where "SFG14-73" and "SFG14-72" differ by a model's number)."""
+    if query == code or code.startswith(query + "-") or code.endswith("-" + query) or query.startswith(code + "-"):
+        return True
+    q, c = query.split("-"), code.split("-")
+    same = next((i for i, (a, b) in enumerate(zip(q, c)) if a != b), min(len(q), len(c)))
+    return (
+        same >= 1
+        and CODE.fullmatch(q[0]) is not None
+        and len(q) > same
+        and len(c) > same
+        and all(CODE.fullmatch(x) for x in q[same:] + c[same:])
+    )
 
 
 def macbook(ws: list[str]) -> tuple[str, int | None, str, str] | None:
@@ -327,6 +349,12 @@ class Matcher:
         common = set.intersection(*hits)
         if brand:
             common = {s for s in common if self.by_slug[s].brand.lower() == brand.lower()}
+        # a platform code is shared ("16IAX10": a Legion 7, a Legion Pro 5): the name's numbers and tiers must agree
+        ws = words(name, years=False)
+        parts = {w for c in mine for w in c.split("-")}
+        model = ws[: next((i for i, w in enumerate(ws) if w in parts), len(ws))]  # before the code: "Windows 11" is not
+        own = {w for w in model if w.isdigit() or w in TIERS}
+        common = {s for s in common if own <= set(words(self.by_slug[s].name))}
         return self._one(common)
 
     def _by_macbook(self, name: str) -> Known | None:

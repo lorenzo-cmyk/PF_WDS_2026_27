@@ -265,6 +265,10 @@ CODED = [
     K("Apple", "Apple MacBook Pro 16 2024 M4 Max", "mbp16_m4max"),
     K("Samsung", "Samsung Galaxy Book3 360 13, i7-1360P", "book3_13"),
     K("Samsung", "Samsung Galaxy Book4 Pro 360, Ultra 7 155H", "book4_16"),
+    K("Lenovo", "Lenovo Legion 7 16IAX10", "legion7"),
+    K("Lenovo", "Lenovo Legion Pro 5 16IAX10", "legion_pro5"),
+    K("Lenovo", "Lenovo IdeaPad Pro 5 14AKP10", "ideapad_pro5"),
+    K("Lenovo", "Lenovo Yoga Book 9 14IAH10", "yogabook9"),
 ]
 
 
@@ -298,6 +302,12 @@ def coded():
         ("Acer Swift Go 14 SFG14-73", None),  # another model
         ("Samsung Galaxy Book i7-1360P", None),  # a processor's code is no laptop's
         ("Acer Zephyrus GX650PY", None),  # another brand
+        ("ASUS ROG Zephyrus Duo 16 GX650PY-XS97", "duo_py"),  # the same model, another retail suffix
+        ("Lenovo Legion 7 16IAX10", "legion7"),
+        ("Lenovo Legion Pro 7 16IAX10", None),  # a platform code two models share: a 7 and a Pro, neither has both
+        ("Lenovo IdeaPad Pro 7 14AKP10", None),  # the code is the Pro 5's, the name says 7
+        ("Lenovo 16IAX10 with Windows 11", None),  # two laptops; what follows the code is not the model's
+        ("Samsung Galaxy Book4 Edge 14", None),  # "Book4" is a series, not a code
     ],
 )
 def test_a_model_code_places_a_name_whose_words_do_not_line_up(coded, name, slug):
@@ -363,3 +373,13 @@ def test_a_listing_of_the_versions_shown_is_their_laptop(coded):
     assert names.version_of("Nero siderale", None) is None
     assert coded.match("Nero siderale", versions=VERSIONS).slugs == ["mbp14_m4pro"]
     assert coded.match("Nero siderale").where == "unknown"
+
+
+def test_lenovos_i_after_a_number_is_intels(coded):
+    assert coded.match("Lenovo Yoga Book 9i").slugs == ["yogabook9"]
+    assert names.forms("Yoga Book 9i (2025)") == [
+        "Yoga Book 9i (2025)",
+        "Yoga Book 9i",
+        "Yoga Book 9 (2025)",
+        "Yoga Book 9",
+    ]
