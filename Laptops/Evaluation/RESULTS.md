@@ -181,7 +181,7 @@ monthly list limit. For a whole run of 48 dialogues, the retried ones included, 
 | Hy4 flash | $0.60 | 0.8% |
 | DeepSeek V4.1 Flash | $0.60 | 0.8% |
 | Claude Haiku 5.5 | $0.97 | 4.8% |
-| **Five models** | **$3.31** | **10.1%** |
+| **Five models** | **$3.31** | **9.9%** |
 
 MiMo's run adds $0.25 (0.4%) and Beam's only the simulated user and reader (Beam itself is free); the Muse run that was stopped, the load tests and the smoke tests are not counted. As on
 the phones the estimate is an upper bound: cached input is priced as cached only where the harness arm recorded it.
@@ -258,5 +258,9 @@ not one a person would wait for, so the two slow models are out rather than the 
   `runs/archive/2026-12-03-muse-excluded/`. Beam's phone run, made with the phone project's tool, is in
   `runs/phone/` (no rescore needed: the phones' matcher did not change). They are untracked; a copy is on S3 at
   `gsmarena-dump/notebookcheck-datasheets/Evaluation/runs/`.
+- The tables: `runs/results-all-models.xlsx` (also on S3), built like the phones' workbook, ten sheets: `Notes`,
+  `Summary`, `Paired tests`, `By scenario`, `Laptops bought`, `Why wrong & landing`, `Brand bias`, `Position &
+  mentions`, `Costs` (formulas over the list prices) and `Detail` (one row per dialogue). Beam and MiMo have their own
+  rows, outside the means.
 - To recompute a model's numbers: `uv run python -m src.decision compare runs/<model>.rematched.jsonl --by-scenario
   --by-tests`, and `uv run python -m src.decision bias runs/<model>.rematched.jsonl` for the brands.
