@@ -40,11 +40,13 @@ listings carry.
   `Evaluation/runs`): see each part's README for its `rclone sync` command.
 - One `.gitignore`, at the root, for the whole repository: a section for what every part shares, then one per part.
 
-## Status (2026-12-02)
+## Status (2026-12-03)
 
-Datasheets, Prices and Laptop-Finder are done. Evaluation has its scenarios format, oracle, scoring and runner, three
-arms (the assistant, a plain LLM with Laptop Finder's curated knowledge, and a plain LLM with nothing) and a first,
-draft set of 24 scenarios (`Evaluation/scenarios/`) to be reworked (the smartphone project's are graded phone by phone,
-with a filter for the rest). No evaluation has been run yet: it waits on the reworked scenarios. The harness has the
-fixes of the smartphone project's first full run (the user chooses among the last answer's laptops, the interface's own
-pick is scored, 16 turns, the OpenCode Go provider) and behaves as its harness does.
+Datasheets, Prices and Laptop-Finder are done. Evaluation has 16 scenarios (`Evaluation/scenarios/scenarios.yaml`),
+graded by filters with a model list where it matters, and three arms (the assistant, a plain LLM with Laptop Finder's
+curated knowledge, and a plain LLM with nothing). The first full run is done, on the smartphone project's setup
+(OpenCode models, Muse Spark 1.3 Contributor as simulated user and reader, one trial plus one `--resume`): Hy4 flash,
+DeepSeek V4.1 Flash, GLM-5.3-Flash, GPT-6 Luna and Haiku 5.5. Muse Spark 1.3 was left out as a model under test (its
+first harness turn always exceeded the 90-second limit) and MiMo V2.6 Flash too (14 of 16 harness dialogues failed).
+The runs are on S3 (`Evaluation/runs`); the files to analyse are `<model>.rematched.jsonl`, rescored with the final
+name matcher. The write-up of the results is still to come.
