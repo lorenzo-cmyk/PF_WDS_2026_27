@@ -1,4 +1,4 @@
-# PF_WDS_2026_27
+# Web and Data Science - Final Project
 
 Two product-finder projects in one monorepo, built the same way: a dataset scraped from the web, an app for
 choosing from it, and the measurements of how well such an app leads people to a good choice. Each half lives in
@@ -14,7 +14,7 @@ its own folder, with its own README (start there), dependencies and tests.
 ```
 Phones/                     Laptops/
   Datasheets ─┐               Datasheets ─┐
-              ├──> Phone-Finder            ├──> Laptop-Finder
+              ├──> Phone-Finder           ├──> Laptop-Finder
   Prices ─────┘               Prices ─────┘
 ```
 
