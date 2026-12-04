@@ -133,7 +133,7 @@ def test_the_answer_after_a_card_with_no_sentence_is_kept(store):
 
 def test_what_the_versions_hand_back_is_said_after_them_not_before(store):
     steps = [
-        [TextPart("I'll show the prices."), ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050"})],
+        [TextPart("I'll show the prices."), ToolCallPart("show_versions", {"slug": "acme_one-101"})],
         [TextPart("From €838.")],
     ]
     assert shown(store, steps) == "From €838."
@@ -501,24 +501,24 @@ def test_one_configurations_versions_are_shown_and_told_back(store, catalogue):
     def next_parts(messages):
         returns = [p for m in messages for p in getattr(m, "parts", []) if p.part_kind == "tool-return"]
         if not returns:
-            return [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 512})]
+            return [ToolCallPart("show_versions", {"slug": "acme_one-101", "storage_gb": 512})]
         seen.append(returns[-1].content)
         return [TextPart("From €1,159.")]
 
-    r = Assistant(store, model_from(next_parts)).run_sync(Conversation(), "the 512GB iPhone 17?")
+    r = Assistant(store, model_from(next_parts)).run_sync(Conversation(), "the 512GB Acme One?")
     ev = next(e for e in r.events if e["type"] == "versions")
-    assert ev["slug"] == "apple_iphone_17-14050" and ev["name"] == "iPhone 17" and ev["href"].endswith("14050")
+    assert ev["slug"] == "acme_one-101" and ev["name"] == "One" and ev["href"].endswith("101")
     assert [v["label"] for v in ev["versions"]] == ["512 GB · 8 GB RAM"]  # its own listings: no "Other listings"
     assert ev["versions"][0]["price"] == "€1,159" and all(l.get("href") for l in ev["versions"][0]["listings"])
-    assert seen[0].startswith("Shown to the user, Apple iPhone 17: 512 GB · 8 GB RAM: from €1,159, 5 listings")
-    assert "Apple iPhone 17 512GB Black €1,159 (23 offers)" in seen[0]
+    assert seen[0].startswith("Shown to the user, Acme One: 512 GB · 8 GB RAM: from €1,159, 5 listings")
+    assert "Acme One 512GB Black €1,159 (23 offers)" in seen[0]
 
 
 def test_a_configuration_the_phone_lacks_goes_back_to_the_model(store):
     m = scripted(
         [
-            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 128})],
-            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": -1})],
+            [ToolCallPart("show_versions", {"slug": "acme_one-101", "storage_gb": 128})],
+            [ToolCallPart("show_versions", {"slug": "acme_one-101", "storage_gb": -1})],
             [TextPart("ok")],
         ]
     )
@@ -549,9 +549,7 @@ def test_the_assistant_can_query_amazon_listings(amazon_store):
     )
     assert not r.error
     assert "amazon_skus: one row per Amazon.it listing" in told[0]
-    assert told[1]["rows"] == [
-        ['Apple iPhone 17 256 GB: display 6,3" con ProMotion, chip A19', 949, "2026-11-24", 837.9]
-    ]
+    assert told[1]["rows"] == [['Acme One 256 GB: display 6,3" con ProMotion, chip A19', 949, "2026-11-24", 837.9]]
 
 
 def test_the_assistant_reads_amazon_prices_in_the_datasheet_and_in_the_versions(amazon_store):
@@ -560,10 +558,10 @@ def test_the_assistant_reads_amazon_prices_in_the_datasheet_and_in_the_versions(
             [
                 ToolCallPart(
                     "get_datasheet",
-                    {"slug": "apple_iphone_17-14050", "groups": ["Versions on idealo.it and Amazon.it"]},
+                    {"slug": "acme_one-101", "groups": ["Versions on idealo.it and Amazon.it"]},
                 )
             ],
-            [ToolCallPart("show_versions", {"slug": "apple_iphone_17-14050", "storage_gb": 256})],
+            [ToolCallPart("show_versions", {"slug": "acme_one-101", "storage_gb": 256})],
             [TextPart("ok")],
         ],
         amazon_store,
@@ -574,14 +572,14 @@ def test_the_assistant_reads_amazon_prices_in_the_datasheet_and_in_the_versions(
     assert "Versions on idealo.it and Amazon.it" in told[0]["available_groups"]
     ev = next(e for e in r.events if e["type"] == "versions")
     assert ev["versions"][0]["amazon"]["listings"][0]["href"] == "https://www.amazon.it/dp/B0FQFJRZNZ"
-    title = 'Apple iPhone 17 256 GB: display 6,3" con ProMotion, chip A19'
+    title = 'Acme One 256 GB: display 6,3" con ProMotion, chip A19'
     assert f" | Amazon.it: from €949, 1 listing on Amazon.it [{title} €949 (24 Nov 2026)]" in told[1]
 
 
 def test_a_phone_with_no_amazon_listing_reads_as_before(store):
     r, told = _told(
         [
-            [ToolCallPart("get_datasheet", {"slug": "apple_iphone_17-14050", "groups": ["Versions on idealo.it"]})],
+            [ToolCallPart("get_datasheet", {"slug": "acme_one-101", "groups": ["Versions on idealo.it"]})],
             [TextPart("ok")],
         ],
         store,

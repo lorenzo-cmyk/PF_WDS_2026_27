@@ -23,7 +23,9 @@ def names(cat, res):
 def test_default_search_returns_everything_newest_first(catalogue):
     r = C.search(catalogue, C.Query())
     assert r["total"] == r["catalogueSize"] == len(catalogue.phones)
-    assert r["pageCount"] == -(-r["total"] // r["perPage"]) and len(r["items"]) == r["perPage"]
+    assert r["pageCount"] == -(-r["total"] // r["perPage"]) and len(r["items"]) == min(
+        r["perPage"], r["total"]
+    )  # the catalogue fits on one page
     dates = [catalogue.by_slug[s].facts["date"] for s in names(catalogue, r)]
     assert dates == sorted(dates, reverse=True)
 
@@ -81,7 +83,7 @@ def test_facets_ignore_their_own_filter(catalogue):
 
 
 def test_relax_says_what_removing_a_filter_brings_back(catalogue):
-    q = C.Query(price=(100, 300), brand=["Samsung"], features=["5g"])
+    q = C.Query(price=(100, 300), brand=["Acme"], features=["5g"])
     r = C.search(catalogue, q, with_items=False)
     for n in r["relax"].values():
         assert n >= r["total"]
@@ -121,10 +123,8 @@ def test_page_is_clamped(catalogue):
 
 
 def test_search_is_tolerant_about_spaces_and_punctuation(catalogue):
-    ph = next(
-        p for p in catalogue.phones if p.rec["name"] == "Samsung Galaxy S25" or p.rec["name"].endswith("Galaxy S25")
-    )
-    for q in ("galaxy s25", "galaxy-s25", "galaxys25", "SAMSUNG GALAXY S25"):
+    ph = next(p for p in catalogue.phones if p.rec["name"] == "Ceta Gamma S25")
+    for q in ("gamma s25", "gamma-s25", "gammas25", "CETA GAMMA S25"):
         assert (
             ph.rec["slug"] in names(catalogue, C.search(catalogue, C.Query(q=q)))
             or C.search(catalogue, C.Query(q=q), with_items=False)["total"] > 24
@@ -132,9 +132,9 @@ def test_search_is_tolerant_about_spaces_and_punctuation(catalogue):
 
 
 def test_did_you_mean_offers_the_real_count(catalogue):
-    r = C.search(catalogue, C.Query(q="samsng"), with_items=False)
-    assert r["total"] == 0 and r["didYouMean"]["q"] == "samsung"
-    assert r["didYouMean"]["count"] == C.search(catalogue, C.Query(q="samsung"), with_items=False)["total"]
+    r = C.search(catalogue, C.Query(q="acmee"), with_items=False)
+    assert r["total"] == 0 and r["didYouMean"]["q"] == "acme"
+    assert r["didYouMean"]["count"] == C.search(catalogue, C.Query(q="acme"), with_items=False)["total"]
 
 
 def test_parse_range():
@@ -162,8 +162,8 @@ def test_query_href_uses_the_frontend_parameters():
 def test_query_href_keeps_every_filter(catalogue):
     """The "Show all N" link opens the catalogue on the same N phones: every filter the count used is in it."""
     q = C.Query(
-        q="galaxy",
-        brand=["Samsung"],
+        q="gamma",
+        brand=["Ceta"],
         year=(2025, None),
         ram=8,
         storage=256,
@@ -175,7 +175,7 @@ def test_query_href_keeps_every_filter(catalogue):
     )
     href = query_href(q)
     assert href == (
-        "/?q=galaxy&brand=Samsung&year=2025-&battery=4000-&chip=Qualcomm%2CMediaTek"
+        "/?q=gamma&brand=Ceta&year=2025-&battery=4000-&chip=Qualcomm%2CMediaTek"
         "&refresh=120&charging=45&ram=8&storage=256&f=5g%2Coled"
     )
     params = {k: unquote(v) for k, v in (x.split("=", 1) for x in href[2:].split("&"))}
@@ -305,7 +305,7 @@ def test_records_without_the_optional_schema_fields_still_render(catalogue):
 def test_the_catalogue_is_the_phones_with_a_price_and_the_price_is_idealos_lowest(catalogue):
     """facts, card, cells and the datasheet's note agree, and every phone has a price: one idealo has no offer for
     is not in the catalogue."""
-    assert 500 < len(catalogue.phones) < 1000  # of about 2,300 datasheets
+    assert 14 == len(catalogue.phones)  # every datasheet with an idealo price; the Gamma Tune has none
     for ph in catalogue.phones:
         assert ph.facts["price"] == ph.price.amount and ph.card["price"] == fmt.eur(ph.price.amount)
         assert ph.cells["price"] == ph.card["price"] and C.price_note(ph)
@@ -602,9 +602,9 @@ def test_the_price_rows_name_both_shops_when_the_phone_has_both(catalogue):
 
 
 def test_the_datasheet_has_the_listings_and_the_cards_do_not(amazon_catalogue):
-    ph = amazon_catalogue.by_slug["apple_iphone_17-14050"]
+    ph = amazon_catalogue.by_slug["acme_one-101"]
     d = C.datasheet(amazon_catalogue, ph)
     assert d["versions"][0]["amazon"]["price"] == "€949"
     assert d["price"] == ph.card["price"] and "amazon" not in ph.card  # the catalogue's price is idealo's alone
     assert ph.facts["price"] == ph.price.amount
-    assert [p.rec["slug"] for p in amazon_catalogue.phones if p.amazon] == ["apple_iphone_17-14050"]
+    assert [p.rec["slug"] for p in amazon_catalogue.phones if p.amazon] == ["acme_one-101"]

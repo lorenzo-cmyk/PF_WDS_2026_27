@@ -89,16 +89,32 @@ def _user_text(turn: dict, conv: Conversation) -> str:
     raise ValueError(f"turn needs say, answer_range or answer_choice: {turn}")
 
 
+# A scenario's page context may name a phone by a rule instead of a slug, as the scenarios run on whatever data
+# is built: "@cheapest" is the cheapest phone of the catalogue.
+CONTEXT_QUERIES = {
+    "@cheapest": "select slug from phones order by price_eur, slug limit 1",
+}
+
+
+def resolve_context(context: dict, store: Store) -> dict:
+    sql = CONTEXT_QUERIES.get(context.get("slug"))
+    if not sql:
+        return context
+    rows = store.query(sql).rows
+    return {**context, "slug": rows[0][0]} if rows else {k: v for k, v in context.items() if k != "slug"}
+
+
 async def run_scenario(
     assistant: Assistant, store: Store, sc: Scenario, model: str = "", repeat: int = 0
 ) -> ScenarioRun:
     run = ScenarioRun(sc.id, model or assistant.model_name, repeat, catalogue_size=len(store.catalogue.phones))
     conv = Conversation()
+    context = resolve_context(sc.context, store)
     t0 = time.monotonic()
     for turn in sc.turns:
         user = _user_text(turn, conv)
         res = RunResult([], "", {}, [])
-        events = [e async for e in assistant.run(conv, {"text": user, "context": sc.context}, res)]
+        events = [e async for e in assistant.run(conv, {"text": user, "context": context}, res)]
         run.turns.append(
             {
                 "user": user,

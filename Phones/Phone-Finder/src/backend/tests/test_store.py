@@ -55,8 +55,10 @@ def test_no_file_access(store, sql):
 
 
 def test_row_cap_and_total(store, catalogue):
-    r = store.query("select * from phones")
-    assert len(r.rows) == 100 and r.truncated and r.total == len(catalogue.phones)
+    r = store.query("select * from phones", max_rows=5)
+    assert len(r.rows) == 5 and r.truncated and r.total == len(catalogue.phones)
+    assert "Only the first 5 rows" in r.to_json()["truncated"]
+    assert not store.query("select * from phones").truncated
 
 
 def test_timeout(store, monkeypatch):
@@ -88,7 +90,7 @@ def test_schema(store):
 
 
 def test_a_trailing_comment_does_not_break_the_total(store, catalogue):
-    r = store.query("select * from phones -- everything")
+    r = store.query("select * from phones -- everything", max_rows=5)
     assert r.truncated and r.total == len(catalogue.phones)
 
 
@@ -149,16 +151,16 @@ def test_amazon_listings_are_a_table_of_their_own(amazon_store, amazon_catalogue
     rows = amazon_store.query(
         "select slug, name, ram_gb, storage_gb, price_eur, seen, url from amazon_skus order by price_eur"
     ).to_json()["rows"]
-    assert [r[0] for r in rows] == ["apple_iphone_17-14050"] * 2
-    assert rows[0][1:] == ["Apple iPhone 17 Nero", None, None, 899, "2026-11-24", "https://www.amazon.it/dp/B000000002"]
+    assert [r[0] for r in rows] == ["acme_one-101"] * 2
+    assert rows[0][1:] == ["Acme One Nero", None, None, 899, "2026-11-24", "https://www.amazon.it/dp/B000000002"]
     assert rows[1][2:5] == [8, 256, 949] or rows[1][2:5] == [8, 256, 949.0]
     # the phone's price, and every sku's, stay idealo's: Amazon.it's 899 is in neither
-    low = amazon_store.query("select price_eur from phones where slug = 'apple_iphone_17-14050'").rows[0][0]
-    assert low == amazon_catalogue.by_slug["apple_iphone_17-14050"].price.amount != 899
+    low = amazon_store.query("select price_eur from phones where slug = 'acme_one-101'").rows[0][0]
+    assert low == amazon_catalogue.by_slug["acme_one-101"].price.amount != 899
     assert (
-        amazon_store.query(
-            "select count(*) from skus where slug = 'apple_iphone_17-14050' and price_eur in (899, 949)"
-        ).rows[0][0]
+        amazon_store.query("select count(*) from skus where slug = 'acme_one-101' and price_eur in (899, 949)").rows[0][
+            0
+        ]
         == 0
     )
 

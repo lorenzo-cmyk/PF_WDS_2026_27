@@ -84,7 +84,7 @@ def test_a_price_is_rounded_halves_up_as_the_app_does():
 
 
 def test_text_states_price_follows_the_data(store):
-    slug = "apple_iphone_17-14050"
+    slug = "acme_one-101"
     sql = f"select min(price_eur) from skus where slug = '{slug}' and storage_gb = 512"
     want = fmt.eur(store.query(sql).rows[0][0]).removeprefix("€")
     assert K.text_states_price(make_run(text=f"It starts at €{want}."), sql, store)[0]
@@ -144,7 +144,7 @@ def test_chart_matches_wants_the_query_rows_as_bars(store):
 
 
 def test_versions_shown_wants_the_configurations_price(store):
-    slug = "apple_iphone_17-14050"
+    slug = "acme_one-101"
     sql = f"select min(price_eur) from skus where slug = '{slug}' and storage_gb = 512"
     ev = {"type": "versions", "slug": slug, "versions": [{"label": "512 GB · 8 GB RAM", "price": "€1,159"}]}
     assert K.versions_shown(make_run([ev]), {"slug": slug, "sql": sql}, store)[0]

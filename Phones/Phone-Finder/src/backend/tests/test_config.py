@@ -1,5 +1,7 @@
 """Settings: one .env, an empty value counts as unset, OpenRouter's URL is configurable."""
 
+from pathlib import Path
+
 import pytest
 
 from phonefinder import agent, config
@@ -175,5 +177,8 @@ def test_a_good_timeout_is_read(monkeypatch):
 
 
 def test_the_amazon_extra_is_read_from_prices_extra_by_default():
+    import os
+
     assert config.DEFAULT_AMAZON_DIR.parts[-5:] == ("Prices", "data", "extra", "amazon", "parsed")
-    assert config.AMAZON_DIR == config.DEFAULT_AMAZON_DIR  # unless PHONE_FINDER_AMAZON_DIR says otherwise
+    # The suite runs isolated: the extra points at an empty folder, so no phone has listings.
+    assert config.AMAZON_DIR == Path(os.environ["PHONE_FINDER_AMAZON_DIR"])

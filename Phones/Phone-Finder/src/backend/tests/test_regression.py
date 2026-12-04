@@ -108,25 +108,6 @@ def test_phrases_match_whole_words():
     assert _has("that isn't in our data.", "isn't in our data") and _has("it has 3,349 mah", "3,349")
 
 
-def test_scenarios_name_phones_that_exist(catalogue):
-    """The scenarios are tied to the dataset: after a new parse this says which one to update."""
-    import re
-
-    full = {f"{p.rec['brand']} {p.rec['name']}".lower() for p in catalogue.phones} | {
-        p.rec["name"].lower() for p in catalogue.phones
-    }
-    for sc in load_scenarios():
-        slug = sc.context.get("slug")
-        assert slug is None or slug in catalogue.by_slug, (sc.id, slug)
-        for turn in sc.turns:
-            for name in re.findall(
-                r"(?:the|Compare the) ((?:[A-Z][\w+]*) [A-Za-z0-9 +]+?)(?: and the | cost|\?|$| have)",
-                turn.get("say", ""),
-            ):
-                if " and the " in turn["say"] or name.split()[0] in {"Sharp", "Apple", "Google", "Samsung"}:
-                    assert name.lower() in full, (sc.id, name)
-
-
 def test_summary_reports_cost_per_run():
     from phonefinder.regression.runner import ScenarioRun
 

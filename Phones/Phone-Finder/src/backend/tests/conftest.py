@@ -1,7 +1,11 @@
 # pylint: disable=wrong-import-position
+import atexit
 import datetime as dt
 import os
+import shutil
+import tempfile
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,9 +18,20 @@ os.environ.update(
 )
 os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:1/v1"
 
+# The dataset the whole suite reads, built from made-up inputs (tests/synthetic.py), never the real data: it is
+# there before `phonefinder.config` is imported, as the API reads its folders at import.
+_ROOT = Path(tempfile.mkdtemp(prefix="phonefinder-tests-"))
+atexit.register(shutil.rmtree, _ROOT, ignore_errors=True)
+
+from .synthetic import make_inputs  # noqa: E402
+
+_PATHS = make_inputs(_ROOT)
+os.environ["PHONE_FINDER_DATA_DIR"] = str(_PATHS["data_dir"])
+os.environ["PHONE_FINDER_PRICES_DIR"] = str(_PATHS["prices_dir"])
+os.environ["PHONE_FINDER_AMAZON_DIR"] = str(_PATHS["amazon_dir"])  # empty: the extra stays out, everywhere
+
 from phonefinder import catalogue as C  # noqa: E402
 from phonefinder.amazon import AmazonSku  # noqa: E402
-from phonefinder import prices as P  # noqa: E402
 from phonefinder.config import DATA_DIR, PRICES_DIR  # noqa: E402
 from phonefinder.store import DuckStore  # noqa: E402
 
@@ -33,10 +48,6 @@ def _isolated_environment(monkeypatch):
 
 @pytest.fixture(scope="session")
 def catalogue():
-    if not (DATA_DIR / "parsed" / "datasheets.jsonl").exists():
-        pytest.skip("no dataset")
-    if P.latest_snapshot(PRICES_DIR) is None:
-        pytest.skip("no idealo prices")
     return C.load(DATA_DIR, PRICES_DIR)
 
 
@@ -45,18 +56,18 @@ def store(catalogue):
     return DuckStore(catalogue, DATA_DIR)
 
 
-IPHONE_17 = "apple_iphone_17-14050"
+HERO = "acme_one-101"
 
 
 @pytest.fixture(scope="session")
 def amazon_catalogue(catalogue):
-    """The real catalogue with two Amazon.it listings on the iPhone 17: its 256 GB, and one whose configuration is
-    unknown. Nothing else has any."""
+    """The synthetic catalogue with two Amazon.it listings on the hero phone: its 256 GB, and one whose configuration
+    is unknown. Nothing else has any."""
     day = dt.date(2026, 11, 24)
     skus = (
-        AmazonSku("Apple iPhone 17 Nero", 899.0, "B000000002", "https://www.amazon.it/dp/B000000002", day),
+        AmazonSku("Acme One Nero", 899.0, "B000000002", "https://www.amazon.it/dp/B000000002", day),
         AmazonSku(
-            'Apple iPhone 17 256 GB: display 6,3" con ProMotion, chip A19',
+            'Acme One 256 GB: display 6,3" con ProMotion, chip A19',
             949.0,
             "B0FQFJRZNZ",
             "https://www.amazon.it/dp/B0FQFJRZNZ",
@@ -64,7 +75,7 @@ def amazon_catalogue(catalogue):
             (8, 256),
         ),
     )
-    phones = [replace(p, amazon=skus) if p.rec["slug"] == IPHONE_17 else p for p in catalogue.phones]
+    phones = [replace(p, amazon=skus) if p.rec["slug"] == HERO else p for p in catalogue.phones]
     return replace(catalogue, phones=phones, by_slug={p.rec["slug"]: p for p in phones})
 
 

@@ -75,14 +75,14 @@
 
 - id: this-phone
   description: On a datasheet page, "this phone" is the open one
-  context: { slug: apple_iphone_15-12559 }
+  context: { slug: "@cheapest" }
   turns: [{ say: "How big is the battery of this phone, and is it heavy?" }]
   checks:
-    text_contains_any: ["3,349", "3349", "171"]
+    used_tool: get_datasheet
 
 - id: where-it-sits
   description: Place one phone in the catalogue
-  context: { slug: apple_iphone_15-12559 }
+  context: { slug: "@cheapest" }
   turns: [{ say: "Is this phone expensive compared to the others?" }]
   checks:
     emitted_any: [meter]

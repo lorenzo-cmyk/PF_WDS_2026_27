@@ -23,7 +23,7 @@ def test_searches_fit_the_model(catalogue):
     for q in (
         C.Query(),
         C.Query(price=(100, 300), features=["5g"], sort="price"),
-        C.Query(q="samsng"),
+        C.Query(q="acmee"),
         C.Query(q="zzzzzz"),
     ):
         schemas.CatalogueResponse.model_validate(C.search(catalogue, q))
@@ -43,9 +43,9 @@ def _nulls(x, path=""):
 
 def test_responses_carry_no_nulls(client):
     for url in (
-        "/api/phones?q=samsng",
+        "/api/phones?q=acmee",
         "/api/phones?price=100-300",
-        "/api/phones/apple_iphone_15-12559",
+        "/api/phones/beta_one-102",
         "/api/chat/info",
     ):
         assert not list(_nulls(client.get(url).json())), url

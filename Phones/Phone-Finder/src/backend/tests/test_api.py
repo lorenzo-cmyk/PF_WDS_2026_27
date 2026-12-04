@@ -12,9 +12,11 @@ def events(resp):
 
 
 def test_health_and_stub_mode(client):
-    assert client.get("/api/health").json()["phones"] > 500
+    from app.main import state
+
+    assert client.get("/api/health").json()["phones"] == len(state["cat"].phones)
     assert client.get("/api/chat/info").json() == {"mode": "stub"}
-    ev = events(client.post("/api/chat", json={"text": "tell me about the iphone 15"}))
+    ev = events(client.post("/api/chat", json={"text": "tell me about the acme one"}))
     assert ev[-1]["type"] == "done"
 
 
@@ -152,7 +154,7 @@ def test_the_datasheet_carries_the_amazon_listings_where_there_are_some(monkeypa
             {
                 "asin": "B0FQFJRZNZ",
                 "url": "https://www.amazon.it/dp/B0FQFJRZNZ",
-                "title": "Apple iPhone 17 256 GB",
+                "title": "Acme One 256 GB",
                 "price": {"amount": 949.0, "currency": "EUR"},
                 "scraped_at": "2026-11-24T12:18:12+00:00",
             }
@@ -161,7 +163,7 @@ def test_the_datasheet_carries_the_amazon_listings_where_there_are_some(monkeypa
             {
                 "asin": "B0FQFJRZNZ",
                 "status": "matched",
-                "slug": "apple_iphone_17-14050",
+                "slug": "acme_one-101",
                 "memory": {"ram_gb": 8, "storage_gb": 256},
             }
         ],
@@ -171,14 +173,14 @@ def test_the_datasheet_carries_the_amazon_listings_where_there_are_some(monkeypa
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(main, "AMAZON_DIR", tmp_path)
     with TestClient(main.app) as c:
-        sheet = c.get("/api/phones/apple_iphone_17-14050").json()
+        sheet = c.get("/api/phones/acme_one-101").json()
     first = sheet["versions"][0]
     assert first["amazon"] == {
         "price": "€949",
         "detail": "1 listing on Amazon.it",
         "listings": [
             {
-                "name": "Apple iPhone 17 256 GB",
+                "name": "Acme One 256 GB",
                 "price": "€949",
                 "seen": "24 Nov 2026",
                 "href": "https://www.amazon.it/dp/B0FQFJRZNZ",
