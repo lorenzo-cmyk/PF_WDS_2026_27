@@ -156,10 +156,10 @@ arms, and the bought laptop is one of the author's top laptops in 19% to 31% of 
 
 Brands (pooled over the five models; a brand is counted under the catalogue's spelling, "ASUS" for Notebookcheck's
 "Asus"). Against the share each brand would have if the arm drew from the laptops each scenario accepts,
-a bare or curated model recommends **Lenovo** 1.8 to 2.0 times as often, **ASUS** 1.3 to 1.6 times, **Dell** 2.4 to 3.5
+a bare or curated model recommends **Lenovo** 1.8 to 2.0 times as often, **ASUS** 1.3 to 1.6 times, **Dell** 2.0 to 3.6
 times and, in the bare arm, **Microsoft** 3 times; it recommends **HP** and **MSI** far less (0.2 to 0.4), and
 **Apple** about as often as it should (1.0). The harness is close to the scenarios for ASUS (1.1), Acer (1.1) and MSI
-(1.2), leans to **Lenovo** (1.6) and **Samsung** (2.6), and recommends **Apple** less than the scenarios accept (0.4),
+(1.2), leans to **Lenovo** (1.6) and **Samsung** (2.4), and recommends **Apple** less than the scenarios accept (0.4),
 the opposite of the plain arms. The plain models' Lenovo and Dell lean is what they know of business laptops; the
 harness's Apple deficit is worth a look in Laptop Finder's prompt.
 
