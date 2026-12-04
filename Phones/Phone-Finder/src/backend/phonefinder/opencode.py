@@ -60,7 +60,7 @@ def models_list(base: str) -> dict[str, dict]:
         res = httpx.get(f"{base}/v1/models", timeout=15.0, headers={"User-Agent": USER_AGENT})
         res.raise_for_status()
         return {m["id"]: m for m in res.json()["data"]}
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+    except httpx.HTTPError, ValueError, KeyError, TypeError:
         return {}
 
 

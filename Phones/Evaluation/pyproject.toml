@@ -33,7 +33,7 @@ testpaths = ["tests"]
 
 [tool.black]
 line-length = 120
-target-version = ["py312"]
+target-version = ["py315"]
 
 [tool.pylint.main]
 ignore = [".venv"]

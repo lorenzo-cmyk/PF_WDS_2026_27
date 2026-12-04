@@ -98,7 +98,7 @@ def check(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     if tcp_only:
         try:
             socket.create_connection((proxy.host, proxy.port), timeout=timeout).close()
-        except (OSError, UnicodeError):
+        except OSError, UnicodeError:
             return "tcp"
         return "ok"
     try:

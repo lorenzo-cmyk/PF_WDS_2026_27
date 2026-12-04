@@ -281,7 +281,7 @@ def socks5_connect(proxy: Proxy, host: str, port: int, timeout: float) -> socket
     try:
         _authenticate(sock, proxy)
         _connect_request(sock, proxy, host, port)
-    except (ProxyDead, TargetUnreachable):
+    except ProxyDead, TargetUnreachable:
         sock.close()
         raise
     except OSError as e:

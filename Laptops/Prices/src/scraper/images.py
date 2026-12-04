@@ -153,7 +153,7 @@ def saved(directory: Path, product_id: int, url: str) -> bool:
     try:
         info = json.loads(meta.read_text(encoding="utf-8"))
         data = (directory / f"{product_id}.{info.get('extension', 'jpg')}").read_bytes()
-    except (OSError, ValueError, AttributeError):
+    except OSError, ValueError, AttributeError:
         return False
     return (
         info.get("url") == url

@@ -47,7 +47,7 @@ def git_version() -> str | None:
             check=True,
             timeout=10,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
     return out.stdout.strip() or None
 

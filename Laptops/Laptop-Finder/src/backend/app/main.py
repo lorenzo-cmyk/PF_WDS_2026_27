@@ -97,7 +97,7 @@ def cat() -> C.Catalogue:
 def _int(s: str | None) -> int | None:
     try:
         return int(float(s)) if s else None
-    except (ValueError, OverflowError):  # "abc", "nan", "inf", "1e999"
+    except ValueError, OverflowError:  # "abc", "nan", "inf", "1e999"
         return None
 
 

@@ -505,7 +505,7 @@ class RunResult:
 def _g(x: Any) -> str:
     try:
         return f"{float(x):g}"
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return str(x)
 
 
@@ -664,7 +664,7 @@ class Assistant:
             logger.warning("assistant turn failed: %r", e)
             error = repr(e)
             yield {"type": "error", "message": UNREACHABLE}
-        except (asyncio.CancelledError, GeneratorExit):
+        except asyncio.CancelledError, GeneratorExit:
             error = "ClientGone()"  # the browser left (or the proxy cut it off): the turn stops here
             raise
         except Exception as e:  # pylint: disable=broad-exception-caught  # never leave the stream hanging

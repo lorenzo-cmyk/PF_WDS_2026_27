@@ -113,7 +113,7 @@ class Net:
             if len(rows) < 2:  # the first row is the header
                 return None
             return datetime.strptime(rows[-1][0], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-        except (ValueError, TypeError, IndexError, KeyError):  # not what the index returns
+        except ValueError, TypeError, IndexError, KeyError:  # not what the index returns
             return None
 
     def wayback(self, url: str, timestamp: str) -> tuple[bytes, str]:

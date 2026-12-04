@@ -116,7 +116,7 @@ class Net:
             ][
                 :count
             ]  # the index was asked for `count`: more is not to be believed
-        except (ValueError, TypeError, IndexError, KeyError):  # not what the index returns
+        except ValueError, TypeError, IndexError, KeyError:  # not what the index returns
             return []
 
     def wayback(self, url: str, timestamp: str) -> tuple[bytes, str]:

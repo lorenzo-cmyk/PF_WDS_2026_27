@@ -27,7 +27,7 @@ from .util import configure_logging
 logger = logging.getLogger(__name__)
 
 DESCRIPTION = """\
-Local snapshot of the raw Notebookcheck pages. Python 3.10+; this scraper uses the standard
+Local snapshot of the raw Notebookcheck pages. Python 3.15+; this scraper uses the standard
 library only. The deliverable is the bytes exactly as served.
 
     discover   download the Notebook Library index           -> data/library/

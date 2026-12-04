@@ -1,6 +1,6 @@
 """
 The scraper: a local snapshot of the raw GSMArena datasheet page and main picture of every
-phone announced in a year range. Standard library only (Python 3.10+). See README.md.
+phone announced in a year range. Standard library only (Python 3.15+). See README.md.
 
 Run it as a module, from Datasheets/: `uv run python -m src.scraper COMMAND`.
 

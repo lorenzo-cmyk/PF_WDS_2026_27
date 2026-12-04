@@ -123,7 +123,7 @@ def as_date(d: dict | None) -> dt.date | None:
         return None
     try:
         return dt.date(d["year"], d.get("month") or 1, d.get("day") or 1)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         logger.warning("date skipped: %r is not a valid date", d)
         return None
 

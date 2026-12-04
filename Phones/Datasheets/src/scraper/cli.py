@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 DESCRIPTION = """\
 Local snapshot of the raw GSMArena datasheet page + main picture of every phone announced
-in a year range. Python 3.10+; this scraper uses the standard library only (the parsers
+in a year range. Python 3.15+; this scraper uses the standard library only (the parsers
 need pydantic). The deliverable is the bytes
 exactly as served; the parsers are in src/parsers/.
 
