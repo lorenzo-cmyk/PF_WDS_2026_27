@@ -8,3 +8,4 @@ app/styles/components.css
 lib/scales.json
 lib/api-schema.d.ts
 ../shared/openapi.json
+../backend/phonefinder/prompts/
