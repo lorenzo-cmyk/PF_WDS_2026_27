@@ -1,4 +1,5 @@
-# pylint: disable=wrong-import-position
+# pylint: disable=wrong-import-position,wrong-import-order
+# The order is load-bearing: env vars and the synthetic dataset come before `phonefinder.config`.
 import atexit
 import datetime as dt
 import os

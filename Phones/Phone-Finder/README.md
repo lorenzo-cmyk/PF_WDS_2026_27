@@ -84,7 +84,7 @@ frontend both read it.
 
 An empty value counts as not set. `src/backend/.env` is still read as a fallback.
 
-**2. Backend** (Python 3.12+, managed with [uv](https://docs.astral.sh/uv/); dependencies are in `src/backend/pyproject.toml`
+**2. Backend** (Python 3.15+, managed with [uv](https://docs.astral.sh/uv/); dependencies are in `src/backend/pyproject.toml`
 and pinned in `uv.lock`, `.python-version` pins 3.15). `uv sync` creates `.venv` and installs everything, `uv run`
 uses it: nothing to activate.
 
