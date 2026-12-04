@@ -99,8 +99,7 @@ Laptop-Finder/data/images/<id>.jpg         the cheapest product's picture of eac
 
 `uv run python -m laptopfinder.build` (in `src/backend`) reads, read-only, the newest snapshot of Prices, Datasheets'
 `pages.jsonl` and `library.jsonl` (Notebookcheck's category) and Prices' pictures, and writes the two paths above; it needs no network and no Ollama. The backend reads
-only `data/` (it refuses to start without it) and never the inputs. `data/` is not in git: like the other folders' data it
-goes to S3 (`scaleway:gsmarena-dump/notebookcheck-datasheets/Laptop-Finder/data`), and the demo VM gets it
+only `data/` (it refuses to start without it) and never the inputs. `data/` is built, not committed: it goes to S3 with rclone (`REMOTE:BUCKET/<prefix>/Laptop-Finder/data`, dry run first, then `rclone check --one-way`), and a machine that runs the app gets it
 from there. After a new Prices snapshot or a new parse of the pages: run the build, then restart the backend.
 
 A record of `laptops.jsonl` (`laptopfinder.laptop/1`; optional fields are left out, never null):
@@ -120,9 +119,9 @@ image?      "<id>.jpg" in data/images
 
 ## Run it
 
-A demo for a few hours, started by hand, as Phone Finder. Everything the browser asks for (the catalogue, datasheets,
+Everything the browser asks for (the catalogue, datasheets,
 pictures and the chat stream) goes through the Next.js server, the only thing that listens on a public address: the backend
-stays on `[::1]:8085` (`127.0.0.1` on a machine without IPv6). The dataset is read once, when the backend starts.
+listens only on this machine (defaults: frontend `8080`, backend `[::1]:8085`, see `.env.example`). The dataset is read once, when the backend starts.
 
 **1. Dataset.** From `src/backend`, once and after every new Prices snapshot (offline, a few seconds):
 
@@ -256,7 +255,7 @@ Fonts: `next/font` serves Instrument Sans.
 - Everything but prices, offers, links, pictures and each product's configuration (RAM, storage, system, shown on the version lines and in `skus`, used for the assistant's recommendation floors) is Notebookcheck's: idealo's other specs and its categories are not used.
 - Performance is a class read off the model name until benchmark pages are in the data.
 - Python formatting is Phone Finder's (black and pylint at 120) rather than the 100 of Datasheets and Prices, so code can move between the two apps.
-- Chrome only, internal use, a demo started by hand, no CI: as Phone Finder.
+- No CI, as Phone Finder: run the checks under Development by hand.
 - `data/` is built, not committed; the backend reads only `data/`.
 
 ## Open questions
@@ -269,4 +268,4 @@ Fonts: `next/font` serves Instrument Sans.
 - **Unknown classes stay.** A laptop with no known processor or graphics class passes the class filters, and the panel says how many are shown anyway; the other filters (RAM, storage, refresh, screen, weight, battery) leave out a laptop that has no value.
 - **Default sort.** Most idealo offers first (the laptops shops list most are the ones people look for); price, performance, battery and weight are one click away.
 - **Medium matches.** Medium-confidence means name and sizes agree, not every detail. Passes through Prices' `overrides.tsv` drop the ones read as another model; the rest are checked by signals only: the name's words and codes, the generation and the facts they share; none is read one by one.
-- **Demo VM and S3.** `data/` (`laptops.jsonl` and the pictures) goes to S3 with `rclone sync data scaleway:gsmarena-dump/notebookcheck-datasheets/Laptop-Finder/data` (dry run first, then `rclone check --one-way`); upload again after every build. The build clears the pictures of an earlier build, so the folder holds only what the app uses. The demo VM is set up (the phones' VM, next to Phone Finder): the clone is `~/Repositories/PF_WDS_2026_27`, `data/` comes from S3 with `rclone copy scaleway:gsmarena-dump/notebookcheck-datasheets/Laptop-Finder/data data`, the services are `laptopfinder-api` (`[::1]:8086`) and `laptopfinder-web` (port 8080), and its `.env` uses the phones' provider, key and model. Update: `git pull`, `uv sync`, `npm ci` only if `package.json` changed, new `data/` from S3, `npm run build`, restart the api and then the web.
+- **S3 backup.** `data/` (`laptops.jsonl` and the pictures) is built, not committed: sync it to your own bucket with `rclone sync data REMOTE:BUCKET/<prefix>/Laptop-Finder/data` (dry run first, then `rclone check --one-way`); upload again after every build. The build clears the pictures of an earlier build, so the folder holds only what the app uses. To run the app on another machine: clone the repository, `uv sync`, get `data/` (from S3 or a fresh build), `npm run build`, then start the backend and the frontend.
