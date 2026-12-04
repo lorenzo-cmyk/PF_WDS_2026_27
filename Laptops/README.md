@@ -51,4 +51,4 @@ first harness turn always exceeded the 90-second limit) and MiMo V2.6 Flash too 
 The runs are on S3 (`Evaluation/runs`); the files to analyse are `<model>.rematched.jsonl`, rescored with the final
 name matcher (the tables are in `Evaluation/runs/results-all-models.xlsx`). The results are written up in `Evaluation/RESULTS.md`: the harness wins with every model (mean 0.68
 against 0.10 curated and 0.19 bare). Beam Contributor, released afterwards, was run too, on the laptops and on the phones
-(`Evaluation/runs/phone/`), and is reported there apart from the five. No more models are planned for now.
+(its files are in the phone repository's `Evaluation/runs/`), and is reported there apart from the five. No more models are planned for now.

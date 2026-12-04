@@ -257,8 +257,8 @@ not one a person would wait for, so the two slow models are out rather than the 
   the numbers come from are `<model>.rematched.jsonl` (judged again with the final name matcher) with
   `<model>.rematched.retried.jsonl` next to it. The first runs of Hy4 and DeepSeek, before the matcher was fixed, are in
   `runs/archive/2026-12-03-before-matcher-fix/`; the stopped Muse run and its load tests in
-  `runs/archive/2026-12-03-muse-excluded/`. Beam's phone run, made with the phone project's tool, is in
-  `runs/phone/` (no rescore needed: the phones' matcher did not change). They are untracked; a copy is on S3 at
+  `runs/archive/2026-12-03-muse-excluded/`. Beam's phone run, made with the phone project's tool, is not kept here: it is in the phone repository
+  (`gsmarena/gsmarena-datasheets/Evaluation/runs/beam-contributor.*`, and on S3 under `gsmarena-dump/gsmarena-datasheets/`; no rescore needed, the phones' matcher did not change). They are untracked; a copy is on S3 at
   `gsmarena-dump/notebookcheck-datasheets/Evaluation/runs/`.
 - The tables: `runs/results-all-models.xlsx` (also on S3), built like the phones' workbook, ten sheets: `Notes`,
   `Summary`, `Paired tests`, `By scenario`, `Laptops bought`, `Why wrong & landing`, `Brand bias`, `Position &
