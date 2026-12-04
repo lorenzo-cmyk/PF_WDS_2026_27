@@ -87,26 +87,21 @@ flash 0.71 instead of 0.64 (one); the others do not move.
 ### A sixth model, run afterwards: Beam
 
 Beam Contributor (Reflection's Beam 1.0, free on OpenCode Go for now) came out after the five runs and was run the same
-way, on the laptops and on the phones (the phone project's harness, run unchanged from its repository, 32 scenarios,
-`-j 3` as there). It is kept apart from the five above because it was not part of the planned set, and the numbers
+way, on the laptops. It is kept apart from the five above because it was not part of the planned set, and the numbers
 above do not include it.
 
 | Catalogue | Harness | Curated | Bare | Harness over bare (95% interval) | p |
 |---|---|---|---|---|---|
 | Laptops (16 scenarios) | 0.62 | 0.23 | 0.09 | +0.53 (+0.22, +0.81) | 0.012 |
-| Phones (32 scenarios) | 0.59 | 0.17 | 0.20 | +0.39 (+0.23, +0.55) | < 0.001 |
 
-On the laptops the harness is also ahead of the curated arm (+0.39, p 0.017), and curated against bare is not
-significant (+0.13, p 0.375). On the phones the harness bought the right phone in 78% of the dialogues and showed it in
-94%; it was better than the bare arm in 20 scenarios and worse in 3. Beam's harness score on the laptops is just below the five
-(0.62 against 0.64 to 0.76) and second only to DeepSeek V4.1 Flash (0.70) among the phone project's models, though Artificial
-Analysis rates it the weakest of all (Intelligence Index 18, against 24 to 37 for the others): it is also by far the
-fastest (about 390 output tokens a second), and the harness does the rest.
+The harness is also ahead of the curated arm (+0.39, p 0.017), and curated against bare is not significant (+0.13,
+p 0.375). Beam's harness score is just below the five (0.62 against 0.64 to 0.76), though Artificial Analysis rates it
+the weakest of all (Intelligence Index 18, against 24 to 37 for the others): it is also by far the fastest (about 390
+output tokens a second), and the harness does the rest.
 
-Its failures: on the laptops 6 on the first pass (turn over 90 s 4, the 512,000-token budget 1, simulated user's cap 1),
-of which 3 harness dialogues still failed after the retry, all turns over 90 s (`local-llm-workstation`,
-`school-chromebook`, `never-lenovo-again`); on the phones 3 on the first pass (one harness turn over 90 s, two the
-simulated user's), none left after the retry. The harness's first-try failures count against it, as above.
+Its failures: 6 on the first pass (turn over 90 s 4, the 512,000-token budget 1, simulated user's cap 1), of which 3
+harness dialogues still failed after the retry, all turns over 90 s (`local-llm-workstation`, `school-chromebook`,
+`never-lenovo-again`). The harness's first-try failures count against it, as above.
 
 ## Where the harness wins, and where it does not
 
@@ -257,8 +252,7 @@ not one a person would wait for, so the two slow models are out rather than the 
   the numbers come from are `<model>.rematched.jsonl` (judged again with the final name matcher) with
   `<model>.rematched.retried.jsonl` next to it. The first runs of Hy4 and DeepSeek, before the matcher was fixed, are in
   `runs/archive/2026-12-03-before-matcher-fix/`; the stopped Muse run and its load tests in
-  `runs/archive/2026-12-03-muse-excluded/`. Beam's phone run, made with the phone project's tool, is not kept here: it is in the phone repository
-  (`gsmarena/gsmarena-datasheets/Evaluation/runs/beam-contributor.*`, and on S3 under `gsmarena-dump/gsmarena-datasheets/`; no rescore needed, the phones' matcher did not change). They are untracked; a copy is on S3 at
+  `runs/archive/2026-12-03-muse-excluded/`. They are untracked; a copy is on S3 at
   `gsmarena-dump/notebookcheck-datasheets/Evaluation/runs/`.
 - The tables: `runs/results-all-models.xlsx` (also on S3), built like the phones' workbook, ten sheets: `Notes`,
   `Summary`, `Paired tests`, `By scenario`, `Laptops bought`, `Why wrong & landing`, `Brand bias`, `Position &
