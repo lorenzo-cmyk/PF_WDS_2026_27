@@ -1,6 +1,6 @@
-# gsmarena-datasheets
+# Phones
 
-The project's monorepo: a phone dataset built from GSMArena and idealo.it, an app for choosing a phone from it, and
+The phone part of the `PF_WDS_2026_27` monorepo, the counterpart of `Laptops/`: a phone dataset built from GSMArena and idealo.it, an app for choosing a phone from it, and
 the measurements of how well such an app leads people to a good phone. Each part lives in its own folder,
 with its own README (start there), dependencies and tests.
 
@@ -31,13 +31,10 @@ Phone-Finder when its backend restarts.
   Phone-Finder and Evaluation pin 3.15 in `.python-version`. Phone-Finder's frontend needs Node 20.12+.
 - Every part has the same checks: black (line length 100 in Datasheets and Prices, 120 in the others), pylint, and pytest with coverage that fails below 90%
   (`uv run pytest --cov`). Phone-Finder's frontend: `npm run check`. Each README has the exact commands.
-- Downloaded and generated data stays out of git and is kept in an S3 bucket with rclone, under
-  `gsmarena-datasheets/`, in the same folders as here (`Datasheets/data`, `Prices/data`, `Evaluation/…`): see the
-  Datasheets and Prices READMEs for the `rclone sync` command (Evaluation's runs go to the same bucket, see its README).
-- One `.gitignore`, at the root, for the whole repository: a section for what every part shares, then one per part.
+- Downloaded and generated data stays out of git; keep a copy wherever you need it (see each part's README for where its data lives).
+- One `.gitignore` here covers the whole phone part: a section for what every part shares, then one per part.
 
-## Status (2026-12-02)
+## Status
 
 All four parts are done. Evaluation has its scenarios format, oracle, scoring and runner, three arms (the assistant, a
-plain LLM with Phone Finder's curated knowledge, and a plain LLM with nothing), 32 hand-written scenarios
-(`Evaluation/scenarios/`) and a first full run on six models: see `Evaluation/RESULTS.md` for what it found.
+plain LLM with Phone Finder's curated knowledge, and a plain LLM with nothing).
