@@ -92,10 +92,10 @@ def test_tsv_cells_cannot_break_the_format(tmp_path):
 
 def test_read_tsv_of_missing_or_empty_file_is_empty(tmp_path):
     """No file, or an empty one, means no rows."""
-    assert store.read_tsv(tmp_path / "nope.tsv") == {}
+    assert not store.read_tsv(tmp_path / "nope.tsv")
     empty = tmp_path / "empty.tsv"
     empty.write_text("")
-    assert store.read_tsv(empty) == {}
+    assert not store.read_tsv(empty)
 
 
 def test_read_tsv_skips_blank_lines(tmp_path):

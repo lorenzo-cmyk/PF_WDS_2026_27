@@ -40,7 +40,7 @@ Datasheets/
   data/                    the snapshot (not in git, see Output)
 ```
 
-The project is managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+).
+The project is managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.15+).
 Everything is started as a module, from `Datasheets/` (`uv run python -m src.scraper ...`,
 `uv run python -m src.parsers.listings`, ...): there are no scripts to run by path. `uv run` creates
 `.venv` and installs what is locked on first use; the scraper itself uses only the standard library,
