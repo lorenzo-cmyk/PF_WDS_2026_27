@@ -244,7 +244,7 @@ random one); and how often the user bought the interface's own first laptop agai
 first laptop offered). The user picks by name, so it
 brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's from `bought`.
 In the `brand` scenarios the plainest measure needs no reference at all: how often the bought laptop breaks the
-person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; the runs worth keeping are copied to S3 (below).
+person's brand clause (`brand`, `not_brand` among the violations).
 
 `run` calls OpenRouter with Laptop Finder's settings and key (`OPENROUTER_API_KEY` in `Laptop-Finder/.env`). **It
 costs money**: the simulated user, the arm and every extractor each bill per dialogue, and the default readers (Sonnet

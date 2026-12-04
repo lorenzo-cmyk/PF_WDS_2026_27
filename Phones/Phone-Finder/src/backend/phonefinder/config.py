@@ -26,7 +26,7 @@ def env(name: str, default: str = "") -> str:
     return os.environ.get(name, "").strip() or default
 
 
-# The parser's output in this repository: gsmarena-datasheets/Datasheets/data.
+# The parser's output in this repository: Datasheets/data.
 DEFAULT_DATA_DIR = ROOT.parent / "Datasheets" / "data"
 
 # The scraper's data folder: parsed/datasheets.jsonl, parsed/combos.jsonl and images/. Read once at start.
