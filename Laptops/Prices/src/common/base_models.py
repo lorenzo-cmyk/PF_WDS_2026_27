@@ -3,7 +3,7 @@ Shared Pydantic base and field types of every document model (models.py).
 
 Absent means "the page does not give it": optional fields are omitted, never null
 (dump with exclude_none=True; an explicit null is rejected). Same rules as the
-phone catalogue in gsmarena-datasheets.
+phone catalogue in `Phones/Prices`.
 """
 
 from __future__ import annotations

@@ -1,11 +1,11 @@
 # Prices
 
-Part of the `notebookcheck-datasheets` repository. A snapshot of the **raw HTML** of the idealo.it
+Part of `PF_WDS_2026_27` (`Laptops/Prices`). A snapshot of the **raw HTML** of the idealo.it
 notebook catalogue (<https://www.idealo.it/cat/3751/notebook.html>), one file per listing page.
 Pages are kept byte-for-byte as the server sent them, so parsing can be redone offline: the
 parsers read the saved pages into typed JSON Lines and never touch them.
 
-This is the notebook version of the `Prices/` subproject of `gsmarena-datasheets` (smartphones):
+This is the notebook version of the `Phones/Prices` subproject (smartphones):
 the scraper, the store, the plan and the product/page/slice parsers are the same code, with the
 category changed; the description parser is new (notebooks have a labelled list of specs), and
 sponsored tiles are handled (see below). The matching stage is new too, and points the other way
@@ -76,7 +76,7 @@ command again to resume). What a run does:
    an empty Chrome profile is often answered with a challenge page; the run waits 15 s and tries
    again;
 2. **plans the slices** (see below) the first time, clicking the filter options to learn their ids
-   (one page load per brand, ~30 brands; written to `plan.json`, so reruns skip it);
+   (one page load per brand; written to `plan.json`, so reruns skip it);
 3. saves every page of every slice. Each page is refused unless the pagination says it is page
    *n* **and** its HTML says used products are off. A refused page (a challenge, a 403, a timeout)
    is retried after 15, 45 and 120 s, then the run stops with exit status 2. Requests are
@@ -88,7 +88,7 @@ point) and rerunning on the same day resumes. A page already saved is not fetche
 it). Layout of a snapshot:
 
 ```
-data/snapshots/2026-11-29/
+data/snapshots/<date>/
   plan.json                 the slices and the options suffix
   apple-1701234/            one folder per slice: page-0001.html ... and its manifest.json
 ```
@@ -137,7 +137,7 @@ at one Notebookcheck page, and most Notebookcheck entries are no product's.
 
 **What is compared.** The pool is the library's notebooks: every entry but phones, tablets and
 watches, listed from 2022 on (the library's date is when an entry was listed, never before the model
-came out). A product is scored against the entries of its brand (`GigaByte` is `Gigabyte` and
+came out). A screen under 9 inches of a non-handheld is dropped as a typing error of the page. A product is scored against the entries of its brand (`GigaByte` is `Gigabyte` and
 `Aorus`):
 
 - *name* (`score.py`): how much of the entry's name the product's name holds. A word with a digit
@@ -197,86 +197,18 @@ the same chip agree on every fact, so a poor name is never a match.
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`,
 `notebookcheck_id` (the number in the page's address) or `none`, a note. It always wins, and keeps
 the answer across snapshots. Work through `review.tsv` (ambiguous products and near misses), add
-lines, run again. 110 of the lines are a later pass (2026-11-30) over the medium matches (96 by processor maker, 14 dropped by hand): a product whose processor maker (Intel, AMD, Qualcomm, MediaTek) is not the one of the Notebookcheck page it was matched to is another platform of the model, so it is `none`. The first sixteen are the 2026-11-29 review: the `ThinkBook Plus G6 Rollable`
-(its screen is 14" folded, 16.7" unrolled) and the `Yoga 7 14` of code 83JQ (Notebookcheck's
-`Yoga 7 2-in-1 14ILL10`, with the same chip, graphics and weight) are the same notebooks under a
-name or a screen size the matcher cannot read; a `Legion 7 Pro 16` (83F5) is another configuration
-of the reviewed `Legion Pro 7 16IAX10H`; two `ThinkBook 14 2-in-1 G6` are not the clamshell they
-were matched to, and Notebookcheck has no page for them; seven `Surface Laptop 6 13.5` have none
-either (it has the later `Surface Laptop 13`). A screen of the library under 9" that is
-not a handheld is a typing error of the page (`HP EliteBook 865 G11` is 1.0") and is not used.
-
-**On the 2026-11-29 snapshot** (3,078 products against 4,055 notebooks of the library):
-
-| | products | |
-|---|---|---|
-| matched | 1,946 | 837 high confidence, 1,102 medium, 7 decided by a person |
-| ambiguous | 297 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
-| unmatched | 835 | 119 decided `none` by a person (overrides); 36 with `no_candidate`: 29 from brands Notebookcheck does not list (Captiva, Ninkear, Ankermann, GPD, ...), 5 Medion (Notebookcheck lists Medion: Erazer products are matched) and 2 ASUS; the rest have a near entry that is another generation, size, platform or line |
-
-The 1,946 matched products point at **638 distinct Notebookcheck pages**; the best two candidates of
-the ambiguous products add 129 more (767 together; only candidates that scored 3 or more, and the
-alternatives offered are the entries that are another model before a second review of the best), against 14,502 entries in the library. Apple's
-241 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 519, 297,
-253 and 146 of 964, 377, 483 and 234.
+lines, run again.
 
 **How far to believe it.** There is no ground truth, so the figures that were *not* used to
-choose the match are the check. On the matched products the screen size agrees for 100%, the weight
-for 98%, the processor for 68% and the graphics for 74%; for random notebooks of the same brand
-they agree for 37%, 31%, 5% and 3% (a random notebook of the brand for each product, 20 draws, from the facts the matcher compares). The 837 high-confidence matches agree on every fact; the medium
-ones differ in processor and graphics (45% and 54% agree) because Notebookcheck reviewed another
-configuration of the same model, and agree on everything a model keeps (screen size 100%, weight
-97%). The unmatched and the products that went from ambiguous to unmatched were read by hand:
-their nearest entries are other generations, sizes or lines (`G2i` and `G1i`, `14"` and `13.3"`,
-`Book 6` and `Book 4`, `M6` and `M5 Pro`, `E14 G8` and `G7`). Not checked by hand: the choice between two reviews of one model (the newer is taken), and the
-1,102 medium matches that the review below did not change.
-
-**Second review (2026-11-29, after an independent check).** Every answer the re-run changed was
-read: 29 matched became unmatched, 41 ambiguous, 34 pointed to another entry; 39 ambiguous and 4
-unmatched became matched. Found: matches across vendors (an AMD ROG Strix G18 `G814PM` on the
-Intel `G814JZR`, Zenbook `UX3480AA` on the Snapdragon `UX3480QA`, Vivobook S16 `M3607GA` on
-`S3607QA`, ExpertBook `BM1503CDA` on `B1503CVA`, Acer `SFSP14-I51` on `-Q51T`): the 17 ASUS and Acer ones whose
-names carry a platform code are refused; the 94 left are the same marketing name on two platforms (Dell
-`Pro 15 Essential`, Surface Laptop 7, Lenovo `E14 G5`, Medion Erazer) and stay matches with a
-processor that disagrees, which is fine for the page. Product lines taken for one another: 8
-`ZBook Fury G1i 16` on `ZBook X G1i 16` (Notebookcheck has no Fury 16), `Thin 15` on `Katana 15`,
-`Vector 16` on `Raider 16`, `Dell Pro Max 14` on `Pro 14`, `Galaxy Book 3 15` on `Book3 360 15`,
-`Book5 Pro 360` on the one without `360`: refused or moved to the right line. Lenovo's size and
-platform words counted as configuration (a 14" `Yoga 7` on a `16AHP9`, `IdeaPad Slim 3 16` on a
-`15IRH10`): the size decides now, and the 40 products whose platforms cannot be told apart (`Slim 3
-15`, `LOQ 15`, `Legion 5 15`: only the machine type tells `15IRX9` from `15IRX10`, and the library
-does not hold it) are ambiguous, no longer the newest. The `Pro` of `Ryzen 5 230 Pro` hid the model
-word of `Dell Pro 16 Plus PB16255`, matched to the consumer `Dell 16 Plus`; it is now `Dell Pro 16
-Plus PB16250`. Left as they are: `Titan 18 HX Dragon Edition` on `Titan 18 HX AI` (same code
-family), Dell's Intel and AMD pairs of one chassis, and the `Chromebook CX3402CBA`, now unmatched
-(the library has only the `Plus`).
-
-**What was found by reading the ambiguous and unmatched.** The first version matched 1,540 products
-and left 911 ambiguous; reading them showed what the matcher was missing (equivalent entries counted
-as rivals, platform codes that carry a vendor and a generation, codes that are prefixes of one
-another, an exact name rejected for a soft fact) and, from the other side, what it let through (a
-model number or a code that differs, `Laptop 6` for `Laptop 13`, a poor-name entry with good facts).
-Each is now a rule above with a test; a re-run of the matches that are no longer made was read too.
-
-**Final review of the unmatched** (before the datasheets are downloaded). All of the then 696 were grouped by
-family and read, and the ones whose name fits an entry but a fact rules it out were listed with the
-fact. Almost all are what they look like: 2025-26 generations that Notebookcheck has not reviewed
-(ThinkPad L14/L16/T16/P16s Gen 5-7, `EliteBook 8 G2i`, `ProBook 4 G1a 16` when only the 14 is there,
-`Galaxy Book6 Pro 14` when only the 16 is, the `MacBook Pro 14 M6`) or brands it does not list. The
-review found and fixed: a library screen of 1.0" that ruled out `HP EliteBook 865 G11`; an Acer
-order code (`53WX`) read as a model word; the series written in two orders (`Legion 5 Pro` and
-`Legion Pro 5`, 12 products) and the AMD `a` (`IdeaPad Slim 5a` for `Slim 5 14AGP11`, 9 more);
-Dell's `DDC15250`; and, the other way, ten Acer matches made to another variant of the family
-(`TMP215-75` for `TMP215-55`, `SFL16-31` for `SFL16-51M`), now refused. Left as they are: families
-with no variant to tell them apart (`MSI Thin 15 B13` against five `B13`/`B12` entries), and the
-5 Lenovo `Legion 7a`/`Yoga 7a` products that are now ambiguous because a `Legion 7` and a
-`Legion 7a` of the same size are both in the library.
+choose the match are the check: screen size, weight, processor and graphics agreement on the
+matched products, against random notebooks of the same brand (one per product, several draws,
+from the facts the matcher compares).
 
 **`pages.tsv`** (written next to `matches.jsonl`) lists the Notebookcheck pages to download:
 `# url, nbc_id, why, products, name`, the pages of matched products first (the ones the most
 products point at first), then `candidate` pages (the best two entries of the ambiguous products
-that scored 3 or more). On 2026-11-29: 638 + 129 = 767 pages. `Datasheets` reads it as it is:
-`uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv`.
+that scored 3 or more). `Datasheets` reads it as it is:
+`uv run python -m src.scraper pages ../Prices/data/parsed/<date>/pages.tsv`.
 
 ## Pictures
 
@@ -311,7 +243,7 @@ rclone sync data REMOTE:BUCKET/notebookcheck-datasheets/Prices/data --dry-run -v
 
 Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
 `--one-way`) to confirm that no file differs. Upload after the parsers have run, so that
-`parsed/<snapshot>/` is complete. The 2026-11-29 snapshot is 143 files of about 90 MB, and `parsed/` adds 7. `data/images/` (6,156 pictures written by `images`) lives in the same `data/` folder.
+`parsed/<snapshot>/` is complete. `data/images/` (pictures written by `images`) lives in the same `data/` folder.
 
 ## Slices: the 14-page limit
 
@@ -321,11 +253,9 @@ page 14 is page 14, page 15 is page 1); the scraper reads that as the end of the
 failure. So the catalogue is read in slices that each fit:
 
 - **Years.** Only the notebooks introduced in 2023–2026 (the "Introduzione sul mercato" filter)
-  are wanted: 3,080 products on 2026-11-29 (used products hidden).
-- **Brands.** One slice per brand ("Produttore") with the four years selected: 30 brands on
-  2026-11-29, which add up to exactly the 3,080 tiles of the four years (3,078 distinct products: two,
-  `210622314` of HP and `206341923` of Lenovo, are listed twice in their slice, the listing shifting
-  between two page loads; `products.jsonl` has each once). A brand announcing more than
+  are wanted (used products hidden).
+- **Brands.** One slice per brand ("Produttore") with the four years selected; `products.jsonl`
+  holds each product once. A brand announcing more than
   the capacity is split further, one slice per year.
 - **Capacity: 503, not 504.** Page 1 sometimes carries a sponsored tile that takes one of its 36
   places (see Parsers), so a slice fits when it announces at most 503 products.
@@ -401,16 +331,6 @@ Exit status: 0 if all is well, 1 if validation failed (nothing written) or a pro
 (files written): a page that no longer matches its manifest's sha256, a tile count that differs
 from the manifest's or from the product ids the page announces, a slice whose products do not add
 up to the count the site announced.
-
-## What was checked against the real site (2026-11-29)
-
-The offline suite uses synthetic pages. Against the live category, once, with the same
-`ChromeFetcher` the `fetch` command uses: the first-request challenge and its retry, the cookie
-banner, the used-products switch (`oE2oJ0`), two listing pages saved (1.2 MB each), the four year
-filters, the 30 brand options (counts add up to the announced 3,080) and clicking one of them;
-the 72 products of the two pages parse and validate with no warning and no unrecognized item.
-The full fetch and a parse of a whole snapshot were run afterwards (2026-11-29: 30 brands, 33
-slices, 3,078 products).
 
 ## Why a real browser
 

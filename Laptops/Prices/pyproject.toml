@@ -1,5 +1,5 @@
 [project]
-name = "notebookcheck-prices"
+name = "laptops-prices"
 version = "0.1.0"
 description = "Raw HTML snapshot of the idealo.it notebook catalogue (a real Chrome driven by Playwright), offline parsers to validated JSON Lines, and the matching of its products to Notebookcheck's library"
 readme = "README.md"
