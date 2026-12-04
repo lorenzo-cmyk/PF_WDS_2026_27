@@ -1,0 +1,66 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Laptops/Datasheets
+            dir: Laptops/Datasheets
+          - name: Laptops/Prices
+            dir: Laptops/Prices
+          - name: Laptops/Laptop-Finder backend
+            dir: Laptops/Laptop-Finder/src/backend
+          - name: Laptops/Evaluation
+            dir: Laptops/Evaluation
+          - name: Phones/Datasheets
+            dir: Phones/Datasheets
+          - name: Phones/Prices
+            dir: Phones/Prices
+          - name: Phones/Phone-Finder backend
+            dir: Phones/Phone-Finder/src/backend
+          - name: Phones/Evaluation
+            dir: Phones/Evaluation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Run pytest
+        run: uv run --frozen pytest -q
+        working-directory: ${{ matrix.dir }}
+
+  frontend-tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Laptops/Laptop-Finder frontend
+            dir: Laptops/Laptop-Finder/src/frontend
+          - name: Phones/Phone-Finder frontend
+            dir: Phones/Phone-Finder/src/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ${{ matrix.dir }}
+      - name: Run vitest
+        run: npm test
+        working-directory: ${{ matrix.dir }}
