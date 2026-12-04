@@ -254,41 +254,6 @@ wheels = [
 ]
 
 [[package]]
-name = "gsmarena-evaluation"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "httpx2" },
-    { name = "phonefinder" },
-    { name = "pydantic-ai-slim", extra = ["retries"] },
-    { name = "pyyaml" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "black" },
-    { name = "pylint" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx2", specifier = ">=2.16.2" },
-    { name = "phonefinder", editable = "../Phone-Finder/src/backend" },
-    { name = "pydantic-ai-slim", extras = ["retries"], specifier = ">=2.0,<3" },
-    { name = "pyyaml", specifier = ">=6.0.4" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "black", specifier = ">=26.1" },
-    { name = "pylint", specifier = ">=4.1" },
-    { name = "pytest", specifier = ">=9" },
-    { name = "pytest-cov", specifier = ">=7.1" },
-]
-
-[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -626,6 +591,41 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
 ]
 regression = [{ name = "pyyaml", specifier = ">=6" }]
+
+[[package]]
+name = "phones-evaluation"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "httpx2" },
+    { name = "phonefinder" },
+    { name = "pydantic-ai-slim", extra = ["retries"] },
+    { name = "pyyaml" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "black" },
+    { name = "pylint" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx2", specifier = ">=2.16.2" },
+    { name = "phonefinder", editable = "../Phone-Finder/src/backend" },
+    { name = "pydantic-ai-slim", extras = ["retries"], specifier = ">=2.0,<3" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "black", specifier = ">=26.1" },
+    { name = "pylint", specifier = ">=4.1" },
+    { name = "pytest", specifier = ">=9" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+]
 
 [[package]]
 name = "platformdirs"

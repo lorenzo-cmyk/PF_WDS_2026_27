@@ -1,8 +1,7 @@
 # Evaluation
 
-Part of the `gsmarena-datasheets` repository. The measurements: **does Phone Finder's harness lead a
-person to the right phone, compared with the same LLM without it?** What the first full run found, on six models, is in
-[RESULTS.md](RESULTS.md).
+Part of `PF_WDS_2026_27` (`Phones/Evaluation`). The measurements: **does Phone Finder's harness lead a
+person to the right phone, compared with the same LLM without it?**
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
 simulated user talks to each **arm** and the phone it ends up with is judged and scored by the oracle. Three kinds of
@@ -133,9 +132,7 @@ recommend it by.
   that put any forward (cards, tables, comparisons and the phones its text names, the ones outside the catalogue too),
   each with the price the answer gave, in a shuffled order (the same for every arm facing the same set), and says
   which it buys, or none. A person decides among what the chat finally recommended, not among everything that was ever
-  on the screen: offered all of it (the first version of this suite), a user bought none in 57% of the dialogues that
-  showed ten phones or more, bought the first one shown 41% of the time, and left the harness, which shows the most
-  phones, further from its own best phone than the bare arms. The user does not see the catalogue's specs: what the
+  on the screen. The user does not see the catalogue's specs: what the
   interface said and showed is in the conversation it remembers, which is what a real user has. The phone the last
   answer put first is the **interface's own pick** (`final`), judged too (`final_score`, the `interface's pick` column,
   `compare --metric final`): what the interface earns with no choice of the user's in between, to read next to the
@@ -206,8 +203,7 @@ holds whole pairs and `--resume` goes on from there.
   shows how often a model cites the phones the author graded. `--by-scenario` adds one row per scenario with, for each
   arm, the score of the phone bought and its name (a wrong one with the clauses it breaks): where an arm loses.
   The per-arm table has a `chance` column: the score a phone drawn at random from the catalogue would earn in the same
-  scenarios (about 0.01 in the suite: the floor, which differs a lot between scenarios, from 1 right phone in 655 to
-  64). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
+  scenarios (the floor, which differs a lot between scenarios). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
   share of dialogues cut off at `--max-turns` before the user was done (the user still chooses among what it was
   shown). A cap that cuts one arm more than the other, as it may an assistant that asks many questions in the
   `reticent` scenarios, weighs on the comparison: raise `--max-turns` and run again.
@@ -243,7 +239,7 @@ cleaner reading, since it assumes nothing about what an unbiased arm would recom
 random one); and how often the user bought the interface's own first phone against chance (in records before `choices`: the first phone offered). The user picks by name, so it
 brings its own brand preferences: read the brand bias of the arm from `recommended`, and the user's from `bought`.
 In the `brand` scenarios the plainest measure needs no reference at all: how often the bought phone breaks the
-person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; the runs worth keeping are copied to S3 (below) and described in `RESULTS.md`.
+person's brand clause (`brand`, `not_brand` among the violations). `runs/` is not tracked; keep the runs worth keeping wherever you keep the other parts' data.
 
 `run` calls OpenRouter with Phone Finder's settings and key (`OPENROUTER_API_KEY` in `Phone-Finder/.env`). **It
 costs money**: the simulated user, the arm and every extractor each bill per dialogue, and the default readers (Sonnet
@@ -254,14 +250,7 @@ save: one repeat (`-r 1`: the paired test is over scenarios, and at temperature 
 user), one reader of replies (`--extractor` with one model, its misreadings checked in the pilot), a cheaper simulated
 user (`-m`), and a provider that bills nothing per call (`opencode@...`: a subscription, counted as free).
 
-**Keeping runs.** `runs/` is not tracked, and each run writes a `.meta.json` with the command that made it. What is
-worth keeping goes to the same S3 bucket as the other parts' data (see `Datasheets/README.md`, "Uploading the snapshot"):
-
-```sh
-rclone sync runs REMOTE:BUCKET/gsmarena-datasheets/Evaluation/runs --dry-run -v
-```
-
-Then the same without `--dry-run`.
+**Keeping runs.** `runs/` is not tracked, and each run writes a `.meta.json` with the command that made it. Keep the runs worth keeping wherever you keep the other parts' data.
 
 ## How it works
 

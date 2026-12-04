@@ -1,5 +1,5 @@
 [project]
-name = "gsmarena-evaluation"
+name = "phones-evaluation"
 version = "0.1.0"
 description = "Evaluation of Phone Finder: simulated users choosing a phone with an LLM, with and without the harness, judged by a hand-written oracle"
 readme = "README.md"
