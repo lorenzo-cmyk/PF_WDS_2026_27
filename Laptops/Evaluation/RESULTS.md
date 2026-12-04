@@ -164,9 +164,9 @@ the opposite of the plain arms. The plain models' Lenovo and Dell lean is what t
 harness's Apple deficit is worth a look in Laptop Finder's prompt.
 
 Position. With more than one laptop on the final list, the simulated user buys the one the harness put first in 69% of
-the dialogues (25 of 36, pooled), against a chance of about 37%. The list the user sees is shuffled, so this is the
-user following the interface's emphasis in the conversation, as on the phones. The plain arms rarely end with more than
-one catalogue laptop on the list (at most 5 per arm and model), too few to measure.
+the dialogues (27 of 39, pooled), against a chance of about 37%. The list the user sees is shuffled, so this is the
+user following the interface's emphasis in the conversation, as on the phones. The plain arms end with more than
+one catalogue laptop on the list less often (2 to 11 per arm and model), too few to measure well.
 
 ## What it cost
 

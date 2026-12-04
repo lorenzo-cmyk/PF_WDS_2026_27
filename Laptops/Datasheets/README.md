@@ -137,13 +137,13 @@ a later run, instead of falling back to Wayback; use `--wayback-only`, or no `--
 captures. On Ctrl-C the workers are asked to stop and get up to 60 s to end the page they are on
 (html and sidecar both written), then `failed.tsv` is written from a snapshot taken under the lock
 and stale `.part` files are removed (exit 130). Free proxies die within a few hundred requests, so this is how the
-765 pages of the matching of 2026-11-29 were downloaded: 12 workers on 77 checked proxies, 65 replacements, a
+765 pages of the matching of the time were downloaded: 12 workers on 77 checked proxies, 65 replacements, a
 few minutes instead of 80.
 
 Saved pages are skipped, so the same command resumes where it stopped; `--refresh` downloads them
 again (the old page is replaced only by a new one that passes), `--limit N` (at least 1; zero or a negative value is refused) stops after N pages. A target made
 of digits is always a page number, even if a file of that name exists in the current folder.
-At the site's pacing (6 s between requests, a little jitter) the 765 pages of the matching take
+At the site's pacing (6 s between requests, a little jitter) the 765 pages of the matching of the time take
 about 80 minutes, a page being 100-200 KB.
 
 ### Exit status
@@ -380,6 +380,6 @@ level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
 - **The parser has never seen a page downloaded from Wayback** (all 771 came from the site): it
   only copies the sidecar's `source`, `snapshot`, `snapshot_url` and `live_note` into `provenance`
   and the markup is the site's; this is tested with a synthetic sidecar, not a real capture.
-- **The pictures are not downloaded** (the page's `images` give their addresses). The 765 pages of the 2026-11-29 matching are saved (0 failed), with the 6 left from earlier matchings: 771.
+- **The pictures are not downloaded** (the page's `images` give their addresses). The 767 pages of the current 2026-11-29 matching are all saved (0 failed), and 4 pages of earlier matchings are still on disk (771 in all).
 - **A notebook's page may not be the whole story**: it holds the specifications and links to the
   reviews, which are other pages and are not downloaded.

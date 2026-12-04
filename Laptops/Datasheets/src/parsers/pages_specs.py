@@ -233,7 +233,7 @@ def typed_size(row: dict) -> dict:
 def price_amount(written: str) -> int | float | None:
     """The amount of a written price, or None when it cannot be told without guessing.
 
-    The 342 prices of the 765 pages are whole numbers written without a separator ('1800 Euro'),
+    The 341 prices of the 771 pages are whole numbers written without a separator ('1800 Euro'),
     but two have one: '1.069 Euro' (a thousands point, the way Europe writes 1069) and '4.75 Euro'
     (a laptop at 4 euros 75, or 4750 with its zeros lost: unknowable). The rule: a separator
     followed by exactly three digits is a thousands separator (cents have two digits, so it
