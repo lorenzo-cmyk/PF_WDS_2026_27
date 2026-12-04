@@ -1,8 +1,8 @@
 # Phone Finder
 
-Part of the `gsmarena-datasheets` repository, next to `Datasheets/` (the scraper and parser whose
+Part of `PF_WDS_2026_27` (`Phones/Phone-Finder`), next to `Datasheets/` (the scraper and parser whose
 output it reads). A web app for choosing a phone from our own catalogue: the phones announced 2023–2026 in the scraped GSMArena
-dataset **that have a price on idealo** (655 of the 2,300 on the 2026-11-23 snapshot). Three surfaces: the **catalogue**, the **datasheet** (`/phone/<slug>`) and
+dataset **that have a price on idealo**. Three surfaces: the **catalogue**, the **datasheet** (`/phone/<slug>`) and
 the **chat**. The UI implements the Phone Finder design system
 (https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA); only the dataset's values are shown, and a
 missing value reads "Not listed".
@@ -35,7 +35,7 @@ products and then on the Amazon.it listings, each with the seller's title (two l
 the day it was scraped and a link to its page on amazon.it. The heading then reads "Versions on idealo.it and Amazon.it".
 It is an extra and stays one: idealo's is the phone's price (the cards, the table, the filters, the sort, the price note and
 the line marked `source` are idealo's alone), a phone is in the catalogue for its idealo offer whatever Amazon.it says, a
-configuration with no Amazon.it listing says nothing of it (few phones have any: 154 of the 655 on the 2026-11-24 file),
+configuration with no Amazon.it listing says nothing of it (few phones have any),
 and without the folder the app runs as before. Amazon.it has no number of offers, so none is shown. The assistant reads the
 same: the `amazon_skus` table (`slug`, `name` the title, `ram_gb`, `storage_gb`, `price_eur`, `seen`, `url`), the "Versions
 on idealo.it and Amazon.it" rows of `get_datasheet`, and the Amazon.it listings in what `show_versions` shows and tells it;
@@ -51,7 +51,7 @@ src/shared     scales.json: slider stops, steps and "at least" thresholds, read 
 
 ## Run it
 
-A demo for a few hours, started by hand. Everything the browser asks for (the catalogue, datasheets, pictures
+Everything the browser asks for (the catalogue, datasheets, pictures
 and the chat stream) goes through the Next.js server, so it is the only thing that listens on a public address:
 the backend stays on `[::1]:8085` (`127.0.0.1` on a machine without IPv6). The dataset is read once, when the backend starts.
 
@@ -145,9 +145,9 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
 ## Decisions
 
 - Chrome only: no other browser is supported or tried.
-- For internal use: no spend cap or per-client rate limit beyond the per-turn limits, no CI. The chat's streamed events
+- No spend cap or per-client rate limit beyond the per-turn limits, no CI. The chat's streamed events
   stay described by hand in `lib/chat.ts` (the HTTP responses have generated types, the events do not).
-- A demo of a few hours, started by hand (above): no Docker, process manager, CDN or logs beyond the console.
+- No Docker, process manager, CDN or logs beyond the console.
 - Every phone has a price: one with no valid idealo offer is not in the catalogue, so the "N hidden, no price" handling
   of the price filter and sort never fires; it is kept in case such a phone is ever let in.
 - After a new parse or Prices snapshot: work through the snapshot's `review.tsv` (`../Prices/README.md`; a phone the
@@ -155,8 +155,7 @@ installed copy (a container) sets both. Nothing in the dataset is copied or modi
 - The assistant is left as free as possible: its only limits are the per-turn ones and the read-only store; nothing
   limits how many questions it asks. Its quirks (repeating a sentence after `show_picks`, answering "compare the top
   two" with a question) are the model's choices and are left alone.
-- The default model is still `anthropic/claude-sonnet-4.5`. Which model to use is to be decided with `../Evaluation/`, on
-  whether the phone a simulated user buys is a right one; the regression suite (below) stays the check that it does not break the app.
+- The default model is `anthropic/claude-sonnet-4.5`. `../Evaluation/` measures which model leads a simulated user to a right phone; the regression suite (below) stays the check that it does not break the app.
 - The assistant is told the date each turn ("Today is ...", in the per-turn instructions with the page context), so
   "this year", "new" or "just came out" mean something: the day of the turn in the web app; a script fixes it with
   `Assistant(..., today=...)` (Evaluation tells it the day of the prices, as it tells the bare LLM).
@@ -357,14 +356,13 @@ cd src/backend && uv run python -m phonefinder.regression run -m anthropic/claud
 
 ### The design system's version
 
-The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"). `design/`
-was copied from it on 2026-11-15 (commit `49f0fae`) and last updated from it on 2026-11-24 (version `1795552604-6474`): `tokens.json`,
+The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"): `tokens.json`,
 `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's `components/bundle.js`) are byte for byte the
-artifact's, and `BRAND.md` is its `README.md`. That update took over what had been this app's last departure:
+artifact's, and `BRAND.md` is its `README.md`. Updates from the artifact take over this app's departures:
 `Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
 with `PriceVersions`, and `VersionsCard` shows the same list on a card in the chat, for the assistant's `show_versions`.
-Both have their guidelines and a preview in the design system, and their styles come from its `bundle.css`. An earlier
-update (2026-11-23, version `1795466625-fc37`) took `new` on `Phone` and `priceHref` on `Datasheet`. The datasheet has no
+Both have their guidelines and a preview in the design system, and their styles come from its `bundle.css`. `new` on
+`Phone` and `priceHref` on `Datasheet` are taken too. The datasheet has no
 "Price" row of its own (Misc): GSMArena's list price (`misc.price`) is not shown.
 
 **Two departures.** The font: `components.css` has no `@import` of Google Fonts, `next/font` serves it (BRAND.md, React 18 and
