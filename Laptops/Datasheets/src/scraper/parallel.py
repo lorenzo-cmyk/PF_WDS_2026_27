@@ -28,10 +28,23 @@ Item = tuple[int, int, str]  # (position in the run, page id, address)
 WORKER = "worker"  # the name of a worker thread starts with this (see `workers_alive`)
 GRACE_S = 60.0  # on Ctrl-C, how long the workers get to end the page they are on
 
+# The workers now running, one event each, set when the worker ends. `workers_alive` reads these
+# instead of `Thread.is_alive`: after Ctrl-C interrupts a join, CPython marks the thread stopped
+# while it is still running (bpo-45274), so joins and `is_alive` lie from then on, on some versions.
+_live: set[threading.Event] = set()
+_live_lock = threading.Lock()
+
+
+def _some_live() -> bool:
+    with _live_lock:
+        return any(not e.is_set() for e in _live)
+
 
 def workers_alive() -> bool:
     """Tell whether a download worker thread is still running."""
-    return any(t.name.startswith(WORKER) and t.is_alive() for t in threading.enumerate())
+    with _live_lock:
+        _live.intersection_update(e for e in _live if not e.is_set())
+        return bool(_live)
 
 
 def net_for(base: Net, proxy: Proxy) -> Net:
@@ -67,31 +80,37 @@ def run_parallel(  # pylint: disable=too-many-locals
             return queue.popleft() if queue and not stop.is_set() else None
 
     def worker(name: str, proxy: Proxy) -> None:
-        net = make_net(proxy)
-        while not stop.is_set():
-            item = take()
-            if item is None:
-                return
-            try:
-                fetch(net, item)
-            except ProxiesExhausted:
-                with lock:
-                    queue.appendleft(item)  # the page was not got: another worker may do it
-                    proxy = spare.popleft() if spare else None
-                if proxy is None:
-                    logger.warning("%s: out of proxies, stopping", name)
+        finished = threading.Event()
+        with _live_lock:
+            _live.add(finished)
+        try:
+            net = make_net(proxy)
+            while not stop.is_set():
+                item = take()
+                if item is None:
                     return
-                logger.info(
-                    "%s: its proxy is gone, on %s now (%d spare)", name, proxy.name, len(spare)
-                )
-                net = make_net(proxy)
-            except Exception as error:  # pylint: disable=broad-exception-caught
-                with lock:
-                    queue.appendleft(item)  # not done: a later run has it
-                    errors.append(error)
-                stop.set()  # the others end the page they are on, then stop
-                logger.error("%s: stopping every worker: %r", name, error)
-                return
+                try:
+                    fetch(net, item)
+                except ProxiesExhausted:
+                    with lock:
+                        queue.appendleft(item)  # the page was not got: another worker may do it
+                        proxy = spare.popleft() if spare else None
+                    if proxy is None:
+                        logger.warning("%s: out of proxies, stopping", name)
+                        return
+                    logger.info(
+                        "%s: its proxy is gone, on %s now (%d spare)", name, proxy.name, len(spare)
+                    )
+                    net = make_net(proxy)
+                except Exception as error:  # pylint: disable=broad-exception-caught
+                    with lock:
+                        queue.appendleft(item)  # not done: a later run has it
+                        errors.append(error)
+                    stop.set()  # the others end the page they are on, then stop
+                    logger.error("%s: stopping every worker: %r", name, error)
+                    return
+        finally:
+            finished.set()
 
     threads: list[threading.Thread] = []
     logger.info("%d workers on %d proxies (%d spare)", workers, len(proxies), len(spare))
@@ -109,9 +128,9 @@ def run_parallel(  # pylint: disable=too-many-locals
     except KeyboardInterrupt:
         stop.set()  # each worker ends after the page it is on
         deadline = time.monotonic() + GRACE_S
-        for thread in threads:
-            thread.join(max(0.0, deadline - time.monotonic()))
-        if any(t.is_alive() for t in threads):
+        while time.monotonic() < deadline and _some_live():
+            time.sleep(0.01)  # a join here would lie: the interrupted one marked threads stopped
+        if _some_live():
             logger.warning("some workers are still on a page; leaving them")
         raise
     if errors:
