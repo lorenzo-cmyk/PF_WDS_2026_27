@@ -1,6 +1,6 @@
 # Prices
 
-Part of the `gsmarena-datasheets` repository, next to `Datasheets/` and `Phone-Finder/`. A snapshot
+Part of `PF_WDS_2026_27` (`Phones/Prices`), next to `Datasheets/` and `Phone-Finder/`. A snapshot
 of the **raw HTML** of the idealo.it smartphone catalogue
 (<https://www.idealo.it/cat/19116/cellulari-e-smartphone.html>), one file per listing page.
 Pages are kept byte-for-byte as the server sent them, so parsing can be redone offline: the
@@ -74,7 +74,7 @@ command again to resume). What a run does:
    idealo puts every filter in the address (`/cat/19116oE2oJ0/…`), and the script reads the
    suffix back from the page it landed on instead of hard-coding it;
 2. **plans the slices** (see below) the first time, clicking the filter options to learn their ids
-   (~9 minutes for the ~90 brands; written to `plan.json`, so reruns skip it);
+   (one page load per brand; written to `plan.json`, so reruns skip it);
 3. saves every page of every slice. Each page is refused unless the pagination says it is page
    *n* **and** its HTML says used products are off. A refused page (a challenge, a 403, a timeout)
    is retried after 15, 45 and 120 s, then the run stops with exit status 2. Requests are
@@ -86,7 +86,7 @@ point) and rerunning on the same day resumes. A page already saved is not fetche
 it). Layout of a snapshot:
 
 ```
-data/snapshots/2026-11-23/
+data/snapshots/<date>/
   plan.json                 the slices and the options suffix
   samsung-1860041-2025/     one folder per slice: page-0001.html ... and its manifest.json
 ```
@@ -184,7 +184,7 @@ the document as `facts`):
   with another model number than the product never matches by facts alone.
 - *facts both sides give*: display (±0.15"), battery (±7%), chipset, memory combinations, camera,
   announcement year, regional version, and 4G/5G **only when the product's name says it**
-  (idealo's category 'Smartphone 4G' is wrong for a fifth of the phones: it calls an iPhone 16e
+  (idealo's category 'Smartphone 4G' is unreliable: it calls an iPhone 16e
   a 4G smartphone). A fact only one side gives is not counted; a conflict weighs more than an
   agreement.
 - Phones that differ only by region (`(China)`) are one model unless the product says its market;
@@ -230,15 +230,11 @@ the only one with that storage and either the product gives no RAM or that pair 
 listing of the model as a whole), when its description and name disagree ('Galaxy Z Fold6 1TB'
 described as 512 GB), when GSMArena lists the storage with several RAMs and idealo gives none, or
 when the sizes are not one of GSMArena's (GSMArena lists them only partly, and idealo is
-sometimes wrong). The match itself does not depend on it. On the 2026-11-23 snapshot: 2,453 of
-the 2,959 matched products.
+sometimes wrong). The match itself does not depend on it.
 
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`, `gsmarena_id` or
 `none`, a note. It always wins, and keeps the answer across snapshots. Work through `review.tsv`
-(ambiguous products and near misses), add lines to `overrides.tsv`, run again. The 2026-11-20
-review decided every product that was left open (TCL 50 Pro NxtPaper, Vivo
-Y28 4G, Telekom T-Phone Pro = T-Mobile REVVL 6 Pro) by hand, from GSMArena's pages: idealo's data
-for some of them is wrong (Vivo Y28 shows the specs of the 2014 phone).
+(ambiguous products and near misses), add lines to `overrides.tsv`, run again.
 
 Exit status: 0 if all is well, 1 if validation failed (nothing written) or an override names a
 phone GSMArena does not have (files written). Products that are ambiguous or unmatched are the
@@ -303,36 +299,18 @@ documents). A listing is only put in the shape of an idealo product first, which
 `asin` in place of idealo's id; `reason` has one more value, `no_name` (the title gives none).
 `matches.csv` is the same as a table, the listing's title, link and price beside the phone.
 
-On the 2026-11-24 file, 354 listings: 274 matched (66 with high confidence), 41 ambiguous, 39
-unmatched (27 where no phone of the maker shares a word with the name: brands GSMArena does not
-have, Google's Pixel codenames, titles that name no model; 12 where the closest phone scored too
-low), and 229 of the 274 matched with a memory configuration. As for idealo there is no ground truth: 239 of the 274 phones are also matched on
-idealo, and for the 208 listings whose phone and memory configuration idealo has too, the Amazon
-price is 1.11 times idealo's lowest at the median.
-
 What the listings do not give: a seller, a condition (new or refurbished), or more than one price
 (there is one listing per `dedup_key`, which is brand, model and storage). A title that does not say 4G or 5G
 cannot choose between a phone and its other generation (`Redmi 15C` and `Redmi 15C 5G`): that is
 an ambiguous match, as it is for idealo. And titles are written by sellers: a few say a RAM or a
 storage no phone has (the `storage` warning lists the ones where the scraper read another).
 
-## Uploading the data
+## The data folder
 
-`data/` (git ignores it) is kept in the same S3 bucket as Datasheets' data, with rclone, under
-`gsmarena-datasheets/Prices/data`: every snapshot (the raw pages) and its parsed files, the
+`data/` (git ignores it) holds every snapshot (the raw pages) and its parsed files, the
 matches included, and `extra/` (Amazon's scraped catalogue and what is parsed from it). The Chrome
-profile stays local. `sync` makes the bucket equal to the folder, so
-look at what it would delete first with `--dry-run` (only the newest snapshot is kept, on disk
-and in the bucket: delete an old one locally and the next sync removes it from the bucket too):
-
-```sh
-rclone sync data REMOTE:BUCKET/gsmarena-datasheets/Prices/data --dry-run -v \
-  --exclude "chrome-profile/**"
-```
-
-Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
-`--one-way`) to confirm that no file differs. Upload after the parsers and the matching have run,
-so that `parsed/<snapshot>/` is complete.
+profile stays local. `data/` is built, not committed: keep a copy wherever you need it. Upload after the parsers and the matching have run,
+so that `parsed/<snapshot>/` is complete. Only the newest snapshot is kept: delete an old one once its parsed files are no longer needed.
 
 ## Slices: the 14-page limit
 
@@ -342,15 +320,13 @@ with and without filters); the scraper reads that as the end of the listing, not
 So the catalogue is read in slices that each fit:
 
 - **Years.** Only the phones introduced in 2023–2026 (the "Introduzione sul mercato" filter), the
-  years of the datasheets snapshot, are wanted: about 3,400 products.
+  years of the datasheets snapshot, are wanted.
 - **Brands.** One slice per brand ("Produttore") with the four years selected. A brand announcing
   more than 504 products (Samsung, Xiaomi) is split further, one slice per year.
 - **Checks.** A slice whose announced count still exceeds 504 is logged and listed by `status` as
   *cut off*: its end is missing. A plan made by the current code also records the product count of
   the whole 2023–2026 catalogue, and both the plan step and `status` say how many products fall in
-  no slice. The final snapshot, 2026-11-23, records 3,428 and its slices hold exactly 3,428
-  products, each counted by the parser against what its slice announced: no slice is cut off and
-  none is missing. (The 2026-11-20 plan predates that field; its slices held 3,434.)
+  no slice.
 
 ## Why a real browser
 
