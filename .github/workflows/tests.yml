@@ -40,7 +40,7 @@ jobs:
         run: uv run --frozen pytest -q
         working-directory: ${{ matrix.dir }}
 
-  frontend-tests:
+  typescript-tests:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
