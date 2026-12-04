@@ -288,8 +288,7 @@ def brand_of(page: dict, library: dict | None) -> str:
 def build_record(page: dict, skus: list[dict], snapshot: str, library: dict | None = None) -> dict:
     """One laptop of the dataset: a Notebookcheck page with the idealo products matched to it (cheapest first)."""
     skus = sorted(skus, key=lambda k: (k["price"], k["id"]))
-    # The price is the cheapest product the matching is sure of: a medium-confidence one can be another model (a
-    # Latitude at 9,792 euro), so it sets the price only when no other product does.
+    # The price is the cheapest product the matching is sure of: a medium-confidence one can be another model, so it sets the price only when no other product does.
     cheapest = next((k for k in skus if k.get("confidence") != "medium"), skus[0])
     raw = brand_of(page, library)
     title = page["title"]
