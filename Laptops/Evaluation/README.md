@@ -1,7 +1,7 @@
 # Evaluation
 
-Part of the `notebookcheck-datasheets` repository, the laptop counterpart of the smartphone project's `Evaluation/`. The measurements: **does Laptop Finder's harness lead a
-person to the right laptop, compared with the same LLM without it?** The results of the first full run are in [RESULTS.md](RESULTS.md).
+Part of `PF_WDS_2026_27` (`Laptops/Evaluation`), the laptop counterpart of the smartphone project's `Phones/Evaluation/`. The measurements: **does Laptop Finder's harness lead a
+person to the right laptop, compared with the same LLM without it?**
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
 simulated user talks to each **arm** and the laptop it ends up with is judged and scored by the oracle. Three kinds of
@@ -50,7 +50,7 @@ bare:deepseek/deepseek-v4.1-flash -m opencode@muse-spark-1.3-contributor`. A nam
 says, so a run means the same wherever it is started.
 
 **Scope: the catalogue.** The oracle only accepts laptops of Laptop Finder's catalogue (a Notebookcheck datasheet with a
-price on idealo.it: 638 laptops on the 2026-11-29 snapshot), and that is part of the suite: it is what the harness knows and what the app
+price on idealo.it), and that is part of the suite: it is what the harness knows and what the app
 sells. The bare LLM is told it too (its instructions are matched). A laptop it recommends outside that scope anyway (a
 laptop Notebookcheck lists but idealo does not sell, a misnamed one) is not one Laptop Finder offers, so it is a wrong choice
 (`unavailable`), reported in its own column; it is not left out and not counted as no choice. It measures what the
@@ -135,9 +135,7 @@ wrong answers: a laptop nobody sells here, and one sold here that has no review 
   that put any forward (cards, tables, comparisons and the laptops its text names, the ones outside the catalogue too),
   each with the price the answer gave, in a shuffled order (the same for every arm facing the same set), and says
   which it buys, or none. A person decides among what the chat finally recommended, not among everything that was ever
-  on the screen: offered all of it (the first version of the smartphone suite), a user bought none in 57% of the
-  dialogues that showed ten phones or more, bought the first one shown 41% of the time, and left the harness, which
-  shows the most phones, further from its own best phone than the bare arms. The user does not see the catalogue's
+  on the screen. The user does not see the catalogue's
   specs: what the interface said and showed is in the conversation it remembers, which is what a real user has. The
   laptop the last answer put first is the **interface's own pick** (`final`), judged too (`final_score`, the
   `interface's pick` column, `compare --metric final`): what the interface earns with no choice of the user's in
@@ -208,8 +206,7 @@ holds whole pairs and `--resume` goes on from there.
   shows how often a model cites the laptops the author graded. `--by-scenario` adds one row per scenario with, for each
   arm, the score of the laptop bought and its name (a wrong one with the clauses it breaks): where an arm loses.
   The per-arm table has a `chance` column: the score a laptop drawn at random from the catalogue would earn in the same
-  scenarios (the floor, which differs a lot between scenarios, from 1 right laptop in 638 to
-  64). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
+  scenarios (the floor, which differs a lot between scenarios). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
   share of dialogues cut off at `--max-turns` before the user was done (the user still chooses among what it was
   shown). A cap that cuts one arm more than the other, as it may an assistant that asks many questions in the
   `reticent` scenarios, weighs on the comparison: raise `--max-turns` and run again.
@@ -259,14 +256,7 @@ user), one reader of replies (`--extractor` with one model, its misreadings chec
 user (`-m`), and a provider that bills nothing per call (`opencode@...`: a subscription, counted as free; or
 `ollama@...`, a local model).
 
-**Keeping runs.** `runs/` is not tracked, and each run writes a `.meta.json` with the command that made it. What is
-worth keeping goes to the same S3 bucket as the other parts' data (see `Prices/README.md`, "Uploading the data"):
-
-```sh
-rclone sync runs REMOTE:BUCKET/notebookcheck-datasheets/Evaluation/runs --dry-run -v
-```
-
-Then the same without `--dry-run`.
+**Keeping runs.** `runs/` is not tracked, and each run writes a `.meta.json` with the command that made it. Keep the runs worth keeping wherever you keep the other parts' data.
 
 ## What differs from the smartphone project
 
