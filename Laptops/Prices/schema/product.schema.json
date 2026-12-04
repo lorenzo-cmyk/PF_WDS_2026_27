@@ -1,0 +1,392 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:idealo-prices:product:1",
+  "$defs": {
+    "Badge": {
+      "additionalProperties": false,
+      "description": "A label on the tile: 'Più venduto', the Black Friday logo, or the '-14 %' discount.",
+      "properties": {
+        "type": {
+          "enum": [
+            "bestseller",
+            "black_friday",
+            "discount"
+          ],
+          "type": "string"
+        },
+        "discount_percent": {
+          "description": "'Discount -14' -> 14; only on a discount",
+          "maximum": 99,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Badge",
+      "type": "object"
+    },
+    "Display": {
+      "additionalProperties": false,
+      "description": "'16 Pollici', 'WUXGA', 'Formato immagine 16:10', 'Frequenza d'aggiornamento 144 Hz': the\ndisplay items of the description.",
+      "properties": {
+        "inches": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "resolution": {
+          "description": "as written, with no label: 'Full HD', 'WUXGA', 'QHD+', 'Retina', '4K'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "aspect_ratio": {
+          "description": "'Formato immagine 16:10' -> '16:10'",
+          "pattern": "^[0-9]+:[0-9]+$",
+          "type": "string"
+        },
+        "hz": {
+          "description": "refresh rate",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "title": "Display",
+      "type": "object"
+    },
+    "Image": {
+      "additionalProperties": false,
+      "description": "The picture is not in the page, only its address on idealo's CDN.",
+      "properties": {
+        "url": {
+          "pattern": "^https://cdn\\.idealo\\.com/.+",
+          "type": "string"
+        },
+        "url_2x": {
+          "description": "the larger picture of the srcset, for high-density screens",
+          "pattern": "^https://cdn\\.idealo\\.com/.+",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "Image",
+      "type": "object"
+    },
+    "Occurrence": {
+      "additionalProperties": false,
+      "description": "Where the product appears in the saved pages.",
+      "properties": {
+        "slice": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "file": {
+          "pattern": "^[^/\\s]+/page-[0-9]{4}\\.html$",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "position": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "fetched_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|\\+00:00)$",
+          "type": "string"
+        },
+        "year": {
+          "description": "'Introduzione sul mercato' of a slice split by year (Lenovo, HP)",
+          "maximum": 2100,
+          "minimum": 2000,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slice",
+        "file",
+        "page",
+        "position",
+        "fetched_at"
+      ],
+      "title": "Occurrence",
+      "type": "object"
+    },
+    "Price": {
+      "additionalProperties": false,
+      "description": "'€ 835,90', shown with 'a partire da' when there is more than one offer.",
+      "properties": {
+        "amount": {
+          "description": "the lowest offer, euro",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "currency": {
+          "const": "EUR",
+          "type": "string"
+        },
+        "from_price": {
+          "const": true,
+          "description": "the tile says 'a partire da'",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "title": "Price",
+      "type": "object"
+    },
+    "Rating": {
+      "additionalProperties": false,
+      "description": "Stars out of 5 with the number of reviews, and sometimes the 'Voto medio' out of 10.",
+      "properties": {
+        "stars": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0,
+          "le": 5
+        },
+        "count": {
+          "description": "number of reviews, when the tile shows it",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "score_10": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "'Voto medio 9/10'",
+          "ge": 0,
+          "le": 10
+        }
+      },
+      "required": [
+        "stars"
+      ],
+      "title": "Rating",
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "description": "'RAM 8 GB' / 'Dimensione SSD 1.000 GB' / 'Memoria video 512 MB'.",
+      "properties": {
+        "amount": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "MB",
+            "GB",
+            "TB"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "unit"
+      ],
+      "title": "Size",
+      "type": "object"
+    },
+    "Specs": {
+      "additionalProperties": false,
+      "description": "The description under the title, one field per comma-separated item. The text itself is\nkept in the product's `description`; products.py rebuilds it from these fields and reports\nany difference as a warning. Every field is optional: idealo gives what it knows.",
+      "properties": {
+        "category": {
+          "description": "first item as written: 'Notebook AI', 'Notebook gaming', 'Chromebook'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "display": {
+          "$ref": "#/$defs/Display"
+        },
+        "processor": {
+          "description": "'Processore Intel Core Ultra 5 225H'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "ram": {
+          "$ref": "#/$defs/Size"
+        },
+        "ssd": {
+          "$ref": "#/$defs/Size",
+          "description": "'Dimensione SSD 512 GB'"
+        },
+        "hdd": {
+          "$ref": "#/$defs/Size",
+          "description": "'Capacità hard-disk 1.000 GB'"
+        },
+        "graphics": {
+          "description": "'Scheda video NVIDIA GeForce RTX 5070'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "video_memory": {
+          "$ref": "#/$defs/Size",
+          "description": "'Memoria video 8 GB'"
+        },
+        "video_memory_kind": {
+          "description": "'Memoria video Memoria condivisa' / 'Unified Memory': no size given",
+          "minLength": 1,
+          "type": "string"
+        },
+        "os": {
+          "description": "the item with no label that names a system, as written: 'Windows 11 Home', 'macOS Tahoe', 'Free DOS'; 'senza' when the notebook is sold without one",
+          "minLength": 1,
+          "type": "string"
+        },
+        "ai": {
+          "description": "'Intelligenza artificiale integrata Microsoft Copilot'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "battery_hours": {
+          "description": "'Autonomia della batteria 15 h'",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "weight_kg": {
+          "description": "'1,23 kg'",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "other": {
+          "description": "items that were not recognized",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Specs",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One product tile of the idealo.it notebook catalogue.",
+  "properties": {
+    "_schema": {
+      "const": "idealo.product/1",
+      "type": "string"
+    },
+    "snapshot": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "id": {
+      "description": "idealo's product id",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "url": {
+      "description": "the product page; absent when the tile links through a POST form (a session token, not an address)",
+      "pattern": "^https://www\\.idealo\\.it/confronta-prezzi/[0-9]+/[^/\\s]+\\.html$",
+      "type": "string"
+    },
+    "brand_id": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "brand": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "name": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "description": {
+      "description": "the specs text under the title, as written (non-breaking spaces as spaces)",
+      "minLength": 1,
+      "type": "string"
+    },
+    "specs": {
+      "$ref": "#/$defs/Specs"
+    },
+    "price": {
+      "$ref": "#/$defs/Price"
+    },
+    "offers": {
+      "description": "'341 offerte' / '1 offerta'",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "rating": {
+      "$ref": "#/$defs/Rating"
+    },
+    "energy_class": {
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G"
+      ],
+      "type": "string"
+    },
+    "badges": {
+      "items": {
+        "$ref": "#/$defs/Badge"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "image": {
+      "$ref": "#/$defs/Image"
+    },
+    "occurrences": {
+      "items": {
+        "$ref": "#/$defs/Occurrence"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "warnings": {
+      "description": "parser diagnostics (unrecognized or inconsistent items)",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_schema",
+    "snapshot",
+    "id",
+    "brand_id",
+    "brand",
+    "name",
+    "description",
+    "specs",
+    "price",
+    "offers",
+    "image",
+    "occurrences"
+  ],
+  "title": "idealo.product/1",
+  "type": "object"
+}

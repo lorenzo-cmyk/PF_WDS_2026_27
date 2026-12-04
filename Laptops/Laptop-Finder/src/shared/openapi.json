@@ -1,0 +1,1371 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Laptop Finder API",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/laptops": {
+   "get": {
+    "summary": "Laptops",
+    "description": "Catalogue search: filters, sort, 24 per page, facet counts and histograms.",
+    "operationId": "laptops_api_laptops_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "Q"
+      }
+     },
+     {
+      "name": "price",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Price"
+      }
+     },
+     {
+      "name": "brand",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Brand"
+      }
+     },
+     {
+      "name": "chip",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Chip"
+      }
+     },
+     {
+      "name": "use",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Use"
+      }
+     },
+     {
+      "name": "os",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Os"
+      }
+     },
+     {
+      "name": "screen",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Screen"
+      }
+     },
+     {
+      "name": "weight",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Weight"
+      }
+     },
+     {
+      "name": "battery",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Battery"
+      }
+     },
+     {
+      "name": "refresh",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Refresh"
+      }
+     },
+     {
+      "name": "ram",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Ram"
+      }
+     },
+     {
+      "name": "storage",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Storage"
+      }
+     },
+     {
+      "name": "cpu",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cpu"
+      }
+     },
+     {
+      "name": "gpu",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gpu"
+      }
+     },
+     {
+      "name": "f",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "F"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "offers",
+       "title": "Sort"
+      }
+     },
+     {
+      "name": "dir",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(asc|desc)$",
+       "default": "desc",
+       "title": "Dir"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "items",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 1,
+       "title": "Items"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatalogueResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/laptops/{slug}": {
+   "get": {
+    "summary": "Laptop",
+    "operationId": "laptop_api_laptops__slug__get",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Datasheet"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/cards": {
+   "get": {
+    "summary": "Cards",
+    "description": "Card props for laptops named by slug, in the order given (the chat's picks).",
+    "operationId": "cards_api_cards_get",
+    "parameters": [
+     {
+      "name": "slugs",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slugs"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Card"
+         },
+         "title": "Response Cards Api Cards Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat/info": {
+   "get": {
+    "summary": "Chat Info",
+    "description": "Which assistant answers: \"stub\" (scripted demo) or \"llm\" (and which model).",
+    "operationId": "chat_info_api_chat_info_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChatInfo"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat": {
+   "post": {
+    "summary": "Chat Sse",
+    "description": "The chat stream over HTTP: Server-Sent Events, one structured message per event.",
+    "operationId": "chat_sse_api_chat_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Card": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "href": {
+      "type": "string",
+      "title": "Href"
+     },
+     "brand": {
+      "type": "string",
+      "title": "Brand"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "Model name without the brand"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Lowest price on idealo.it in EUR, e.g. \"€1,349\""
+     },
+     "offers": {
+      "type": "integer",
+      "title": "Offers",
+      "description": "Offers idealo lists for the cheapest product"
+     },
+     "use": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Use",
+      "description": "What it suits: \"gaming\", \"creator\", \"ultraportable\", \"office\", \"2in1\", \"chromebook\""
+     },
+     "specs": {
+      "$ref": "#/components/schemas/Specs"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "href",
+     "brand",
+     "name",
+     "price",
+     "offers",
+     "use",
+     "specs"
+    ],
+    "title": "Card",
+    "description": "A laptop as the card shows it."
+   },
+   "CatalogueItem": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "href": {
+      "type": "string",
+      "title": "Href"
+     },
+     "brand": {
+      "type": "string",
+      "title": "Brand"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "Model name without the brand"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Lowest price on idealo.it in EUR, e.g. \"€1,349\""
+     },
+     "offers": {
+      "type": "integer",
+      "title": "Offers",
+      "description": "Offers idealo lists for the cheapest product"
+     },
+     "use": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Use",
+      "description": "What it suits: \"gaming\", \"creator\", \"ultraportable\", \"office\", \"2in1\", \"chromebook\""
+     },
+     "specs": {
+      "$ref": "#/components/schemas/Specs"
+     },
+     "cells": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object",
+      "title": "Cells"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "href",
+     "brand",
+     "name",
+     "price",
+     "offers",
+     "use",
+     "specs",
+     "cells"
+    ],
+    "title": "CatalogueItem",
+    "description": "A card plus the cells of the table view, by column key."
+   },
+   "CatalogueResponse": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "pageCount": {
+      "type": "integer",
+      "title": "Pagecount"
+     },
+     "perPage": {
+      "type": "integer",
+      "title": "Perpage"
+     },
+     "catalogueSize": {
+      "type": "integer",
+      "title": "Cataloguesize"
+     },
+     "facets": {
+      "$ref": "#/components/schemas/Facets"
+     },
+     "relax": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Relax",
+      "description": "Laptops each filter would bring back if removed alone"
+     },
+     "didYouMean": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DidYouMean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A search that found nothing, with misspelt words fixed"
+     },
+     "items": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/CatalogueItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Items",
+      "description": "The page's laptops; absent with items=0"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "page",
+     "pageCount",
+     "perPage",
+     "catalogueSize",
+     "facets",
+     "relax"
+    ],
+    "title": "CatalogueResponse"
+   },
+   "ChatInfo": {
+    "properties": {
+     "mode": {
+      "type": "string",
+      "enum": [
+       "stub",
+       "llm"
+      ],
+      "title": "Mode",
+      "description": "Which assistant answers: the scripted demo or the LLM"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "The model id, in llm mode"
+     }
+    },
+    "type": "object",
+    "required": [
+     "mode"
+    ],
+    "title": "ChatInfo"
+   },
+   "Datasheet": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "brand": {
+      "type": "string",
+      "title": "Brand"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "fullName": {
+      "type": "string",
+      "title": "Fullname"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price"
+     },
+     "priceNote": {
+      "type": "string",
+      "title": "Pricenote"
+     },
+     "priceUrl": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priceurl",
+      "description": "The cheapest product's page on idealo.it; absent when we have none"
+     },
+     "reviewUrl": {
+      "type": "string",
+      "title": "Reviewurl",
+      "description": "The laptop's page on notebookcheck.net"
+     },
+     "use": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Use"
+     },
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/Version"
+      },
+      "type": "array",
+      "title": "Versions",
+      "description": "The laptop's configurations on idealo.it, cheapest first"
+     },
+     "glance": {
+      "items": {
+       "$ref": "#/components/schemas/Meter"
+      },
+      "type": "array",
+      "title": "Glance"
+     },
+     "catalogueSize": {
+      "type": "string",
+      "title": "Cataloguesize"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/Group"
+      },
+      "type": "array",
+      "title": "Groups"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "brand",
+     "name",
+     "fullName",
+     "price",
+     "priceNote",
+     "reviewUrl",
+     "use",
+     "versions",
+     "glance",
+     "catalogueSize",
+     "groups"
+    ],
+    "title": "Datasheet"
+   },
+   "DidYouMean": {
+    "properties": {
+     "q": {
+      "type": "string",
+      "title": "Q"
+     },
+     "count": {
+      "type": "integer",
+      "title": "Count"
+     }
+    },
+    "type": "object",
+    "required": [
+     "q",
+     "count"
+    ],
+    "title": "DidYouMean"
+   },
+   "FacetOption": {
+    "properties": {
+     "value": {
+      "type": "string",
+      "title": "Value"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "count": {
+      "type": "integer",
+      "title": "Count"
+     }
+    },
+    "type": "object",
+    "required": [
+     "value",
+     "label",
+     "count"
+    ],
+    "title": "FacetOption"
+   },
+   "Facets": {
+    "properties": {
+     "price": {
+      "$ref": "#/components/schemas/Histogram"
+     },
+     "battery": {
+      "$ref": "#/components/schemas/Histogram",
+      "description": "Battery capacity in Wh (Notebookcheck's pages only)"
+     },
+     "screen": {
+      "$ref": "#/components/schemas/Histogram"
+     },
+     "weight": {
+      "$ref": "#/components/schemas/Histogram",
+      "description": "kg"
+     },
+     "brand": {
+      "items": {
+       "$ref": "#/components/schemas/FacetOption"
+      },
+      "type": "array",
+      "title": "Brand"
+     },
+     "vendor": {
+      "items": {
+       "$ref": "#/components/schemas/FacetOption"
+      },
+      "type": "array",
+      "title": "Vendor",
+      "description": "Processor makers: Intel, AMD, Apple, Qualcomm..."
+     },
+     "use": {
+      "items": {
+       "$ref": "#/components/schemas/FacetOption"
+      },
+      "type": "array",
+      "title": "Use",
+      "description": "Uses a laptop suits (a laptop can suit several)"
+     },
+     "os": {
+      "items": {
+       "$ref": "#/components/schemas/FacetOption"
+      },
+      "type": "array",
+      "title": "Os",
+      "description": "System families: Windows, macOS, ChromeOS, Linux, None"
+     },
+     "ram": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Ram",
+      "description": "Laptops with at least this much, by threshold (\"16\": 1200)"
+     },
+     "storage": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Storage"
+     },
+     "refresh": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Refresh"
+     },
+     "cpu": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Cpu",
+      "description": "Laptops with a processor of at least this class, by class (\"3\": 900)"
+     },
+     "gpu": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Gpu",
+      "description": "The same for the graphics class"
+     },
+     "features": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Features",
+      "description": "Laptops with the feature, by switch key"
+     },
+     "missing": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Missing",
+      "description": "Laptops matching every other filter but lacking this spec's value (for cpu and gpu: kept anyway)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "price",
+     "battery",
+     "screen",
+     "weight",
+     "brand",
+     "vendor",
+     "use",
+     "os",
+     "ram",
+     "storage",
+     "refresh",
+     "cpu",
+     "gpu",
+     "features",
+     "missing"
+    ],
+    "title": "Facets",
+    "description": "Each control's counts apply every other filter in force, but not its own."
+   },
+   "Group": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/Row"
+      },
+      "type": "array",
+      "title": "Rows"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "rows"
+    ],
+    "title": "Group",
+    "description": "A datasheet group: rows."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Health": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "laptops": {
+      "type": "integer",
+      "title": "Laptops"
+     },
+     "skus": {
+      "type": "integer",
+      "title": "Skus"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ok",
+     "laptops",
+     "skus"
+    ],
+    "title": "Health"
+   },
+   "Histogram": {
+    "properties": {
+     "stops": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array",
+      "title": "Stops",
+      "description": "Slider stops: values at equal distances along the track"
+     },
+     "bins": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Bins",
+      "description": "Laptops per bin along the track, on the other filters in force"
+     }
+    },
+    "type": "object",
+    "required": [
+     "stops",
+     "bins"
+    ],
+    "title": "Histogram"
+   },
+   "Listing": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "idealo's name as written"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Its lowest price on idealo.it, e.g. \"€838\""
+     },
+     "offers": {
+      "type": "string",
+      "title": "Offers",
+      "description": "e.g. \"43 offers\""
+     },
+     "href": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Href",
+      "description": "Its page on idealo.it, which lists the offers; absent when none"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note",
+      "description": "Present for a medium-confidence match: the product may differ somewhat"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "price",
+     "offers"
+    ],
+    "title": "Listing",
+    "description": "One idealo product (a colour, an edition): its offers are on its page on idealo.it."
+   },
+   "Meter": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "value": {
+      "type": "string",
+      "title": "Value"
+     },
+     "at": {
+      "type": "number",
+      "title": "At"
+     },
+     "min": {
+      "type": "number",
+      "title": "Min"
+     },
+     "max": {
+      "type": "number",
+      "title": "Max"
+     },
+     "bins": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Bins"
+     },
+     "sentence": {
+      "type": "string",
+      "title": "Sentence"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "value",
+     "at",
+     "min",
+     "max",
+     "bins",
+     "sentence"
+    ],
+    "title": "Meter",
+    "description": "One At a glance meter: where the laptop sits in the whole catalogue."
+   },
+   "Row": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "value": {
+      "type": "string",
+      "title": "Value"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "value"
+    ],
+    "title": "Row"
+   },
+   "Spec": {
+    "properties": {
+     "value": {
+      "type": "string",
+      "title": "Value"
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "required": [
+     "value"
+    ],
+    "title": "Spec",
+    "description": "A value plus a short detail, shown after a middle dot."
+   },
+   "Specs": {
+    "properties": {
+     "cpu": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cpu"
+     },
+     "gpu": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gpu"
+     },
+     "memory": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory"
+     },
+     "screen": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Screen"
+     },
+     "battery": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Battery"
+     },
+     "weight": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/Spec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weight"
+     }
+    },
+    "type": "object",
+    "title": "Specs",
+    "description": "The spec lines of a card; a line the dataset lacks is left out. Each is a string or a Spec."
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "Version": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label",
+      "description": "idealo's product name as written"
+     },
+     "price": {
+      "type": "string",
+      "title": "Price",
+      "description": "Lowest price on idealo.it, e.g. \"€838\""
+     },
+     "detail": {
+      "type": "string",
+      "title": "Detail",
+      "description": "\"16 GB RAM · 512 GB SSD · Windows 11 Home · 2 offers on idealo.it\": what idealo states"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source",
+      "description": "True on the line holding the laptop's cheapest product: the price"
+     },
+     "listings": {
+      "items": {
+       "$ref": "#/components/schemas/Listing"
+      },
+      "type": "array",
+      "title": "Listings",
+      "description": "Its products on idealo.it, cheapest first"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "price",
+     "detail",
+     "listings"
+    ],
+    "title": "Version",
+    "description": "One idealo product of the laptop (RAM, storage and system as idealo states them), with its price."
+   }
+  }
+ }
+}

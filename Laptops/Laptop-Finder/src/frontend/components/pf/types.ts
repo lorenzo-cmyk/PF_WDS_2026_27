@@ -1,0 +1,347 @@
+// Prop types of the Laptop Finder components, adapted from design/index.d.ts (the laptop departures are in laptop.tsx).
+import type * as React from "react";
+
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  /** secondary (default) · primary: the one main action per view · ghost: inline and back actions */
+  variant?: "secondary" | "primary" | "ghost";
+  size?: "md" | "sm";
+  icon?: React.ReactNode;
+}
+export interface BadgeProps {
+  tone?: "neutral" | "new" | "warn" | "danger";
+  children?: React.ReactNode;
+  className?: string;
+}
+export interface SearchFieldProps {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+}
+export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  label?: string;
+  options: { value: string; label: string }[];
+}
+export interface ChipProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  selected?: boolean;
+}
+export interface RangeSliderProps {
+  /** Values at equal distances along the track (non-linear scale); or min + max for a linear one */
+  stops?: number[];
+  min?: number;
+  max?: number;
+  /** Minimum step; grows with wide segments */
+  step?: number;
+  tickFormat?: (n: number) => string;
+  /** [lo, hi]; a thumb at min/max means no limit on that side */
+  value?: [number, number];
+  defaultValue?: [number, number];
+  onChange?: (value: [number, number]) => void;
+  /** One thumb: "at most" */
+  single?: "max";
+  format?: (n: number) => string;
+  label?: string;
+  /** Laptop counts per equal bucket across [min, max] */
+  histogram?: number[];
+  ticks?: number[];
+  /** Readout while untouched (both ends open), e.g. "Any price" */
+  anyLabel?: string;
+  anyMinLabel?: string;
+  anyMaxLabel?: string;
+  openMin?: boolean;
+  openMax?: boolean;
+  className?: string;
+}
+export interface Option {
+  value: string;
+  label: string;
+  count?: number;
+}
+export interface CheckboxListProps {
+  options: Option[];
+  value?: string[];
+  defaultValue?: string[];
+  onChange?: (value: string[]) => void;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  limit?: number;
+  className?: string;
+}
+export interface SwitchProps {
+  label: string;
+  hint?: string;
+  count?: number;
+  checked?: boolean;
+  defaultChecked?: boolean;
+  onChange?: (on: boolean) => void;
+  disabled?: boolean;
+  className?: string;
+}
+export interface SegmentedControlProps {
+  options: Option[];
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  label?: string;
+  className?: string;
+}
+export interface FilterSectionProps {
+  title: string;
+  summary?: string | null;
+  onReset?: () => void;
+  defaultOpen?: boolean;
+  children?: React.ReactNode;
+  className?: string;
+}
+export interface FilterFieldProps {
+  label?: string;
+  note?: string | null;
+  children?: React.ReactNode;
+}
+export interface FilterPanelProps {
+  title?: string | false;
+  onReset?: (() => void) | null;
+  children?: React.ReactNode;
+  className?: string;
+}
+
+/** A value, plus an optional short detail shown after a middle dot. */
+export type Spec = string | { value: string; detail?: string };
+export interface Laptop {
+  brand: string;
+  /** Model name without the brand. */
+  name: string;
+  /** The dataset's picture (idealo's) */
+  image?: string;
+  /** Lowest price on idealo.it in €, e.g. "€1,349" */
+  price?: string;
+  /** Offers idealo lists for the product */
+  offers?: number;
+}
+export interface LaptopCardProps extends Laptop {
+  specs?: { cpu?: Spec; gpu?: Spec; memory?: Spec; screen?: Spec; battery?: Spec; weight?: Spec };
+  href?: string;
+  loading?: boolean;
+  compact?: boolean;
+  note?: string;
+  onOpen?: (e: React.MouseEvent) => void;
+  className?: string;
+}
+export interface ActiveFilterItem {
+  key?: string;
+  label: string;
+}
+export interface ActiveFiltersProps {
+  items: ActiveFilterItem[];
+  onRemove?: (item: ActiveFilterItem) => void;
+  onClear?: () => void;
+  className?: string;
+}
+export interface FilterSheetProps {
+  count?: number;
+  onApply?: () => void;
+  onClear?: () => void;
+  onClose?: () => void;
+  floating?: boolean;
+  children?: React.ReactNode;
+  className?: string;
+}
+export interface EmptyStateProps {
+  title: string;
+  children?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+}
+export interface TableColumn {
+  key: string;
+  label: string;
+  numeric?: boolean;
+  sortable?: boolean;
+}
+export interface TableRow {
+  href?: string;
+  brand: string;
+  name: string;
+  image?: string;
+  cells: Record<string, React.ReactNode>;
+  num?: Record<string, number | null>;
+}
+export type SortState = { key: string; dir: "asc" | "desc" };
+export interface LaptopTableProps {
+  columns: TableColumn[];
+  rows: TableRow[];
+  sort?: SortState | null;
+  defaultSort?: SortState;
+  onSort?: (sort: SortState) => void;
+  onOpen?: (row: TableRow, e: React.MouseEvent) => void;
+  className?: string;
+}
+export interface SpecMeterProps {
+  label: string;
+  value: string;
+  at: number;
+  min: number;
+  max: number;
+  bins: number[];
+  sentence: string;
+  className?: string;
+}
+export interface PaginationProps {
+  page: number;
+  pageCount: number;
+  perPage?: number;
+  total?: number;
+  onChange?: (page: number) => void;
+  className?: string;
+}
+export interface DatasheetRow {
+  label: string;
+  value?: string | null;
+}
+export interface DatasheetGroup {
+  title: string;
+  rows?: DatasheetRow[];
+  /** Custom body instead of rows */ content?: React.ReactNode;
+}
+/** One idealo product of a configuration (a colour, an edition); its offers are on its page on idealo.it. */
+export interface VersionListing {
+  name: string;
+  price: string;
+  /** "43 offers" */
+  offers: string;
+  /** Its page on idealo.it, listing the offers: the line links there, in a new tab. */
+  href?: string | null;
+  /** A medium-confidence match: the product may differ somewhat from this datasheet. Shown small under the name. */
+  note?: string | null;
+}
+/** One configuration of the laptop (processor, RAM, storage as idealo states them), priced on idealo.it. */
+export interface LaptopVersion {
+  /** "Core i7-1355U · 16 GB RAM · 512 GB SSD", or "Configuration not listed". */
+  label: string;
+  /** The lowest price of its products. */
+  price: string;
+  /** "5 products on idealo.it", plus " · tested by Notebookcheck" for the unit it tested. */
+  detail: string;
+  /** True on the line holding the laptop's cheapest product, the price above: it is never hidden. */
+  source?: boolean | null;
+  /** Its products on idealo.it, cheapest first: tapping the line shows them. */
+  listings?: VersionListing[] | null;
+}
+export interface VersionsCardProps {
+  brand: string;
+  name: string;
+  /** The laptop's datasheet: makes the name a link. */
+  href?: string;
+  /** Client-side routing; modified clicks fall through to the browser. */
+  onOpen?: (e: React.MouseEvent) => void;
+  versions?: LaptopVersion[];
+  className?: string;
+}
+export interface DatasheetProps extends Laptop {
+  priceNote?: string | null;
+  /** Where the price comes from (the product's page on idealo.it): the note links there, in a new tab. */
+  priceHref?: string | null;
+  /** The laptop's page on notebookcheck.net: a "Notebookcheck review" link near the price note, in a new tab. */
+  reviewHref?: string | null;
+  /** The configurations priced on idealo.it, listed under the price. */
+  versions?: LaptopVersion[];
+  /** "Gaming, Creator": what the laptop suits */
+  useText?: string;
+  loading?: boolean;
+  groups: DatasheetGroup[];
+  glance?: SpecMeterProps[];
+  catalogueSize?: string;
+  onBack?: () => void;
+  className?: string;
+}
+export interface ChatLauncherProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  floating?: boolean;
+}
+export interface ChatPanelProps {
+  title?: string;
+  subtitle?: string;
+  onClose?: () => void;
+  composer?: React.ReactNode;
+  children?: React.ReactNode;
+  floating?: boolean;
+  className?: string;
+  actions?: React.ReactNode;
+}
+export interface Starter {
+  label: string;
+  hint?: string;
+}
+export interface ChatWelcomeProps {
+  title?: string;
+  children?: React.ReactNode;
+  starters?: Starter[];
+  onStart?: (starter: Starter) => void;
+  className?: string;
+}
+export interface ChatMessageProps {
+  role?: "assistant" | "user";
+  typing?: boolean;
+  error?: boolean;
+  picks?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}
+export interface ChatQuestionProps {
+  question: string;
+  kind: "range" | "choice";
+  range?: RangeSliderProps & { answer?: (v: [number, number]) => string };
+  options?: { value: string; label: string; hint?: string }[];
+  multiple?: boolean;
+  name?: string;
+  onAnswer?: (value: unknown, text: string) => void;
+  onSkip?: () => void;
+  /** Already answered (restored conversation): locked. */
+  done?: boolean;
+  className?: string;
+}
+export interface CompareRow {
+  label: string;
+  values: (string | null)[];
+  raw?: (number | null)[];
+  better?: "low" | "high";
+}
+export interface CompareLaptop {
+  brand: string;
+  name: string;
+  image?: string;
+  href?: string;
+}
+export interface CompareTableProps {
+  laptops: CompareLaptop[];
+  rows: CompareRow[];
+  note?: string;
+  onOpen?: (laptop: CompareLaptop, e: React.MouseEvent) => void;
+  className?: string;
+}
+export interface BarChartBar {
+  label: string;
+  /** Draws the bar: from zero, against the largest value. */
+  value: number;
+  /** The value as written, with its unit: "€412", "76 Wh". */
+  display: string;
+}
+export interface BarChartProps {
+  /** What the bars measure, e.g. "Average lowest price by brand" */
+  title: string;
+  /** Two to twelve, in the order to draw */
+  bars: BarChartBar[];
+  /** What was counted, e.g. "Laptops with a 120 Hz screen" */
+  note?: string;
+  className?: string;
+}
+export interface ChatComposerProps {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  onSend?: (text: string) => void;
+  suggestions?: string[];
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+}

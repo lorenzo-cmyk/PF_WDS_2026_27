@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:notebookcheck-datasheets:library:1",
+  "$defs": {
+    "Series": {
+      "additionalProperties": false,
+      "description": "The series heading an entry sits under ('» Series Aspire 1 114'). A heading may have no\nlink of its own (it then links to nothing).",
+      "properties": {
+        "name": {
+          "description": "as written, with the word 'Series'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "description": "the number in the series page's address",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "pattern": "^https://www\\.notebookcheck\\.net/[^/\\s]+\\.[0-9]+\\.0\\.html$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Series",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One notebook (or phone, tablet, ... : the library holds them all) of the library index.",
+  "properties": {
+    "_schema": {
+      "const": "notebookcheck.library/1",
+      "type": "string"
+    },
+    "snapshot": {
+      "description": "the day the index page was downloaded",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "id": {
+      "description": "the number in the review's address (Name.<id>.0.html)",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "url": {
+      "pattern": "^https://www\\.notebookcheck\\.net/[^/\\s]+\\.[0-9]+\\.0\\.html$",
+      "type": "string"
+    },
+    "name": {
+      "description": "the name of the device as the index writes it",
+      "minLength": 1,
+      "type": "string"
+    },
+    "manufacturer": {
+      "description": "the heading the entry is listed under",
+      "minLength": 1,
+      "type": "string"
+    },
+    "series": {
+      "$ref": "#/$defs/Series"
+    },
+    "category": {
+      "description": "as written: 'Gaming', 'Office', 'Convertible', 'Multimedia', 'Subnotebook', 'Workstation', 'Smartphone', 'Tablet', ...; absent when the index gives none",
+      "minLength": 1,
+      "type": "string"
+    },
+    "date": {
+      "description": "the date shown under the name (YYYY-MM-DD)",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "display_inches": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+    },
+    "gpu": {
+      "description": "as written; absent when the index says unknown",
+      "minLength": 1,
+      "type": "string"
+    },
+    "cpu": {
+      "description": "as written, with the architecture ('Raptor Lake-H i7-13620H')",
+      "minLength": 1,
+      "type": "string"
+    },
+    "weight_kg": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+    },
+    "rating_percent": {
+      "description": "the review's overall rating, when it has one",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "reviews": {
+      "description": "'3 review(s)'; absent where the index does not say",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "ratings": {
+      "description": "'2 rating(s)'",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "other": {
+      "description": "items of the details line that were not placed in a field",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_schema",
+    "snapshot",
+    "id",
+    "url",
+    "name",
+    "manufacturer",
+    "date"
+  ],
+  "title": "notebookcheck.library/1",
+  "type": "object"
+}

@@ -1,0 +1,129 @@
+# Matches decided by a person: idealo_id <TAB> notebookcheck_id or "none" <TAB> note.
+# An override always wins over the algorithm (see README, "Matching to Notebookcheck"). Work through
+# data/parsed/<snapshot>/review.tsv and add lines here, then run `uv run python -m src.matching` again.
+206934428	1091158	ThinkBook Plus Gen 6 Rollable: the same notebook (Core Ultra 7 258V); the screen unrolls from 14 to 16.7 inches
+214616770	1091158	ThinkBook Plus Gen 6 Rollable (unrolled screen is 16.7 inches)
+208954234	1091158	ThinkBook Plus Gen 6 Rollable (unrolled screen is 16.7 inches)
+206934426	1091158	ThinkBook Plus Gen 6 Rollable (unrolled screen is 16.7 inches)
+210010003	none	ThinkBook 14 2-in-1 G6: Notebookcheck has only the 2-in-1 G4, and the ThinkBook 14 G6 IRL is a clamshell
+210010004	none	ThinkBook 14 2-in-1 G6: Notebookcheck has only the 2-in-1 G4, and the ThinkBook 14 G6 IRL is a clamshell
+210991845	995362	Legion Pro 7 16IAX10H (83F5), another configuration (RTX 5070 Ti) of the one reviewed with an RTX 5080
+206264255	1217249	83JQ is the Yoga 7 2-in-1 14ILL10: same Core Ultra 5 226V, Arc 130V and 1.38 kg
+206938743	1217249	83JQ is the Yoga 7 2-in-1 14ILL10: same Core Ultra 5 226V, Arc 130V and 1.38 kg
+204011282	none	Surface Laptop 6 13.5: Notebookcheck has the Surface Laptop 13 (a later model), not the 6
+206229616	none	Surface Laptop 6 13.5: Notebookcheck has the Surface Laptop 13 (a later model), not the 6
+204020533	none	Surface Laptop 6 13.5: Notebookcheck has the Surface Laptop 13 (a later model), not the 6
+204012983	none	Surface Laptop 6 13.5: Notebookcheck has the Surface Laptop 13 (a later model), not the 6
+205445056	none	Surface Laptop 6 13.5: Notebookcheck has the Surface Laptop 13 (a later model), not the 6
+204012981	none	Surface Laptop 6 13.5: Notebookcheck has the Surface Laptop 13 (a later model), not the 6
+204012988	none	Surface Laptop 6 13.5: Notebookcheck has the Surface Laptop 13 (a later model), not the 6
+202732647	none	Lenovo ThinkPad L15 G4 21H7001YGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+202830696	none	Lenovo ThinkPad L14 G4 21H50024GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+203416587	none	Lenovo IdeaPad Flex 5 14 (82R7003WUS): medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204151952	none	Lenovo ThinkPad L14 G5 21L50014GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204196159	none	Lenovo ThinkPad L16 G1 21L70017GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204203332	none	Lenovo ThinkPad E14 G6 21M3002BGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204203361	none	Lenovo ThinkPad E14 G6 21M3002KGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204339851	none	Lenovo ThinkPad L14 G5 21L5001SGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204415221	none	Lenovo ThinkPad P14s G5 21ME0009GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204757134	none	Lenovo ThinkPad P14s G5 21ME0005IX: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+204893305	none	Lenovo ThinkPad L14 G5 21L5002GSP: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+205757473	none	HP ZBook Power G11 B30B8ES: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+205834780	none	Microsoft Surface Laptop 7 15 16GB/256GB Black EP2-22627: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+205834782	none	Microsoft Surface Laptop 7 15 16GB/512GB Black EP2-22675: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+205834783	none	Microsoft Surface Laptop 7 15 16GB/512GB Black EP2-22652: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+205834787	none	Microsoft Surface Laptop 7 15 32GB/256GB Platinum EP2-21359: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206171855	none	Lenovo ThinkPad L14 G5 21L5001NSP: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206198098	none	Lenovo Yoga 7 2-in-1 14AKP10 83JR002VGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206556604	none	Lenovo ThinkPad E16 G3 21ST001TGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206563381	none	Dell Pro 14 Plus GH77W: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206607648	none	Lenovo ThinkPad L14 G5 21L50020SP: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206709125	none	Lenovo ThinkPad E14 Gen 7 21T0CTO1WWIT1: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+207085697	none	Lenovo ThinkPad E14 G7 21T0004UGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+207085724	none	Lenovo ThinkPad E14 G7 21T0004WGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+207096768	none	Lenovo ThinkPad E16 G3 21ST004DGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+207096770	none	Lenovo ThinkPad E16 G3 21ST0046GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+207331360	none	HP ProBook 460 G11 A38DVET: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+207974647	none	Dell Pro 15 Essential 5007H: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+208145404	none	Lenovo ThinkPad E14 G6 21M30001GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+208321060	none	Dell Pro 16 BTO604_PC16255_EMEA: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+208528370	none	Dell Pro 15 Essential 26XF8: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209073103	none	Dell Pro 14 Essential PV14250_RPLR_002: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209457705	none	Microsoft Surface Laptop 7 13.8 16GB/256GB black EP2-22250: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209457713	none	Microsoft Surface Laptop 7 13.8 16GB/512GB black EP2-22275: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209458276	none	Microsoft Surface Laptop 7 13.8 16GB/512GB silver EP2-21085: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209497658	none	Dell Pro 14 Essential 8DKMX: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209497666	none	Dell Pro 16 DCNC3: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209497674	none	Dell Pro 15 Essential KH8KG: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209543697	none	Dell Pro 15 Essential T26H4: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209543700	none	Dell Pro 15 Essential 82W4F: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209572107	none	Dell Pro 14 Essential X1WTJ: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209668600	none	Dell Pro 14 Plus H82F8: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209668605	none	Dell Pro 16 Plus BTO603_PB16255_EMEA: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209671446	none	Lenovo Legion 7 Pro 16 83RU000LPB: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209854644	none	Dell Pro 16 Plus 5WY0N: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209854648	none	Dell Pro 16 Plus HVNHY: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209894069	none	Dell Pro 15 Essential CVJDM: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209906479	none	Medion Erazer Beast 16 X1 Ultimate 30042519: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+209919098	none	Dell Pro 14 Plus BTO606_PB14255_EMEA: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210011233	none	Dell Pro 15 Essential XM3FY: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210050216	none	Lenovo ThinkPad L14 G5 21L5005QGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210054237	none	Dell Pro 14 Plus YMGWT: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210268499	none	Lenovo ThinkPad T14 G7 21WV002YGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210268502	none	Lenovo ThinkPad T14 G7 21WV0027GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210297980	none	Lenovo ThinkPad T14 G7 21WV002VGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210299698	none	Lenovo IdeaPad Duet 3 (0618455119651): medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210375156	none	GigaByte Gaming A18 DYJG3FRBC4SH: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210680285	none	Lenovo ThinkPad E14 G7 21T00066UK: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210691041	none	Lenovo ThinkPad T14 G7 21WV003JGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990703	none	Lenovo ThinkPad E14 G5 196804182414: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990704	none	Lenovo ThinkPad E14 G5 196804180724: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990705	none	Lenovo ThinkPad E14 G5 196804184104: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990706	none	Lenovo ThinkPad E14 G5 196804177342: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990707	none	Lenovo ThinkPad E14 G5 196804175652: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990708	none	Lenovo ThinkPad E14 G5 196804179032: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990709	none	Lenovo ThinkPad E14 G5 196804173962: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990710	none	Lenovo ThinkPad E14 G5 196804172279: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990714	none	Lenovo ThinkPad E14 G7 196804170589: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990715	none	Lenovo ThinkPad E14 G7 196804167206: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990716	none	Lenovo ThinkPad E14 G7 196804165516: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990717	none	Lenovo ThinkPad E14 G7 196804163826: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+210990718	none	Lenovo ThinkPad E14 G7 196804162133: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+211854305	none	Dell Pro 14 Essential PV14250 14" Full HD+ Intel Core 5 120U 16GB 512GB SSD Win 11 Pro (5D8JM): medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+212016109	none	Lenovo ThinkPad T14 G7 21WVCTO1WWIT3: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+212210768	none	Dell Pro 16 Plus BTO506_PB16255_EMEA: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+212251527	none	Lenovo ThinkPad P14s G7 21X00011IX: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213117412	none	Dell 16S 8KYJX: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213117938	none	Dell 16 450R1: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213162066	none	Dell Pro 15 Essential F5TCW: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213185976	none	Lenovo ThinkPad P14s G7 21X00025GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213185985	none	Lenovo ThinkPad P14s G7 21X00024GE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213612697	none	ASUS ROG Strix G16 16" FHD 165Hz, Ryzen 9 8940HX, RTX 5070 Ti, 16GB RAM, 1TB SSD (ASUS ROG Strix G16): medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213623469	none	Lenovo IdeaPad 1 15IAU7 touchscreen FHD 15,6", Intel Core i3-1215U, 24GB RAM, 512GB SSD (IdeaPad 1 15IAU7): medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+213884235	none	HP Omen Max 16 D8RF0EA: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214005234	none	HP EliteBook X G2i 14 DL5P1AT#ABZ: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214423429	none	Medion Erazer Beast 16 X1 Ultimate 30042515: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214440718	none	Medion Erazer Beast 16 X1 Ultimate 30042529: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214618023	none	Lenovo ThinkPad T14 G7 21WVCTO1WWIT1: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214629522	none	Lenovo ThinkPad P14s G7 21X0CTO1WWIT1: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214634507	none	Lenovo ThinkPad E14 G7 21T0CTO1WWIT5: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214651492	none	Dell Pro Max 16 6NF69: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214651675	none	Lenovo ThinkPad T14 G7 21wv004dix: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214783668	none	Lenovo ThinkPad T14 G7 21WV005KGE: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214821119	none	Dell Pro 16 Plus BTO601_PB16255_EMEA: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214974532	none	Medion Erazer Beast 16 X1 Ultimate 30042501: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+214977527	none	Dell Pro 16 Plus P5DYC: medium match, but idealo's processor maker differs from the one Notebookcheck reviewed (another platform of the model)
+206607721	none	Acer TravelMate P4 TMP414-55: medium match read by hand: the page is the Spin TMP414RN-54: another model code
+206725471	none	Acer TravelMate P4 TMP414-55-TCO-51CH: medium match read by hand: the page is the Spin TMP414RN-54: another model code
+214791930	none	ASUS Chromebook CM14 CM1405: medium match read by hand: the page is the CM1402FM2A: another model code
+214974554	none	ASUS Chromebook CM14 CM1405 CM1405C4-S60004: medium match read by hand: the page is the CM1402FM2A: another model code
+213613722	none	ASUS Chromebook Plus 14 (Intel Core 3, 8GB): medium match read by hand: not the CX3402 of the page (its processor, weight and generation differ)
+209599968	none	Lenovo Yoga Slim 7 14 G11 2026 Aura Edition: medium match read by hand: the page is the Slim 7a (AMD): the Aura Edition is the Intel one
+214764955	none	Apple MacBook Pro 14 M5 ProLED XDR 2026: medium match read by hand: idealo says M5, the page is the M5 Pro
+209610795	none	Apple MacBook Pro 14 M5 2026 MJ3E4FN/A: medium match read by hand: idealo says M5, the page is the M5 Pro
+212248078	none	HP Victus 15-fa2046nf: medium match read by hand: the page is the 15-fa0000TX: another generation of the line
+212245985	none	HP Victus 15-fa2042nf: medium match read by hand: the page is the 15-fa1000na: another generation of the line
+204564936	none	HP Omen 16-B0005NL: medium match read by hand: a 2021 model (Core i7-11800H); the page is the 2024 Omen 16
+204683350	none	MSI Katana 17 B13UCRK-1426: medium match read by hand: the page is the B12UDXK: another generation
+208391293	none	ASUS ExpertBook B3 B3405CVA-LY0299X: medium match read by hand: the page is the B3405CAA: another model code
+208143290	none	ASUS ROG Strix G18 G815JPR-S8006W: medium match read by hand: the page is the G815LP (Arrow Lake): another generation

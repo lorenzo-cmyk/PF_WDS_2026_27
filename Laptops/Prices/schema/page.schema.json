@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:idealo-prices:page:1",
+  "additionalProperties": false,
+  "description": "One saved listing page.",
+  "properties": {
+    "_schema": {
+      "const": "idealo.page/1",
+      "type": "string"
+    },
+    "snapshot": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "file": {
+      "pattern": "^[^/\\s]+/page-[0-9]{4}\\.html$",
+      "type": "string"
+    },
+    "slice": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "page": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "url": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "fetched_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|\\+00:00)$",
+      "type": "string"
+    },
+    "bytes": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "items": {
+      "description": "products on the page",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "sponsored": {
+      "description": "sponsored tiles (adverts, not products) the page holds besides its products",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "announced": {
+      "description": "products the site announced for the slice",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "product_ids": {
+      "description": "the tiles' ids, in page order",
+      "items": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_schema",
+    "snapshot",
+    "file",
+    "slice",
+    "page",
+    "url",
+    "fetched_at",
+    "bytes",
+    "sha256",
+    "items",
+    "product_ids"
+  ],
+  "title": "idealo.page/1",
+  "type": "object"
+}

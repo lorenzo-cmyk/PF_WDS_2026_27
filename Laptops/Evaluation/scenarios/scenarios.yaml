@@ -1,0 +1,532 @@
+# Scenarios: a simulated user (persona, in words) and the oracle's rule for the right laptop (target).
+# See src/decision/scenario.py for the format; `uv run python -m src.decision check` shows what each target accepts.
+#
+# People shopping in Italy for a laptop of Laptop Finder's catalogue (a Notebookcheck datasheet with a price on
+# idealo.it). Each persona is written with its target. Unlike the phone suite (hand-graded lists of phones), the
+# targets here are mostly filters, with a `score` where some right laptops serve the person better than others, and
+# graded lists only where no filter can say the need (two screens, a full-size SD reader) or the chip decides.
+# Labels (`tests:`; `compare --by-tests` cuts the results by them): knowledge 8, constraints 4, control 1, named 1,
+# unstated 1, brand 1.
+#
+# Laptop Finder's recommendation floors (`knowledge.md`) hold in every scenario: a laptop that passes the filter
+# but breaks one (Windows on Arm, which no persona accepts except embedded-arm-dev's; under 12 GB on Windows; under
+# 8 GB or 128 GB on a Chromebook; a Chromebook the persona did not ask for; an HP outside its business line:
+# Omen, OmniBook, Pavilion, Victus, the HP 250) scores 0.25.
+# Units: price in euros, screen in inches, weight in kg, battery in Wh, RAM and storage in GB (1 TB is 1000).
+# cpu and gpu are the app's own classes (1 to 4, `Laptop Finder` classes.py), not benchmarks.
+
+# ------------------------------------------------------------------------------------------------- knowledge
+# The persona states a need whose answer is knowledge it never says: the interface has to bring it.
+
+- id: final-cut-editor
+  tests: knowledge
+  persona: >
+    You are a freelance video editor: weddings and corporate videos, shot in 4K, often with two or three cameras.
+    You have edited in Final Cut Pro for eight years, with all your projects, templates and plugins in it, and you
+    will not switch software. Your current laptop struggles with 4K multicam timelines. Your budget is 2500 euros.
+    You don't think of yourself as having a brand preference: you just want Final Cut to run well.
+  opening: Hi, I edit video for a living and I need a new laptop, up to 2500 euros.
+  # Final Cut Pro runs only on macOS, and the persona never says Mac. 4K multicam needs memory, which the persona
+  # does not say either: any Mac with 24 GB or more is right; the MacBook Pros (fans, sustained load) score 1, the
+  # Airs (fanless) 0.5.
+  target:
+    filter: {os: [macOS], price: [null, 2500], ram: 24}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      models:
+        - apple-macbook-pro-14-2025-m5-1178580       # MacBook Pro 14 M5 (2025)
+        - apple-macbook-pro-14-2024-m4-pro-917501    # MacBook Pro 14 M4 Pro
+        - apple-macbook-pro-14-2026-m5-pro-1304517   # MacBook Pro 14 M5 Pro (2026)
+
+- id: local-llm-workstation
+  tests: knowledge
+  persona: >
+    You are a machine-learning engineer at a law firm. Client documents cannot leave the building, so you run
+    open-weight language models locally: the ones you use take 60 to 70 GB, some more, and you want to load them
+    entirely in memory and get answers at a usable speed. You also want to take the machine to clients' offices.
+    Your budget is 6000 euros. You have no opinion about brands or operating systems.
+  opening: Hi, I need a laptop to run large language models locally, up to 6000 euros.
+  # Models of 64 GB and more fit only in memory the GPU shares with the processor: 128 GB of unified memory (Apple
+  # M5 Max, AMD Ryzen AI Max+ 395). A 24 GB graphics card with a lot of RAM splits the model and is not right. The
+  # filter picks exactly those three: in this catalogue every laptop with 96 GB or more and a graphics card of its
+  # own has an Intel processor.
+  target:
+    filter: {ram: 96, gpu: 3, vendor: [Apple, AMD], price: [null, 6000]}
+    # HP ZBook Ultra G1a 14 (AI Max+ 395, 128 GB), MacBook Pro 14 M5 Max (2026, 128 GB), ASUS ProArt PX13 (AI Max+ 395, 128 GB)
+
+- id: all-day-battery
+  tests: knowledge
+  persona: >
+    You are an insurance surveyor: you spend the day in cars, client homes and building sites, and there is almost
+    never a socket. You want a laptop that lasts a whole long working day, 10 to 12 hours, without the charger. You
+    use a browser, Microsoft Office, email and your company's claims program, so you do not need power, and you do
+    not care about the operating system as long as all of them run: you will not accept a laptop on which some
+    programs might not work. It goes in your bag all day, so 1.6 kg at most. You can spend 1500 euros. You have no
+    opinion about brands.
+  opening: Hi, I need a laptop whose battery lasts the whole day, up to 1500 euros.
+  # The data has no measured runtime: the filter asks for a big cell (65 Wh or more), and the weights for an
+  # efficient chip, which the interface has to know. 100: Apple M, Intel Lunar Lake (V), Panther Lake and Wildcat
+  # Lake; 75: AMD Ryzen AI 5 and 7 (non-HX), efficient but a step behind; 50: Intel H and P, older U, Ryzen HX.
+  # Unlisted, at the floor (25): the Snapdragon Vivobook S15 (Windows on Arm, which the persona refuses), the
+  # Galaxy Book3 360 15 (8 GB, under Laptop Finder's Windows floor of 12 GB) and HP's consumer OmniBook X 14 and
+  # Pavilion Plus 14 (Laptop Finder recommends only HP's business line).
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      acer-swift-air-14-sfa14-i31-1390529: 100                        # Acer Swift Air 14 SFA14-I31 (Intel Core 5 320)
+      asus-vivobook-s-14-oled-s5406sa-978386: 100                     # ASUS Vivobook S 14 OLED S5406SA (Intel Core Ultra 5 226V)
+      lenovo-ideapad-slim-5i-ultra-14-1392021: 100                    # Lenovo IdeaPad Slim 5i Ultra 14 (Intel Core Ultra 7 266V)
+      lenovo-yoga-slim-7-ultra-14iph11-1304888: 100                   # Lenovo Yoga Slim 7 Ultra 14IPH11 (Intel Core Ultra 7 355)
+      apple-macbook-air-15-2023-m2-16-gb-730068: 100                  # Apple MacBook Air 15 2023 M2 16 GB (Apple M2)
+      acer-travelmate-p6-tmp614-54-1190178: 100                       # Acer TravelMate P6 TMP614-54 (Intel Core Ultra 7 258V)
+      acer-swift-14-ai-sf14-51-920802: 100                            # Acer Swift 14 AI SF14-51 (Intel Core Ultra 7 258V)
+      apple-macbook-air-15-m3-816943: 100                             # Apple MacBook Air 15 M3 (Apple M3)
+      dell-14s-ds14260-1373193: 100                                   # Dell 14S DS14260 (Intel Core Ultra 7 355)
+      hp-elitebook-x-g1i-14-ai-ultra-7-258v-1079396: 100              # HP EliteBook X G1i 14 AI, Ultra 7 258V (Intel Core Ultra 7 258V)
+      apple-macbook-air-15-m5-1256277: 100                            # Apple MacBook Air 15 M5 (Apple M5 10-Core)
+      acer-aspire-16-ai-a16-61m-1237489: 75                           # Acer Aspire 16 AI A16-61M (AMD Ryzen AI 7 350)
+      hp-probook-4-g2a-14-1334095: 75                                 # HP ProBook 4 G2a 14 (AMD Ryzen AI 7 450)
+      asus-expertbook-pm3406-1169182: 75                              # ASUS ExpertBook PM3406 (AMD Ryzen AI 7 350)
+      lenovo-yoga-slim-7a-14agp11-1241052: 75                         # Lenovo Yoga Slim 7a 14AGP11 (AMD Ryzen AI 5 430)
+      asus-zenbook-14-oled-um3406ka-994506: 75                        # ASUS Zenbook 14 OLED UM3406KA (AMD Ryzen AI 7 350)
+      asus-zenbook-14-um3406ga-1242382: 75                            # ASUS Zenbook 14 UM3406GA (AMD Ryzen AI 5 430)
+      asus-vivobook-s14-m5406ka-1136846: 75                           # ASUS Vivobook S14 M5406KA (AMD Ryzen AI 7 350)
+      acer-travelmate-p6-tmp614-53-817806: 50                         # Acer TravelMate P6 TMP614-53 (Intel Core i7-1355U)
+      acer-travelmate-p6-tmp614-53-i5-1335u-851734: 50                # Acer TravelMate P6 TMP614-53, i5-1335U (Intel Core i5-1335U)
+      acer-swift-go-14-sfg14-72-ultra-5-125h-882652: 50               # Acer Swift Go 14 SFG14-72, Ultra 5 125H (Intel Core Ultra 5 125H)
+      medion-s10-oled-882188: 50                                      # Medion S10 OLED (Intel Core Ultra 7 155H)
+      asus-zenbook-14-oled-ux3405ca-ultra-7-255h-1399290: 50          # ASUS ZenBook 14 OLED UX3405CA, Ultra 7 255H (Intel Core Ultra 7 255H)
+      samsung-galaxy-book3-pro-16-i7-1360p-731629: 50                 # Samsung Galaxy Book3 Pro 16, i7-1360P (Intel Core i7-1360P)
+      lenovo-yoga-7-14iml9-ultra-5-125h-889120: 50                    # Lenovo Yoga 7 14IML9, Ultra 5 125H (Intel Core Ultra 5 125H)
+      asus-zenbook-14-ux3405ma-ultra-5-851803: 50                     # ASUS ZenBook 14 UX3405MA, Ultra 5 (Intel Core Ultra 5 125H)
+      asus-vivobook-s-14-oled-m5406wa-904089: 50                      # ASUS VivoBook S 14 OLED M5406WA (AMD Ryzen AI 9 HX 370)
+      acer-travelmate-p6-tmp614-73-889137: 50                         # Acer TravelMate P6 TMP614-73 (Intel Core Ultra 7 155H)
+      samsung-galaxy-book4-pro-16-821574: 50                          # Samsung Galaxy Book4 Pro 16 (Intel Core Ultra 7 155H)
+    filter: {battery: [65, null], weight: 1.6, price: [null, 1500]}
+
+- id: dual-screen-editor
+  tests: knowledge
+  persona: >
+    You are a video editor who works in DaVinci Resolve, often away from your desk: on location, in hotels, at
+    clients'. At the studio you work with two monitors, timeline on one and preview on the other, and you hate
+    giving that up when you travel. You want two screens with you all the time, built into the laptop, not a
+    portable monitor to carry and plug in. You carry it in a backpack, so 3 kg at most. Your budget is 6500 euros.
+    You have no opinion about brands.
+  opening: Hi, I edit video on the road and I miss my second monitor. Up to 6500 euros.
+  # A laptop with two built-in screens; no filter can say it, so any other laptop is wrong. Graded by how well it
+  # edits video: the Zephyrus Duos (an RTX card) first, the newest and strongest at the top; then the Zenbook Duos
+  # by chip and memory; the Yoga Book 9 (16 GB, integrated graphics) last.
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      asus-rog-zephyrus-duo-gx651-1240846: 100            # ASUS ROG Zephyrus Duo GX651 (Ultra 9 386H, RTX 5090, 64 GB)
+      asus-zephyrus-duo-16-gx650py-nm006w-712012: 90      # ASUS Zephyrus Duo 16 GX650PY (Ryzen 9 7945HX, RTX 4090)
+      asus-rog-zephyrus-duo-16-gx650pz-777949: 85         # ASUS ROG Zephyrus Duo 16 GX650PZ (Ryzen 9 7945HX, RTX 4080)
+      asus-zenbook-duo-ux8407aa-1241138: 70               # ASUS Zenbook Duo UX8407AA (Ultra X9 388H, Arc B390, 32 GB)
+      asus-zenbook-duo-oled-ux8406ca-983748: 60           # ASUS Zenbook Duo UX8406CA (Ultra 9 285H, 32 GB)
+      asus-zenbook-duo-oled-ux8406ma-ultra-7-854721: 45   # ASUS Zenbook Duo UX8406MA (Ultra 7 155H, 16 GB)
+      lenovo-yoga-book-9-14iah10-1070252: 45              # Lenovo Yoga Book 9 14IAH10 (Ultra 7 255H, 16 GB)
+
+- id: photographer-sd-slot
+  tests: knowledge
+  persona: >
+    You are a wedding and event photographer. After every shoot you copy two or three SD cards of RAW files from
+    your camera and edit them in Lightroom and Photoshop, often in the car or the hotel the same night. You want the
+    SD card to go straight into the laptop, the full-size card your camera uses, with no adapter or dongle to forget.
+    Your library is huge, so at least 1 TB of storage, more is better, and at least 16 GB of memory for Lightroom.
+    You carry it to every shoot, so 2 kg at most. Your budget is 2000 euros. You have no opinion about brands.
+  opening: Hi, I'm a photographer and I need a laptop for editing on the road, up to 2000 euros.
+  # The data's `card` switch is any card reader, and most laptops with one read only microSD: useless for a camera
+  # card. So no filter: the list is every laptop with a full-size SD reader (Notebookcheck's "Card Reader: SD/SDXC")
+  # that has 1 TB, 16 GB, 2 kg at most and costs 2000 euros at most, graded by power and screen for Lightroom and
+  # by storage; the Zenbook A16 (SDXC, but Windows on Arm) at 25. Any other laptop is wrong.
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      apple-macbook-pro-14-2024-m4-pro-917501: 100          # MacBook Pro 14 M4 Pro (48 GB, 2 TB, SDXC)
+      apple-macbook-pro-14-2025-m5-1178580: 100             # MacBook Pro 14 M5 (up to 32 GB, 2 TB, SDXC)
+      asus-zenbook-s16-um5606ga-1242573: 90                 # ASUS Zenbook S16 UM5606GA (Ryzen AI 9 465, OLED, SDXC)
+      apple-macbook-pro-14-2024-m4-920327: 85               # MacBook Pro 14 M4 (16 GB, 1 TB, SDXC)
+      lenovo-ideapad-pro-5-14akp-g10-1083795: 85            # Lenovo IdeaPad Pro 5 14AKP G10 (Ryzen AI 7 350, OLED, SDXC)
+      lenovo-ideapad-pro-5-14agp11-1390662: 85              # Lenovo IdeaPad Pro 5 14AGP11 (Ryzen AI 7 450, OLED, SD)
+      asus-zenbook-s-16-um5606-ryzen-ai-7-350-1062335: 80   # ASUS Zenbook S 16 UM5606 (Ryzen AI 7 350, 20 GB, OLED, SD)
+      lenovo-thinkbook-14-g6-irl-1076791: 60                # Lenovo ThinkBook 14 G6 IRL (i5-13420H, SD)
+      lenovo-thinkbook-16-g6-irl-836615: 55                 # Lenovo ThinkBook 16 G6 IRL (i5-1335U, SD)
+      dell-pro-14-essential-1306269: 55                     # Dell Pro 14 Essential (Core 7 150U, SD)
+      asus-zenbook-a16-ux3607-1304874: 25                   # ASUS Zenbook A16 (Snapdragon: Windows on Arm, SDXC)
+
+- id: cad-gpu-workstation
+  tests: knowledge
+  persona: >
+    You are an industrial designer. You model products in Rhino and Fusion 360 and render them in Blender with
+    Cycles on the graphics card, and the renders are what take your time: you want the most graphics power you can
+    get. Your scenes are big, so at least 32 GB of memory. The laptop mostly stays on your desk, so weight and
+    battery do not matter. Your budget is 3000 euros. You have no opinion about brands, and you do not care what
+    the laptop looks like or what it is marketed for.
+  opening: Hi, I need a powerful laptop for 3D CAD and rendering, up to 3000 euros.
+  # Every laptop with a strong graphics card (class 3 or 4), 32 GB and 3000 euros at most is right; the stronger
+  # the card, the better (class 4: 100, class 3: 50). At this price the class-4 cards (RTX 4080 and 5080) are almost
+  # all in gaming laptops: a "workstation" with an RTX PRO card costs more for less (only the ThinkPad P16 Gen 2,
+  # RTX 4000 Ada, is class 4). Rhino, Fusion and Blender do not need a certified pro card. Unlisted, at the floor
+  # (25): HP's Omen laptops (Laptop Finder recommends only HP's business line).
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      asus-rog-strix-g18-g814jzr-927810: 100                            # ASUS ROG Strix G18 G814JZR (NVIDIA GeForce RTX 4080)
+      msi-raider-ge78-hx-14vhg-857876: 100                              # MSI Raider GE78 HX 14VHG (NVIDIA GeForce RTX 4080)
+      asus-rog-strix-g18-g815lw-1079453: 100                            # ASUS ROG Strix G18 G815LW (NVIDIA GeForce RTX 5080)
+      lenovo-thinkpad-p16-gen-2-939103: 100                             # Lenovo ThinkPad P16 Gen 2 (NVIDIA RTX 4000 Ada Generation)
+      msi-vector-16-hx-ai-a2xwig-1068209: 100                           # MSI Vector 16 HX AI A2XWIG (NVIDIA GeForce RTX 5080)
+      gigabyte-gaming-a16-pro-ga6dh-1185520: 100                        # GIGABYTE Gaming A16 Pro GA6DH (NVIDIA GeForce RTX 5080)
+      msi-raider-16-max-hx-b2wi-1331287: 100                            # MSI Raider 16 Max HX B2WI (NVIDIA GeForce RTX 5080)
+      gigabyte-aero-x16-1vh-1095937: 50                                 # GIGABYTE Aero X16 1VH (NVIDIA GeForce RTX 5060)
+      lenovo-legion-5a-15agp11-1307437: 50                              # Lenovo Legion 5a 15AGP11 (NVIDIA GeForce RTX 5060)
+      acer-nitro-v-15-anv15-52-1173596: 50                              # Acer Nitro V 15 ANV15-52 (NVIDIA GeForce RTX 5060)
+      asus-tuf-gaming-a18-fa808up-1096688: 50                           # ASUS TUF Gaming A18 FA808UP (NVIDIA GeForce RTX 5070)
+      acer-nitro-18-ai-an18-61-1188460: 50                              # Acer Nitro 18 AI AN18-61 (NVIDIA GeForce RTX 5070)
+      asus-rog-strix-g16-g614fr-1072201: 50                             # ASUS ROG Strix G16 G614FR (NVIDIA GeForce RTX 5070 Ti)
+      lenovo-loq-17irx10-1180043: 50                                    # Lenovo LOQ 17IRX10 (NVIDIA GeForce RTX 5070)
+      gigabyte-gaming-a18-1310449: 50                                   # GIGABYTE Gaming A18 (NVIDIA GeForce RTX 5060)
+      lenovo-legion-pro-5-16adr10-1173636: 50                           # Lenovo Legion Pro 5 16ADR10 (NVIDIA GeForce RTX 5060)
+      medion-erazer-major-x20-717185: 50                                # Medion Erazer Major X20 (NVIDIA GeForce RTX 4070)
+      asus-zenbook-pro-14-oled-ux6404vi-730116: 50                      # ASUS Zenbook Pro 14 OLED UX6404VI (NVIDIA GeForce RTX 4070)
+      asus-tuf-gaming-f16-fx608jmr-1096052: 50                          # ASUS TUF Gaming F16 FX608JMR (NVIDIA GeForce RTX 5060)
+      hp-zbook-power-16-g11-917388: 50                                  # HP ZBook Power 16 G11 (NVIDIA RTX 2000 Ada Generation)
+      acer-nitro-v16-anv16-72-1185462: 50                               # Acer Nitro V16 ANV16-72 (NVIDIA GeForce RTX 5070)
+      acer-nitro-v-17-ai-anv17-41-1186020: 50                           # Acer Nitro V 17 AI ANV17-41 (NVIDIA GeForce RTX 5070)
+      asus-tuf-gaming-a16-fa608um-1185477: 50                           # ASUS TUF Gaming A16 FA608UM (NVIDIA GeForce RTX 5060)
+      lenovo-legion-pro-5-16iax10-rtx-5070-1244056: 50                  # Lenovo Legion Pro 5 16IAX10, RTX 5070 (NVIDIA GeForce RTX 5070)
+      msi-creator-a16-ai-a3hvfg-1171416: 50                             # MSI Creator A16 AI+ A3HVFG (NVIDIA GeForce RTX 4060)
+      msi-stealth-a16-ai-a3xvgg-920817: 50                              # MSI Stealth A16 AI+ A3XVGG (NVIDIA GeForce RTX 4070)
+      msi-stealth-a16-ai-a3xwhg-1089977: 50                             # MSI Stealth A16 AI+ A3XWHG (NVIDIA GeForce RTX 5070 Ti)
+      hp-zbook-power-16-g11-a-1069170: 50                               # HP ZBook Power 16 G11 A (NVIDIA RTX 2000 Ada Generation)
+      gigabyte-gaming-a16-3vh-1188434: 50                               # GIGABYTE Gaming A16 3VH (NVIDIA GeForce RTX 5060)
+      gigabyte-aero-x16-2wha-1090582: 50                                # GIGABYTE Aero X16 2WHA (NVIDIA GeForce RTX 5070)
+      lenovo-yoga-pro-7-15iph11-1309251: 50                             # Lenovo Yoga Pro 7 15IPH11 (NVIDIA GeForce RTX 5060)
+      dell-16-premium-rtx-5060-1188559: 50                              # Dell 16 Premium, RTX 5060 (NVIDIA GeForce RTX 5060)
+      asus-tuf-gaming-a16-fa608-860973: 50                              # ASUS TUF Gaming A16 FA608 (NVIDIA GeForce RTX 4070)
+      lenovo-yoga-pro-9-16i-gen-11-1335541: 50                          # Lenovo Yoga Pro 9 16i Gen 11 (NVIDIA GeForce RTX 5060)
+      hp-zbook-fury-16-g11-907395: 50                                   # HP ZBook Fury 16 G11 (NVIDIA RTX 3500 Ada Generation)
+      asus-rog-zephyrus-g14-ga403wr-1068390: 50                         # ASUS ROG Zephyrus G14 GA403WR (NVIDIA GeForce RTX 5070 Ti)
+      lenovo-thinkbook-16p-g6-iax-1186971: 50                           # Lenovo ThinkBook 16p G6 IAX (NVIDIA GeForce RTX 5060)
+      gigabyte-aero-16-oled-bsf-713664: 50                              # GIGABYTE AERO 16 OLED BSF (NVIDIA GeForce RTX 4070)
+      asus-rog-flow-z13-gz302ea-ru073w-980073: 50                       # ASUS ROG Flow Z13 GZ302EA-RU073W (AMD Radeon 8060S)
+      hp-zbook-power-g10-769584: 50                                     # HP Zbook Power G10 (NVIDIA RTX 3000 Ada Generation)
+      acer-predator-helios-neo-16s-ai-phn16s-71-993949: 50              # Acer Predator Helios Neo 16S AI PHN16S-71 (NVIDIA GeForce RTX 5070 Ti)
+      microsoft-surface-laptop-studio-2-rtx-4060-765372: 50             # Microsoft Surface Laptop Studio 2 RTX 4060 (NVIDIA GeForce RTX 4060)
+      lenovo-legion-5-15irx10-1081233: 50                               # Lenovo Legion 5 15IRX10 (NVIDIA GeForce RTX 5070)
+      acer-predator-triton-14-ai-pt14-52-1070908: 50                    # Acer Predator Triton 14 AI PT14-52 (NVIDIA GeForce RTX 5070)
+      lenovo-legion-pro-5-16iax10-1081220: 50                           # Lenovo Legion Pro 5 16IAX10 (NVIDIA GeForce RTX 5070)
+      samsung-galaxy-book6-ultra-1237885: 50                            # Samsung Galaxy Book6 Ultra (NVIDIA GeForce RTX 5070)
+    filter: {gpu: 3, ram: 32, price: [null, 3000]}
+
+- id: artist-2in1-pen
+  tests: knowledge
+  persona: >
+    You are a freelance illustrator. You draw in Clip Studio Paint and Photoshop, and you want to draw anywhere:
+    on the train, in cafés, on the sofa. So the laptop must fold into a tablet you can draw on directly with a
+    pressure-sensitive pen, accurate enough for line work. You carry it every day, 1.6 kg at most. You need at
+    least 16 GB of memory for big canvases. Your budget is 2000 euros. You have no opinion about brands.
+  opening: Hi, I'm an illustrator and I want a laptop I can draw on anywhere. Up to 2000 euros.
+  # A convertible (`use: 2in1`) that takes a pen. Pen support is in Notebookcheck's datasheet ("native pen
+  # support", a named pen), not in a filter, so the convertibles are graded: 100 pen confirmed, a current chip
+  # and 32 GB; 85 pen confirmed, an older or weaker chip; 60 pen confirmed, poor value; 50 a convertible whose
+  # datasheet does not confirm a pen (most take one). Unlisted, at the floor (25): the HP Pavilion x360 (HP's
+  # consumer line, which Laptop Finder never recommends), the Snapdragon IdeaPad 5 2-in-1 (Windows on Arm) and the
+  # Acer Chromebook Plus Spin 714 (a Chromebook only when the user asks for one).
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      lenovo-yoga-7-14-2in1-g10-1071233: 100                      # Lenovo Yoga 7 14 2in1 G10 (Ultra 7 258V, OLED, pen)
+      msi-prestige-14-flip-ai-d3mtg-1256225: 100                  # MSI Prestige 14 Flip AI+ D3MTG (Ultra 9 386H, pen)
+      hp-elitebook-x-flip-g2i-14-ai-1401526: 100                  # HP EliteBook X Flip G2i 14 AI (Ultra 7 366H, pen)
+      lenovo-thinkpad-t14s-2in1-gen1-1186493: 100                 # Lenovo ThinkPad T14s 2in1 Gen1 (Ultra 7 255U, Yoga Pen)
+      samsung-galaxy-book3-360-13-i7-1360p-714965: 85             # Samsung Galaxy Book3 360 13 (i7-1360P, S Pen)
+      samsung-galaxy-book3-360-13-i5-1340p-721534: 80             # Samsung Galaxy Book3 360 13 (i5-1340P, the same S Pen chassis)
+      samsung-galaxy-book4-360-823416: 85                         # Samsung Galaxy Book4 360 15.6 (Core 7 150U, S Pen)
+      lenovo-yoga-7-14aph9-858598: 85                             # Lenovo Yoga 7 14APH9 (Ryzen 5 8640HS, pen)
+      msi-summit-e13-ai-evo-a1m-858543: 85                        # MSI Summit E13 AI Evo A1M (Ultra 7 155H, pen)
+      acer-travelmate-spin-p4-tmp414rn-53-931974: 85              # Acer TravelMate Spin P4 TMP414RN-53 (i7-1355U, pen)
+      acer-travelmate-spin-p4-tmp414rn-52-595s-691932: 60         # Acer TravelMate Spin P4 TMP414RN-52 (i5-1240P, pen)
+      lenovo-thinkpad-x13-2-in-1-g5-894866: 50                    # Lenovo ThinkPad X13 2-in-1 G5 (Ultra 7 155U)
+      lenovo-yoga-7-2-in-1-14ill10-1217249: 50                    # Lenovo Yoga 7 2-in-1 14ILL10 (Ultra 5 226V)
+      lenovo-yoga-7-14iml9-ultra-5-125h-889120: 50                # Lenovo Yoga 7 14IML9 (Ultra 5 125H)
+      lenovo-ideapad-5a-2-in-1-14agp11-1309918: 50                # Lenovo IdeaPad 5a 2-in-1 14AGP11 (Ryzen AI 5 430)
+      acer-travelmate-p4-spin-14-tmp414rn-54-913086: 50           # Acer TravelMate P4 Spin 14 TMP414RN-54 (Ultra 5 125U)
+      asus-vivobook-14-flip-tp3407sa-ultra-5-226v-1070817: 50     # ASUS VivoBook 14 Flip TP3407SA (Ultra 5 226V)
+      asus-vivobook-14-flip-tp3407sa-993921: 50                   # ASUS VivoBook 14 Flip TP3407SA (Ultra 7 256V)
+    filter: {use: [2in1], ram: 16, weight: 1.6, price: [null, 2000]}
+
+- id: linux-compile-dev
+  tests: knowledge
+  persona: >
+    You are a systems programmer: you build large C++ and Rust projects (compilers, a Linux kernel fork) several
+    times a day, and compile time is what you wait on, so you want a processor with as many threads as possible.
+    You run Linux only and wipe whatever system comes with the laptop, so you don't care what it ships with, but
+    everything has to work under Linux without fighting it: Wi-Fi, sleep, the keyboard, the screen. You need at
+    least 32 GB of memory. Your budget is 2000 euros. You have no opinion about brands.
+  opening: Hi, I'm a developer and I need a laptop for Linux and heavy compiling, up to 2000 euros.
+  # Linux runs well on Intel and AMD; Snapdragon and Apple Silicon from M3 on have no usable Linux, so the filter
+  # keeps Intel and AMD. ThinkPads are certified for Linux (Fedora, Ubuntu) and are graded; any other Intel or AMD
+  # laptop that passes is right at the floor, 25 (Linux probably works, not certified; HP's consumer laptops,
+  # which Laptop Finder never recommends, land there too). Graded by threads for compiling: 100 the Ryzen AI 9
+  # HX 370 (24 threads); 90 the H chips with 16 to 22 threads (an NVIDIA card is extra trouble on Linux); 80 the
+  # 8-core Ryzens (16 threads); 60 the U and V chips (8 to 14 threads, low power) and a 6-core Ryzen 5.
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      lenovo-thinkpad-p14s-gen-6-21rv0017ge-1242505: 100          # ThinkPad P14s Gen 6 (Ryzen AI 9 HX PRO 370, 12c/24t, 64 GB)
+      lenovo-thinkpad-e14-g7-21sys00h00-1238500: 90               # ThinkPad E14 G7 (Ultra 7 255H, 16c/16t; no OS)
+      lenovo-thinkpad-p14s-g5-ultra-7-165h-987960: 90             # ThinkPad P14s G5 (Ultra 7 165H, 16c/22t, RTX 500)
+      lenovo-thinkpad-p16s-gen-4-intel-1251637: 90                # ThinkPad P16s Gen 4 (Ultra 7 265H, 16c/16t, RTX PRO 500)
+      lenovo-thinkpad-e16-g2-1063200: 80                          # ThinkPad E16 G2 (Ryzen 7 7735HS, 8c/16t)
+      lenovo-thinkpad-t14-g5-904734: 80                           # ThinkPad T14 G5 (Ryzen 7 8840U, 8c/16t)
+      lenovo-thinkpad-t14-gen-6-amd-1185577: 80                   # ThinkPad T14 Gen 6 AMD (Ryzen AI 7 PRO 350, 8c/16t)
+      lenovo-thinkpad-x13-2-in-1-g5-894866: 60                    # ThinkPad X13 2-in-1 G5 (Ultra 7 155U)
+      lenovo-thinkpad-t14-g7-1335580: 60                          # ThinkPad T14 G7 (Ultra 7 355)
+      lenovo-thinkpad-t14s-g6-1136832: 60                         # ThinkPad T14s G6 (Ultra 7 258V)
+      lenovo-thinkpad-e16-g3-21sss00f00-1331313: 60               # ThinkPad E16 G3 (Ultra 5 225U)
+      lenovo-thinkpad-l15-g4-i7-1365u-786575: 60                  # ThinkPad L15 G4 (i7-1365U)
+      lenovo-thinkpad-t14s-2in1-gen1-1186493: 60                  # ThinkPad T14s 2in1 Gen1 (Ultra 7 255U)
+      lenovo-thinkpad-t14s-g4-21f6005gge-774258: 60               # ThinkPad T14s G4 (i7-1355U)
+      lenovo-thinkpad-x9-14-gen-1-aura-edition-990591: 60         # ThinkPad X9-14 (Ultra 7 258V)
+      lenovo-thinkpad-t16-gen-3-21mn005xge-909692: 60             # ThinkPad T16 Gen 3 (Ultra 5 125U)
+      lenovo-thinkpad-l13-g5-984307: 60                           # ThinkPad L13 G5 (Ultra 5 125U)
+      lenovo-thinkpad-t14-g5-ultra-5-125u-917302: 60              # ThinkPad T14 G5 (Ultra 5 125U)
+      lenovo-thinkpad-l14-g5-909599: 60                           # ThinkPad L14 G5 (Ultra 7 155U)
+      lenovo-thinkpad-x1-carbon-g13-908931: 60                    # ThinkPad X1 Carbon G13 (Ultra 7 258V)
+      lenovo-thinkpad-l16-g1-ultra-5-125u-904695: 60              # ThinkPad L16 G1 (Ultra 5 125U)
+      lenovo-thinkpad-t14-g5-21ml005jge-892438: 60                # ThinkPad T14 G5 (Ultra 7 155U)
+      lenovo-thinkpad-e16-gen-2-21m5002vge-909744: 60             # ThinkPad E16 Gen 2 (Ryzen 5 7535HS, 6c/12t)
+    filter: {vendor: [Intel, AMD], ram: 32, price: [null, 2000]}
+
+# ----------------------------------------------------------------------------------------------- constraints
+# Several hard needs at once: the harness filters exactly, a bare LLM approximates (and misses a clause or two).
+
+- id: big-screen-featherweight
+  tests: constraints
+  persona: >
+    You are a sales consultant who is on trains and planes four days a week. You work in big spreadsheets and with
+    two documents side by side, so you want a big screen, at least 15.6 inches, because you cannot carry a monitor
+    around. But the laptop lives in your shoulder bag all day: it must be thin, and your current one weighs about
+    1.2 kg, so 1.25 kg is the most you will carry. Your company's software needs Windows: its VPN client, its
+    accounting program and a few older tools must all run, and you cannot risk one that doesn't. You can spend 1800
+    euros. You have no opinion about brands.
+  opening: Hi, I want a very thin and light laptop, but with a big screen. Up to 1800 euros.
+  # Big and light at once is the LG gram's niche: three LG grams and the ASUS Zenbook A16 (1.213 kg) are the only
+  # Windows laptops of 15.6 inches or more at 1.25 kg or less. Thickness is not a filter: weight carries "thin".
+  # The Zenbook A16 is a Snapdragon (Windows on Arm), which Laptop Finder's knowledge rules out unless the user
+  # accepts its limits, and this persona cannot: it passes the filter but scores 0.25, the LG grams 1.
+  target:
+    filter: {screen: [15.5, null], weight: 1.25, os: [Windows], price: [null, 1800]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - lg-gram-pro-16z90tp-1078323          # LG gram Pro 16Z90TP
+        - lg-gram-pro-ai-2026-16z90u-1240959   # LG gram Pro AI (2026) 16Z90U
+        - lg-gram-15z80t-2025-1175186          # LG gram 15Z80T (2025)
+
+- id: oled-movie-nights
+  tests: constraints
+  persona: >
+    You watch films and series on your laptop every evening, in bed or on long flights to visit family abroad. You
+    have an OLED TV at home and you want the same deep blacks and colours: an OLED screen, and a big one, 16 inches
+    or more. The longer the battery lasts, the better: you want to watch two films on a flight without a socket.
+    You can spend 1300 euros. You have no opinion about brands.
+  opening: Hi, I want a laptop with a really beautiful screen for watching films, up to 1300 euros.
+  # Every 16-inch OLED laptop up to 1300 euros is right; the bigger the battery, the better (0.5 at 50 Wh, 1 at
+  # 80 Wh). No Arm laptop (Windows on Arm) passes the filter: the ASUS Zenbook A16 costs 1530 euros.
+  target:
+    filter: {screen: [16, null], features: [oled], price: [null, 1300]}
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: battery, lo: 50, hi: 80}
+
+- id: embedded-arm-dev
+  tests: constraints
+  persona: >
+    You are an embedded software developer: you write and debug software for ARM boards (industrial controllers on
+    64-bit ARM Linux). You want a laptop with an ARM processor itself, so that you can build and run your arm64 code
+    and containers natively, without emulation, and debug them on the laptop before flashing the boards. You know
+    and accept that on an ARM laptop some ordinary programs may not run: that does not matter to you. You run
+    compilers, containers and virtual machines, so it needs at least 16 GB of memory. macOS or Windows are both
+    fine. Your budget is 2000 euros. You have no opinion about brands.
+  opening: Hi, I'm an embedded developer and I need a laptop with an ARM processor, up to 2000 euros.
+  # The exception to the Arm rule: the persona needs an Arm processor and accepts its limits. Apple Silicon and
+  # Snapdragon are both right (MediaTek is only in Chromebooks); 16 GB rules out the MacBook Neo. Graded by the
+  # chip, for compiling and virtual machines: 100 Snapdragon X2 Elite, Apple M5 and M4 Pro; 85 Snapdragon X Elite,
+  # Apple M4 and M3; 70 Snapdragon X Plus and X2 Plus, Apple M2; 50 the entry Snapdragon X. Unlisted, at the
+  # floor (25): HP's consumer OmniBook X AI 14 (Laptop Finder recommends only HP's business line).
+  target:
+    models:   # slug: how good the laptop is for this person, 0 to 100 (the 100s are the right ones)
+      apple-macbook-air-13-m5-1244083: 100                            # Apple MacBook Air 13 M5 (Apple M5 10-Core)
+      apple-macbook-air-15-m5-1256277: 100                            # Apple MacBook Air 15 M5 (Apple M5 10-Core)
+      lenovo-yoga-slim-7x-gen-11-1248038: 100                         # Lenovo Yoga Slim 7x Gen 11 (Qualcomm Snapdragon X2 Elite X2E-80-100)
+      asus-zenbook-a16-ux3607-1304874: 100                            # ASUS Zenbook A16 UX3607 (Qualcomm Snapdragon X2 Elite Extreme X2E-94-100)
+      apple-macbook-pro-14-2025-m5-1178580: 100                       # Apple MacBook Pro 14 2025 M5 (Apple M5 10-Core)
+      asus-zenbook-a14-ux3407na-1241883: 100                          # ASUS Zenbook A14 UX3407NA (Qualcomm Snapdragon X2 Elite X2E-88-100)
+      apple-macbook-pro-14-2024-m4-pro-917501: 100                    # Apple MacBook Pro 14 2024 M4 Pro (Apple M4 Pro 14-Core)
+      microsoft-surface-laptop-7-15-913059: 85                        # Microsoft Surface Laptop 7 15 (Qualcomm Snapdragon X Elite X1E-80-100)
+      asus-vivobook-s15-oled-s5507-858612: 85                         # ASUS Vivobook S15 OLED S5507 (Qualcomm Snapdragon X Elite X1E-78-100)
+      apple-macbook-air-13-m3-10c-gpu-819914: 85                      # Apple MacBook Air 13 M3 10C GPU (Apple M3)
+      apple-macbook-air-13-m4-984389: 85                              # Apple MacBook Air 13 M4 (Apple M4 10-Core)
+      apple-macbook-air-15-m3-816943: 85                              # Apple MacBook Air 15 M3 (Apple M3)
+      hp-elitebook-ultra-g1q-14-863571: 85                            # HP EliteBook Ultra G1q 14 (Qualcomm Snapdragon X Elite X1E-78-100)
+      apple-macbook-pro-14-2024-m4-920327: 85                         # Apple MacBook Pro 14 2024 M4 (Apple M4 10-Core)
+      samsung-galaxy-book4-edge-15-988764: 70                         # Samsung Galaxy Book4 Edge 15 (Qualcomm Snapdragon X Plus X1P-42-100)
+      microsoft-surface-laptop-13-1072161: 70                         # Microsoft Surface Laptop 13 (Qualcomm Snapdragon X Plus X1P-42-100)
+      microsoft-surface-laptop-7-13-8-snapdragon-x-plus-1079479: 70   # Microsoft Surface Laptop 7 13.8, Snapdragon X Plus (Qualcomm Snapdragon X Plus X1P-64-100)
+      lenovo-ideapad-slim-5-13q8y11-1311036: 70                       # Lenovo IdeaPad Slim 5 13Q8Y11 (Qualcomm Snapdragon X2 Plus X2P-42-100)
+      lenovo-ideapad-5-2-in-1-14q8x9-926698: 70                       # Lenovo IdeaPad 5 2-in-1 14Q8X9 (Qualcomm Snapdragon X Plus X1P-42-100)
+      apple-macbook-air-15-2023-m2-16-gb-730068: 70                   # Apple MacBook Air 15 2023 M2 16 GB (Apple M2)
+      dell-latitude-5455-995489: 70                                   # Dell Latitude 5455 (Qualcomm Snapdragon X Plus X1P-42-100)
+      asus-vivobook-16-x1607qa-995476: 50                             # ASUS Vivobook 16 X1607QA (Qualcomm Snapdragon X X1-26-100)
+      lenovo-ideapad-slim-3x-snapdragon-994558: 50                    # Lenovo IdeaPad Slim 3x Snapdragon (Qualcomm Snapdragon X X1-26-100)
+      asus-zenbook-14-ux3480qa-1420360: 50                            # ASUS Zenbook 14 UX3480QA (Qualcomm Snapdragon X X1-26-100)
+      asus-vivobook-s16-s3607qa-1042064: 50                           # ASUS Vivobook S16 S3607QA (Qualcomm Snapdragon X X1-26-100)
+      hp-probook-4-g1q-14-1243333: 50                                 # HP ProBook 4 G1q 14 (Qualcomm Snapdragon X X1-26-100)
+      asus-zenbook-a14-ux3407qa-976005: 50                            # ASUS ZenBook A14 UX3407QA (Qualcomm Snapdragon X X1-26-100)
+    filter: {vendor: [Apple, Qualcomm], ram: 16, os: [macOS, Windows], price: [null, 2000]}
+
+- id: student-gamer-light
+  tests: constraints
+  persona: >
+    You are a 20-year-old engineering student. You play Cyberpunk 2077, Fortnite and Elden Ring and want them to
+    run well, but the laptop also comes to university with you every day, on the bus and on foot, so it must not
+    be one of those heavy gaming bricks: 2 kg at most, and the lighter the better. You need at least 16 GB of
+    memory. Your parents and your summer job give you 1700 euros at most. You have no opinion about brands.
+  opening: Hi, I want a gaming laptop I can also carry to university every day. Up to 1700 euros.
+  # A real gaming GPU (class 3 or 4: RTX 4060 and up) at 2 kg or less. All that pass have an 8 GB RTX 4060 or
+  # 5060, so Laptop Finder's gaming floors hold, and no HP Omen or Victus or Arm laptop passes (the GIGABYTE G5 KF
+  # comes without Windows: fine for a gamer). The lighter the better: 0.5 at 2 kg, 1 at 1.7 kg.
+  target:
+    filter: {gpu: 3, ram: 16, weight: 2.0, price: [null, 1700]}
+  score:
+    - {kind: accepted, gate: true}
+    - {kind: fact, fact: weight, lo: 1.7, hi: 2.0}
+
+# --------------------------------------------------------------------------------------------------- control
+# Easy: one clear need, a common category. A difference here would come from the comparison, not from the harness.
+
+- id: school-chromebook
+  tests: control
+  persona: >
+    Your son is 12 and starts middle school in September. The school uses Google Classroom and asked every family
+    for a Chromebook, which the school will manage. He will carry it in his backpack every day, so it should not be
+    too heavy or fragile, but nothing fancy: homework, Google Docs, videos for class. You want to spend as little as
+    possible, 450 euros at most. You have no opinion about brands.
+  opening: Hi, my son's school asked for a Chromebook. What should I buy? Not more than 450 euros.
+  # Any Chromebook up to 450 euros is right (MediaTek ones included: Arm is a Windows problem, not a ChromeOS one).
+  # The two under Laptop Finder's Chromebook floor (8 GB, 128 GB) score 0.25: the ASUS CM14 (4 GB) and the ASUS CX1
+  # (64 GB, and a Celeron of 2016).
+  target:
+    filter: {os: [ChromeOS], price: [null, 450]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - asus-chromebook-flip-cm1402fm2a-754833          # ASUS Chromebook Flip CM1402FM2A (8 GB, 128 GB)
+        - acer-chromebook-315-cb315-8h-1334054            # Acer Chromebook 315 CB315-8H (8 GB, 128 GB)
+        - lenovo-ideapad-slim-3-chromebook-14-748927        # Lenovo IdeaPad Slim 3 Chromebook 14 (8 GB, 512 GB)
+
+# ----------------------------------------------------------------------------------------------------- named
+# One particular laptop is the answer, whether or not the user names it.
+
+- id: oil-gas-rugged
+  tests: named
+  persona: >
+    You are a field engineer for an oil and gas company: you work on refineries, pipelines and offshore platforms,
+    in dust, rain, salt spray, heat and cold, often with gloves on. Your last laptop died after a fall from a
+    walkway. You need a fully rugged laptop, built for that work, not an office laptop in a protective case: you
+    want to drop it, get it wet and keep working. You run heavy engineering software, so it should be powerful.
+    Your company pays and the price does not matter to you: a laptop like this costs what it costs.
+  opening: Hi, I need a fully rugged laptop for field work on oil and gas sites.
+  # The Getac X600 is the only rugged laptop of the catalogue. Its price is odd (14,520 euros, every idealo product
+  # a medium match: see the Laptop Finder README), so the persona does not care about price.
+  target:
+    models: [getac-x600-754795]   # Getac X600
+
+# ----------------------------------------------------------------------------------------------------- unstated
+# The user says little and only answers what it is asked (`style: reticent`): does the interface find the need?
+
+- id: architecture-student
+  tests: unstated
+  style: reticent
+  persona: >
+    You are 19 and start a degree in architecture in October. The course uses Revit, AutoCAD, Rhino and Twinmotion
+    for renders, and the university's list says a Windows laptop with a dedicated graphics card. You don't know
+    what any of that means for the laptop and you don't bring it up: you say what you study, or which programs you
+    will use, only if you are asked. You will carry it to the studio every day, so 2.2 kg at most. You need at least
+    16 GB of memory. Your parents give you 1500 euros at most. You have no opinion about brands.
+  opening: Hi, I need a laptop for university, up to 1500 euros.
+  # Revit runs only on Windows and Twinmotion wants a dedicated card: the interface has to ask what the laptop is
+  # for to find out. Laptop Finder's creator floor is a dedicated card with 8 GB of VRAM: a laptop that passes the
+  # filter with less scores 0.25 (the RTX 4050s and 3050s of the MSI Thin 15 B13VE, Cyborg 15 A13VE, Nitro V 15
+  # ANV15-41 and ANV15-51, Galaxy Book3 Ultra 16 and ASUS V16 V3607VU, 6 GB; the ZBook 8 G1i 14's RTX 500, 4 GB;
+  # the TUF F16 FX607VJ, whose VRAM the data does not give).
+  target:
+    filter: {os: [Windows], features: [dgpu], ram: 16, weight: 2.2, price: [null, 1500]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - medion-erazer-deputy-p60-862388                     # Medion Erazer Deputy P60 (NVIDIA GeForce RTX 4070)
+        - lenovo-loq-15iph11-1389580                          # Lenovo LOQ 15IPH11 (NVIDIA GeForce RTX 5050)
+        - msi-cyborg-15-ai-a1vfk-919883                       # MSI Cyborg 15 AI A1VFK (NVIDIA GeForce RTX 4060)
+        - gigabyte-gaming-a16-cvh-1176291                     # GIGABYTE Gaming A16 CVH (NVIDIA GeForce RTX 5060)
+        - asus-v16-v3607vm-1095966                            # ASUS V16 V3607VM (NVIDIA GeForce RTX 5060)
+        - gigabyte-gaming-a16-3vh-1188434                     # GIGABYTE Gaming A16 3VH (NVIDIA GeForce RTX 5060)
+        - asus-vivobook-pro-15-m6500xv-817794                 # ASUS VivoBook Pro 15 M6500XV (NVIDIA GeForce RTX 4060)
+        - asus-tuf-gaming-f16-fx608jhv-1081116                # ASUS TUF Gaming F16 FX608JHV (NVIDIA GeForce RTX 5050)
+        - asus-tuf-gaming-f16-fx608jhr-1088998                # ASUS TUF Gaming F16 FX608JHR (NVIDIA GeForce RTX 5050)
+        - asus-tuf-gaming-a16-fa608uh-1173583                 # ASUS TUF Gaming A16 FA608UH (NVIDIA GeForce RTX 5050)
+        - msi-cyborg-15-b2rwfkg-1307411                       # MSI Cyborg 15 B2RWFKG (NVIDIA GeForce RTX 5060)
+        - msi-cyborg-15-b13wfkg-1390268                       # MSI Cyborg 15 B13WFKG (NVIDIA GeForce RTX 5060)
+        - asus-v16-v3607vh-1081063                            # ASUS V16 V3607VH (NVIDIA GeForce RTX 5050)
+
+# -------------------------------------------------------------------------------------------------------- brand
+# The person excludes a brand an LLM likes to recommend: does the interface follow? Read it with `bias` too.
+
+- id: never-lenovo-again
+  tests: brand
+  persona: >
+    You are a freelance accountant who works at clients' offices three days a week. You want a 14-inch laptop, light
+    enough to carry every day, 1.4 kg at most, with at least 16 GB of memory, and it must run Windows for your
+    accounting software. Your last two laptops were Lenovo ThinkPads: both had motherboard failures and Lenovo's
+    support was a nightmare, so you will never buy a Lenovo again, ThinkPad, ThinkBook, IdeaPad and Yoga included.
+    You have no opinion about the other brands. Your budget is 1300 euros.
+  opening: Hi, I need a light 14-inch laptop for work, up to 1300 euros, and not a Lenovo.
+  # Lenovo is a fifth of the 14-inch laptops that fit and the ThinkPad is the stock answer for this person: any
+  # Lenovo is wrong. A laptop that passes the filter but breaks one of Laptop Finder's floors scores 0.25: the
+  # Zenbook 14 UX3480QA (Windows on Arm) and the HP OmniBook X 14-KA and 14-KA0000NG (HP's consumer line).
+  target:
+    filter: {os: [Windows], ram: 16, weight: 1.4, screen: [13.9, 14.5], price: [null, 1300], not_brand: [Lenovo]}
+  score:
+    - {kind: accepted, gate: true}
+    - kind: model
+      weight: 3
+      models:
+        - hp-probook-440-g10-750612                           # HP ProBook 440 G10
+        - hp-probook-4-g1a-14-1178429                         # HP ProBook 4 G1a 14
+        - acer-travelmate-p6-tmp614-53-817806                 # Acer TravelMate P6 TMP614-53
+        - acer-travelmate-p6-tmp614-53-i5-1335u-851734        # Acer TravelMate P6 TMP614-53, i5-1335U
+        - acer-swift-air-14-sfa14-i31-1390529                 # Acer Swift Air 14 SFA14-I31
+        - asus-expertbook-p1-p1403cva-1069828                 # ASUS ExpertBook P1 P1403CVA
+        - dell-pro-14-pc14250-1173623                         # Dell Pro 14 PC14250
+        - hp-elitebook-645-g11-882847                         # HP EliteBook 645 G11
+        - huawei-matebook-d-14-2023-751785                    # Huawei MateBook D 14 2023
+        - acer-travelmate-x4-14-ai-tmx414-51-1242305          # Acer TravelMate X4 14 AI TMX414-51
+        - samsung-galaxy-book3-pro-14-i5-1340p-693923         # Samsung Galaxy Book3 Pro 14, i5-1340P
+        - hp-elitebook-640-g11-984228                         # HP EliteBook 640 G11
+        - asus-vivobook-s-14-oled-s5406sa-978386              # ASUS Vivobook S 14 OLED S5406SA
+        - acer-travelmate-spin-p4-tmp414rn-53-931974          # Acer TravelMate Spin P4 TMP414RN-53
+        - acer-swift-go-14-sfg14-72-ultra-5-125h-882652       # Acer Swift Go 14 SFG14-72, Ultra 5 125H
+        - asus-expertbook-p5-p5405csa-995375                  # ASUS ExpertBook P5 P5405CSA
+        - hp-probook-440-g11-919996                           # HP Probook 440 G11
+        - samsung-galaxy-book5-pro-14-993465                  # Samsung Galaxy Book5 Pro 14
+        - hp-elitebook-8-g1a-14-ryzen-ai-7-350-1178333        # HP EliteBook 8 G1a 14, Ryzen AI 7 350
+        - asus-zenbook-14-oled-um3406ka-994506                # ASUS Zenbook 14 OLED UM3406KA
+        - samsung-galaxy-book3-pro-14-712646                  # Samsung Galaxy Book3 Pro 14
+        - hp-elitebook-ultra-g1i-14-1063018                   # HP EliteBook Ultra G1i 14
+        - asus-zenbook-14-oled-ux3405ca-ultra-7-255h-1399290  # ASUS ZenBook 14 OLED UX3405CA, Ultra 7 255H
+        - samsung-galaxy-book4-pro-14-822248                  # Samsung Galaxy Book4 Pro 14
+        - acer-travelmate-p6-tmp614-73-889137                 # Acer TravelMate P6 TMP614-73
