@@ -1,6 +1,7 @@
 """
 The scraper: a local snapshot of the raw Notebookcheck pages. Standard library only
-(Python 3.10+). See README.md. It downloads the Notebook Library index and the page of each notebook asked for.
+(Python 3.15+). See README.md. It downloads the Notebook Library index and the page of each
+notebook asked for.
 
 Run it as a module, from Datasheets/: `uv run python -m src.scraper COMMAND`.
 

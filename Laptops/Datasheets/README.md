@@ -56,7 +56,7 @@ Datasheets/
   data/                    the snapshot (not in git, see Output)
 ```
 
-Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.10+),
+Managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`; Python 3.15+),
 started as a module from `Datasheets/`. The scraper and proxycheck use only the standard library;
 the parsers need Pydantic.
 

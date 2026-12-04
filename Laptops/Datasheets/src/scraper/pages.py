@@ -3,8 +3,9 @@
 holds its specifications and links to its reviews.
 
 Which pages: the ones named on the command line, as addresses, numbers (the id in an address,
-`Name.815767.0.html`) or lists that have them in the first column, such as the `pages.tsv` that
-`../Prices` writes next to its matches. There is no default: the library lists every reviewed device and
+`Name.815767.0.html`) or lists that have them in the first column, such as the `pages.tsv`
+that `../Prices` writes next to its matches. There is no default: the library lists
+every reviewed device and
 only the ones idealo sells are wanted.
 
 Per page:
