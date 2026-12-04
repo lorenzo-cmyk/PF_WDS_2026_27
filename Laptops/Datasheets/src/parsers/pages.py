@@ -72,7 +72,7 @@ logger = logging.getLogger(__name__)
 PARSED_DIR = DATA / "parsed"
 
 
-SCHEMA_VERSION = "notebookcheck.page/1"
+SCHEMA_VERSION = "laptops.page/1"
 
 
 # words of the page's structure: headings and buttons, placed by being recognised

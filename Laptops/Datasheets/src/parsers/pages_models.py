@@ -359,9 +359,9 @@ class Unplaced(Model):
 class Page(Model):
     """One notebook's page of Notebookcheck."""
 
-    model_config = ConfigDict(extra="forbid", title="notebookcheck.page/1")
+    model_config = ConfigDict(extra="forbid", title="laptops.page/1")
 
-    schema_: Literal["notebookcheck.page/1"] = Field(alias="_schema")
+    schema_: Literal["laptops.page/1"] = Field(alias="_schema")
     snapshot: SnapshotDate = Field(description="the day the page was downloaded")
     id: PosInt = Field(description="the number in the page's address (Name.<id>.0.html)")
     url: Annotated[str, Field(pattern=PAGE_URL)]

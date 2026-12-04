@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:notebookcheck-datasheets:page:1",
+  "$id": "urn:laptops-datasheets:page:1",
   "$defs": {
     "ArticleLink": {
       "additionalProperties": false,
@@ -1157,7 +1157,7 @@
   "description": "One notebook's page of Notebookcheck.",
   "properties": {
     "_schema": {
-      "const": "notebookcheck.page/1",
+      "const": "laptops.page/1",
       "type": "string"
     },
     "snapshot": {
@@ -1266,6 +1266,6 @@
     "title",
     "specs"
   ],
-  "title": "notebookcheck.page/1",
+  "title": "laptops.page/1",
   "type": "object"
 }

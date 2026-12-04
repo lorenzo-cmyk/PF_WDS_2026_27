@@ -26,7 +26,7 @@ def test_a_full_entry():
     )
     assert not problems
     assert entries[0] == {
-        "_schema": "notebookcheck.library/1",
+        "_schema": "laptops.library/1",
         "snapshot": SNAPSHOT,
         "id": 815767,
         "url": "https://www.notebookcheck.net/Acemagic-AX15.815767.0.html",

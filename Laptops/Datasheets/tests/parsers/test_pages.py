@@ -69,7 +69,7 @@ def test_every_fixture_is_read_completely_and_valid(page_id):
 
 def test_the_header_of_a_page_with_an_intro(apple):
     doc = apple[0]
-    assert doc["_schema"] == "notebookcheck.page/1"
+    assert doc["_schema"] == "laptops.page/1"
     assert doc["snapshot"] == "2026-11-29"
     assert doc["id"] == 1244083
     assert doc["title"] == "Apple MacBook Air 13 M5"

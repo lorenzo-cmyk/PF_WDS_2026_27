@@ -1,9 +1,9 @@
 # Datasheets
 
-Part of the `notebookcheck-datasheets` repository. A local snapshot of the raw pages of
+Part of `PF_WDS_2026_27` (`Laptops/Datasheets`). A local snapshot of the raw pages of
 [Notebookcheck](https://www.notebookcheck.net), kept byte-for-byte so that parsing can be redone
-without new requests. It is the laptop counterpart of the `Datasheets/` subproject of
-`gsmarena-datasheets` and reuses its structure and its network code: the SOCKS5 proxy support, the
+without new requests. It is the laptop counterpart of the `Phones/Datasheets` subproject
+and reuses its structure and its network code: the SOCKS5 proxy support, the
 polite transport, the Wayback Machine fallback, the standalone proxy checker.
 
 **Where it is now.** The scraper retrieves two kinds of page: the Notebook Library index,
@@ -100,7 +100,7 @@ command exits with status 2.
 ### `pages`
 
 ```sh
-uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv --socks5 proxies.txt --workers 12
+uv run python -m src.scraper pages ../Prices/data/parsed/<date>/pages.tsv --socks5 proxies.txt --workers 12
 uv run python -m src.scraper pages 815767 https://www.notebookcheck.net/Acemagic-AX15.815767.0.html
 ```
 
@@ -108,7 +108,7 @@ Downloads the page of each notebook named and saves it as received (`data/pages/
 provenance sidecar (`<id>.json`). A target is a page address, its number (the id in
 `Name.815767.0.html`: the site redirects any name to the real one) or a file listing them, the
 first tab-separated column of each line (`#` comments and blank lines are skipped). There is no
-default list: the library has 14,502 entries and only the ones idealo sells are wanted, which is
+default list: the library lists every reviewed device and only the ones idealo sells are wanted, which is
 what Prices' `pages.tsv` lists, the pages of the matched products first.
 
 1. A page is requested from notebookcheck.net (through the `--socks5` proxies, if given). It must
@@ -136,15 +136,11 @@ blocks it drops that proxy (`ProxiesExhausted`) and the page is retried on a spa
 a later run, instead of falling back to Wayback; use `--wayback-only`, or no `--workers`, for
 captures. On Ctrl-C the workers are asked to stop and get up to 60 s to end the page they are on
 (html and sidecar both written), then `failed.tsv` is written from a snapshot taken under the lock
-and stale `.part` files are removed (exit 130). Free proxies die within a few hundred requests, so this is how the
-765 pages of the matching of the time were downloaded: 12 workers on 77 checked proxies, 65 replacements, a
-few minutes instead of 80.
+and stale `.part` files are removed (exit 130). Free proxies die quickly, so a parallel run needs a checked proxy list with spares.
 
 Saved pages are skipped, so the same command resumes where it stopped; `--refresh` downloads them
 again (the old page is replaced only by a new one that passes), `--limit N` (at least 1; zero or a negative value is refused) stops after N pages. A target made
 of digits is always a page number, even if a file of that name exists in the current folder.
-At the site's pacing (6 s between requests, a little jitter) the 765 pages of the matching of the time take
-about 80 minutes, a page being 100-200 KB.
 
 ### Exit status
 
@@ -179,21 +175,18 @@ calls `unknown` is absent. The details line is `date, screen, graphics, processo
 the commas inside parentheses kept (`Mendocino (Zen 2, Ryzen 7020) R3 7320U`); an item that cannot
 be told to be the graphics or the processor is kept in `other`.
 
-On the 2026-11-29 page: **14,502 entries** from 125 manufacturers (3,975 phones, 573 tablets, 5
-watches; 9,920 notebooks and the like), every one a link to a page of its own, no id listed twice,
-no paragraph of the page left unread. About 10,000 of the entries are notebooks, 4,055 of them
-listed from 2022 on. The page's own headline, "17753 notebooks found", is a figure of the whole
-site: **the page lists 14,502 of them**, so `notebooks_found` in the provenance is not the number
-of entries. The date of an entry is when it was listed (a 2018 notebook can show 2026), never
+Every entry links to a page of its own; no id is listed twice and no paragraph of the page is left unread. The page's own headline ("N notebooks found") is a figure of the whole
+site, so `notebooks_found` in the provenance is not the number
+of entries. The date of an entry is when it was listed, never
 before the model came out, so the matching uses it only as a lower bound.
 
 Exit status: 0 if all is well, 1 if validation failed (nothing written) or a problem was reported
 (the file is written): the page does not match its sha256, a paragraph links to a page of the site
 and is not an entry, an id is listed twice, an entry has no date.
 
-**`pages.jsonl`** has one document per saved notebook page (`_schema: notebookcheck.page/1`), in
+**`pages.jsonl`** has one document per saved notebook page (`_schema: laptops.page/1`), in
 id order. A page has two layouts: the older one (title, a photo, the specifications) and a newer
-one (247 of the 771) that opens with an intro block. Both then hold the specifications, the
+one that opens with an intro block. Both then hold the specifications, the
 average score, the reviews, a 'Comment' on the CPU and GPU, links to related articles and to
 similar devices. What a document holds:
 
@@ -272,28 +265,21 @@ What is not kept is the site's, not the notebook's: menus, footer, the ad slots,
 buttons, the ajax lists of news (`introa_*`, loaded by script and empty in the saved page), the
 scripts and styles, and the price-comparison widget (loaded by script, empty in the page).
 
-On the pages saved on 2026-12-04 (the 2026-11-29 matching and the pages of the earlier ones): **771 pages, 11,576 specification rows**, every row kept, **0 text
-unplaced, 2 review lines in `other` (a rating span with a typo, pages 1256292 and 1331340, kept as written),
-0 specifications that do not rebuild, 0 problems, 0 validation errors**.
-6,247 reviews (235 own, 3,704 external, 2,308 foreign; 3,376 with a rating, 937 with a video, 684
-with a verdict). 1,740 images (246 teasers, 1,076 photos, 418 gallery pictures), 769 pages with at
-least one. Typed fields found, out of the pages that have the row: cpu 766/771 (the 5 others say
-`unknown` and are not typed), gpu 771/771, ram 768/768, display 770/770, storage 748/748, weight 768/768, dimensions 766/766,
-battery 762 typed, price 339/341 (see "Prices"). Values are kept as the page
+Values are kept as the page
 has them, mistakes included (a `1.00 inch` display, `DDR55` memory); memory types are as written
 (`DDR-5600` is type `DDR`, `LPD4X-4266` type `LPD4X`: the page does not give the generation).
-Every page has three JSON-LD blocks (Article, Product with the rating, Product with a review), all
-in `structured_data.blocks`. No page of the snapshot has a similar device without a group sentence,
-an entry without a link or a `<p>` that says `Comment`: those cases are handled and tested on
-synthetic pages only.
+The JSON-LD blocks (Article, Product with the rating, Product with a review) are all kept
+in `structured_data.blocks`. A similar device without a group sentence,
+an entry without a link or a `<p>` that says `Comment` are handled and tested on
+synthetic pages.
 
-**Prices.** The 341 prices of the snapshot are whole numbers without a separator (`1800 Euro`,
-`2100 USD`) except `1.069 Euro` (page 748129) and `4.75 Euro` (page 1042037). The rule: a lone
+**Prices.** Prices are whole numbers without a separator (`1800 Euro`,
+`2100 USD`) except ambiguous ones like `1.069 Euro` or `4.75 Euro`. The rule: a lone
 separator followed by exactly three digits is a thousands separator (cents have two digits), so
 `1.069 Euro` is 1069; with both kinds the last is the decimal point (`1,299.50`, `1.299,50`); any
 other separator (`4.75`: 4 euros 75, or 4750 with its zeros lost) is ambiguous and gives **no typed
 amount**, never a guess that could be 1000 times off. The text is always kept as written. `0 2100`
-(page 1070252) is not a price and is not typed either.
+is not a price and is not typed either.
 
 Exit status: 0 if all is well, 1 if validation failed (nothing written) or problems were
 reported (the file is written): a page that does not match its sha256 or cannot be parsed, a
@@ -307,7 +293,7 @@ knows the sources (which server, which headers, what a block looks like, what to
 refuses); the commands (`discover`, `pages`) decide what to ask for and in which order; `rules`, `checks` and `store`
 are plain functions with no network.
 
-**The page.** The library index is big (about 5.8 MB, 14,502 entries on 2026-11-29). It is
+**The page.** The library index is big (several megabytes). It is
 recognised by its title (*Sorting by manufacturer*) and the *N notebooks found* line it carries;
 the count is kept in the provenance. A block or challenge page ("Just a moment", "Too Many
 Requests", "Access denied", "Attention Required") is small and recognised by its words.
@@ -356,11 +342,6 @@ provenance file just means the page is downloaded again.
 | `pages/<id>.json` | provenance: `id`, `url`, `source` (`live`/`wayback`), `snapshot`, `snapshot_url`, `live_note` and `wayback_skipped` (as for the index), `downloaded_at`, `sha256`, `bytes` |
 | `failed.tsv` | the pages that could not be had as of the last run: `failed_at`, `id`, `reason` (removed when none is failing) |
 
-The snapshot of 2026-11-29: from the site, 5,800,901 bytes (checked: the sha256 matches, the page
-ends with `</body></html>`), 14,502 entries under a headline of 17,753. The Wayback fallback was run for real once
-against this page, saving nothing: the newest capture (2026-08-01, zstd) decodes, passes the
-check and announces 17,526 notebooks.
-
 ## Development
 
 ```sh
@@ -377,9 +358,8 @@ level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
 - **No proxy list is kept in this repository**; `--socks5` and `proxycheck` are tested against
   fake proxies only, not against real ones.
 - **The Wayback fallback is not available with `--workers`** (see `pages`).
-- **The parser has never seen a page downloaded from Wayback** (all 771 came from the site): it
-  only copies the sidecar's `source`, `snapshot`, `snapshot_url` and `live_note` into `provenance`
-  and the markup is the site's; this is tested with a synthetic sidecar, not a real capture.
-- **The pictures are not downloaded** (the page's `images` give their addresses). The 767 pages of the current 2026-11-29 matching are all saved (0 failed), and 4 pages of earlier matchings are still on disk (771 in all).
+- **Pages downloaded from Wayback** are handled by copying the sidecar's `source`, `snapshot`, `snapshot_url` and `live_note` into `provenance`;
+  this is tested with a synthetic sidecar, not a real capture.
+- **The pictures are not downloaded** (the page's `images` give their addresses).
 - **A notebook's page may not be the whole story**: it holds the specifications and links to the
   reviews, which are other pages and are not downloaded.

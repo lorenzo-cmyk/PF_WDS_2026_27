@@ -28,9 +28,9 @@ class Series(Model):
 class LibraryEntry(Model):
     """One notebook (or phone, tablet, ... : the library holds them all) of the library index."""
 
-    model_config = ConfigDict(extra="forbid", title="notebookcheck.library/1")
+    model_config = ConfigDict(extra="forbid", title="laptops.library/1")
 
-    schema_: Literal["notebookcheck.library/1"] = Field(alias="_schema")
+    schema_: Literal["laptops.library/1"] = Field(alias="_schema")
     snapshot: SnapshotDate = Field(description="the day the index page was downloaded")
     id: PosInt = Field(description="the number in the review's address (Name.<id>.0.html)")
     url: Annotated[str, Field(pattern=PAGE_URL)]

@@ -47,7 +47,7 @@ from .library_models import DOCUMENTS
 logger = logging.getLogger(__name__)
 
 PARSED_DIR = DATA / "parsed"
-SCHEMA_VERSION = "notebookcheck.library/1"
+SCHEMA_VERSION = "laptops.library/1"
 
 # what the page is made of, in order: a manufacturer, a series line, or any other paragraph
 BLOCK_RE = re.compile(

@@ -19,7 +19,7 @@ from .scraper.config import DATA
 
 ROOT = DATA.parent  # Datasheets/
 SCHEMA_DIR = ROOT / "schema"
-SCHEMA_ID = "urn:notebookcheck-datasheets:{}"
+SCHEMA_ID = "urn:laptops-datasheets:{}"
 DOCUMENTS = {**LIBRARY, **PAGES}
 
 
@@ -43,7 +43,7 @@ class NoNullSchema(GenerateJsonSchema):
 def json_schema(model: type[Model]) -> dict:
     """The model's JSON Schema (draft 2020-12), as written to schema/."""
     schema = model.model_json_schema(by_alias=True, schema_generator=NoNullSchema)
-    name = model.model_config["title"].removeprefix("notebookcheck.").replace("/", ":")
+    name = model.model_config["title"].removeprefix("laptops.").replace("/", ":")
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": SCHEMA_ID.format(name),

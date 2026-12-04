@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:notebookcheck-datasheets:library:1",
+  "$id": "urn:laptops-datasheets:library:1",
   "$defs": {
     "Series": {
       "additionalProperties": false,
@@ -32,7 +32,7 @@
   "description": "One notebook (or phone, tablet, ... : the library holds them all) of the library index.",
   "properties": {
     "_schema": {
-      "const": "notebookcheck.library/1",
+      "const": "laptops.library/1",
       "type": "string"
     },
     "snapshot": {
@@ -125,6 +125,6 @@
     "manufacturer",
     "date"
   ],
-  "title": "notebookcheck.library/1",
+  "title": "laptops.library/1",
   "type": "object"
 }

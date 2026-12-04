@@ -59,6 +59,6 @@ LIVE_HEADERS = {
     "Referer": BASE,
 }
 ARCHIVE_HEADERS = {
-    "User-Agent": "notebookcheck-snapshot/1.0 (personal archive; python-urllib)",
+    "User-Agent": "laptops-snapshot/1.0 (personal archive; python-urllib)",
     "Accept-Encoding": "gzip",
 }
