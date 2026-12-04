@@ -128,7 +128,7 @@ name ThinkPads from what they know. The harness does not know this: it looks for
 and says it cannot confirm that any laptop works under Linux, so the user buys nothing (three models) or a laptop at the
 floor (two). It is a gap in Laptop Finder's knowledge, not in its tools.
 
-Scenarios no arm solves well: `photographer-sd-slot` (harness 0.52, 0.35 above the best plain arm; the data's card-reader switch counts microSD
+Scenarios no arm solves well: `photographer-sd-slot` (harness 0.35; the data's card-reader switch counts microSD
 readers too), `local-llm-workstation`, `all-day-battery`, `oil-gas-rugged` and `architecture-student` (harness 0.40
 each, plain arms 0.00 to 0.20). In `all-day-battery` the data has no measured battery life and the harness says so; in
 `architecture-student` the person says what the laptop is for only when asked, and two harnesses of five got to a right
