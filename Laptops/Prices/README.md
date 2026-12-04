@@ -228,22 +228,13 @@ anything not starting like a picture is refused); HTTP 5xx and network errors ar
 5, 15 and 45 s. A picture that cannot be had is named in `data/images/failed.tsv` and the run goes
 on; the exit status is 1 if any failed, and running the command again retries them.
 
-## Uploading the data
+## The data folder
 
-`data/` (git ignores it) is kept in an S3 bucket with rclone, under
-`notebookcheck-datasheets/Prices/data`: every snapshot (the raw pages) and its parsed files. The
-Chrome profile stays local. `sync` makes the bucket equal to the folder, so look at what it would
-delete first with `--dry-run` (only the newest snapshot is kept, on disk and in the bucket: delete
-an old one locally and the next sync removes it from the bucket too):
-
-```sh
-rclone sync data REMOTE:BUCKET/notebookcheck-datasheets/Prices/data --dry-run -v \
-  --exclude "chrome-profile/**"
-```
-
-Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
-`--one-way`) to confirm that no file differs. Upload after the parsers have run, so that
-`parsed/<snapshot>/` is complete. `data/images/` (pictures written by `images`) lives in the same `data/` folder.
+`data/` (git ignores it) holds every snapshot (the raw pages) and its parsed files, plus `data/images/`
+(pictures written by `images`); the Chrome profile stays local. `data/` is built, not committed:
+keep a copy wherever you need it, and parse a snapshot before archiving it, so that
+`parsed/<snapshot>/` is complete. Only the newest snapshot is kept: delete an old one once its
+parsed files are no longer needed.
 
 ## Slices: the 14-page limit
 
