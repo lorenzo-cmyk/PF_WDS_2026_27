@@ -52,7 +52,7 @@ def test_text_checks_match_whole_words(store):
 
 def test_text_contains_sql_wants_the_queried_number(store):
     n = store.query("select count(*) from laptops").rows[0][0]
-    assert K.text_contains_sql(make_run(text=f"There are {n} phones"), "select count(*) from laptops", store)[0]
+    assert K.text_contains_sql(make_run(text=f"There are {n} laptops"), "select count(*) from laptops", store)[0]
     assert not K.text_contains_sql(make_run(text="There are none"), "select count(*) from laptops", store)[0]
     assert K.text_contains_sql(make_run(text="x"), "select nope from nowhere", store) == (
         False,

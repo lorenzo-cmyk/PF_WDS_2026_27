@@ -40,7 +40,7 @@ listings carry.
   `Evaluation/runs`): see each part's README for its `rclone sync` command.
 - One `.gitignore`, at the root, for the whole repository: a section for what every part shares, then one per part.
 
-## Status (2026-12-03)
+## Status (2026-12-04)
 
 Datasheets, Prices and Laptop-Finder are done. Evaluation has 16 scenarios (`Evaluation/scenarios/scenarios.yaml`),
 graded by filters with a model list where it matters, and three arms (the assistant, a plain LLM with Laptop Finder's
@@ -49,6 +49,6 @@ curated knowledge, and a plain LLM with nothing). The first full run is done, on
 DeepSeek V4.1 Flash, GLM-5.3-Flash, GPT-6 Luna and Haiku 5.5. Muse Spark 1.3 was left out as a model under test (its
 first harness turn always exceeded the 90-second limit) and MiMo V2.6 Flash too (14 of 16 harness dialogues failed).
 The runs are on S3 (`Evaluation/runs`); the files to analyse are `<model>.rematched.jsonl`, rescored with the final
-name matcher. The results are written up in `Evaluation/RESULTS.md`: the harness wins with every model (mean 0.68
+name matcher (the tables are in `Evaluation/runs/results-all-models.xlsx`). The results are written up in `Evaluation/RESULTS.md`: the harness wins with every model (mean 0.68
 against 0.10 curated and 0.19 bare). Beam Contributor, released afterwards, was run too, on the laptops and on the phones
 (`Evaluation/runs/phone/`), and is reported there apart from the five. No more models are planned for now.

@@ -197,7 +197,7 @@ the same chip agree on every fact, so a poor name is never a match.
 **Overrides.** `overrides.tsv` (in git) holds what a person decided: `idealo_id`,
 `notebookcheck_id` (the number in the page's address) or `none`, a note. It always wins, and keeps
 the answer across snapshots. Work through `review.tsv` (ambiguous products and near misses), add
-lines, run again. 96 of the lines are a later pass (2026-11-30) over the medium matches: a product whose processor maker (Intel, AMD, Qualcomm, MediaTek) is not the one of the Notebookcheck page it was matched to is another platform of the model, so it is `none`. The first sixteen are the 2026-11-29 review: the `ThinkBook Plus G6 Rollable`
+lines, run again. 110 of the lines are a later pass (2026-11-30) over the medium matches (96 by processor maker, 14 dropped by hand): a product whose processor maker (Intel, AMD, Qualcomm, MediaTek) is not the one of the Notebookcheck page it was matched to is another platform of the model, so it is `none`. The first sixteen are the 2026-11-29 review: the `ThinkBook Plus G6 Rollable`
 (its screen is 14" folded, 16.7" unrolled) and the `Yoga 7 14` of code 83JQ (Notebookcheck's
 `Yoga 7 2-in-1 14ILL10`, with the same chip, graphics and weight) are the same notebooks under a
 name or a screen size the matcher cannot read; a `Legion 7 Pro 16` (83F5) is another configuration
@@ -210,17 +210,17 @@ not a handheld is a typing error of the page (`HP EliteBook 865 G11` is 1.0") an
 
 | | products | |
 |---|---|---|
-| matched | 2,055 | 837 high confidence, 1,211 medium, 7 decided by a person |
-| ambiguous | 298 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
-| unmatched | 725 | 36 with `no_candidate`: 29 from brands Notebookcheck does not list (Captiva, Ninkear, Ankermann, GPD, ...), 5 Medion (Notebookcheck lists Medion: Erazer products are matched) and 2 ASUS; the rest have a near entry that is another generation, size, platform or line |
+| matched | 1,946 | 837 high confidence, 1,102 medium, 7 decided by a person |
+| ambiguous | 297 | close calls: no processor to choose with and several variants of the model (`Dell 16` and `16 Plus`, `Book 6 Edge` and `Ultra`, the platforms of a ThinkBook) |
+| unmatched | 835 | 119 decided `none` by a person (overrides); 36 with `no_candidate`: 29 from brands Notebookcheck does not list (Captiva, Ninkear, Ankermann, GPD, ...), 5 Medion (Notebookcheck lists Medion: Erazer products are matched) and 2 ASUS; the rest have a near entry that is another generation, size, platform or line |
 
-The 2,055 matched products point at **643 distinct Notebookcheck pages**; the best two candidates of
-the ambiguous products add 128 more (771 together; only candidates that scored 3 or more, and the
+The 1,946 matched products point at **638 distinct Notebookcheck pages**; the best two candidates of
+the ambiguous products add 129 more (767 together; only candidates that scored 3 or more, and the
 alternatives offered are the entries that are another model before a second review of the best), against 14,502 entries in the library. Apple's
-243 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 571, 303,
-260 and 148 of 964, 377, 483 and 234.
+241 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 519, 297,
+253 and 146 of 964, 377, 483 and 234.
 
-**How far to believe it.** There is no ground truth, so the figures that were *not* used to
+**How far to believe it.** (The percentages in this paragraph were measured on 2026-11-30, before the last re-run moved about a hundred products from matched to unmatched; they were not recomputed.) There is no ground truth, so the figures that were *not* used to
 choose the match are the check. On the matched products the screen size agrees for 100%, the weight
 for 98%, the processor for 64% and the graphics for 70%; for random notebooks of the same brand
 they agree for 37%, 33%, 5% and 3%. The 837 high-confidence matches agree on every fact; the medium
@@ -229,7 +229,7 @@ configuration of the same model, and agree on everything a model keeps (screen s
 97%). The unmatched and the products that went from ambiguous to unmatched were read by hand:
 their nearest entries are other generations, sizes or lines (`G2i` and `G1i`, `14"` and `13.3"`,
 `Book 6` and `Book 4`, `M6` and `M5 Pro`, `E14 G8` and `G7`). Not checked by hand: the choice between two reviews of one model (the newer is taken), and the
-1,211 medium matches that the review below did not change.
+1,102 medium matches that the review below did not change.
 
 **Second review (2026-11-29, after an independent check).** Every answer the re-run changed was
 read: 29 matched became unmatched, 41 ambiguous, 34 pointed to another entry; 39 ambiguous and 4
@@ -275,7 +275,7 @@ with no variant to tell them apart (`MSI Thin 15 B13` against five `B13`/`B12` e
 **`pages.tsv`** (written next to `matches.jsonl`) lists the Notebookcheck pages to download:
 `# url, nbc_id, why, products, name`, the pages of matched products first (the ones the most
 products point at first), then `candidate` pages (the best two entries of the ambiguous products
-that scored 3 or more). On 2026-11-29: 653 + 112 = 765 pages. `Datasheets` reads it as it is:
+that scored 3 or more). On 2026-11-29: 638 + 129 = 767 pages. `Datasheets` reads it as it is:
 `uv run python -m src.scraper pages ../Prices/data/parsed/2026-11-29/pages.tsv`.
 
 ## Pictures
@@ -311,7 +311,7 @@ rclone sync data REMOTE:BUCKET/notebookcheck-datasheets/Prices/data --dry-run -v
 
 Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
 `--one-way`) to confirm that no file differs. Upload after the parsers have run, so that
-`parsed/<snapshot>/` is complete. The 2026-11-29 snapshot is 146 files, 93 MiB.
+`parsed/<snapshot>/` is complete. The 2026-11-29 snapshot is 143 files of about 90 MB, and `parsed/` adds 7. `data/images/` (6,156 pictures written by `images`) lives in the same `data/` folder.
 
 ## Slices: the 14-page limit
 
@@ -409,8 +409,8 @@ The offline suite uses synthetic pages. Against the live category, once, with th
 banner, the used-products switch (`oE2oJ0`), two listing pages saved (1.2 MB each), the four year
 filters, the 30 brand options (counts add up to the announced 3,080) and clicking one of them;
 the 72 products of the two pages parse and validate with no warning and no unrecognized item.
-**Not run:** the full fetch (discovery of every brand, all slices) and a parse of a whole
-snapshot. Do that first, and look at which slices `status` calls cut off.
+The full fetch and a parse of a whole snapshot were run afterwards (2026-11-29: 30 brands, 33
+slices, 3,078 products).
 
 ## Why a real browser
 

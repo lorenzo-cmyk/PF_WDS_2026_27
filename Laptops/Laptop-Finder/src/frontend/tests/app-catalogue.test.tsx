@@ -356,7 +356,7 @@ describe("when nothing matches", () => {
     expect(query()).toEqual({ f: "hdmi" });
   });
 
-  it("says 'phone' for one, and clears everything on request", async () => {
+  it("says 'laptop' for one, and clears everything on request", async () => {
     const user = userEvent.setup();
     backend();
     start("/?ram=16&f=hdmi", {

@@ -1,4 +1,4 @@
-// Prop types of the Laptop Finder components, from design/index.d.ts.
+// Prop types of the Laptop Finder components, adapted from design/index.d.ts (the laptop departures are in laptop.tsx).
 import type * as React from "react";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

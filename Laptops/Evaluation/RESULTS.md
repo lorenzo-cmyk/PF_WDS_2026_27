@@ -58,7 +58,7 @@ distinguishable from each other.
 | **Mean of the five** | **0.68** | **0.10** | **0.19** | | |
 
 The score is the mean oracle score of the laptop the user bought. A right laptop (one the oracle accepts) is bought in
-68% of the harness dialogues on average, against 10% (curated) and 17% (bare). The harness is also ahead of the curated
+67% of the harness dialogues on average, against 10% (curated) and 17% (bare). The harness is also ahead of the curated
 arm with every model (from +0.48 to +0.61, all p at most 0.006), so the gain is not the knowledge in the prompt: it is
 the tools and the data. Curated knowledge alone adds nothing measurable over a bare model: it is lower in four models of
 five (from −0.06 to −0.20) and higher in one (Luna, +0.08), and none of the five differences is significant.
@@ -98,8 +98,8 @@ above do not include it.
 
 On the laptops the harness is also ahead of the curated arm (+0.39, p 0.017), and curated against bare is not
 significant (+0.13, p 0.375). On the phones the harness bought the right phone in 78% of the dialogues and showed it in
-94%; it was better than the bare arm in 20 scenarios and worse in 3. Beam's harness scores are in the range of the five
-models on the laptops and second only to DeepSeek V4.1 Flash (0.70) among the phone project's models, though Artificial
+94%; it was better than the bare arm in 20 scenarios and worse in 3. Beam's harness score on the laptops is just below the five
+(0.62 against 0.64 to 0.76) and second only to DeepSeek V4.1 Flash (0.70) among the phone project's models, though Artificial
 Analysis rates it the weakest of all (Intelligence Index 18, against 24 to 37 for the others): it is also by far the
 fastest (about 390 output tokens a second), and the harness does the rest.
 
@@ -128,7 +128,7 @@ name ThinkPads from what they know. The harness does not know this: it looks for
 and says it cannot confirm that any laptop works under Linux, so the user buys nothing (three models) or a laptop at the
 floor (two). It is a gap in Laptop Finder's knowledge, not in its tools.
 
-Scenarios no arm solves well: `photographer-sd-slot` (harness 0.35; the data's card-reader switch counts microSD
+Scenarios no arm solves well: `photographer-sd-slot` (harness 0.52, 0.35 above the best plain arm; the data's card-reader switch counts microSD
 readers too), `local-llm-workstation`, `all-day-battery`, `oil-gas-rugged` and `architecture-student` (harness 0.40
 each, plain arms 0.00 to 0.20). In `all-day-battery` the data has no measured battery life and the harness says so; in
 `architecture-student` the person says what the laptop is for only when asked, and two harnesses of five got to a right
@@ -182,6 +182,8 @@ monthly list limit. For a whole run of 48 dialogues, the retried ones included, 
 | DeepSeek V4.1 Flash | $0.60 | 0.8% |
 | Claude Haiku 5.5 | $0.97 | 4.8% |
 | **Five models** | **$3.31** | **9.9%** |
+
+The total share is summed unrounded, so it is not the sum of the rounded figures above.
 
 MiMo's run adds $0.25 (0.4%) and Beam's only the simulated user and reader (Beam itself is free); the Muse run that was stopped, the load tests and the smoke tests are not counted. As on
 the phones the estimate is an upper bound: cached input is priced as cached only where the harness arm recorded it.
@@ -241,7 +243,7 @@ not one a person would wait for, so the two slow models are out rather than the 
 - **The final list shows the catalogue's price.** When the user chooses, each laptop on the list carries the catalogue's
   lowest price, not the price of the configuration the conversation settled on; in a few harness dialogues the user had
   agreed to a laptop and then bought none from the list. It is the phones' behaviour, kept for parity.
-- **Failures.** Three dialogues remain failed, and Muse and MiMo are out; the harness's first-try failures are counted
+- **Failures.** Three dialogues remain failed (Beam's three are reported with it), and Muse and MiMo are out; the harness's first-try failures are counted
   against it, the simulated user's are not.
 
 ## Where everything is

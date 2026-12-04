@@ -95,7 +95,7 @@ export function ChatDock() {
         {chat.items.length === 0 ? (
           <ChatWelcome starters={starters} onStart={(s) => chat.sendText(s.label)}>
             {(size ? `I answer from our catalogue of ${size} laptops.` : "I answer from our catalogue.") +
-              (chat.mode === "stub" ? " This is a demo for now: I understand only a few requests, like these." : "")}
+              (chat.mode === "stub" ? " This is a demo: I understand only a few requests, like these." : "")}
           </ChatWelcome>
         ) : null}
         {chat.items.map((it) => (

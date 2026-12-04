@@ -107,7 +107,7 @@ def test_phrases_match_whole_words():
     from laptopfinder.regression.checks import _has
 
     assert _has("i can only read the data", "read") and not _has("it is already there", "read")
-    assert _has("that isn't in our data.", "isn't in our data") and _has("it has 3,349 mah", "3,349")
+    assert _has("that isn't in our data.", "isn't in our data") and _has("it has 3,349 gb", "3,349")
 
 
 def test_scenario_contexts_resolve(store):

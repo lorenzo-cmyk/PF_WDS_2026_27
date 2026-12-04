@@ -95,7 +95,7 @@ def _review(page: dict) -> list[dict]:
 
 
 def datasheet_groups(rec: dict) -> list[dict]:
-    """The groups in order: Processor, Graphics, Memory and storage, Display, Body, then Connectivity
+    """The groups in order: Processor, Graphics, Memory and storage, Display, Body, then Connectivity (Notebookcheck)
     and Notebookcheck's review, in Notebookcheck's own words."""
     s = rec["specs"]
     page = rec.get("notebookcheck") or {}

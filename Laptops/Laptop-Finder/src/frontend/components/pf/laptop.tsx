@@ -2,7 +2,7 @@
 // LaptopCard, LaptopTable, Pagination, EmptyState, SpecMeter and Datasheet, ported from design/bundle.reference.js (the
 // phone design system): same markup, classes and behaviour. The departures are the card's spec rows (processor,
 // graphics, memory, screen, battery, weight) and the datasheet's link to Notebookcheck's review (see the README, "The
-// design system's version"). PriceVersions and VersionsCard are the phone project's, without the Amazon.it listings.
+// design system"). PriceVersions and VersionsCard are the phone project's, without the Amazon.it listings.
 /* eslint-disable @next/next/no-img-element -- the dataset's pictures are served by the backend and shown as they are */
 import { Fragment, useState } from "react";
 import { cx, icons, linkProps } from "./base";

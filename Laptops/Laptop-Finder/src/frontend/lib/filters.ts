@@ -1,7 +1,7 @@
 // Catalogue state, kept in the URL so back from a datasheet returns to the same search,
-// filters, sort and page. The query parameters are the backend's (/api/laptops).
+// filters, sort and page. The query parameters are the backend's (/api/laptops). Scales and thresholds come from
+// lib/scales.json, a copy of src/shared/scales.json made by `npm run tokens` (the backend reads the same file).
 import type { RangeSliderProps } from "@/components/pf";
-// Generated from src/shared/scales.json (the backend reads the same file).
 import scales from "./scales.json";
 
 export type Range = [number, number];

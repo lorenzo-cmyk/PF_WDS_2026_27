@@ -1,7 +1,7 @@
 # Evaluation
 
 Part of the `notebookcheck-datasheets` repository, the laptop counterpart of the smartphone project's `Evaluation/`. The measurements: **does Laptop Finder's harness lead a
-person to the right laptop, compared with the same LLM without it?**
+person to the right laptop, compared with the same LLM without it?** The results of the first full run are in [RESULTS.md](RESULTS.md).
 
 A **scenario** is a simulated user and an oracle, both written by hand (`scenarios/scenarios.yaml`). The same
 simulated user talks to each **arm** and the laptop it ends up with is judged and scored by the oracle. Three kinds of
@@ -51,7 +51,7 @@ says, so a run means the same wherever it is started.
 
 **Scope: the catalogue.** The oracle only accepts laptops of Laptop Finder's catalogue (a Notebookcheck datasheet with a
 price on idealo.it: 638 laptops on the 2026-11-29 snapshot), and that is part of the suite: it is what the harness knows and what the app
-sells. The bare LLM is told it too (its instructions are matched). A laptop it recommends outside that scope anyway (an
+sells. The bare LLM is told it too (its instructions are matched). A laptop it recommends outside that scope anyway (a
 laptop Notebookcheck lists but idealo does not sell, a misnamed one) is not one Laptop Finder offers, so it is a wrong choice
 (`unavailable`), reported in its own column; it is not left out and not counted as no choice. It measures what the
 bare LLM does not know or makes up. The catalogue is the laptops that have a Notebookcheck review and a price on idealo.it, so `unavailable` covers both

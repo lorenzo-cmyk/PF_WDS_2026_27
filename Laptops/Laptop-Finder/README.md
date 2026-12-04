@@ -4,7 +4,7 @@ Part of the `notebookcheck-datasheets` repository, next to `Datasheets/` (Notebo
 (the idealo.it notebook catalogue and its match to those pages): the laptop counterpart of the phone project's
 `Phone-Finder/` (`gsmarena-datasheets`). A web app for choosing a laptop from our own catalogue: **the Notebookcheck
 datasheets that have a price on idealo.it, 638 laptops on the 2026-11-29 snapshot** (the pages the matching tied at least one
-of idealo's 1,945 matched products to). Three surfaces, as in Phone Finder: the **catalogue**, the **datasheet**
+of idealo's 1,946 matched products to). Three surfaces, as in Phone Finder: the **catalogue**, the **datasheet**
 (`/laptop/<slug>`) and the **chat**. Only the dataset's values are shown; a missing value reads "Not listed".
 
 **Two sources, each for what it is good at.** Notebookcheck alone gives the name, the brand, the datasheet (every
@@ -14,7 +14,7 @@ the laptop's price and its picture. Under the price, the datasheet's "Versions o
 cheapest first, with its name as idealo writes it and, when idealo states them, its RAM, storage and system (the datasheet itself stays Notebookcheck's), its
 lowest price and number of offers, and, opened, a link to its page on idealo.it (a product the matching was less sure of says so). The
 line the price above comes from is marked and always shows. The catalogue (cards, table, filters, sort) shows the cheapest alone. A
-laptop with no Notebookcheck page is **not in the catalogue**: idealo's ambiguous (298) and unmatched (725) products are left out.
+laptop with no Notebookcheck page is **not in the catalogue**: idealo's ambiguous (297) and unmatched (835, 119 of them dropped by a person in `overrides.tsv`) products are left out.
 
 This README starts with the design (what is reused, what changes, how the data gets here) and then documents the app.
 
@@ -73,7 +73,7 @@ is a snapshot and is rebuilt from a new one.
 
 Only products the matching tied to a page appear (as versions). **Ambiguous** and **unmatched** products are not shown at all:
 they have no datasheet, and idealo's specs are "a poor source for technical ones" (as in Phone Finder). Each version carries the
-matching's confidence: of the 1,945 products, 1,101 were matched with **medium** confidence (name and sizes agree, not every detail)
+matching's confidence: of the 1,946 products, 1,102 were matched with **medium** confidence (name and sizes agree, not every detail)
 and 291 of the 638 laptops have only medium products. They are kept, because the price is what the product gives, but the version's
 listing says "Medium-confidence match", and the assistant knows (`skus.match_confidence`). Reviewing and promoting the good ones
 (`Prices/review.tsv`) is what makes a price firmer.
@@ -118,9 +118,9 @@ notebookcheck  {url, title, rows: [{label, text}], score?, pros?, cons?}
 image?      "<id>.jpg" in data/images
 ```
 
-**The dataset on 2026-11-29:** 638 laptops (all with a price, offers, a datasheet and a picture) and their 1,945 idealo products
+**The dataset on 2026-11-29:** 638 laptops (all with a price, offers, a datasheet and a picture) and their 1,946 idealo products
 (390 laptops have more than one, up to 44); 509 laptops have a Notebookcheck score, 620 the battery in Wh, 584 a refresh rate, 209 a storage
-size; 410 have a link to the cheapest product's idealo page.
+size; 406 have a link to the cheapest product's idealo page.
 
 ## Run it
 
@@ -226,7 +226,7 @@ laptopfinder/regression/   scenarios, checks, runner, CLI
 app/                       FastAPI routes, sessions (in memory, 2 h), request limits
 ```
 
-The tools and their events are Phone Finder's minus `show_combos` (`picks`, `question`, `compare`, `table`, `meter`, `versions`,
+The tools and their events are Phone Finder's minus `show_combos` and plus `show_versions` (`picks`, `question`, `compare`, `table`, `meter`, `versions`,
 `chart`, `notice`, `error`, `done`). The assistant reads `laptops` (one row per laptop: the filter facts,
 plus `sku_count`, `score_pct`) and `skus` and `datasheets` (nested). Its prompt tells it where the specs come
 from, that the classes are not benchmarks, and which prices belong to which configuration. `prompts/knowledge.md` holds the
@@ -244,7 +244,7 @@ the URL). The theme follows `prefers-color-scheme`. See "The design system" belo
 
 ### The design system
 
-`design/` is the phone project's design system, copied unchanged; the laptop pieces are built from its tokens and classes.
+`design/` is the phone project's design system, copied unchanged (so `BRAND.md` there is Phone Finder's brand document and talks about phones); the laptop pieces are built from its tokens and classes.
 Departures, all in `components/pf/laptop.tsx` and the end of `app/styles/app.css`: the card's spec rows are processor, graphics,
 memory, screen, battery and weight (not chipset and cameras), its meta shows the offer count (no date, "New" or status badge),
 and the datasheet shows the uses, a link to Notebookcheck's review and the Versions list (idealo's products with the RAM, storage
@@ -272,5 +272,5 @@ Fonts: `next/font` serves Instrument Sans.
 - **Graphics memory.** A dedicated card's memory is read from the page; where a page gives none, the size that at least 90% of at least three other pages agree on for the same card is used (23 laptops, so 3 dedicated cards still have none). The "At a glance" storage and RAM meters compare the datasheets' own values only, as they describe the tested unit.
 - **Unknown classes stay.** A laptop with no known processor or graphics class (4 have no processor on their page) passes the class filters, and the panel says how many are shown anyway; the other filters (RAM, storage, refresh, screen, weight, battery) leave out a laptop that has no value.
 - **Default sort.** Most idealo offers first (the laptops shops list most are the ones people look for); price, performance, battery and weight are one click away.
-- **Medium matches.** 1,101 of 1,945 products are medium-confidence (name and sizes agree, not every detail). Two passes through Prices' `overrides.tsv` (2026-11-30) dropped 110: 96 whose processor maker differs from the reviewed laptop's (an AMD ThinkPad matched to the Intel review) and 14 read by hand (another model code, generation or edition). The rest were checked by signals only: the name's words and codes, the generation and the facts they share; none was read one by one.
+- **Medium matches.** 1,102 of 1,946 products are medium-confidence (name and sizes agree, not every detail). Two passes through Prices' `overrides.tsv` (2026-11-30) dropped 110: 96 whose processor maker differs from the reviewed laptop's (an AMD ThinkPad matched to the Intel review) and 14 read by hand (another model code, generation or edition). The rest were checked by signals only: the name's words and codes, the generation and the facts they share; none was read one by one.
 - **Demo VM and S3.** `data/` (639 files, 12 MiB: `laptops.jsonl` and the pictures) was uploaded on 2026-11-30 and again on 2026-12-02 (after the price, class and SQL changes) with `rclone sync data scaleway:gsmarena-dump/notebookcheck-datasheets/Laptop-Finder/data` (dry run first, then `rclone check --one-way`: no differences); upload again after every build. The build clears the pictures of an earlier build, so the folder holds only what the app uses. The demo VM is set up (the phones' VM, next to Phone Finder): the clone is `~/Repositories/notebookcheck-datasheets`, `data/` comes from S3 with `rclone copy scaleway:gsmarena-dump/notebookcheck-datasheets/Laptop-Finder/data data`, the services are `laptopfinder-api` (`[::1]:8086`) and `laptopfinder-web` (port 8080), and its `.env` uses the phones' provider, key and model. The VM has under 1 GB of RAM: it needs its swap file, and `npm ci` froze it once without. Update: `git pull`, `uv sync`, `npm ci` only if `package.json` changed, new `data/` from S3, `npm run build`, restart the api and then the web.

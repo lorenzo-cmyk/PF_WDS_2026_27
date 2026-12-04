@@ -1,4 +1,4 @@
-// The Laptop Finder design system's components (window.LaptopFinder in the reference bundle).
+// The Laptop Finder design system's components (window.PhoneFinder in the reference bundle).
 export {
   Button,
   Badge,

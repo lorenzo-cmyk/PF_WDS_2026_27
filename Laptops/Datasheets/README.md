@@ -137,7 +137,7 @@ a later run, instead of falling back to Wayback; use `--wayback-only`, or no `--
 captures. On Ctrl-C the workers are asked to stop and get up to 60 s to end the page they are on
 (html and sidecar both written), then `failed.tsv` is written from a snapshot taken under the lock
 and stale `.part` files are removed (exit 130). Free proxies die within a few hundred requests, so this is how the
-765 pages of the matching were downloaded: 12 workers on 77 checked proxies, 65 replacements, a
+765 pages of the matching of 2026-11-29 were downloaded: 12 workers on 77 checked proxies, 65 replacements, a
 few minutes instead of 80.
 
 Saved pages are skipped, so the same command resumes where it stopped; `--refresh` downloads them
@@ -193,7 +193,7 @@ and is not an entry, an id is listed twice, an entry has no date.
 
 **`pages.jsonl`** has one document per saved notebook page (`_schema: notebookcheck.page/1`), in
 id order. A page has two layouts: the older one (title, a photo, the specifications) and a newer
-one (252 of the 765) that opens with an intro block. Both then hold the specifications, the
+one (247 of the 771) that opens with an intro block. Both then hold the specifications, the
 average score, the reviews, a 'Comment' on the CPU and GPU, links to related articles and to
 similar devices. What a document holds:
 
@@ -272,15 +272,14 @@ What is not kept is the site's, not the notebook's: menus, footer, the ad slots,
 buttons, the ajax lists of news (`introa_*`, loaded by script and empty in the saved page), the
 scripts and styles, and the price-comparison widget (loaded by script, empty in the page).
 
-On the 2026-11-29 pages: **765 pages, 11,480 specification rows**, every row kept, **0 text
+On the pages saved on 2026-12-04 (the 2026-11-29 matching and the pages of the earlier ones): **771 pages, 11,576 specification rows**, every row kept, **0 text
 unplaced, 2 review lines in `other` (a rating span with a typo, pages 1256292 and 1331340, kept as written),
 0 specifications that do not rebuild, 0 problems, 0 validation errors**.
-6,307 reviews (237 own, 3,726 external, 2,344 foreign; 3,440 with a rating, 924 with a video, 686
-with a verdict). 1,724 images (251 teasers, 1,050 photos, 423 gallery pictures), 762 pages with at
-least one. Typed fields found, out of the pages that have the row: cpu 760/765 (the 5 others say
-`unknown` and are not typed), gpu 765/765, ram 762/762, display 764/764, storage 739/739 (a drive's
-size only where the text gives one: 249 of 739), weight 761/761, dimensions 759/759, battery
-755/756 (the one without is `6900 mAh`), price 339/341 (see "Prices"). Values are kept as the page
+6,247 reviews (235 own, 3,704 external, 2,308 foreign; 3,376 with a rating, 937 with a video, 684
+with a verdict). 1,740 images (246 teasers, 1,076 photos, 418 gallery pictures), 769 pages with at
+least one. Typed fields found, out of the pages that have the row: cpu 766/771 (the 5 others say
+`unknown` and are not typed), gpu 771/771, ram 768/768, display 770/770, storage 748/748, weight 768/768, dimensions 766/766,
+battery 762 typed, price 339/341 (see "Prices"). Values are kept as the page
 has them, mistakes included (a `1.00 inch` display, `DDR55` memory); memory types are as written
 (`DDR-5600` is type `DDR`, `LPD4X-4266` type `LPD4X`: the page does not give the generation).
 Every page has three JSON-LD blocks (Article, Product with the rating, Product with a review), all
@@ -305,7 +304,7 @@ specifications block that does not rebuild, text not placed or not found in the 
 **Layers.** `cli` builds a `Net` over a `Transport` over an optional `ProxyPool`, and hands it to
 the command. A layer only knows the ones below it. `Transport` sends one request politely; `Net`
 knows the sources (which server, which headers, what a block looks like, what to do when a source
-refuses); `discover` decides what to ask for and in which order; `rules`, `checks` and `store`
+refuses); the commands (`discover`, `pages`) decide what to ask for and in which order; `rules`, `checks` and `store`
 are plain functions with no network.
 
 **The page.** The library index is big (about 5.8 MB, 14,502 entries on 2026-11-29). It is
@@ -378,9 +377,9 @@ level, SOCKS5 is a fake server on 127.0.0.1, and time is a fake clock.
 - **No proxy list is kept in this repository**; `--socks5` and `proxycheck` are tested against
   fake proxies only, not against real ones.
 - **The Wayback fallback is not available with `--workers`** (see `pages`).
-- **The parser has never seen a page downloaded from Wayback** (all 765 came from the site): it
+- **The parser has never seen a page downloaded from Wayback** (all 771 came from the site): it
   only copies the sidecar's `source`, `snapshot`, `snapshot_url` and `live_note` into `provenance`
   and the markup is the site's; this is tested with a synthetic sidecar, not a real capture.
-- **The pictures are not downloaded** (the page's `images` give their addresses). The 765 pages of the 2026-11-29 matching are saved (0 failed).
+- **The pictures are not downloaded** (the page's `images` give their addresses). The 765 pages of the 2026-11-29 matching are saved (0 failed), with the 6 left from earlier matchings: 771.
 - **A notebook's page may not be the whole story**: it holds the specifications and links to the
   reviews, which are other pages and are not downloaded.
