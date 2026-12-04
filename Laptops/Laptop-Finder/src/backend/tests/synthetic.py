@@ -489,8 +489,7 @@ LIBRARY = {  # Notebookcheck's own categories, by page id (112 has none, 115 is 
 def library() -> list[dict]:
     """Datasheets' library.jsonl rows of the made-up pages: category and manufacturer, as Notebookcheck lists them."""
     rows = [
-        {"_schema": "laptops.library/1", "id": i, "category": c, "manufacturer": "Maker"}
-        for i, c in LIBRARY.items()
+        {"_schema": "laptops.library/1", "id": i, "category": c, "manufacturer": "Maker"} for i, c in LIBRARY.items()
     ]
     rows.append({"_schema": "laptops.library/1", "id": 112, "manufacturer": "Deltatech"})
     return rows

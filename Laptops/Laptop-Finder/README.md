@@ -144,7 +144,7 @@ are Phone Finder's with the `LAPTOP_FINDER_` prefix (`PROVIDER`, `MODEL`, `TURN_
 Without an API key for the provider (and, for every provider but OpenRouter, a model) the chat answers with the
 scripted demo (the welcome says so).
 
-**3. Backend** (Python 3.12+, managed with [uv](https://docs.astral.sh/uv/); `uv.lock` pins the dependencies):
+**3. Backend** (Python 3.15+, managed with [uv](https://docs.astral.sh/uv/); `uv.lock` pins the dependencies):
 
 ```bash
 cd src/backend && uv run laptopfinder-api
