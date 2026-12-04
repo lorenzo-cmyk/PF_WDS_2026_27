@@ -71,7 +71,7 @@ def notebook(
 def library_doc(nb: Notebook) -> dict:
     """A notebook as a line of Datasheets' library.jsonl."""
     doc = {
-        "_schema": "notebookcheck.library/1",
+        "_schema": "laptops.library/1",
         "snapshot": "2026-11-29",
         "id": nb.nbc_id,
         "url": nb.url,

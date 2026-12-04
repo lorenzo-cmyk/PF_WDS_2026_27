@@ -257,3 +257,52 @@ def test_an_interrupt_waits_only_as_long_as_the_grace(caplog, monkeypatch):
     release.set()
     time.sleep(0.2)
     assert not parallel.workers_alive()
+
+
+@pytest.mark.parametrize("when", ["at start", "on a spare"])
+def test_a_net_that_cannot_be_made_stops_every_worker_and_is_re_raised(when):
+    made = []
+
+    def make_net(proxy):
+        made.append(proxy)
+        if when == "at start" or len(made) > 1:
+            raise OSError("no net")
+        return Nets()(proxy)
+
+    def fetch(_net, _item):
+        raise ProxiesExhausted("gone")
+
+    with pytest.raises(OSError, match="no net"):
+        parallel.run_parallel(items(3), PROXIES[:2], 1, fetch, make_net)
+    assert not parallel.workers_alive()
+
+
+def test_an_interrupt_before_the_workers_start_does_not_wait_for_them(monkeypatch):
+    monkeypatch.setattr(parallel, "GRACE_S", 5)
+
+    def interrupted_start(_self):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(threading.Thread, "start", interrupted_start)
+    began = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        parallel.run_parallel(items(3), PROXIES[:2], 2, lambda net, item: None, Nets())
+    assert time.monotonic() - began < 1
+    assert not parallel.workers_alive()
+
+
+def test_a_thread_that_cannot_start_leaves_no_worker_counted_as_alive(monkeypatch):
+    real_start = threading.Thread.start
+    started = []
+
+    def start_once(thread):
+        if started:
+            raise RuntimeError("can't start new thread")
+        started.append(thread)
+        real_start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", start_once)
+    with pytest.raises(RuntimeError, match="can't start"):
+        parallel.run_parallel(items(5), PROXIES[:3], 3, lambda net, item: time.sleep(0.01), Nets())
+    started[0].join(2)
+    assert not parallel.workers_alive()

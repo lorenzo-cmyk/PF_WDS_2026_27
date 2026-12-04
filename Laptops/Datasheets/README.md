@@ -164,6 +164,10 @@ uv run python -m src.schemas --check     # schema/ is up to date?
 Offline (they never contact any endpoint). Every document is validated with its Pydantic model
 before anything is written; a field the page does not give is omitted, never null.
 
+The documents were once labelled `notebookcheck.library/1` and `notebookcheck.page/1`; the
+content is the same under `laptops.*/1`. A `data/parsed/` written before the rename still has the
+old label: run the two parsers again to bring it up to date (nothing downstream reads the label).
+
 **`library.jsonl`** has one document per entry of the index: `id` (the number in the page's
 address, `Name.<id>.0.html`) and `url`, `name`, `manufacturer`, `series` (name, and id and url when
 the heading links anywhere), `category` (as written: `Gaming`, `Office`, `Convertible`,

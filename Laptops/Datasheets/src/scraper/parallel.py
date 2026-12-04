@@ -35,11 +35,6 @@ _live: set[threading.Event] = set()
 _live_lock = threading.Lock()
 
 
-def _some_live() -> bool:
-    with _live_lock:
-        return any(not e.is_set() for e in _live)
-
-
 def workers_alive() -> bool:
     """Tell whether a download worker thread is still running."""
     with _live_lock:
@@ -56,7 +51,7 @@ def net_for(base: Net, proxy: Proxy) -> Net:
     )
 
 
-def run_parallel(  # pylint: disable=too-many-locals
+def run_parallel(  # pylint: disable=too-many-locals,too-many-statements
     todo: list[Item],
     proxies: list[Proxy],
     workers: int,
@@ -79,10 +74,16 @@ def run_parallel(  # pylint: disable=too-many-locals
         with lock:
             return queue.popleft() if queue and not stop.is_set() else None
 
-    def worker(name: str, proxy: Proxy) -> None:
-        finished = threading.Event()
-        with _live_lock:
-            _live.add(finished)
+    def fail(name: str, item: Item | None, error: Exception) -> None:
+        with lock:
+            if item is not None:
+                queue.appendleft(item)  # not done: a later run has it
+            errors.append(error)
+        stop.set()  # the others end the page they are on, then stop
+        logger.error("%s: stopping every worker: %r", name, error)
+
+    def worker(name: str, proxy: Proxy, finished: threading.Event) -> None:
+        item: Item | None = None
         try:
             net = make_net(proxy)
             while not stop.is_set():
@@ -95,6 +96,7 @@ def run_parallel(  # pylint: disable=too-many-locals
                     with lock:
                         queue.appendleft(item)  # the page was not got: another worker may do it
                         proxy = spare.popleft() if spare else None
+                    item = None  # given back already
                     if proxy is None:
                         logger.warning("%s: out of proxies, stopping", name)
                         return
@@ -102,24 +104,39 @@ def run_parallel(  # pylint: disable=too-many-locals
                         "%s: its proxy is gone, on %s now (%d spare)", name, proxy.name, len(spare)
                     )
                     net = make_net(proxy)
-                except Exception as error:  # pylint: disable=broad-exception-caught
-                    with lock:
-                        queue.appendleft(item)  # not done: a later run has it
-                        errors.append(error)
-                    stop.set()  # the others end the page they are on, then stop
-                    logger.error("%s: stopping every worker: %r", name, error)
-                    return
+                else:
+                    item = None
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            fail(name, item, error)  # from fetch, or from make_net (no item then)
         finally:
             finished.set()
+
+    # One event per worker, made and registered here, before its thread starts: a Ctrl-C at any
+    # point after this sees every worker of the run as running until it has really ended.
+    mine = [threading.Event() for _ in proxies[:workers]]
+    with _live_lock:
+        _live.update(mine)
+
+    def some_live() -> bool:
+        return any(not e.is_set() for e in mine)
+
+    def release_unstarted() -> None:
+        """Set the event of every worker whose thread never started: it has nothing to end."""
+        for finished, thread in zip(mine, threads + [None] * len(mine)):
+            if thread is None or not thread.ident:
+                finished.set()
 
     threads: list[threading.Thread] = []
     logger.info("%d workers on %d proxies (%d spare)", workers, len(proxies), len(spare))
     try:
         threads = [
             threading.Thread(
-                target=worker, args=(f"{WORKER} {n}", proxy), daemon=True, name=f"{WORKER} {n}"
+                target=worker,
+                args=(f"{WORKER} {n}", proxy, finished),
+                daemon=True,
+                name=f"{WORKER} {n}",
             )
-            for n, proxy in enumerate(proxies[:workers], 1)
+            for n, (proxy, finished) in enumerate(zip(proxies[:workers], mine), 1)
         ]
         for thread in threads:
             thread.start()
@@ -127,11 +144,18 @@ def run_parallel(  # pylint: disable=too-many-locals
             thread.join()
     except KeyboardInterrupt:
         stop.set()  # each worker ends after the page it is on
+        release_unstarted()
         deadline = time.monotonic() + GRACE_S
-        while time.monotonic() < deadline and _some_live():
+        while time.monotonic() < deadline and some_live():
             time.sleep(0.01)  # a join here would lie: the interrupted one marked threads stopped
-        if _some_live():
+        if some_live():
             logger.warning("some workers are still on a page; leaving them")
+        raise
+    except (
+        BaseException
+    ):  # a thread that could not be made or started: the others stop, nothing waits on it
+        stop.set()
+        release_unstarted()
         raise
     if errors:
         raise errors[0]
