@@ -30,8 +30,8 @@ listings carry.
 ## Working on it
 
 - Python parts are managed with [uv](https://docs.astral.sh/uv/): `uv sync` in a part's folder (Laptop-Finder: in
-  `src/backend`) creates its `.venv`, `uv run` uses it. Datasheets and Prices need Python 3.10+, Laptop-Finder and
-  Evaluation 3.12+; both pin 3.15 in `.python-version`. Laptop-Finder's frontend needs Node 20.12+.
+  `src/backend`) creates its `.venv`, `uv run` uses it. Every part needs Python 3.15+ (Laptop-Finder and Evaluation
+  also pin it in `.python-version`). Laptop-Finder's frontend needs Node 20.12+.
 - Every part has the same checks: black (line length 100 in Datasheets and Prices, 120 in the others), pylint, and
   pytest with coverage that fails below 90% (`uv run pytest --cov`). Laptop-Finder's frontend: `npm run check`. Each
   README has the exact commands.

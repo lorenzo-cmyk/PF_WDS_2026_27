@@ -27,8 +27,8 @@ Phone-Finder when its backend restarts.
 ## Working on it
 
 - Python parts are managed with [uv](https://docs.astral.sh/uv/): `uv sync` in a part's folder (Phone-Finder: in
-  `src/backend`) creates its `.venv`, `uv run` uses it. Datasheets and Prices need Python 3.10+, Phone-Finder 3.12+;
-  Phone-Finder and Evaluation pin 3.15 in `.python-version`. Phone-Finder's frontend needs Node 20.12+.
+  `src/backend`) creates its `.venv`, `uv run` uses it. Every part needs Python 3.15+ (Phone-Finder and Evaluation
+  also pin it in `.python-version`). Phone-Finder's frontend needs Node 20.12+.
 - Every part has the same checks: black (line length 100 in Datasheets and Prices, 120 in the others), pylint, and pytest with coverage that fails below 90%
   (`uv run pytest --cov`). Phone-Finder's frontend: `npm run check`. Each README has the exact commands.
 - Downloaded and generated data stays out of git; keep a copy wherever you need it (see each part's README for where its data lives).
