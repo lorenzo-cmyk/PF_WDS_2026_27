@@ -11,7 +11,8 @@ as served, next to a provenance file:
 The CDN (`cdn.idealo.com`) is plain storage, not the Akamai-protected site: no browser is needed,
 and a pause between requests is enough. A saved picture is not downloaded again unless the product's
 address changed, its file no longer matches its provenance (size, sha256) or `--refresh` is given;
-the old file is replaced only when the new download is a real image. A product whose picture cannot be had is named in data/images/failed.tsv and the run
+the old file is replaced only when the new download is a real image. A product whose picture
+cannot be had is named in data/images/failed.tsv and the run
 goes on.
 """
 
