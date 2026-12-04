@@ -238,7 +238,7 @@ the URL). The theme follows `prefers-color-scheme`. See "The design system" belo
 
 ### The design system
 
-`design/` is the phone project's design system, copied unchanged (so `BRAND.md` there is Phone Finder's brand document and talks about phones); the laptop pieces are built from its tokens and classes.
+`design/` is the phone project's design system, copied unchanged (its brand document is left out: it is about phones); the laptop pieces are built from its tokens and classes.
 Departures, all in `components/pf/laptop.tsx` and the end of `app/styles/app.css`: the card's spec rows are processor, graphics,
 memory, screen, battery and weight (not chipset and cameras), its meta shows the offer count (no date, "New" or status badge),
 and the datasheet shows the uses, a link to Notebookcheck's review and the Versions list (idealo's products with the RAM, storage

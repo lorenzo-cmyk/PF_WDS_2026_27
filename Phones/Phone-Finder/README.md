@@ -341,7 +341,7 @@ cd src/backend && uv run python -m phonefinder.regression run -m anthropic/claud
 ## Frontend structure
 
 - `design/`: the design system's sources, copied from the artifact: `tokens.json`, `bundle.css`,
-  `index.d.ts`, `bundle.reference.js` (the React reference), `BRAND.md`. `npm run tokens` (run by `dev`, `build` and `test`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
+  `index.d.ts`, `bundle.reference.js` (the React reference). `npm run tokens` (run by `dev`, `build` and `test`) generates `app/styles/tokens.css` (light on `:root`, dark on `[data-theme="dark"]`) and copies
   `bundle.css` to `app/styles/components.css` minus its first line, the Google Fonts `@import` (Instrument Sans is
   self-hosted by `next/font`). No Tailwind; `app/styles/app.css` holds page layout and uses
   tokens only.
@@ -358,14 +358,14 @@ cd src/backend && uv run python -m phonefinder.regression run -m anthropic/claud
 
 The source is the artifact <https://claude.ai/artifact/WRBigGmSmwSwf82aQiMaRA> (a Design System, "Phone Finder"): `tokens.json`,
 `bundle.css`, `index.d.ts` and `bundle.reference.js` (the artifact's `components/bundle.js`) are byte for byte the
-artifact's, and `BRAND.md` is its `README.md`. Updates from the artifact take over this app's departures:
+artifact's (its `README.md`, the brand document, is not copied). Updates from the artifact take over this app's departures:
 `Datasheet` takes `versions` (the memory configurations, priced on idealo.it) and lists them under the price note
 with `PriceVersions`, and `VersionsCard` shows the same list on a card in the chat, for the assistant's `show_versions`.
 Both have their guidelines and a preview in the design system, and their styles come from its `bundle.css`. `new` on
 `Phone` and `priceHref` on `Datasheet` are taken too. The datasheet has no
 "Price" row of its own (Misc): GSMArena's list price (`misc.price`) is not shown.
 
-**Two departures.** The font: `components.css` has no `@import` of Google Fonts, `next/font` serves it (BRAND.md, React 18 and
+**Two departures.** The font: `components.css` has no `@import` of Google Fonts, `next/font` serves it (the artifact's README, React 18 and
 `window.PhoneFinder` describe the artifact, not this app). And Amazon: `PriceVersions` (and so `VersionsCard`, which wraps it) shows Amazon.it listings beside idealo's: a
 `PhoneVersion` may have `amazon` (`AmazonVersion`, `AmazonListing`, in `components/pf/types.ts`), and the heading names both
 shops when one does. A version without it is the design system's, to the DOM. Its few styles are at the end of
