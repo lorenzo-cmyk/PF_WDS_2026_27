@@ -112,8 +112,8 @@ def _specs(title: str, scraped_storage: str | None, warnings: list[str]) -> dict
 
 
 def parse_listing(raw: dict) -> dict:
-    """The product document of one scraped listing. Raises KeyError, TypeError, AttributeError or ValueError for a listing
-    that lacks a field or has one the parse cannot read."""
+    """The product document of one scraped listing. Raises KeyError, TypeError, AttributeError
+    or ValueError for a listing that lacks a field or has one the parse cannot read."""
     title = squash(raw["amazon_title"])
     warnings = [f"field not read: {key}" for key in sorted(set(raw) - KNOWN_FIELDS)]
     specs = _specs(title, raw.get("storage"), warnings)

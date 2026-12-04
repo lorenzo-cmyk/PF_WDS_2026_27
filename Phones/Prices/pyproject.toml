@@ -3,7 +3,7 @@ name = "phones-prices"
 version = "0.1.0"
 description = "Raw HTML snapshot of the idealo.it smartphone catalogue (a real Chrome driven by Playwright), offline parsers to validated JSON Lines, and the matching of its products (and of Amazon.it listings) to GSMArena phones"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.15"
 dependencies = [
     "playwright>=1.55",
     "pydantic>=2.14,<3",
