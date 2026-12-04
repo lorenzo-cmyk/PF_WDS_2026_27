@@ -1,0 +1,32 @@
+# `DOMAIN` is the portal (login and the two-choice page); `phones.DOMAIN` and `laptops.DOMAIN` are the apps, and Caddy
+# asks the portal about the login cookie before it proxies a request (forward_auth). The backends are not reachable
+# from outside: they are on the compose network, behind their own frontend. HTTPS is automatic: a public DOMAIN gets
+# a Let's Encrypt certificate; with CADDY_GLOBAL=local_certs, Caddy's own local CA signs instead.
+{
+	{$CADDY_GLOBAL}
+}
+
+(app) {
+	forward_auth portal:8000 {
+		uri /verify
+	}
+}
+
+{$DOMAIN} {
+	reverse_proxy portal:8000
+}
+
+phones.{$DOMAIN} {
+	import app
+	# flush_interval -1: the chat streams its answer (SSE), nothing may buffer it.
+	reverse_proxy phones-frontend:8080 {
+		flush_interval -1
+	}
+}
+
+laptops.{$DOMAIN} {
+	import app
+	reverse_proxy laptops-frontend:8080 {
+		flush_interval -1
+	}
+}

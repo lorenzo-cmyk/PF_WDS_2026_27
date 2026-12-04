@@ -1,0 +1,6 @@
+# The datasets are mounted here, never committed: only the empty folders (.gitkeep) are tracked.
+*
+!.gitignore
+!*/
+!.gitkeep
+!README.md
