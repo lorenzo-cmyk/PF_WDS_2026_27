@@ -87,7 +87,7 @@ skipped and named, the others carry on, and the run ends with status 1: run it a
 |---|---|
 | `--from YEAR`, `--to YEAR` | The year range, inclusive (default 2023 to 2026). A device counts by its listing's *Announced* year. |
 | `--brand B [B ...]` | Only these brands, by slug or name (`--brand realme apple`). |
-| `--refresh` | Download all listing pages again, in full (about 380 gsmarena requests, roughly 40 minutes), and rebuild the brand's rows from them. Without it, brands already read in one complete pass are reused from disk. Use it for the final, consistent pass. |
+| `--refresh` | Download all listing pages again, in full, and rebuild the brand's rows from them. Without it, brands already read in one complete pass are reused from disk. Use it for the final, consistent pass. |
 | `--new` | Quick top-up: only look for new devices. Per brand, download page 1 of the listing, then the next pages only while a page still shows in-range devices not yet in `phones.tsv` (usually one request per brand). New devices are added; existing rows are never changed or removed. Needs the network; not combinable with `--refresh`, `--heuristic` or `--offline`. See "`--new` and consistency" below. |
 | `--heuristic` | Read fewer listing pages: a brand is paged until a page holds only devices older than `--from` (plus one safety page), then the tail is read backwards. Default: every page. |
 
@@ -153,7 +153,7 @@ uv run python -m src.scraper combos --refresh   # the combos list again (one req
    again. Skip it and `parsers.listings` reports `problem: phones.tsv: ... is not on the
    parsed brand pages` for known phones that slid between two pages.
 3. `fetch` downloads only the phones that are not complete (see `fetch` above).
-4. Then run the parsers (see Parsers) and upload `data/parsed/`.
+4. Then run the parsers (see Parsers) so that `data/parsed/` is complete.
 
 What it does not do: it will not find a device that gsmarena lists late with an old
 announcement date, and it does not check the brand index counts. For that, use the full
@@ -161,7 +161,7 @@ update.
 
 ### Full update (re-verify everything)
 
-For a final snapshot. About 380 gsmarena requests for the listings, roughly 40 minutes; run it
+For a final snapshot. Run it
 in one go, so that all the listing pages come from the same moment.
 
 ```sh
@@ -173,20 +173,11 @@ uv run python -m src.scraper combos --refresh
 Check that `data/listings/*.json` all have the same `downloaded_at` day and that
 `discover` reports no, or fewer, "devices read differ from the brand index count" lines.
 
-### Uploading the snapshot
+### Keeping the data folder
 
-The whole of `data/` is kept in an S3 bucket with rclone, as it is on disk (the proxy lists,
-`refresh.txt`, the parser reports and any backup folder stay local). `sync` makes the bucket
-equal to the folder; look at what it would delete first with `--dry-run`:
-
-```sh
-rclone sync data REMOTE:BUCKET/gsmarena-datasheets/Datasheets/data --dry-run -v \
-  --exclude "alive*.txt" --exclude "proxies.txt" --exclude "refresh.txt" \
-  --exclude "parse_*.out" --exclude "parsed.prev-*/**" --exclude "*.part"
-```
-
-Then the same command without `--dry-run`, and `rclone check` with the same arguments (use
-`--one-way`) to confirm that no file differs.
+The whole of `data/` is built, not committed: keep a copy wherever you need it (the proxy lists,
+`refresh.txt`, the parser reports and any backup folder stay local). Only the newest snapshot is
+kept: delete an old one once its parsed files are no longer needed.
 
 ### Always finish with the parsers
 
@@ -212,8 +203,7 @@ moment (a listing shifts by one slot whenever a phone is announced); a marker fi
 `data/listings/<brand>.done` records that a pass finished, and an interrupted pass is
 redone entirely rather than mixed with old pages. In the default *all pages* mode every
 page of every brand is read. gsmarena's page bar rounds the page count down and leaves
-the last page unlinked (Samsung: 1,472 devices, 29 pages linked, a 30th with 22), so the
-page count is taken from the brand index total, and the devices read are checked against
+the last page unlinked, so the page count is taken from the brand index total, and the devices read are checked against
 that total (a shortfall is reported). With `--heuristic` a brand is paged until a page
 has nothing in range and something older, plus one safety page; then the tail is read
 backwards until a page has nothing in range, because the last page collects stragglers
@@ -361,9 +351,7 @@ The tests never touch the network or `data/`: they build small synthetic pages i
 
 ## Known limits
 
-- **7 brands read fewer devices than the brand index declares** (Apple 153/154, Google 45/46,
-  Honor 355/359, Huawei 557/558, Motorola 710/712, Samsung 1470/1472, vivo 632/633: 12
-  devices). They are not duplicates and the saved pages are complete (checked on every parse);
+- **Some brands read fewer devices than the brand index declares.** They are not duplicates and the saved pages are complete (checked on every parse);
   the likely cause is products that gsmarena withdrew or renamed. `parsers.listings` prints it
   as a `warning:` and does not change its exit status. Not looked into any further.
 - **The combos list** (aizhen-93's) changes now and then: `uv run python -m src.scraper combos
@@ -373,29 +361,7 @@ The tests never touch the network or `data/`: they build small synthetic pages i
 - **Pages from two different days.** Rebuilding the snapshot with `discover --new` alone leaves each
   brand's later listing pages from an earlier run (same devices listed); a plain `discover` afterwards re-reads
   the brands that changed, and a full `discover --refresh` gives pages that all come from one day.
-- **Not tested against the real sites** beyond the runs that built the snapshot: the test suite
-  (`tests/`) uses synthetic pages and fake transports only.
-
-## Final snapshot: 2026-11-23
-
-The snapshot of 2026-11-23 is final. It was made with a full update (`discover --refresh`,
-`fetch`, `combos --refresh`), and then the parsers were run on it.
-
-- **Listings:** 127 brands, the brand index and 379 listing pages, all downloaded on
-  2026-11-23; every brand has its `.done` marker.
-- **Devices:** 14,999 on the brand pages; 2,870 announced 2023–2026 (2,300 phones, 570 tablets
-  and watches, which are listed but not fetched).
-- **Spec pages:** 2,300 of 2,300 phones, 1,947 from the Wayback Machine and 353 from gsmarena,
-  each with its picture (2,153 picture files, some shared by more than one phone). No phone
-  failed, and every page matches the sha256 in its provenance file. The 11 phones whose listing
-  showed specs newer than their saved page were downloaded again from gsmarena
-  (`fetch --refresh --no-wayback`).
-- **Combos:** the list updated on 2026/11/11 (downloaded on 2026-11-23): 563 phones, 554 matched
-  to a GSMArena slug; the other 9 are variants of a phone of the list.
-- **Parsers:** all exit with status 0, with no validation errors. `datasheets.jsonl` has 2,300
-  documents, with no parser errors and no unrecognized rows. The warnings that remain are the
-  12-device count gap (see Known limits), 4 device warnings, 9 datasheet warnings (prices in
-  another country, the review rows) and 1 combos item.
+- **Not tested against the real sites.** The test suite (`tests/`) uses synthetic pages and fake transports only.
 
 ## Output (`data/`, not in git)
 

@@ -1,5 +1,5 @@
 [project]
-name = "gsmarena-datasheets"
+name = "phones-datasheets"
 version = "0.1.0"
 description = "Local snapshot of the GSMArena datasheet pages (2023-2026): scraper, offline parsers to validated JSON Lines, CA / EN-DC combos"
 readme = "README.md"
