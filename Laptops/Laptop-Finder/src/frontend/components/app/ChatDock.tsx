@@ -89,6 +89,7 @@ export function ChatDock() {
             disabled={chat.busy}
             suggestions={lastQuestionOpen || chat.busy ? [] : chat.suggestions}
             placeholder="What do you need in a laptop?"
+            footnote={chat.mode === "llm" ? chat.model : null}
           />
         }
       >

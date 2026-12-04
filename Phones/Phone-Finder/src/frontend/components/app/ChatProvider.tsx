@@ -57,6 +57,8 @@ interface ChatState {
   retry: (itemId: string) => void;
   /** "stub" while the scripted demo answers; the welcome says so. */
   mode: string | null;
+  /** The model serving the chat, in llm mode. */
+  model: string | null;
   reset: () => void;
 }
 
@@ -99,6 +101,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [facets, setFacets] = useState<Facets | null>(null);
   const [page, setPage] = useState<{ slug: string; name: string } | null>(null);
   const [mode, setMode] = useState<string | null>(null);
+  const [model, setModel] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const itemsRef = useRef<ThreadItem[]>([]);
@@ -147,7 +150,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
     fetch("/api/chat/info")
       .then((r) => r.json())
-      .then((d) => setMode(d.mode))
+      .then((d) => {
+        setMode(d.mode);
+        setModel(d.model ?? null);
+      })
       .catch(() => {});
   }, []);
 
@@ -364,8 +370,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       retry,
       reset,
       mode,
+      model,
     }),
-    [open, items, suggestions, busy, cards, catalogueSize, facets, page, sendText, answer, retry, reset, mode],
+    [open, items, suggestions, busy, cards, catalogueSize, facets, page, sendText, answer, retry, reset, mode, model],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

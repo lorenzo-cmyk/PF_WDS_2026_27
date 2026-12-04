@@ -342,6 +342,12 @@ export function ChatComposer(p: ChatComposerProps) {
           {icons.send()}
         </button>
       </div>
+      {p.footnote ? (
+        <p className="pf-composer-note">
+          <span>AI model:</span>
+          <code title={p.footnote}>{p.footnote}</code>
+        </p>
+      ) : null}
     </div>
   );
 }

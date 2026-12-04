@@ -342,6 +342,8 @@ export interface ChatComposerProps {
   onSend?: (text: string) => void;
   suggestions?: string[];
   placeholder?: string;
+  /** A small muted line under the field, e.g. the model serving the chat. */
+  footnote?: string | null;
   disabled?: boolean;
   className?: string;
 }
