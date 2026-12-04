@@ -36,7 +36,7 @@ listings carry.
   pytest with coverage that fails below 90% (`uv run pytest --cov`). Laptop-Finder's frontend: `npm run check`. Each
   README has the exact commands.
 - Downloaded and generated data stays out of git; keep a copy wherever you need it (see each part's README for where its data lives).
-- One `.gitignore` here covers the whole laptop part: a section for what every part shares, then one per part.
+- One `.gitignore` at the repository root covers the whole repo: a section for what every part shares, then one per part, for laptops and for phones.
 
 ## Status
 
