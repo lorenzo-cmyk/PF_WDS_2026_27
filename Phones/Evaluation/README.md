@@ -143,7 +143,7 @@ recommend it by.
 
 ## Run it
 
-Python 3.12+, with [uv](https://docs.astral.sh/uv/):
+Python 3.15+, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync
