@@ -50,7 +50,7 @@ def main() -> None:
     # The command line is the entrypoint: warnings and the per-scenario lines go to stderr, next to the progress.
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-    from .runner import load_scenarios, run_matrix, summarize
+    from .runner import load_scenarios, run_matrix, stale_scenarios, summarize
 
     if a.cmd == "list":
         for sc in load_scenarios():
@@ -61,6 +61,8 @@ def main() -> None:
     if not scenarios:
         sys.exit("no scenarios")
     store = _store(a.data_dir)
+    if stale := stale_scenarios(scenarios, store):
+        sys.exit("scenarios out of date with the dataset:\n  " + "\n  ".join(stale))
     make = None
     if "test" in models:
         from pydantic_ai.models.test import TestModel

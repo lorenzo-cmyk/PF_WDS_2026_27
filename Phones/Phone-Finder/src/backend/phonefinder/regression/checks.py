@@ -50,6 +50,15 @@ def used_tool(run, arg, store):
     return all(w in used for w in want), f"used {sorted(used)}"
 
 
+def called_with(run, arg, store):
+    """`arg["tool"]` was called at least once with every other key of `arg` as an argument of that value
+    ({tool: get_datasheet, slug: "{slug}"}: the datasheet read is the phone of the page)."""
+    want = {k: v for k, v in arg.items() if k != "tool"}
+    calls = [c.get("args") or {} for t in run.turns for c in t["tool_calls"] if c["tool"] == arg["tool"]]
+    ok = any(all(a.get(k) == v for k, v in want.items()) for a in calls)
+    return ok, f"calls {calls[:3]}"
+
+
 def emitted(run, arg, store):
     """Every listed component type was shown."""
     kinds = {e["type"] for e in _all_events(run)}
@@ -107,14 +116,26 @@ def text_contains_any(run, arg, store):
     return any(_has(text, a) for a in arg), ""
 
 
+def _states(text: str, value: Any) -> bool:
+    """The text states `value`. A whole number exactly ("5,000" or "5000" for 5000: a count or a capacity); a
+    fraction as written or rounded the way `_rounds_to` allows ("186 g" for 185.5); anything else as written."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return str(value) in text
+    if float(value).is_integer():
+        return any(float(n) == value for n in _nums(text))
+    return any(_rounds_to(float(value), n) for n in _nums(text))
+
+
 def text_contains_sql(run, arg, store):
-    """The final text states the number this query returns."""
-    r = store.query(arg)
-    if r.error or not r.rows:
-        return False, r.error or "no rows"
-    want = str(r.rows[0][0])
+    """The final text states the number this query returns; with a list of queries, every one of them."""
     text = run.turns[-1]["text"]
-    return want in _nums(text) or want in text, f"expected {want}"
+    for sql in [arg] if isinstance(arg, str) else arg:
+        r = store.query(sql)
+        if r.error or not r.rows or r.rows[0][0] is None:
+            return False, r.error or "no rows"
+        if not _states(text, r.rows[0][0]):
+            return False, f"expected {r.rows[0][0]}"
+    return True, ""
 
 
 def _rounds_to(x: float, n: str) -> bool:
@@ -234,6 +255,7 @@ CHECKS: dict[str, Callable[[Any, Any, Any], tuple[bool, str]]] = {
         no_error,
         no_emoji,
         used_tool,
+        called_with,
         emitted,
         emitted_any,
         not_emitted,

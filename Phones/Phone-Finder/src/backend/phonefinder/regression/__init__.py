@@ -10,6 +10,15 @@ From Python:
 """
 
 from .checks import CHECKS, run_checks
-from .runner import ScenarioRun, load_scenarios, run_matrix, run_scenario, summarize
+from .runner import ScenarioRun, load_scenarios, run_matrix, run_scenario, stale_scenarios, summarize
 
-__all__ = ["CHECKS", "run_checks", "ScenarioRun", "load_scenarios", "run_matrix", "run_scenario", "summarize"]
+__all__ = [
+    "CHECKS",
+    "run_checks",
+    "ScenarioRun",
+    "load_scenarios",
+    "run_matrix",
+    "run_scenario",
+    "stale_scenarios",
+    "summarize",
+]

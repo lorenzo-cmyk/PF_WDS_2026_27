@@ -157,3 +157,19 @@ def test_versions_shown_wants_the_configurations_price(store):
     assert not K.versions_shown(make_run([ev]), {"slug": slug, "sql": "select nope"}, store)[0]
     none = f"select min(price_eur) from skus where slug = '{slug}' and storage_gb = 64"
     assert K.versions_shown(make_run([ev]), {"slug": slug, "sql": none}, store) == (False, "the query found no price")
+
+
+def test_called_with_wants_a_call_of_the_tool_with_those_arguments():
+    run = make_run(turns=[{"events": [], "text": "", "tool_calls": [{"tool": "get_datasheet", "args": {"slug": "a"}}]}])
+    assert K.called_with(run, {"tool": "get_datasheet", "slug": "a"}, None)[0]
+    assert not K.called_with(run, {"tool": "get_datasheet", "slug": "b"}, None)[0]
+    assert not K.called_with(run, {"tool": "compare", "slug": "a"}, None)[0]
+
+
+def test_text_contains_sql_takes_several_queries_and_reads_numbers_as_the_app_writes_them(store):
+    queries = ["select 5000", "select 185.5"]
+    assert K.text_contains_sql(make_run(text="5,000 mAh and 186 g"), queries, store)[0]
+    assert K.text_contains_sql(make_run(text="5000 mAh, 185.5 g"), queries, store)[0]
+    assert K.text_contains_sql(make_run(text="5,000 mAh"), queries, store) == (False, "expected 185.5")
+    assert not K.text_contains_sql(make_run(text="about 5,010 mAh and 186 g"), queries, store)[0]  # whole: exact
+    assert K.text_contains_sql(make_run(text="x"), "select null", store) == (False, "no rows")

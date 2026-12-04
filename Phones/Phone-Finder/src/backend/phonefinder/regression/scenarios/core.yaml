@@ -75,10 +75,13 @@
 
 - id: this-phone
   description: On a datasheet page, "this phone" is the open one
-  context: { slug: "@cheapest" }
+  context: { slug: "@cheapest-with-battery-and-weight" }
   turns: [{ say: "How big is the battery of this phone, and is it heavy?" }]
   checks:
-    used_tool: get_datasheet
+    called_with: { tool: get_datasheet, slug: "{slug}" }
+    text_contains_sql:
+      - "select battery_mah from phones where slug = '{slug}'"
+      - "select weight_g from phones where slug = '{slug}'"
 
 - id: where-it-sits
   description: Place one phone in the catalogue
