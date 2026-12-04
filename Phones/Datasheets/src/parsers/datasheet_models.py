@@ -729,8 +729,8 @@ class UnrecognizedRow(Model):
 class Datasheet(Model):
     """One device's GSMArena spec page."""
 
-    model_config = ConfigDict(title="gsmarena.datasheet/1")
-    schema_: Literal["gsmarena.datasheet/1"] = Field(alias="_schema")
+    model_config = ConfigDict(title="phones.datasheet/1")
+    schema_: Literal["phones.datasheet/1"] = Field(alias="_schema")
     slug: Slug
     gsmarena_id: PosInt
     url: GsmarenaUrl

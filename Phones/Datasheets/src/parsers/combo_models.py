@@ -98,8 +98,8 @@ class ComboSource(Model):
 class PhoneCombos(Model):
     """One phone of the combos list."""
 
-    model_config = ConfigDict(title="phone-combos/2")
-    schema_: Literal["phone-combos/2"] = Field(alias="_schema")
+    model_config = ConfigDict(title="phones.combos/2")
+    schema_: Literal["phones.combos/2"] = Field(alias="_schema")
     brand: Text = Field(description="as written in the list ('SAMSUNG', 'POCO')")
     model: Text = Field(description="as written in the list")
     gsmarena_slug: Slug | None = Field(None, description="the matching GSMArena device, if found")

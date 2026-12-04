@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "schema"
-SCHEMA_ID = "urn:gsmarena-datasheets:{}"
+SCHEMA_ID = "urn:phones-datasheets:{}"
 
 
 # --------------------------------------------------------------------------
@@ -52,7 +52,7 @@ class NoNullSchema(GenerateJsonSchema):
 def json_schema(model: type[Model]) -> dict:
     """The model's JSON Schema (draft 2020-12), as written to schema/."""
     s = model.model_json_schema(by_alias=True, schema_generator=NoNullSchema)
-    name = model.model_config["title"].removeprefix("gsmarena.").replace("/", ":")
+    name = model.model_config["title"].removeprefix("phones.").replace("/", ":")
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": SCHEMA_ID.format(name),
@@ -62,7 +62,7 @@ def json_schema(model: type[Model]) -> dict:
 
 def schema_files() -> dict[Path, str]:
     """schema/ file -> content generated from the models."""
-    models = [*DOCUMENTS.values(), ("datasheet", Datasheet), ("phone-combos", PhoneCombos)]
+    models = [*DOCUMENTS.values(), ("datasheet", Datasheet), ("combos", PhoneCombos)]
     return {
         SCHEMA_DIR
         / f"{file}.schema.json": json.dumps(json_schema(model), indent=2, ensure_ascii=False)

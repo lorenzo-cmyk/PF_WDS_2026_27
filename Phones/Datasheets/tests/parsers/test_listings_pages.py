@@ -108,7 +108,7 @@ class TestBrandIndex:
         ]
         assert brands[0]["devices_declared"] == 7
         assert brands[0]["listing_url"] == "https://www.gsmarena.com/beta-phones-2.php"
-        assert brands[0]["_schema"] == "gsmarena.brand/2"
+        assert brands[0]["_schema"] == "phones.brand/2"
         assert brands[0]["source"]["file"] == "listings/makers.html"
         assert brands[0]["source"]["sha256"] == SHA
 
@@ -227,7 +227,7 @@ class TestDeviceDoc:
 
     def test_identity_fields(self):
         d = self.doc()
-        assert d["_schema"] == "gsmarena.listing-device/4"
+        assert d["_schema"] == "phones.listing-device/4"
         assert d["gsmarena_id"] == 101
         assert d["url"] == "https://www.gsmarena.com/acme_one-101.php"
         assert (d["brand_id"], d["brand"], d["name"], d["full_name"]) == (
@@ -328,7 +328,7 @@ class TestPageDoc:
         html = listing_page([item("a-1", "x", "A")], nav=[2, 3, 3])
         doc = listings.page_doc(self.entry(listing_dir), html, meta("https://u"), [1])
         assert doc == {
-            "_schema": "gsmarena.listing-page/1",
+            "_schema": "phones.listing-page/1",
             "url": "https://u",
             "brand_id": 1,
             "listing": "brand",
@@ -617,7 +617,7 @@ class TestCheckAgainstTsv:
 def valid_docs():
     """Brand, page and device documents as validate() receives them (pruned)."""
     brand = {
-        "_schema": "gsmarena.brand/2",
+        "_schema": "phones.brand/2",
         "id": 1,
         "slug": "acme",
         "name": "Acme",
@@ -627,7 +627,7 @@ def valid_docs():
         "source": {"file": "listings/makers.html", "sha256": SHA, "downloaded_at": DOWNLOADED_AT},
     }
     page = {
-        "_schema": "gsmarena.listing-page/1",
+        "_schema": "phones.listing-page/1",
         "file": "listings/acme-p1.html",
         "url": "https://www.gsmarena.com/acme-p1.php",
         "brand_id": 1,

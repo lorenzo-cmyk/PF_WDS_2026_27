@@ -17,7 +17,7 @@ DELETE = object()  # the value that removes a key in changed()
 def minimal() -> dict:
     """The smallest valid document: the header, the source and the launch section."""
     return {
-        "_schema": "gsmarena.datasheet/1",
+        "_schema": "phones.datasheet/1",
         "slug": SLUG,
         "gsmarena_id": 1234,
         "url": f"https://www.gsmarena.com/{SLUG}.php",
@@ -97,7 +97,7 @@ class TestValidDocuments:
     def test_json_schema_names_the_document(self):
         """The schema written to schema/ is titled and has the aliased `_schema` property."""
         schema = Datasheet.model_json_schema(by_alias=True)
-        assert schema["title"] == "gsmarena.datasheet/1"
+        assert schema["title"] == "phones.datasheet/1"
         assert "_schema" in schema["properties"]
         assert schema["additionalProperties"] is False
 
@@ -108,7 +108,7 @@ class TestRejectedDocuments:
     @pytest.mark.parametrize(
         "path, value",
         [
-            ("_schema", "gsmarena.datasheet/2"),
+            ("_schema", "phones.datasheet/2"),
             ("slug", "no-id-here"),  # must end with -<id>
             ("slug", "a/b-1"),
             ("slug", ".hidden-1"),

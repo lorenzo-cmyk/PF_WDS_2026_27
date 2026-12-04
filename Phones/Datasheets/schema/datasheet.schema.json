@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gsmarena-datasheets:datasheet:1",
+  "$id": "urn:phones-datasheets:datasheet:1",
   "$defs": {
     "Announcement": {
       "additionalProperties": false,
@@ -2158,7 +2158,7 @@
   "description": "One device's GSMArena spec page.",
   "properties": {
     "_schema": {
-      "const": "gsmarena.datasheet/1",
+      "const": "phones.datasheet/1",
       "type": "string"
     },
     "slug": {
@@ -2264,6 +2264,6 @@
     "source",
     "launch"
   ],
-  "title": "gsmarena.datasheet/1",
+  "title": "phones.datasheet/1",
   "type": "object"
 }

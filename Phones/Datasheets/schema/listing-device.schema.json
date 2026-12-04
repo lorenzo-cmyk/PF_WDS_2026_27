@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gsmarena-datasheets:listing-device:4",
+  "$id": "urn:phones-datasheets:listing-device:4",
   "$defs": {
     "Announced": {
       "additionalProperties": false,
@@ -471,7 +471,7 @@
   "description": "One device as described on GSMArena's brand listing pages.",
   "properties": {
     "_schema": {
-      "const": "gsmarena.listing-device/4",
+      "const": "phones.listing-device/4",
       "type": "string"
     },
     "slug": {
@@ -597,6 +597,6 @@
     "derived",
     "occurrences"
   ],
-  "title": "gsmarena.listing-device/4",
+  "title": "phones.listing-device/4",
   "type": "object"
 }

@@ -43,10 +43,10 @@ def phone(
     ip68=False,
     colors=("Black",),
 ) -> dict:
-    """A GSMArena parsed datasheet (gsmarena.datasheet/1), made up. `internal` is (storage GB, RAM GB) pairs;
+    """A GSMArena parsed datasheet (phones.datasheet/1), made up. `internal` is (storage GB, RAM GB) pairs;
     `released` None (or a future date) means not released yet; `battery` None means no battery listed."""
     rec = {
-        "_schema": "gsmarena.datasheet/1",
+        "_schema": "phones.datasheet/1",
         "slug": slug,
         "gsmarena_id": nid,
         "url": f"https://www.gsmarena.com/{slug}.php",
@@ -520,7 +520,7 @@ def combos() -> list[dict]:
     caps = {"lte_ca_max": 5, "nr_nsa": "yes", "nr_bands": [1, 78], "endc_combos": [{"nr": [1], "lte_cc": 5}]}
     return [
         {
-            "_schema": "phone-combos/2",
+            "_schema": "phones.combos/2",
             "brand": "Acme",
             "model": "One",
             "gsmarena_slug": "acme_one-101",
@@ -529,7 +529,7 @@ def combos() -> list[dict]:
             "capabilities": caps,
         },
         {
-            "_schema": "phone-combos/2",
+            "_schema": "phones.combos/2",
             "brand": "Beta",
             "model": "Max",
             "gsmarena_slug": "beta_max-109",

@@ -62,7 +62,7 @@ class TestRowDoc:
     def test_fields(self):
         doc, problems = self.make(combo_row(brand=" Acme ", model="One  Pro", note=" n "))
         assert not problems
-        assert doc["_schema"] == "phone-combos/2"
+        assert doc["_schema"] == "phones.combos/2"
         assert (doc["brand"], doc["model"], doc["soc"], doc["note"]) == (
             "Acme",
             "One Pro",

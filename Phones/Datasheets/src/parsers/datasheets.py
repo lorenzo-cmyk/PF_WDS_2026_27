@@ -46,7 +46,7 @@ PHONES_DIR = DATA / "phones"
 OUT_FILE = DATA / "parsed" / "datasheets.jsonl"
 DEVICES_JSONL = DATA / "parsed" / "devices.jsonl"  # written by listings.py
 BASE = "https://www.gsmarena.com/"
-SCHEMA = "gsmarena.datasheet/1"
+SCHEMA = "phones.datasheet/1"
 # untitled rows that are fields of their own, not continuations of the row above
 OTHER_SPECS = {"bodyother", "memoryother", "displayother", "featuresother", "optionalother"}
 FLAGS = {

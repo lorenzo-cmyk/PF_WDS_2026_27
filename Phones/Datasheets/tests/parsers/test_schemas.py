@@ -20,7 +20,7 @@ EXPECTED_FILES = {
     "datasheet.schema.json",
     "listing-device.schema.json",
     "listing-page.schema.json",
-    "phone-combos.schema.json",
+    "combos.schema.json",
 }
 
 
@@ -109,8 +109,7 @@ class TestWriting:
         assert run(monkeypatch) == 0
         assert capsys.readouterr().out == "wrote schema/brand.schema.json\n"
         assert (
-            json.loads(brand.read_text(encoding="utf-8"))["$id"]
-            == "urn:gsmarena-datasheets:brand:2"
+            json.loads(brand.read_text(encoding="utf-8"))["$id"] == "urn:phones-datasheets:brand:2"
         )
 
 
@@ -129,12 +128,12 @@ class TestCheck:
     def test_names_only_the_stale_file(self, monkeypatch, sandbox, capsys):
         run(monkeypatch)
         capsys.readouterr()
-        stale = sandbox / "phone-combos.schema.json"
+        stale = sandbox / "combos.schema.json"
         stale.write_text(stale.read_text(encoding="utf-8") + " ", encoding="utf-8")
         assert run(monkeypatch, "--check") == 1
         out = capsys.readouterr().out
         assert out.splitlines() == [
-            "schema/phone-combos.schema.json is out of date: run python -m src.parsers.schemas"
+            "schema/combos.schema.json is out of date: run python -m src.parsers.schemas"
         ]
         assert stale.read_text(encoding="utf-8").endswith(" ")  # --check does not repair
 
@@ -148,22 +147,22 @@ class TestJsonSchema:
             (Brand, "brand:2"),
             (ListingPage, "listing-page:1"),
             (ListingDevice, "listing-device:4"),
-            (PhoneCombos, "phone-combos:2"),
+            (PhoneCombos, "combos:2"),
         ],
     )
     def test_id_comes_from_the_model_title(self, model, title):
         doc = schemas.json_schema(model)
-        assert doc["$id"] == f"urn:gsmarena-datasheets:{title}"
+        assert doc["$id"] == f"urn:phones-datasheets:{title}"
         assert doc["$schema"] == "https://json-schema.org/draft/2020-12/schema"
         assert "_schema" in doc["properties"]  # by_alias: the alias, not schema_
 
-    def test_id_drops_the_gsmarena_prefix_and_turns_the_slash_into_a_colon(self):
+    def test_id_drops_the_phones_prefix_and_turns_the_slash_into_a_colon(self):
         class Titled(Model):
             """Test."""
 
-            model_config = {"title": "gsmarena.thing/9", "extra": "forbid"}
+            model_config = {"title": "phones.thing/9", "extra": "forbid"}
 
-        assert schemas.json_schema(Titled)["$id"] == "urn:gsmarena-datasheets:thing:9"
+        assert schemas.json_schema(Titled)["$id"] == "urn:phones-datasheets:thing:9"
 
     def test_no_null_branches_and_no_null_defaults_anywhere(self):
         for content in schemas.schema_files().values():

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gsmarena-datasheets:brand:2",
+  "$id": "urn:phones-datasheets:brand:2",
   "$defs": {
     "MenuLink": {
       "additionalProperties": false,
@@ -52,7 +52,7 @@
   "description": "A brand of GSMArena's brand index (makers.php3).",
   "properties": {
     "_schema": {
-      "const": "gsmarena.brand/2",
+      "const": "phones.brand/2",
       "type": "string"
     },
     "id": {
@@ -99,6 +99,6 @@
     "position",
     "source"
   ],
-  "title": "gsmarena.brand/2",
+  "title": "phones.brand/2",
   "type": "object"
 }

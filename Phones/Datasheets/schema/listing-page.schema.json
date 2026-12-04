@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gsmarena-datasheets:listing-page:1",
+  "$id": "urn:phones-datasheets:listing-page:1",
   "additionalProperties": false,
   "description": "One saved listing page.",
   "properties": {
     "_schema": {
-      "const": "gsmarena.listing-page/1",
+      "const": "phones.listing-page/1",
       "type": "string"
     },
     "file": {
@@ -61,6 +61,6 @@
     "sha256",
     "downloaded_at"
   ],
-  "title": "gsmarena.listing-page/1",
+  "title": "phones.listing-page/1",
   "type": "object"
 }

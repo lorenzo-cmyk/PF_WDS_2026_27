@@ -436,7 +436,7 @@ def parse_brand_index() -> tuple[list[dict], list[str]]:
     for pos, (slug, bid, name, count) in enumerate(BRAND_LINK_RE.findall(table), 1):
         brands.append(
             {
-                "_schema": "gsmarena.brand/2",
+                "_schema": "phones.brand/2",
                 "id": int(bid),
                 "slug": unescape(slug),
                 "name": squash(unescape(name)),
@@ -487,7 +487,7 @@ def device_doc(brand: dict, slug: str, blurb: str | None, img: str | None, name_
     kind, reason = derived_kind(parsed["blurb_type"], name)
     gid = re.search(r"-(\d+)$", slug)
     return {
-        "_schema": "gsmarena.listing-device/4",
+        "_schema": "phones.listing-device/4",
         "slug": slug,
         "gsmarena_id": int(gid.group(1)) if gid else None,
         "url": f"{BASE}{slug}.php",
@@ -534,7 +534,7 @@ def page_doc(entry: dict, html: str, meta: dict, items: list) -> dict:
     nav = re.search(r'class="nav-pages">(.*?)</div>', html, re.S)
     nav_pages = [int(p) for p in re.findall(r"-p(\d+)\.php", nav.group(1))] if nav else []
     return {
-        "_schema": "gsmarena.listing-page/1",
+        "_schema": "phones.listing-page/1",
         "url": meta.get("url"),
         "brand_id": entry["brand"]["id"],
         "listing": "watches" if entry["watches"] else "brand",

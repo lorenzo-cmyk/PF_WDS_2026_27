@@ -19,7 +19,7 @@ SOURCE = {
     "sha256": OTHER_SHA,
     "downloaded_at": DOWNLOADED_AT,
 }
-DOC = {"_schema": "phone-combos/2", "brand": "Acme", "model": "One", "source": SOURCE}
+DOC = {"_schema": "phones.combos/2", "brand": "Acme", "model": "One", "source": SOURCE}
 
 
 def doc(**changes):
@@ -72,7 +72,7 @@ class TestPhoneCombos:
         assert PhoneCombos.model_validate(full).model_dump(by_alias=True, exclude_none=True) == full
 
     def test_schema_version(self):
-        invalid(PhoneCombos, doc(_schema="phone-combos/1"))
+        invalid(PhoneCombos, doc(_schema="phones.combos/1"))
         invalid(PhoneCombos, {k: v for k, v in DOC.items() if k != "_schema"})
 
     @pytest.mark.parametrize(

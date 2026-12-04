@@ -21,7 +21,7 @@ from tests.parsers.listing_fixtures import DOWNLOADED_AT, SHA
 SOURCE = {"file": "listings/makers.html", "sha256": SHA, "downloaded_at": DOWNLOADED_AT}
 
 BRAND = {
-    "_schema": "gsmarena.brand/2",
+    "_schema": "phones.brand/2",
     "id": 59,
     "slug": "acer",
     "name": "Acer",
@@ -30,7 +30,7 @@ BRAND = {
     "source": SOURCE,
 }
 PAGE = {
-    "_schema": "gsmarena.listing-page/1",
+    "_schema": "phones.listing-page/1",
     "file": "listings/acer-p1.html",
     "url": "https://www.gsmarena.com/acer-phones-59.php",
     "brand_id": 59,
@@ -41,7 +41,7 @@ PAGE = {
     "downloaded_at": DOWNLOADED_AT,
 }
 DEVICE = {
-    "_schema": "gsmarena.listing-device/4",
+    "_schema": "phones.listing-device/4",
     "slug": "acer_iconia_duo_s14-14707",
     "gsmarena_id": 14707,
     "url": "https://www.gsmarena.com/acer_iconia_duo_s14-14707.php",

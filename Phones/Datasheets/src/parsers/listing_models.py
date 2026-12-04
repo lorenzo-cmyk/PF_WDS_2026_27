@@ -212,8 +212,8 @@ class Occurrence(Model):
 class ListingDevice(Model):
     """One device as described on GSMArena's brand listing pages."""
 
-    model_config = ConfigDict(title="gsmarena.listing-device/4")
-    schema_: Literal["gsmarena.listing-device/4"] = Field(alias="_schema")
+    model_config = ConfigDict(title="phones.listing-device/4")
+    schema_: Literal["phones.listing-device/4"] = Field(alias="_schema")
     slug: Slug
     gsmarena_id: PosInt = Field(description="the number at the end of the slug")
     url: GsmarenaUrl = Field(description="https://www.gsmarena.com/<slug>.php")
@@ -273,8 +273,8 @@ class MenuLink(Model):
 class Brand(Model):
     """A brand of GSMArena's brand index (makers.php3)."""
 
-    model_config = ConfigDict(title="gsmarena.brand/2")
-    schema_: Literal["gsmarena.brand/2"] = Field(alias="_schema")
+    model_config = ConfigDict(title="phones.brand/2")
+    schema_: Literal["phones.brand/2"] = Field(alias="_schema")
     id: PosInt
     slug: Text = Field(description="URL prefix, e.g. 'acer' in acer-phones-59.php")
     name: Text
@@ -290,8 +290,8 @@ class Brand(Model):
 class ListingPage(Model):
     """One saved listing page."""
 
-    model_config = ConfigDict(title="gsmarena.listing-page/1")
-    schema_: Literal["gsmarena.listing-page/1"] = Field(alias="_schema")
+    model_config = ConfigDict(title="phones.listing-page/1")
+    schema_: Literal["phones.listing-page/1"] = Field(alias="_schema")
     file: ListingFile
     url: GsmarenaUrl
     brand_id: PosInt

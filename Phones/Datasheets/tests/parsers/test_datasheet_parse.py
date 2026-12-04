@@ -155,7 +155,7 @@ class TestParsePage:
             comment="Versions: A1 (Intl)<br>Preliminary specifications", name=" Acme\n One "
         )
         doc, _ = parsed_page(tmp_path, html)
-        assert doc["_schema"] == "gsmarena.datasheet/1"
+        assert doc["_schema"] == "phones.datasheet/1"
         assert (doc["slug"], doc["gsmarena_id"]) == (SLUG, 1234)
         assert doc["url"] == f"https://www.gsmarena.com/{SLUG}.php"
         assert (doc["brand"], doc["name"]) == ("Acme", "Acme One")

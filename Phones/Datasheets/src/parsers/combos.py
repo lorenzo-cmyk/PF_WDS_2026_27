@@ -272,7 +272,7 @@ def row_doc(i: int, r: dict, source: dict, problems: list[str]) -> dict:
         for op in ("cht", "fet", "twm")
     }
     return {
-        "_schema": "phone-combos/2",
+        "_schema": "phones.combos/2",
         "brand": r["brand"].strip(),
         "model": squash(r["model"]),
         "soc": r["soc"].strip() or None,
