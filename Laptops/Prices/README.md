@@ -220,11 +220,11 @@ alternatives offered are the entries that are another model before a second revi
 241 of 258 products collapse into a few dozen pages; Lenovo, ASUS, HP and Acer matched 519, 297,
 253 and 146 of 964, 377, 483 and 234.
 
-**How far to believe it.** (The percentages in this paragraph were measured on 2026-11-30, before the last re-run moved about a hundred products from matched to unmatched; they were not recomputed.) There is no ground truth, so the figures that were *not* used to
+**How far to believe it.** There is no ground truth, so the figures that were *not* used to
 choose the match are the check. On the matched products the screen size agrees for 100%, the weight
-for 98%, the processor for 64% and the graphics for 70%; for random notebooks of the same brand
-they agree for 37%, 33%, 5% and 3%. The 837 high-confidence matches agree on every fact; the medium
-ones differ in processor and graphics (41% and 50% agree) because Notebookcheck reviewed another
+for 98%, the processor for 68% and the graphics for 74%; for random notebooks of the same brand
+they agree for 37%, 31%, 5% and 3% (a random notebook of the brand for each product, 20 draws, from the facts the matcher compares). The 837 high-confidence matches agree on every fact; the medium
+ones differ in processor and graphics (45% and 54% agree) because Notebookcheck reviewed another
 configuration of the same model, and agree on everything a model keeps (screen size 100%, weight
 97%). The unmatched and the products that went from ambiguous to unmatched were read by hand:
 their nearest entries are other generations, sizes or lines (`G2i` and `G1i`, `14"` and `13.3"`,
