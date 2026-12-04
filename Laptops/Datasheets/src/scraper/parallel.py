@@ -93,16 +93,17 @@ def run_parallel(  # pylint: disable=too-many-locals
                 logger.error("%s: stopping every worker: %r", name, error)
                 return
 
-    threads = [
-        threading.Thread(
-            target=worker, args=(f"{WORKER} {n}", proxy), daemon=True, name=f"{WORKER} {n}"
-        )
-        for n, proxy in enumerate(proxies[:workers], 1)
-    ]
+    threads: list[threading.Thread] = []
     logger.info("%d workers on %d proxies (%d spare)", workers, len(proxies), len(spare))
-    for thread in threads:
-        thread.start()
     try:
+        threads = [
+            threading.Thread(
+                target=worker, args=(f"{WORKER} {n}", proxy), daemon=True, name=f"{WORKER} {n}"
+            )
+            for n, proxy in enumerate(proxies[:workers], 1)
+        ]
+        for thread in threads:
+            thread.start()
         for thread in threads:
             thread.join()
     except KeyboardInterrupt:
