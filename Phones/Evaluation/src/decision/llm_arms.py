@@ -56,6 +56,8 @@ KNOWLEDGE_NO_TOOL = "Rank phones by their chipset using these tiers:"
 SHARED = (
     ("- When a question is ambiguous", "\n"),
     ("- Numbers with units and a space", "\n"),
+    ("what they cannot do without:", " unless asked."),
+    ('A wish for "small and light"', "\n"),
 )
 
 

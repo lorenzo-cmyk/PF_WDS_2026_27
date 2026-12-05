@@ -138,6 +138,7 @@ KNOWLEDGE_NO_TOOL = (
 SHARED = (
     ("- When a question is ambiguous", "\n"),
     ("- Numbers with units and a space", "\n"),
+    ("what they cannot do without:", " unless asked."),
 )
 
 
