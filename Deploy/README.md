@@ -72,3 +72,5 @@ as unprivileged users; Caddy stays root inside its container, with only the righ
 - `config/`, `data/`: yours (see Setup); their contents are never committed, only the examples and the empty folders.
 - `build/`: the images (one Dockerfile for both APIs, one for both web apps, the portal) and the Caddyfile. The
   images keep the repository's layout, so each app finds its `.env` and its data where it does outside a container.
+  The portal (`build/portal/`) is a uv project like the APIs: `uv run pytest`, `uv run black .` and
+  `uv run pylint portal tests` there.

@@ -71,8 +71,9 @@ class Handler(BaseHTTPRequestHandler):
     # --- request and response helpers
 
     def log_message(self, format, *args):  # pylint: disable=redefined-builtin
-        # One line per request: the client Caddy saw, never its cookie.
-        print(self.client(), format % args, flush=True)
+        # One line per request: the client Caddy saw, never its cookie. Not the healthcheck's, every 15 seconds.
+        if urlsplit(self.path).path != "/healthz":
+            print(self.client(), format % args, flush=True)
 
     def client(self) -> str:
         # Only Caddy reaches the portal, and Caddy sets X-Forwarded-For to the address it was connected from.
@@ -113,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path.startswith("/static/"):
-            self.static(url.path.removeprefix("/static/"))
+            self.static(url.path.removeprefix("/static/"), url.query)
         elif url.path == "/healthz":
             self.text(200, "ok")
         elif url.path == "/verify":
@@ -134,12 +135,16 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.text(404, "Not found")
 
-    def static(self, name: str):
+    def static(self, name: str, query: str):
         asset = self.server.assets.get(name)
         if asset is None:
             self.text(404, "Not found")
-        else:
-            self.send(200, asset.body, asset.kind, cache="public, max-age=31536000, immutable")
+            return
+        # Forever only under the URL of this very content (?v=, from static()); a day under any other, like the
+        # fonts' URLs in portal.css, so a new build reaches the browser by the next day.
+        versioned = parse_qs(query).get("v") == [asset.version]
+        cache = "public, max-age=31536000, immutable" if versioned else "public, max-age=86400"
+        self.send(200, asset.body, asset.kind, cache=cache)
 
     def verify(self):
         """Caddy's forward_auth: a 2xx lets the request through, anything else goes back to the client."""

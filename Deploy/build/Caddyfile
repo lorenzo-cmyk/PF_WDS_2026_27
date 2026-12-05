@@ -10,14 +10,14 @@
 
 # On every site: one access log line per request (JSON on stdout, rotated by Docker; Caddy blanks cookies and
 # credentials in it), and on every response HTTPS only from now on (HSTS), no MIME sniffing, no framing by other
-# sites, a referrer cut to the origin elsewhere, and no Server header saying what answers.
+# sites, a referrer cut to the origin elsewhere, and no Server header saying what answers. The Content-Security-Policy
+# is each site's own, below.
 (common) {
 	log
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
-		Content-Security-Policy "frame-ancestors 'none'"
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 		defer
@@ -28,6 +28,9 @@
 # responses, and the chat's stream (SSE) must reach the browser as it is written (flush_interval -1).
 (app) {
 	import common
+	header Content-Security-Policy "frame-ancestors 'none'" {
+		defer
+	}
 	forward_auth portal:8000 {
 		uri /verify
 	}
@@ -36,8 +39,13 @@
 	}
 }
 
+# The portal has no inline script or style, and nothing from elsewhere: everything only from itself. The login form
+# may lead on to the apps, since after it the portal redirects back to the page that asked for it.
 {$DOMAIN} {
 	import common
+	header Content-Security-Policy "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self' https://*.{$DOMAIN}; frame-ancestors 'none'" {
+		defer
+	}
 	encode zstd gzip
 	reverse_proxy portal:8000
 }

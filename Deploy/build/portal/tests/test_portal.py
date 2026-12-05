@@ -89,9 +89,13 @@ def test_throttle_blocks_then_forgets():
 # --- HTTP
 
 
-def test_healthz(portal):
+def test_healthz_answers_and_is_not_logged(portal, capsys):
+    capsys.readouterr()
     response, body = request(portal, "GET", "/healthz")
     assert (response.status, body) == (200, "ok")
+    request(portal, "GET", "/nope")
+    logged = capsys.readouterr().out
+    assert "/nope" in logged and "/healthz" not in logged
 
 
 def test_login_page_then_wrong_password(portal, monkeypatch):
@@ -127,7 +131,14 @@ def test_too_many_failures(portal, monkeypatch):
     assert response.status == 429 and "Too many attempts" in body
 
 
-def test_landing_escapes_and_signs_out(portal):
+def test_pages_escape_what_they_show(portal):
+    body = portal.render("landing.html", user="<b>x</b>").decode()
+    assert "&lt;b&gt;x&lt;/b&gt;" in body and "<b>x</b>" not in body
+    body = portal.render("login.html", next='"><script>', error="<i>").decode()
+    assert "<script>" not in body.split("</head>")[1] and "&lt;i&gt;" in body
+
+
+def test_landing_lists_the_apps_and_signs_out(portal):
     response, body = request(portal, "GET", "/", headers={"Cookie": session(portal)})
     assert response.status == 200
     assert f'href="https://phones.{DOMAIN}/"' in body and f'href="https://laptops.{DOMAIN}/"' in body
@@ -157,10 +168,12 @@ def test_verify(portal):
 
 def test_static_files_are_versioned_and_cached(portal):
     _, body = request(portal, "GET", "/")
-    assert "/static/portal.css?v=" in body and "/static/theme.js?v=" in body
-    response, css = request(portal, "GET", "/static/portal.css")
+    assert portal.static_url("portal.css") in body and portal.static_url("theme.js") in body
+    response, css = request(portal, "GET", portal.static_url("portal.css"))
     assert response.status == 200 and response.getheader("Content-Type").startswith("text/css")
     assert "immutable" in response.getheader("Cache-Control") and "@font-face" in css
+    for path in ("/static/portal.css", "/static/portal.css?v=old"):  # unversioned or stale: a day only
+        assert request(portal, "GET", path)[0].getheader("Cache-Control") == "public, max-age=86400"
     for path in ("/static/../server.py", "/static/nope.css", "/nope"):
         assert request(portal, "GET", path)[0].status == 404
 
