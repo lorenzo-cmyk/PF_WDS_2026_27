@@ -99,6 +99,16 @@ def words(name: str, years: bool = True) -> list[str]:
     return [w for w in found if w not in FILLER and (years or not YEAR.match(w))]
 
 
+VERSION_AFTER = re.compile(r"\s+(?:in|with|and)\s+\d+\s*(?:gb|tb)\b", re.I)
+
+
+def without_version(name: str) -> str | None:
+    """The name without a version written after it ("Lenovo ThinkPad P1 Gen 7 with 32 GB of RAM and 1 TB SSD"), or None
+    when it has none: a last resort, after every other way to read the name."""
+    cut = VERSION_AFTER.search(name)
+    return name[: cut.start()].strip() or None if cut else None
+
+
 def forms(name: str) -> list[str]:
     """The name as written, then without what follows its first comma or parenthesis; each then without Lenovo's "i"
     after a number ("Yoga Book 9i", Intel's, for the "Yoga Book 9 14IAH10": the catalogue writes it only sometimes)."""
@@ -390,7 +400,9 @@ class Matcher:
             return self.match(name).where != "catalogue"
         return len(ws) == 1 and self.match(name).where == "unknown"
 
-    def match(self, name: str, shown: Iterable[str] = (), versions: dict | None = None) -> Match:
+    def match(  # pylint: disable=too-many-return-statements  # one per way a name can land
+        self, name: str, shown: Iterable[str] = (), versions: dict | None = None
+    ) -> Match:
         """Where a name lands; with `shown` (the slugs a conversation showed), a name that lands nowhere may be a short
         name of one of them (`among`), and with `versions` (the last versions it showed) one of their listings."""
         if key(words(name)) not in self.exact and (hit := self._product(name)):  # a laptop's own name comes first
@@ -402,7 +414,13 @@ class Matcher:
                     return Match(name, "catalogue", [hit.slug], hit.brand)
         if hit := self._by_code(name) or self._by_macbook(name):
             return Match(name, "catalogue", [hit.slug], hit.brand)
-        for form in forms(name):
+        bare = without_version(name)
+        if bare:  # a version after the name: the laptop it is of
+            for years, names in ((True, self.names), (False, self.names_no_year)):
+                hit = self._find(words(bare, years), names)
+                if hit and not self._drops_a_code(name, bare, hit):
+                    return Match(name, "catalogue", [hit.slug], hit.brand)
+        for form in forms(name) + ([bare] if bare else []):
             if key(words(form)) in self.library:
                 return Match(name, "dataset", brand=self.library[key(words(form))])
         if hit := self.among(name, list(shown)) or self.by_slug.get(version_of(name, versions) or ""):

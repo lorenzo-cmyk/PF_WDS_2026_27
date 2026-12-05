@@ -78,6 +78,10 @@ def test_a_version_of_a_phone_is_that_phone(matcher):
     assert matcher.match("iPhone 13, Midnight, 128 GB").where == "unknown"  # still not a phone of ours
     assert names.Matcher.phone_part("Fairphone 5") == "Fairphone 5"
     assert names.Matcher.phone_part("256 GB phone") == "256 GB phone"  # nothing before the version: left as is
+    # the word that joins the version to the name goes with it
+    assert matcher.match("Fairphone 5 with 256 GB").slugs == ["fp5"]
+    assert matcher.match("Samsung Galaxy A17 5G in 128 GB").slugs == ["a17_5g"]
+    assert names.Matcher.phone_part("Honor Magic7 Lite with 8 GB RAM and 256 GB storage") == "Honor Magic7 Lite"
 
 
 def test_places(matcher):

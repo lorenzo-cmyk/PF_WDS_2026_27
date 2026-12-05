@@ -143,6 +143,14 @@ def test_places(matcher):
     assert matcher.match("Acme Laptop 3000").where == "unknown"
 
 
+def test_a_version_after_the_name_is_that_laptop(matcher):
+    assert matcher.match("Lenovo ThinkPad X1 Carbon G13 with 32 GB of RAM and 1 TB SSD").slugs == ["x1c_g13"]
+    assert matcher.match("Apple MacBook Pro 14 2024 M4 with 16 GB and 512 GB").slugs == ["mbp14_m4"]  # not the Pro
+    assert matcher.match("Asus ROG Strix G14 G401 with 16 GB").where == "dataset"
+    assert names.without_version("Lenovo ThinkPad X1 Carbon G13 in 1 TB") == "Lenovo ThinkPad X1 Carbon G13"
+    assert names.without_version("Lenovo ThinkPad X1 Carbon G13") is None
+
+
 def test_an_idealo_product_is_the_laptop_it_is_a_version_of():
     m = names.Matcher(
         CATALOGUE,

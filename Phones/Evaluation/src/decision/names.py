@@ -42,6 +42,9 @@ MEMORY = re.compile(r"\b\d+\s*(?:gb|tb)?\s*/\s*\d+\s*(?:gb|tb)\b|\b\d+\s*(?:gb|t
 # Where a version's description starts in a name ("Samsung Galaxy A27 (6 GB RAM / 128 GB)", "Nothing Phone (2a) 128 GB
 # with 8 GB RAM"): the first memory size. A comma starts one too ("Xiaomi Redmi Note 15 4G, Forest Green, 128 GB").
 VERSION_START = re.compile(r"\(?\s*\b\d+\s*(?:gb|tb)\b", re.I)
+# What joins a phone's name to the version after it ("Samsung Galaxy S25 with 256 GB", "Google Pixel 9a in 256 GB"):
+# left at the end when the version is cut off, it would make the name match nothing.
+CONNECTOR = re.compile(r"(?:\s+(?:in|with|and|at)|\s*[-–(])+\s*$", re.I)
 # A year in parentheses at the end: some phones are named by it ("Motorola Moto G (2025)"), and an interface adds it to
 # others ("Google Pixel 9a (2025)"): it is dropped only when the name with it matches nothing.
 YEAR = re.compile(r"\s*\((?:19|20)\d\d\)\s*$")
@@ -164,7 +167,8 @@ class Matcher:
         comma and the first memory size."""
         head = name.split(",", 1)[0]
         cut = VERSION_START.search(head)
-        return head[: cut.start()].strip() if cut and cut.start() > 0 else head.strip()
+        part = head[: cut.start()].strip() if cut and cut.start() > 0 else head.strip()
+        return CONNECTOR.sub("", part).strip() or part
 
     def not_a_phone(self, name: str) -> bool:
         """A name that puts no phone forward: a brand alone ("Motorola", "Poco"), a version's description with no model
