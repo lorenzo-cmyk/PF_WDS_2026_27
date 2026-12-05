@@ -8,9 +8,11 @@
 	skip_install_trust
 }
 
-# On every response: HTTPS only from now on (HSTS), no MIME sniffing, no framing by other sites, a referrer cut to
-# the origin elsewhere, and no Server header saying what answers.
-(headers) {
+# On every site: one access log line per request (JSON on stdout, rotated by Docker; Caddy blanks cookies and
+# credentials in it), and on every response HTTPS only from now on (HSTS), no MIME sniffing, no framing by other
+# sites, a referrer cut to the origin elsewhere, and no Server header saying what answers.
+(common) {
+	log
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
@@ -25,7 +27,7 @@
 # An app behind the login: `import app <frontend>:<port>`. No compression here: Next.js compresses its own
 # responses, and the chat's stream (SSE) must reach the browser as it is written (flush_interval -1).
 (app) {
-	import headers
+	import common
 	forward_auth portal:8000 {
 		uri /verify
 	}
@@ -35,7 +37,7 @@
 }
 
 {$DOMAIN} {
-	import headers
+	import common
 	encode zstd gzip
 	reverse_proxy portal:8000
 }
