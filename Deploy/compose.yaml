@@ -1,28 +1,16 @@
 # Phone Finder and Laptop Finder behind one Caddy: HTTPS and a login (the portal) in front, nothing else exposed.
-# Setup: cp .env.example .env and fill it in, copy the datasets' storage into data/ (see data/README.md), then
-# `docker compose up -d --build`.
+# Setup: copy .env.example to .env here (Caddy, portal), in phones/ and in laptops/ (each app's own, linked from the
+# repository) and fill them in; copy the datasets into data/ (see data/README.md); then `docker compose up -d --build`.
 #
-# Every app container gets the same two mounts: its storage folder on /data and this folder's .env on /app/.env,
-# where the app reads its settings as it does outside a container. Host, port and data paths are fixed by the images.
-
-x-phones: &phones
-  restart: unless-stopped
-  volumes:
-    - ./data/Phones:/data:ro,z
-    - ./.env:/app/.env:ro,z
-
-x-laptops: &laptops
-  restart: unless-stopped
-  volumes:
-    - ./data/Laptops:/data:ro,z
-    - ./.env:/app/.env:ro,z
+# The images keep the repository's layout, so each app finds its .env and its data where it does outside a container:
+# compose mounts them there and nothing else needs configuring.
 
 x-healthcheck: &healthcheck
   healthcheck:
     test:
       [
         "CMD",
-        "/app/src/backend/.venv/bin/python",
+        "python3",
         "-c",
         "import urllib.request as u; u.urlopen('http://127.0.0.1:8085/api/health', timeout=3)",
       ]
@@ -33,34 +21,47 @@ x-healthcheck: &healthcheck
 
 services:
   phones-backend:
-    <<: [*phones, *healthcheck]
+    <<: *healthcheck
+    restart: unless-stopped
     build:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/phones/backend.Dockerfile
+    volumes:
+      - ./phones/.env:/Phones/Phone-Finder/.env:ro,z
+      - ./data/Phones/Datasheets:/Phones/Datasheets:ro,z
+      - ./data/Phones/Prices:/Phones/Prices:ro,z
 
   phones-frontend:
-    <<: *phones
+    restart: unless-stopped
     build:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/phones/frontend.Dockerfile
       args:
         BACKEND_URL: http://phones-backend:8085
+    volumes:
+      - ./phones/.env:/Phones/Phone-Finder/.env:ro,z
     depends_on:
       phones-backend: { condition: service_healthy }
 
   laptops-backend:
-    <<: [*laptops, *healthcheck]
+    <<: *healthcheck
+    restart: unless-stopped
     build:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/laptops/backend.Dockerfile
+    volumes:
+      - ./laptops/.env:/Laptops/Laptop-Finder/.env:ro,z
+      - ./data/Laptops/Laptop-Finder/data:/Laptops/Laptop-Finder/data:ro,z
 
   laptops-frontend:
-    <<: *laptops
+    restart: unless-stopped
     build:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/laptops/frontend.Dockerfile
       args:
         BACKEND_URL: http://laptops-backend:8085
+    volumes:
+      - ./laptops/.env:/Laptops/Laptop-Finder/.env:ro,z
     depends_on:
       laptops-backend: { condition: service_healthy }
 
