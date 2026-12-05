@@ -284,6 +284,7 @@ async def chat_sse(request: Request) -> StreamingResponse:
             with contextlib.suppress(asyncio.CancelledError):
                 await producer
 
-    return StreamingResponse(
-        gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
-    )
+    # no-transform: a proxy must pass the stream on as it is. Next.js's server otherwise gzips it for any browser
+    # (they all accept gzip) and holds every event back until the turn ends.
+    headers = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
+    return StreamingResponse(gen(), media_type="text/event-stream", headers=headers)

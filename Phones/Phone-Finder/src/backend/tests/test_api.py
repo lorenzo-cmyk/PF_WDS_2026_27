@@ -25,6 +25,13 @@ def test_bad_filters_do_not_crash(client, q):
     assert client.get(f"/api/phones?{q}&items=0").status_code == 200
 
 
+def test_chat_stream_is_never_transformed(client):
+    # Without no-transform, Next.js's proxy gzips the stream and delivers every event at the end of the turn.
+    r = client.post("/api/chat", json={"text": "hello"})
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert r.headers["cache-control"] == "no-cache, no-transform"
+
+
 def test_chat_input_validation(client):
     assert client.post("/api/chat", content="{").status_code == 400
     assert client.post("/api/chat", content="x" * 20_000).status_code == 413
