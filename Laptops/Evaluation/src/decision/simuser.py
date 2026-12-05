@@ -148,6 +148,13 @@ def usage_of(result, seconds: float) -> Usage:
     return Usage(u.requests, u.input_tokens, u.output_tokens, turn_cost(result.new_messages()), seconds)
 
 
+def undoubled(text: str) -> str:
+    """The reply once: the simulated user's model sometimes returns it twice over in one text ("Fine.Fine.", 5% of
+    replies in the first runs). A short one (a number, "Skip") is left alone: "11" may be a real answer."""
+    half = len(text) // 2
+    return text[:half] if len(text) >= 8 and len(text) % 2 == 0 and text[:half] == text[half:] else text
+
+
 @dataclass
 class SimulatedUser:
     scenario: Scenario
@@ -176,7 +183,7 @@ class SimulatedUser:
         )
         self.usage.add(usage_of(res, time.monotonic() - t))
         self.history = res.all_messages()
-        return res.output.strip()
+        return undoubled(res.output.strip())
 
     async def choose(self, lines: list[str]) -> int | None:
         """The number of the laptop the person buys among those `lines` describe (in order), or None for none. The

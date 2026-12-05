@@ -8,7 +8,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from src.decision import assistant_arm, cli, dialogue
 from src.decision.dialogue import Step, render, shown_slugs
-from src.decision.simuser import SimulatedUser
+from src.decision.simuser import SimulatedUser, undoubled
 
 from .conftest import catalogue, laptop, scenario
 
@@ -52,6 +52,13 @@ def keep_order(monkeypatch):
 
 def user(model, **kw):
     return SimulatedUser(scenario(opening="Hello, a laptop please.", **kw), model)
+
+
+def test_a_reply_the_model_doubled_reaches_the_interface_once():
+    sim = user(sim_model("Cheaper ones?Cheaper ones?")[0])
+    assert asyncio.run(sim.reply("Here.")) == "Cheaper ones?"
+    assert undoubled("1111") == "1111" and undoubled("11") == "11"  # a short answer may be a real one
+    assert undoubled("Yes, yes.") == "Yes, yes." and undoubled("ab cd ab cd") == "ab cd ab cd"  # odd length: kept
 
 
 def test_shown_slugs():
