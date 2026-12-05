@@ -1,0 +1,4 @@
+# The design system's files: the image build puts them here (see ../../Dockerfile).
+tokens.css
+components.css
+*.woff2

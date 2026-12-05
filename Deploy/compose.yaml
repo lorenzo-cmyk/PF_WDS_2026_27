@@ -119,18 +119,6 @@ services:
     env_file: config/proxy.env
     networks:
       - edge
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
-        ]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
 
   caddy:
     <<: *hardened

@@ -1,0 +1,7 @@
+.venv
+**/__pycache__
+.pytest_cache
+tests
+portal/static/tokens.css
+portal/static/components.css
+portal/static/*.woff2

@@ -1,0 +1,21 @@
+{% extends "layout.html" %}
+{% set title = "Choose a finder" %}
+{% block main %}
+    <header>
+      <h1>Choose a finder</h1>
+      <form class="who" method="post" action="/logout">
+        <span>Signed in as <strong>{{ user }}</strong></span>
+        <button class="signout">Sign out</button>
+      </form>
+    </header>
+    <nav class="apps" aria-label="Finders">
+      <a class="pf-starter" href="https://phones.{{ domain }}/">
+        <span class="pf-starter-label">Phone Finder</span>
+        <span class="pf-starter-hint">Find a phone from a catalogue of datasheets and idealo.it prices.</span>
+      </a>
+      <a class="pf-starter" href="https://laptops.{{ domain }}/">
+        <span class="pf-starter-label">Laptop Finder</span>
+        <span class="pf-starter-hint">Find a laptop from Notebookcheck datasheets and idealo.it prices.</span>
+      </a>
+    </nav>
+{% endblock %}
