@@ -1,5 +1,7 @@
 import pytest
 
+from laptopfinder.store import card_reader_kind
+
 
 def test_laptops_matches_catalogue(store, catalogue):
     r = store.query("select count(*) from laptops").to_json()
@@ -177,3 +179,28 @@ def test_the_systems_in_sql_are_the_filters(store, catalogue):
         systems = catalogue.by_slug[slug].facts["os_any"]
         assert sorted(families) == sorted(systems) and (family in systems if systems else family is None)
         assert family != "None" or systems == {"None"}  # a real system comes before "None"
+
+
+@pytest.mark.parametrize(
+    "text, kind",
+    [
+        ("1 HDMI, Audio Connections: 3.5mm, Card Reader: SD", "SD"),
+        ("Card Reader: SDXC (UHS-II), 2 USB-C", "SD"),
+        ("Card Reader: SD Express 7.0", "SD"),
+        ("Card Reader: microSD 802.11 a/b/g/n/ac/ax", "microSD"),
+        ("Card Reader: MicroSD", "microSD"),
+        ("Card Reader: microsSD", "microSD"),
+        ("1 HDMI, Audio Connections: 3.5mm", None),
+    ],
+)
+def test_the_card_reader_kind_is_read_from_the_connections_row(text, kind):
+    rec = {
+        "notebookcheck": {
+            "rows": [{"label": "Networking", "text": "Card Reader: SD"}, {"label": "Connections", "text": text}]
+        }
+    }
+    assert card_reader_kind(rec) == kind
+
+
+def test_a_laptop_with_no_rows_has_no_card_reader_kind():
+    assert card_reader_kind({}) is None

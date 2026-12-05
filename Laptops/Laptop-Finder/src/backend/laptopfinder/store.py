@@ -18,6 +18,7 @@ import datetime as dt
 import decimal
 import logging
 import math
+import re
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +27,7 @@ from typing import Any, Protocol
 import duckdb
 
 from . import format as fmt
-from .catalogue import Catalogue
+from .catalogue import Catalogue, g_rows
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,19 @@ MAX_ROWS = 100
 TIMEOUT_S = 5.0
 GRACE_S = 1.0  # extra wait for a stopped query to unwind before the caller gets its error
 MAX_QUERIES = 2  # running at once: a slow query takes one slot, not the whole store
+
+CARD_READER_RE = re.compile(r"Card Reader:\s*([^,]+)", re.IGNORECASE)
+
+
+def card_reader_kind(rec: dict) -> str | None:
+    """The card reader the datasheet's Connections row names ("Card Reader: microSD", "SDXC (UHS-II)", "SD Express
+    7.0"): microSD, SD for any full-size one, None when it names none."""
+    for row in g_rows(rec):
+        if row["label"] == "Connections" and (m := CARD_READER_RE.search(row["text"])):
+            kind = m.group(1).lower()
+            return "microSD" if "micro" in kind else "SD" if "sd" in kind else None
+    return None
+
 
 LAPTOPS_DOC = """\
 laptops: one row per laptop (the catalogue): a Notebookcheck datasheet with the idealo.it products matched to it. Every
@@ -66,6 +80,8 @@ technical fact is the datasheet's (the unit Notebookcheck tested); idealo gives 
                        several: list_contains(use, 'gaming'))
   dgpu, oled, usb4, hdmi, card_reader, wifi7  BOOLEAN. dgpu is a dedicated GPU; the others are read from the
                        datasheet's ports and networking text: FALSE can mean "not listed"
+  card_reader_kind VARCHAR  SD (a full-size SD, SDHC, SDXC or SD Express card, as cameras use) or microSD; NULL when
+                       the datasheet names no card reader. card_reader is TRUE for both
 NULL always means "not listed in our data": never treat it as zero or "no".
 """
 
@@ -168,7 +184,8 @@ class DuckStore:
             gpu_class INTEGER, vram_gb DOUBLE, perf INTEGER, ram_gb DOUBLE, storage_gb DOUBLE, storage_kind VARCHAR,
             screen_in DOUBLE, resolution VARCHAR, panel VARCHAR, refresh_hz INTEGER, weight_kg DOUBLE,
             battery_wh DOUBLE, os VARCHAR, os_family VARCHAR, os_families VARCHAR[], use VARCHAR[],
-            dgpu BOOLEAN, oled BOOLEAN, usb4 BOOLEAN, hdmi BOOLEAN, card_reader BOOLEAN, wifi7 BOOLEAN)""")
+            dgpu BOOLEAN, oled BOOLEAN, usb4 BOOLEAN, hdmi BOOLEAN, card_reader BOOLEAN, wifi7 BOOLEAN,
+            card_reader_kind VARCHAR)""")
         con.execute(
             "CREATE TABLE skus (slug VARCHAR, idealo_id BIGINT, name VARCHAR, price_eur DOUBLE, "
             "idealo_offers INTEGER, ram_gb DOUBLE, storage_gb DOUBLE, storage_kind VARCHAR, os VARCHAR, "
@@ -187,6 +204,7 @@ class DuckStore:
                     f["refresh"], f["weight"], f["battery"], s.get("os"),
                     min(f["os_any"], key=lambda o: (o == "None", o), default=None), sorted(f["os_any"]),
                     sorted(f["use"]), f["dgpu"], f["oled"], f["usb4"], f["hdmi"], f["card"], f["wifi7"],
+                    card_reader_kind(r),
                 )
             )  # fmt: skip
             for k in r["skus"]:
@@ -195,7 +213,7 @@ class DuckStore:
                     (r["slug"], k["id"], k["name"], k["price"], k["offers"], c.get("ram_gb"), c.get("storage_gb"),
                      c.get("storage_kind"), c.get("os"), c.get("os_family"), k.get("confidence"))
                 )  # fmt: skip
-        con.executemany("INSERT INTO laptops VALUES (" + ",".join("?" * 34) + ")", rows)
+        con.executemany("INSERT INTO laptops VALUES (" + ",".join("?" * 35) + ")", rows)
         con.executemany("INSERT INTO skus VALUES (" + ",".join("?" * 11) + ")", skus)
 
     # ------------------------------------------------------------------ schema
