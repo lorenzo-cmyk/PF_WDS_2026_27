@@ -11,6 +11,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "pytest-cov>=7.1.0",
     "black>=24",
     "pylint>=3",
 ]
@@ -27,6 +28,14 @@ packages = ["portal"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["portal"]
+
+[tool.coverage.report]
+fail_under = 90  # `uv run pytest --cov` fails below this
+show_missing = true
+skip_covered = true
 
 [tool.black]
 line-length = 120

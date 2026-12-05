@@ -1,9 +1,10 @@
 # Deploy
 
-Phone Finder and Laptop Finder in containers, behind one Caddy that gives HTTPS and a login:
+Tech Finder: Phone Finder and Laptop Finder in containers, behind one Caddy that gives HTTPS and a login. The
+portal at `<DOMAIN>` signs you in and lets you choose an app; each app has its own subdomain.
 
 ```
-browser ── HTTPS ──► Caddy ─┬─► portal             <DOMAIN>           login, the two-choice page
+browser ── HTTPS ──► Caddy ─┬─► portal             <DOMAIN>           login, then the choice of app
                             ├─► phones-frontend    phones.<DOMAIN>    ──► phones-backend
                             └─► laptops-frontend   laptops.<DOMAIN>   ──► laptops-backend
 ```
@@ -61,6 +62,9 @@ You touch only `config/` and `data/`.
 - **New settings:** `docker compose up -d --force-recreate <services>`, the ones that read the file you changed (see
   Setup): the apps read their `.env` once, at start, and a recreated container is sure to see the new file.
 - **New code:** `docker compose up -d --build`.
+- **New Caddyfile:** `docker compose up -d --force-recreate caddy`. The file is mounted on its own, so an edit that
+  replaces it (most editors and `git pull` do) stays invisible to the running container, `caddy reload` included.
+- **New password:** put the new hash in `proxy.env` and recreate the portal; every open session ends with it.
 - **Logs:** `docker compose logs -f <service>`; they rotate at 10 MB, three files per container.
 
 Every container runs on a read-only filesystem without Linux capabilities, and restarts by itself. All but Caddy run
@@ -72,5 +76,6 @@ as unprivileged users; Caddy stays root inside its container, with only the righ
 - `config/`, `data/`: yours (see Setup); their contents are never committed, only the examples and the empty folders.
 - `build/`: the images (one Dockerfile for both APIs, one for both web apps, the portal) and the Caddyfile. The
   images keep the repository's layout, so each app finds its `.env` and its data where it does outside a container.
-  The portal (`build/portal/`) is a uv project like the APIs: `uv run pytest`, `uv run black .` and
-  `uv run pylint portal tests` there.
+- `build/portal/`: the portal, a uv project like the APIs (Python 3.15, a stdlib server, Jinja templates, its own
+  stylesheet on top of the apps' design system). Checks, from that folder: `uv run pytest --cov`, `uv run black .`,
+  `uv run pylint portal tests`.

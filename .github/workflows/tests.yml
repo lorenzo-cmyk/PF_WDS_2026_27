@@ -30,6 +30,8 @@ jobs:
             dir: Phones/Phone-Finder/src/backend
           - name: Phones/Evaluation
             dir: Phones/Evaluation
+          - name: Deploy/portal
+            dir: Deploy/build/portal
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
