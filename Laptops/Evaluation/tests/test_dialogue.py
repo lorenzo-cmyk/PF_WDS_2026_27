@@ -289,6 +289,18 @@ def test_the_user_picks_among_the_laptops_shown(cat, answer, expected):
     assert "GB" not in prompt and "€199" in prompt  # the name and the price: no specs from the catalogue
 
 
+@pytest.mark.usefixtures("keep_order")
+def test_a_card_that_names_a_configuration_shows_and_sells_at_its_price(cat):
+    dialogue.offer(cat, dialogue.Dialogue("s", "i"), {"type": "followups", "items": ["Cheaper?", "Compare them"]})
+    version = {"label": "512 GB · 8 GB RAM", "price": "€449", "amount": 449.0}
+    ev = {"type": "picks", "items": [{"slug": "a", "note": "n", "version": version}, {"slug": "b"}]}
+    assert ", €449 (512 GB · 8 GB RAM)\n    n" in render(cat, Step("", [ev]))
+    model, seen = sim_model("DONE", "1")
+    d = asyncio.run(dialogue.converse(cat, Scripted(Step("Here.", [ev])), user(model)))
+    prompt = [p.content for m in seen[1] for p in m.parts if hasattr(p, "content")][-1]
+    assert "1. Acme a, €449\n" in prompt and d.recommended[0]["price"] == 449.0 and d.pick == "a"
+
+
 def test_no_pick_without_laptops_or_after_an_error(cat):
     d = asyncio.run(dialogue.converse(cat, Scripted(Step("Hmm.", [])), user(sim_model("DONE")[0])))
     assert d.end == "done" and d.pick is None and d.turns[-1]["text"] == "DONE"

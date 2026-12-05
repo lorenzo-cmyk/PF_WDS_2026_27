@@ -29,6 +29,7 @@ from .catalogue import (
     Query,
     UiError,
     card_of,
+    configured,
     glance,
     price_group,
     search,
@@ -95,6 +96,19 @@ class Pick(BaseModel):
         max_length=200,
         description="One line, built only from values you read in the data, e.g. '6.3\", 186 g, 5,100 mAh'",
     )
+    storage_gb: float | None = Field(
+        None,
+        description="The storage the user needs, at least (1 TB is 1024): the card then shows the cheapest "
+        "configuration with at least that and its price, not the phone's cheapest. Set it whenever the user needs a "
+        "storage size.",
+    )
+    ram_gb: float | None = Field(None, description="With storage_gb, when the user needs a RAM size too (at least)")
+
+
+class Version(BaseModel):
+    slug: str
+    storage_gb: float = Field(description="The storage the user needs, at least (1 TB is 1024)")
+    ram_gb: float | None = Field(None, description="When the user needs a RAM size too (at least)")
 
 
 class Option(BaseModel):
@@ -120,13 +134,33 @@ def _phones(cat: Catalogue, slugs: list[str], lo: int, hi: int, what: str) -> li
     return [_phone(cat, s) for s in seen]
 
 
+def _versioned(phones: list[Phone], wanted: dict[str, tuple[float | None, float | None]]) -> list[tuple]:
+    """Each phone as the configuration asked for it, (storage GB, RAM GB), with that configuration as shown, or as
+    itself with None (its cheapest price, its largest memory)."""
+    if unknown := set(wanted) - {ph.rec["slug"] for ph in phones}:
+        raise UiError(f"A configuration names a phone not shown: {', '.join(sorted(unknown))}.")
+    out = []
+    for ph in phones:
+        storage, ram = wanted.get(ph.rec["slug"], (None, None))
+        if storage is None and ram is not None:
+            raise UiError("ram_gb needs storage_gb: pass the configuration's storage too.")
+        out.append(configured(ph, storage, ram) if storage is not None else (ph, None))
+    return out
+
+
+def _versions(versions: list[Version] | None) -> dict[str, tuple[float | None, float | None]]:
+    return {v.slug: (v.storage_gb, v.ram_gb) for v in versions or []}
+
+
 def picks_event(cat: Catalogue, picks: list[Pick], more: Filters | None = None) -> dict:
     phones = _phones(cat, [p.slug for p in picks], 1, 3, "show_picks")
-    by = {p.slug: p.note.strip() for p in picks}
-    ev: dict[str, Any] = {
-        "type": "picks",
-        "items": [{"slug": p.rec["slug"], "note": by[p.rec["slug"]]} for p in phones],
-    }
+    notes = {p.slug: p.note.strip() for p in picks}
+    wanted = {p.slug: (p.storage_gb, p.ram_gb) for p in picks if p.storage_gb is not None or p.ram_gb is not None}
+    items = [
+        {"slug": ph.rec["slug"], "note": notes[ph.rec["slug"]], **({"version": v} if v else {})}
+        for ph, v in _versioned(phones, wanted)
+    ]
+    ev: dict[str, Any] = {"type": "picks", "items": items}
     if more:
         q = more.to_query()
         total = search(cat, q, with_items=False)["total"]
@@ -178,19 +212,41 @@ def choice_question(question: str, options: list[Option], multiple: bool, qid: s
     }
 
 
-def compare(cat: Catalogue, slugs: list[str]) -> dict:
-    return compare_event(_phones(cat, slugs, 2, 3, "compare"))
+def compare(cat: Catalogue, slugs: list[str], versions: list[Version] | None = None) -> dict:
+    pairs = _versioned(_phones(cat, slugs, 2, 3, "compare"), _versions(versions))
+    ev = compare_event([p for p, _ in pairs])
+    for col, (_, v) in zip(ev["phones"], pairs):
+        if v:
+            col["version"] = v
+    if any(v for _, v in pairs):
+        ev["note"] = (
+            "Prices are the lowest on idealo.it, of the configuration shown where one is named; otherwise RAM and "
+            "storage are the largest configuration."
+        )
+    return ev
 
 
-def table_event(cat: Catalogue, slugs: list[str], sort: SortKey | None, direction: str) -> dict:
-    phones = _phones(cat, slugs, 1, 10, "show_table")
+def table_event(
+    cat: Catalogue, slugs: list[str], sort: SortKey | None, direction: str, versions: list[Version] | None = None
+) -> dict:
+    pairs = _versioned(_phones(cat, slugs, 1, 10, "show_table"), _versions(versions))
     if sort:
         fact = SORTS[sort]
         have = sorted(
-            [p for p in phones if p.facts[fact] is not None], key=lambda p: p.facts[fact], reverse=direction != "asc"
+            [pv for pv in pairs if pv[0].facts[fact] is not None],
+            key=lambda pv: pv[0].facts[fact],
+            reverse=direction != "asc",
         )
-        phones = have + [p for p in phones if p.facts[fact] is None]
-    return {"type": "table", "items": [{**card_of(p), "cells": p.cells} for p in phones]}
+        pairs = have + [pv for pv in pairs if pv[0].facts[fact] is None]
+    return {
+        "type": "table",
+        "items": [{**card_of(p), "cells": _cells(p.cells, v), **({"version": v} if v else {})} for p, v in pairs],
+    }
+
+
+def _cells(cells: dict, version: dict | None) -> dict:
+    """A table row's cells; a configuration's price says which one it is, as the chat's table has no memory column."""
+    return {**cells, "price": f"{version['price']} ({version['label']})"} if version else cells
 
 
 METERS = {"price": "Price", "battery": "Battery", "screen": "Screen", "weight": "Weight"}

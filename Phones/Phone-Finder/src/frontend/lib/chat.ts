@@ -18,6 +18,8 @@ export interface ChatRequest {
 export interface PickItem {
   slug: string;
   note: string;
+  /** The configuration the assistant recommends and its price, shown in place of the phone's cheapest. */
+  version?: { label: string; price: string; amount: number };
 }
 /** A phone row of the chat's table: the card props plus the table cells. */
 export type TableItem = CardData & { cells: Record<string, string | null | undefined> };

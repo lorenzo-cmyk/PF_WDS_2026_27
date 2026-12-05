@@ -178,6 +178,18 @@ def test_unknown_slug_is_sent_back_to_the_model(store):
     assert len(picks) == 1 and picks[0]["items"][0]["slug"] == good
 
 
+def test_the_model_is_told_the_products_it_showed(store):
+    lp = next(lp for lp in store.catalogue.laptops if len(lp.rec["skus"]) > 1)
+    k = lp.rec["skus"][-1]
+    items = [{"slug": lp.rec["slug"], "note": "n", "idealo_id": k["id"]}]
+    r = Assistant(store, scripted([[ToolCallPart("show_picks", {"items": items})], [TextPart("ok")]])).run_sync(
+        Conversation(), "x"
+    )
+    v = next(e for e in r.events if e["type"] == "picks")["items"][0]["version"]
+    told = r.tool_calls[0]["result"]
+    assert told == f"Shown to the user. Products shown: {lp.rec['slug']}: {v['label']}, {v['price']}."
+
+
 def test_picks_limits(store):
     four = first_slugs(store, 4)
     m = scripted(

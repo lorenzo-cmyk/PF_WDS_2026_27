@@ -35,6 +35,51 @@ def test_picks_offer_a_link_to_all_the_matches(catalogue):
     assert "more" not in ui.picks_event(catalogue, [ui.Pick(slug=slug, note="n")], ui.Filters(brands=["Nobody"]))
 
 
+def test_a_pick_that_names_a_product_shows_its_configuration_and_price(catalogue):
+    lp = next(lp for lp in catalogue.laptops if len(lp.rec["skus"]) > 1)
+    k = lp.rec["skus"][-1]  # not the cheapest
+    ev = ui.picks_event(catalogue, [ui.Pick(slug=lp.rec["slug"], note="n", idealo_id=k["id"])])
+    assert ev["items"][0]["version"] == {
+        "label": (
+            " · ".join(C.sku_config_parts(k))
+            if (k.get("config") or {}).get("ram_gb") or (k.get("config") or {}).get("storage_gb")
+            else k["name"]
+        ),
+        "price": C.fmt.eur(k["price"]),
+        "amount": k["price"],
+    }
+    assert "version" not in ui.picks_event(catalogue, [ui.Pick(slug=lp.rec["slug"], note="n")])["items"][0]
+    with pytest.raises(ui.UiError, match="has no product -1. Its products"):
+        ui.picks_event(catalogue, [ui.Pick(slug=lp.rec["slug"], note="n", idealo_id=-1)])
+
+
+def test_a_comparison_and_a_table_can_name_a_product(catalogue):
+    lp = next(lp for lp in catalogue.laptops if len(lp.rec["skus"]) > 1)
+    other = next(o.rec["slug"] for o in catalogue.laptops if o is not lp)
+    k = lp.rec["skus"][-1]
+    versions = [ui.Version(slug=lp.rec["slug"], idealo_id=k["id"])]
+    cmp = ui.compare(catalogue, [lp.rec["slug"], other], versions)
+    rows = {row["label"]: row for row in cmp["rows"]}
+    assert rows["Price"]["values"][0] == C.fmt.eur(k["price"]) and rows["Price"]["raw"][0] == k["price"]
+    assert cmp["laptops"][0]["version"]["amount"] == k["price"] and "version" not in cmp["laptops"][1]
+    assert "where a product is named" in cmp["note"]
+    table = ui.table_event(catalogue, [lp.rec["slug"], other], "price", "asc", versions)
+    row = next(i for i in table["items"] if i["slug"] == lp.rec["slug"])
+    v = row["version"]
+    assert row["price"] == v["price"] == C.fmt.eur(k["price"]) and v["amount"] == k["price"]
+    assert row["cells"]["price"] == f"{v['price']} ({v['label']})"
+    with pytest.raises(ui.UiError, match="names a laptop not shown"):
+        ui.compare(catalogue, [other, lp.rec["slug"]], [ui.Version(slug="nope", idealo_id=1)])
+
+
+def test_a_product_with_an_hdd_alone_says_so_and_is_no_storage_to_compare(catalogue):
+    lp = catalogue.laptops[0]
+    rec = copy.deepcopy(lp.rec)
+    rec["skus"][0]["config"] = {"ram_gb": 8, "storage_gb": 1000, "storage_kind": "HDD"}
+    q, v = ui.configured(replace(lp, rec=rec), rec["skus"][0]["id"])
+    assert q.cells["storage"] == "1 TB HDD" and q.facts["storage"] is None and "1 TB HDD" in v["label"]
+
+
 def test_questions_are_checked():
     with pytest.raises(ui.UiError):
         ui.choice_question("Which?", [ui.Option(value="a", label="A")], False, "q")

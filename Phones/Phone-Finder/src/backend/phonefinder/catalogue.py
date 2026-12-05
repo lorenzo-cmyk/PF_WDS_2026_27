@@ -13,7 +13,7 @@ import json
 import logging
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -557,6 +557,29 @@ def versions(ph: Phone, storage_gb: float | None = None, ram_gb: float | None = 
         detail = _listings(len(unknown)) + ", configuration unknown" if unknown else CONFIGURATION_UNKNOWN
         out.append(_version(OTHER_LISTINGS, unknown, empty, cheapest, detail, unknown_shops))
     return out
+
+
+def configured(ph: Phone, storage_gb: float, ram_gb: float | None = None) -> tuple[Phone, dict]:
+    """The phone as the cheapest of its configurations with at least that storage (and RAM), as the user needs it (a
+    larger one may cost less): a copy whose price is that configuration's cheapest idealo product and whose RAM and
+    storage are its own, for a card, a comparison or a table row that recommends it; and that configuration as they
+    show it, {label, price, amount}. The phone's own card shows its cheapest product otherwise, which may be a smaller
+    one, beside its largest RAM and storage. `UiError` lists the configurations on sale when none has enough memory."""
+
+    def enough(memory: tuple) -> bool:
+        ram, storage = _key_of(memory)
+        return storage >= _mb(storage_gb) and (ram_gb is None or (ram is not None and ram >= _mb(ram_gb)))
+
+    fit = [k for k in (ph.price.skus if ph.price else ()) if k.memory and enough(k.memory)]
+    if not fit:
+        sold = ", ".join(v["label"] for v in versions(ph) if "price" in v and v["label"] != OTHER_LISTINGS)
+        raise UiError(f"idealo.it sells no {ph.rec['name']} with at least that memory. On sale: {sold or 'none'}.")
+    k = fit[0]  # cheapest first
+    ram, storage = k.memory
+    facts = {**ph.facts, "price": k.amount, "storage": storage, "ram": ram}  # ram None: not known for this one
+    version = {"label": _pair_label(*_key_of(k.memory)), "price": fmt.eur(k.amount), "amount": k.amount}
+    card = {**ph.card, "price": version["price"]}
+    return replace(ph, facts=facts, card=card, cells=fmt.table_cells(ph.rec, facts)), version
 
 
 class UiError(ValueError):

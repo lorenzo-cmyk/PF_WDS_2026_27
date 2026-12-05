@@ -11,6 +11,7 @@ from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
 from phonefinder import agent as agent_module
+from phonefinder import catalogue as catalogue_module
 from phonefinder.agent import (
     MAX_HISTORY_CHARS,
     MAX_KEPT_TURNS,
@@ -526,6 +527,47 @@ def test_a_configuration_the_phone_lacks_goes_back_to_the_model(store):
     assert not [e for e in r.events if e["type"] == "versions"] and not r.error
     told = " ".join(str(c.get("result")) for c in r.tool_calls)
     assert "Its configurations: 256 GB · 8 GB RAM, 512 GB · 8 GB RAM" in told and "a size in GB above 0" in told
+
+
+def test_a_pick_that_names_a_configuration_shows_its_price(store):
+    r, told = _told(
+        [
+            [ToolCallPart("show_picks", {"items": [{"slug": "acme_one-101", "note": "n", "storage_gb": 1024}]})],
+            [ToolCallPart("show_picks", {"items": [{"slug": "acme_one-101", "note": "n", "storage_gb": 300}]})],
+            [TextPart("ok")],
+        ],
+        store,
+    )
+    assert "with at least that memory. On sale: 256 GB · 8 GB RAM, 512 GB · 8 GB RAM" in str(told[0])
+    version = {"label": "512 GB · 8 GB RAM", "price": "€1,159", "amount": 1159.0}
+    ev = next(e for e in r.events if e["type"] == "picks")
+    assert ev["items"] == [{"slug": "acme_one-101", "note": "n", "version": version}]
+    assert told[1] == "Shown to the user. Configurations shown: acme_one-101: 512 GB · 8 GB RAM, €1,159."
+    at_least_128 = catalogue_module.configured(store.catalogue.by_slug["acme_one-101"], 128)[1]
+    assert at_least_128["label"] == "256 GB · 8 GB RAM" and at_least_128["price"] == "€838"  # the cheapest that has it
+
+
+def test_a_comparison_and_a_table_can_name_a_configuration(store, catalogue):
+    other = next(p.rec["slug"] for p in catalogue.phones if p.rec["slug"] != "acme_one-101")
+    versions = [{"slug": "acme_one-101", "storage_gb": 512}]
+    r, told = _told(
+        [
+            [ToolCallPart("compare", {"slugs": ["acme_one-101", other], "versions": versions})],
+            [ToolCallPart("show_table", {"slugs": ["acme_one-101", other], "sort": "price", "versions": versions})],
+            [TextPart("ok")],
+        ],
+        store,
+    )
+    cmp = next(e for e in r.events if e["type"] == "compare")
+    rows = {row["label"]: row for row in cmp["rows"]}
+    assert rows["Price"]["values"][0] == "€1,159" and rows["Price"]["raw"][0] == 1159.0
+    assert rows["Storage"]["values"][0] == "512 GB" and cmp["phones"][0]["version"]["label"] == "512 GB · 8 GB RAM"
+    assert "version" not in cmp["phones"][1] and "where one is named" in cmp["note"]
+    table = next(e for e in r.events if e["type"] == "table")
+    row = next(i for i in table["items"] if i["slug"] == "acme_one-101")
+    assert row["price"] == "€1,159" and row["cells"]["price"] == "€1,159 (512 GB · 8 GB RAM)"
+    assert row["cells"]["storage"] == "512 GB"
+    assert all(t.endswith("acme_one-101: 512 GB · 8 GB RAM, €1,159.") for t in told)
 
 
 def _told(steps, store, text="x"):

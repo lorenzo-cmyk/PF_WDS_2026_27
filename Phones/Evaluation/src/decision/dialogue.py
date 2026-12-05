@@ -66,7 +66,7 @@ def shown_slugs(ev: dict) -> list[str]:
 # pick as the compact card (name, the assistant's note, price: no date, status or spec rows), so a spec the assistant
 # does not say is one the user does not know. Not the facts the oracle judges by.
 # Bump this when `render` shows the user something else: records of two versions are not comparable.
-RENDER_VERSION = "ui-5"
+RENDER_VERSION = "ui-6"
 CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not the chipset, memory, charging or refresh rate)
     ("released", "released"),
     ("price", "price"),
@@ -90,13 +90,13 @@ def busy(error: str | None) -> bool:
     return bool(error) and any(b in error for b in BUSY)
 
 
-def _card(cat: Catalogue, slug: str, note: str | None = None) -> str:
+def _card(cat: Catalogue, slug: str, note: str | None = None, version: dict | None = None) -> str:
     """A phone card as the chat draws it (the compact one): its name and price and the note the assistant wrote. The
     date, status and spec rows belong to the catalogue's full card, not to the chat's."""
     ph = cat.by_slug.get(slug)
     if ph is None:
         return f"- {slug}"
-    price = ph.card.get("price")
+    price = f"{version['price']} ({version['label']})" if version else ph.card.get("price")
     return "\n".join(
         [f"- {ph.rec['name']}, {price}" if price else f"- {ph.rec['name']}", *([f"    {note}"] if note else [])]
     )
@@ -117,7 +117,7 @@ def _name(cat: Catalogue, slug: str) -> str:
 def _picks(cat: Catalogue, ev: dict) -> str:
     more = ev.get("more") or {}
     tail = f"\n(a link shows all {more['count']} matching phones)" if more.get("count") else ""
-    lines = "\n".join(_card(cat, i["slug"], i.get("note")) for i in ev["items"])
+    lines = "\n".join(_card(cat, i["slug"], i.get("note"), i.get("version")) for i in ev["items"])
     return f"[Phone cards]\n{lines}{tail}"
 
 
@@ -280,8 +280,8 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
     and the phones a reply names that the catalogue does not hold (`unavailable`: older, misnamed, or not sold on
     idealo). Every phone put forward is also a line of `recommended`: {turn, source, position, name, slug, brand,
     price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for the text of
-    the reply; `price` is the catalogue's (the one the reply states, for a phone it does not hold); `first` marks the
-    first time the dialogue recommends that phone."""
+    the reply; `price` is the one shown (a configuration's, when the event names one, else the catalogue's; the one
+    the reply states, for a phone it does not hold); `first` marks the first time the dialogue recommends that phone."""
     seen = {r["slug"] or r["name"] for r in d.recommended}
 
     def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, where: str) -> None:
@@ -292,17 +292,21 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
         )
         seen.add(key)
 
-    def catalogue_phone(slug: str, source: str, position: int) -> None:
+    def catalogue_phone(slug: str, source: str, position: int, shown_price: float | None = None) -> None:
         ph = cat.by_slug.get(slug)
         name, brand = (ph.rec["name"], ph.facts.get("brand")) if ph else (slug, None)
-        note(source, position, name, slug, brand, ph.facts.get("price") if ph else None, "catalogue")
+        price = shown_price if shown_price is not None else ph.facts.get("price") if ph else None
+        note(source, position, name, slug, brand, price, "catalogue")
         if slug not in d.shown:
             d.shown.append(slug)
             d.offered.append({"name": name, "slug": slug, "brand": brand})
 
     if ev.get("type") != "mentions":
+        # a card, row or column that names a configuration shows its price, not the phone's cheapest
+        items = ev.get("phones", []) if ev.get("type") == "compare" else ev.get("items", [])
+        shown = {i["slug"]: i["version"]["amount"] for i in items if isinstance(i, dict) and i.get("version")}
         for position, slug in enumerate(shown_slugs(ev)):
-            catalogue_phone(slug, ev["type"], position)
+            catalogue_phone(slug, ev["type"], position, shown.get(slug))
         return
     for position, named in enumerate(ev["named"]):
         if named["where"] == "catalogue":

@@ -8,9 +8,9 @@ Request (one per user turn):
 Events streamed back, one JSON object each (SSE `data:` lines):
     {"type": "typing"}
     {"type": "text", "delta": "..."}                        appended to the assistant's message
-    {"type": "picks", "items": [{"slug", "note"}], "more": {"count", "href"}}
+    {"type": "picks", "items": [{"slug", "note", "version"?: {"label", "price", "amount"}}], "more": {"count", "href"}}
     {"type": "question", "id", "kind": "range"|"choice", "question", "range"?, "options"?, "multiple"?, "context"}
-    {"type": "compare", "laptops": [...], "rows": [...], "note"?}
+    {"type": "compare", "laptops": [{..., "version"?}], "rows": [...], "note"?}
     {"type": "done", "suggestions": [...]}
 """
 

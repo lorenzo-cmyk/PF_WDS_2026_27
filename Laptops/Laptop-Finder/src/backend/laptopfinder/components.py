@@ -11,6 +11,7 @@ SpecMeter, VersionsCard, BarChart (whose bars come from a query the assistant wr
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -31,6 +32,7 @@ from .catalogue import (
     price_group,
     versions,
     search,
+    sku_config_parts,
 )
 from .datasheet import datasheet_groups
 
@@ -93,6 +95,16 @@ class Pick(BaseModel):
         max_length=200,
         description="One line, built only from values you read in the data, e.g. '14\", 1.2 kg, 70 Wh'",
     )
+    idealo_id: int | None = Field(
+        None,
+        description="The product you recommend (skus.idealo_id): the card then shows its configuration and price, "
+        "not the laptop's cheapest. Set it whenever you recommend the laptop through one of its products.",
+    )
+
+
+class Version(BaseModel):
+    slug: str
+    idealo_id: int = Field(description="The product (skus.idealo_id)")
 
 
 class Option(BaseModel):
@@ -120,17 +132,55 @@ def _laptops(cat: Catalogue, slugs: list[str], lo: int, hi: int, what: str) -> l
 
 def picks_event(cat: Catalogue, picks: list[Pick], more: Filters | None = None) -> dict:
     laptops = _laptops(cat, [p.slug for p in picks], 1, 3, "show_picks")
-    by = {p.slug: p.note.strip() for p in picks}
-    ev: dict[str, Any] = {
-        "type": "picks",
-        "items": [{"slug": p.rec["slug"], "note": by[p.rec["slug"]]} for p in laptops],
-    }
+    notes = {p.slug: p.note.strip() for p in picks}
+    wanted = {p.slug: p.idealo_id for p in picks if p.idealo_id is not None}
+    items = [
+        {"slug": lp.rec["slug"], "note": notes[lp.rec["slug"]], **({"version": v} if v else {})}
+        for lp, v in _versioned(laptops, wanted)
+    ]
+    ev: dict[str, Any] = {"type": "picks", "items": items}
     if more:
         q = more.to_query()
         total = search(cat, q, with_items=False)["total"]
         if total > len(laptops):
             ev["more"] = {"count": total, "href": query_href(q)}
     return ev
+
+
+def configured(lp: Laptop, idealo_id: int) -> tuple[Laptop, dict]:
+    """The laptop as one of its products: a copy whose price is that product's and whose RAM and storage are what
+    idealo states for it (the laptop's own where it states none; an HDD alone is shown as one, and is no storage to
+    sort or compare by, as in the catalogue), for a card, a comparison or a table row that recommends it; and the
+    product as they show it, {label, price, amount}, the label being what idealo states of its configuration, or its
+    name when it states neither RAM nor storage. The laptop's own card shows its cheapest product otherwise."""
+    k = next((k for k in lp.rec["skus"] if k["id"] == idealo_id), None)
+    if k is None:
+        have = ", ".join(str(k["id"]) for k in lp.rec["skus"])
+        raise UiError(f"{lp.rec['name']} has no product {idealo_id}. Its products (skus.idealo_id): {have}.")
+    c = k.get("config") or {}
+    facts = {**lp.facts, "price": k["price"], **{f: c[f + "_gb"] for f in ("ram", "storage") if c.get(f + "_gb")}}
+    version = {
+        "label": " · ".join(sku_config_parts(k)) if c.get("ram_gb") or c.get("storage_gb") else k["name"],
+        "price": fmt.eur(k["price"]),
+        "amount": k["price"],
+    }
+    card = {**lp.card, "price": version["price"]}
+    hdd = c.get("storage_kind") == "HDD" and c.get("storage_gb")
+    if hdd:
+        facts["storage"] = None
+    cells = fmt.table_cells(lp.rec, facts) | ({"storage": f"{fmt.gb_text(hdd)} HDD"} if hdd else {})
+    return replace(lp, facts=facts, card=card, cells=cells), version
+
+
+def _versioned(laptops: list[Laptop], wanted: dict[str, int]) -> list[tuple]:
+    """Each laptop as the product asked for it, with that product as shown, or as itself with None."""
+    if unknown := set(wanted) - {lp.rec["slug"] for lp in laptops}:
+        raise UiError(f"A product names a laptop not shown: {', '.join(sorted(unknown))}.")
+    return [configured(lp, wanted[lp.rec["slug"]]) if lp.rec["slug"] in wanted else (lp, None) for lp in laptops]
+
+
+def _versions(versions: list[Version] | None) -> dict[str, int]:
+    return {v.slug: v.idealo_id for v in versions or []}
 
 
 MAX_QUESTION = 200
@@ -176,21 +226,42 @@ def choice_question(question: str, options: list[Option], multiple: bool, qid: s
     }
 
 
-def compare(cat: Catalogue, slugs: list[str]) -> dict:
-    return compare_event(_laptops(cat, slugs, 2, 3, "compare"))
+def compare(cat: Catalogue, slugs: list[str], versions: list[Version] | None = None) -> dict:
+    pairs = _versioned(_laptops(cat, slugs, 2, 3, "compare"), _versions(versions))
+    ev = compare_event([p for p, _ in pairs])
+    for col, (_, v) in zip(ev["laptops"], pairs):
+        if v:
+            col["version"] = v
+    if any(v for _, v in pairs):
+        ev["note"] = (
+            "Prices are the lowest on idealo.it; where a product is named, its price, RAM and storage are that "
+            "product's. Other specs are the datasheet's (Notebookcheck's); battery is in Wh, and a blank is a value "
+            "the page does not give."
+        )
+    return ev
 
 
-def table_event(cat: Catalogue, slugs: list[str], sort: SortKey | None, direction: str) -> dict:
-    laptops = _laptops(cat, slugs, 1, 10, "show_table")
+def table_event(
+    cat: Catalogue, slugs: list[str], sort: SortKey | None, direction: str, versions: list[Version] | None = None
+) -> dict:
+    pairs = _versioned(_laptops(cat, slugs, 1, 10, "show_table"), _versions(versions))
     if sort:
         fact = SORTS[sort]
         have = sorted(
-            [p for p in laptops if p.facts[fact] is not None],
-            key=lambda p: p.facts[fact],
+            [pv for pv in pairs if pv[0].facts[fact] is not None],
+            key=lambda pv: pv[0].facts[fact],
             reverse=direction != "asc",
         )
-        laptops = have + [p for p in laptops if p.facts[fact] is None]
-    return {"type": "table", "items": [{**p.card, "cells": p.cells} for p in laptops]}
+        pairs = have + [pv for pv in pairs if pv[0].facts[fact] is None]
+    return {
+        "type": "table",
+        "items": [{**p.card, "cells": _cells(p.cells, v), **({"version": v} if v else {})} for p, v in pairs],
+    }
+
+
+def _cells(cells: dict, version: dict | None) -> dict:
+    """A table row's cells; a configuration's price says which one it is, as the chat's table has no memory column."""
+    return {**cells, "price": f"{version['price']} ({version['label']})"} if version else cells
 
 
 METERS = {"price": "Price", "battery": "Battery", "screen": "Screen", "weight": "Weight"}

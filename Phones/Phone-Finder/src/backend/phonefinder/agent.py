@@ -221,7 +221,13 @@ class Deps:
         self.emit(ev)
         if ev["type"] == "picks":
             self.picks = [i["slug"] for i in ev["items"]]
-        return "Shown to the user."
+        shown = [f"{i['slug']}: {i['version']['label']}, {i['version']['price']}" for i in _shown(ev) if "version" in i]
+        return "Shown to the user." + (" Configurations shown: " + "; ".join(shown) + "." if shown else "")
+
+
+def _shown(ev: dict) -> list[dict]:
+    """The phones of a card, a table or a comparison."""
+    return ev.get("phones", []) if ev["type"] == "compare" else ev.get("items", [])
 
 
 def _guard(fn):
@@ -343,14 +349,16 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     # ---- UI tools
     @agent.tool
     def show_picks(ctx: RunContext[Deps], items: list[ui.Pick], more_filters: ui.Filters | None = None) -> str:
-        """Show one to three recommended phones as cards, each with a one-line note. `more_filters` adds a
-        "Show all N in the catalogue" link when more phones match."""
+        """Show one to three recommended phones as cards, each with a one-line note. A card's price is the phone's
+        cheapest product, whatever its memory, unless the pick names a configuration (`storage_gb`). `more_filters`
+        adds a "Show all N in the catalogue" link when more phones match."""
         return ctx.deps.ui(lambda: ui.picks_event(ctx.deps.cat, items, more_filters))
 
     @agent.tool
-    def compare(ctx: RunContext[Deps], slugs: list[str]) -> str:
-        """Compare two or three phones in a table."""
-        return ctx.deps.ui(lambda: ui.compare(ctx.deps.cat, slugs))
+    def compare(ctx: RunContext[Deps], slugs: list[str], versions: list[ui.Version] | None = None) -> str:
+        """Compare two or three phones in a table. Its price is each phone's cheapest product and its RAM and storage
+        the largest configuration, unless `versions` names the configuration of that phone to compare."""
+        return ctx.deps.ui(lambda: ui.compare(ctx.deps.cat, slugs, versions))
 
     @agent.tool
     def show_table(
@@ -358,9 +366,12 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
         slugs: list[str],
         sort: ui.SortKey | None = None,
         dir: Literal["asc", "desc"] = "desc",  # pylint: disable=redefined-builtin  # the tool's argument name
+        versions: list[ui.Version] | None = None,
     ) -> str:
-        """Show up to ten phones as rows of a sortable table with the key specs."""
-        return ctx.deps.ui(lambda: ui.table_event(ctx.deps.cat, slugs, sort, dir))
+        """Show up to ten phones as rows of a sortable table with the key specs. A row's price is the phone's cheapest
+        product and its RAM and storage the largest configuration, unless `versions` names that phone's
+        configuration."""
+        return ctx.deps.ui(lambda: ui.table_event(ctx.deps.cat, slugs, sort, dir, versions))
 
     @agent.tool
     def show_meter(ctx: RunContext[Deps], slug: str, field: ui.RangeField) -> str:

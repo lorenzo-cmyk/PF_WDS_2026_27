@@ -202,7 +202,14 @@ function Item({ it, openLaptop }: { it: ThreadItem; openLaptop: (href: string, e
       {it.picks.map((p) => {
         const c = chat.cards[p.slug];
         return c ? (
-          <LaptopCard key={p.slug} {...c} compact note={p.note} onOpen={(e) => openLaptop(c.href, e)} />
+          <LaptopCard
+            key={p.slug}
+            {...c}
+            price={p.version ? `${p.version.price} (${p.version.label})` : c.price}
+            compact
+            note={p.note}
+            onOpen={(e) => openLaptop(c.href, e)}
+          />
         ) : (
           <LaptopCard key={p.slug} brand="" name="" loading />
         );

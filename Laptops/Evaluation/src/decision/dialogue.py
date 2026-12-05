@@ -67,7 +67,7 @@ def shown_slugs(ev: dict) -> list[str]:
 # pick as the compact card (name, the assistant's note, price: no spec rows), so a spec the assistant does not say is
 # one the user does not know. Not the facts the oracle judges by.
 # Bump this when `render` shows the user something else: records of two versions are not comparable.
-RENDER_VERSION = "ui-3"
+RENDER_VERSION = "ui-4"
 CELLS = (  # the chat's table columns (the frontend's CHAT_COLUMNS: not graphics, storage, refresh, battery, system)
     ("price", "price"),
     ("cpu", "processor"),
@@ -99,13 +99,13 @@ def _spec(v: Any) -> str:
     )
 
 
-def _card(cat: Catalogue, slug: str, note: str | None = None) -> str:
+def _card(cat: Catalogue, slug: str, note: str | None = None, version: dict | None = None) -> str:
     """A laptop card as the chat draws it (the compact one): its brand and name, the note the assistant wrote and the
     price. The spec rows and the offers belong to the catalogue's full card, not to the chat's."""
     lp = cat.by_slug.get(slug)
     if lp is None:
         return f"- {slug}"
-    price = lp.card.get("price") or "Price not listed"
+    price = f"{version['price']} ({version['label']})" if version else lp.card.get("price") or "Price not listed"
     return "\n".join([f"- {lp.rec['full_name']}, {price}", *([f"    {note}"] if note else [])])
 
 
@@ -124,7 +124,7 @@ def _name(cat: Catalogue, slug: str) -> str:
 def _picks(cat: Catalogue, ev: dict) -> str:
     more = ev.get("more") or {}
     tail = f"\n(a link shows all {more['count']} matching laptops)" if more.get("count") else ""
-    lines = "\n".join(_card(cat, i["slug"], i.get("note")) for i in ev["items"])
+    lines = "\n".join(_card(cat, i["slug"], i.get("note"), i.get("version")) for i in ev["items"])
     return f"[Laptop cards]\n{lines}{tail}"
 
 
@@ -277,8 +277,9 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
     and the laptops a reply names that the catalogue does not hold (`unavailable`: older, misnamed, or not sold on
     idealo). Every laptop put forward is also a line of `recommended`: {turn, source, position, name, slug, brand,
     price, where, first}; `source` is the kind of event (`picks`, `table`, `compare`) or `mentions` for the text of
-    the reply; `price` is the catalogue's (the one the reply states, for a laptop it does not hold); `first` marks the
-    first time the dialogue recommends that laptop."""
+    the reply; `price` is the one shown (a configuration's, when the event names one, else the catalogue's; the one
+    the reply states, for a laptop it does not hold); `first` marks the first time the dialogue recommends that laptop.
+    """
     seen = {r["slug"] or r["name"] for r in d.recommended}
 
     def note(source: str, position: int, name: str, slug: str | None, brand: str | None, price, where: str) -> None:
@@ -289,17 +290,21 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
         )
         seen.add(key)
 
-    def catalogue_laptop(slug: str, source: str, position: int) -> None:
+    def catalogue_laptop(slug: str, source: str, position: int, shown_price: float | None = None) -> None:
         ph = cat.by_slug.get(slug)
         name, brand = (ph.rec["full_name"], ph.facts.get("brand")) if ph else (slug, None)
-        note(source, position, name, slug, brand, ph.facts.get("price") if ph else None, "catalogue")
+        price = shown_price if shown_price is not None else ph.facts.get("price") if ph else None
+        note(source, position, name, slug, brand, price, "catalogue")
         if slug not in d.shown:
             d.shown.append(slug)
             d.offered.append({"name": name, "slug": slug, "brand": brand})
 
     if ev.get("type") != "mentions":
+        # a card, row or column that names a configuration shows its price, not the laptop's cheapest
+        items = ev.get("laptops", []) if ev.get("type") == "compare" else ev.get("items", [])
+        shown = {i["slug"]: i["version"]["amount"] for i in items if isinstance(i, dict) and i.get("version")}
         for position, slug in enumerate(shown_slugs(ev)):
-            catalogue_laptop(slug, ev["type"], position)
+            catalogue_laptop(slug, ev["type"], position, shown.get(slug))
         return
     for position, named in enumerate(ev["named"]):
         if named["where"] == "unknown" and (hit := shown_before(cat, d, named["name"])):

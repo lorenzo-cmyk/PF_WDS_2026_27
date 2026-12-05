@@ -211,7 +211,14 @@ function Item({ it, openPhone }: { it: ThreadItem; openPhone: (href: string, e?:
       {it.picks.map((p) => {
         const c = chat.cards[p.slug];
         return c ? (
-          <PhoneCard key={p.slug} {...c} compact note={p.note} onOpen={(e) => openPhone(c.href, e)} />
+          <PhoneCard
+            key={p.slug}
+            {...c}
+            price={p.version ? `${p.version.price} (${p.version.label})` : c.price}
+            compact
+            note={p.note}
+            onOpen={(e) => openPhone(c.href, e)}
+          />
         ) : (
           <PhoneCard key={p.slug} brand="" name="" loading />
         );
