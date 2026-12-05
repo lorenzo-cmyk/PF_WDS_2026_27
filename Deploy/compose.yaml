@@ -9,6 +9,9 @@ x-logging: &logging
     max-size: 10m
     max-file: "3"
 
+# The finders/* images are built here, never pulled: pull_policy: build keeps `docker compose pull` and
+# `--pull always` from fetching a namesake from a registry.
+
 x-hardened: &hardened
   restart: unless-stopped
   init: true
@@ -25,6 +28,7 @@ services:
   phones-backend:
     <<: *hardened
     image: finders/phones-backend
+    pull_policy: build
     build:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/build/backend.Dockerfile
@@ -43,6 +47,7 @@ services:
   phones-frontend:
     <<: *hardened
     image: finders/phones-frontend
+    pull_policy: build
     build:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/build/frontend.Dockerfile
@@ -65,6 +70,7 @@ services:
   laptops-backend:
     <<: *hardened
     image: finders/laptops-backend
+    pull_policy: build
     build:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/build/backend.Dockerfile
@@ -82,6 +88,7 @@ services:
   laptops-frontend:
     <<: *hardened
     image: finders/laptops-frontend
+    pull_policy: build
     build:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/build/frontend.Dockerfile
@@ -104,6 +111,7 @@ services:
   portal:
     <<: *hardened
     image: finders/portal
+    pull_policy: build
     build:
       context: ./build/portal
       additional_contexts:
