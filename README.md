@@ -1,4 +1,4 @@
-# Web and Data Science - Final Project
+# Tech Finder
 
 Made for the Web & Data Science course, Politecnico di Milano, A.Y. 2026/2027.
 
