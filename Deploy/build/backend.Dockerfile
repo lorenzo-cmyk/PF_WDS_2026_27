@@ -14,6 +14,8 @@ FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 FROM python:${PYTHON_VERSION}-slim-trixie AS build
 ARG APP_DIR
 ARG APP_COMMAND
+# The build arguments have no defaults: without one the image would build, and break at run time.
+RUN : "${APP_DIR:?build argument missing}" "${APP_COMMAND:?build argument missing}"
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR ${APP_DIR}/src/backend
@@ -29,11 +31,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # --- runtime: Python, the code and its environment; no uv, no build tools, not root
 FROM python:${PYTHON_VERSION}-slim-trixie
+ARG APP_NAME
 ARG APP_DIR
 ARG APP_PREFIX
-LABEL org.opencontainers.image.title="Finder API" \
-      org.opencontainers.image.description="A finder's catalogue, datasheets and assistant (FastAPI)"
-RUN groupadd --gid 10001 finder \
+LABEL org.opencontainers.image.title="${APP_NAME} API" \
+      org.opencontainers.image.description="${APP_NAME}'s catalogue, datasheets and assistant (FastAPI)"
+RUN : "${APP_NAME:?build argument missing}" "${APP_PREFIX:?build argument missing}" \
+    && groupadd --gid 10001 finder \
     && useradd --uid 10001 --gid finder --no-create-home --shell /usr/sbin/nologin finder
 COPY --from=build ${APP_DIR}/src/backend ${APP_DIR}/src/backend
 COPY --from=build /usr/local/bin/finder-api /usr/local/bin/finder-api

@@ -1,15 +1,5 @@
-# Phone Finder and Laptop Finder behind one Caddy: HTTPS and a login (the portal) in front, nothing else exposed.
-#
-# Setup, touching only config/ and data/:
-#   1. config/: copy each *.env.example to *.env and fill it in. proxy.env is Caddy's and the portal's;
-#      phones.env and laptops.env are the apps' own .env (their examples are the repository's).
-#   2. data/: copy the datasets in (see data/README.md).
-#   3. docker compose up -d --build
-# build/ holds the images and the Caddyfile: nothing there to configure. The apps keep their default ports (8085 the
-# API, 8080 the web app): BACKEND_URL below, the images' healthchecks and the Caddyfile point at them.
-#
-# Networks: Caddy reaches only the portal and the web apps (edge); each web app reaches only its own API (phones,
-# laptops). Every container runs unprivileged on a read-only filesystem, logs rotated.
+# Phone Finder and Laptop Finder behind one Caddy, with HTTPS and a login. Setup and running: see README.md.
+# Configure only config/ and data/; build/ holds the images and the Caddyfile.
 
 name: finders
 
@@ -39,6 +29,7 @@ services:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/build/backend.Dockerfile
       args:
+        APP_NAME: Phone Finder
         APP_DIR: /Phones/Phone-Finder
         APP_PREFIX: PHONE_FINDER
         APP_COMMAND: phonefinder-api
@@ -56,6 +47,7 @@ services:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/build/frontend.Dockerfile
       args:
+        APP_NAME: Phone Finder
         APP_DIR: /Phones/Phone-Finder
         BACKEND_URL: http://phones-backend:8085
     tmpfs:
@@ -77,6 +69,7 @@ services:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/build/backend.Dockerfile
       args:
+        APP_NAME: Laptop Finder
         APP_DIR: /Laptops/Laptop-Finder
         APP_PREFIX: LAPTOP_FINDER
         APP_COMMAND: laptopfinder-api
@@ -93,6 +86,7 @@ services:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/build/frontend.Dockerfile
       args:
+        APP_NAME: Laptop Finder
         APP_DIR: /Laptops/Laptop-Finder
         BACKEND_URL: http://laptops-backend:8085
     tmpfs:

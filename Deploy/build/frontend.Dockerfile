@@ -9,9 +9,13 @@ ARG NODE_VERSION=24.23.0
 
 # --- build: dependencies, the production build, then only the runtime dependencies
 FROM node:${NODE_VERSION}-slim AS build
+ARG APP_NAME
 ARG APP_DIR
 # The proxy's target, the API: Next.js fixes it at build time (the backend's name on the compose network).
 ARG BACKEND_URL
+# The build arguments have no defaults: without one the image would build, and break at run time.
+RUN : "${APP_NAME:?build argument missing}" "${APP_DIR:?build argument missing}" \
+      "${BACKEND_URL:?build argument missing}"
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR ${APP_DIR}/src/frontend
 # Dependencies first: cached until package.json or package-lock.json change.
@@ -23,10 +27,11 @@ RUN npm run build && npm prune --omit=dev
 
 # --- runtime: Node, the build and its runtime dependencies; not root
 FROM node:${NODE_VERSION}-slim
+ARG APP_NAME
 ARG APP_DIR
 ARG BACKEND_URL
-LABEL org.opencontainers.image.title="Finder web" \
-      org.opencontainers.image.description="A finder's web app (Next.js)"
+LABEL org.opencontainers.image.title="${APP_NAME} web" \
+      org.opencontainers.image.description="${APP_NAME}'s web app (Next.js)"
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 BACKEND_URL=${BACKEND_URL}
 WORKDIR ${APP_DIR}/src/frontend
 COPY --from=build ${APP_DIR}/src/frontend/package.json ${APP_DIR}/src/frontend/next.config.ts ./
