@@ -12,7 +12,11 @@ COPY src/backend/ ./
 COPY src/shared/ /app/src/shared/
 RUN uv sync --frozen --no-default-groups --group api
 
-# Listens on every interface of the container: the compose network is its only client.
-ENV PHONE_FINDER_API_HOST=0.0.0.0 PHONE_FINDER_API_PORT=8085
+# Listens on every interface of the container: the compose network is its only client. The phones' storage folder
+# is mounted on /data as it is. Set here, these win over the .env mounted on /app/.env.
+ENV PHONE_FINDER_API_HOST=0.0.0.0 PHONE_FINDER_API_PORT=8085 \
+    PHONE_FINDER_DATA_DIR=/data/Datasheets/data \
+    PHONE_FINDER_PRICES_DIR=/data/Prices/data/parsed \
+    PHONE_FINDER_AMAZON_DIR=/data/Prices/data/extra/amazon/parsed
 EXPOSE 8085
 CMD ["/app/src/backend/.venv/bin/phonefinder-api"]

@@ -14,6 +14,7 @@ ARG BACKEND_URL
 ENV BACKEND_URL=$BACKEND_URL NEXT_TELEMETRY_DISABLED=1
 RUN npm run build && npm prune --omit=dev
 
+# Set here, this wins over the .env mounted on /app/.env.
 ENV LAPTOP_FINDER_PORT=8080
 EXPOSE 8080
 USER node

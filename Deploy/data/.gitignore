@@ -3,4 +3,4 @@
 !.gitignore
 !*/
 !.gitkeep
-!README.md
+!/README.md

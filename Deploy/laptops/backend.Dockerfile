@@ -12,7 +12,9 @@ COPY src/backend/ ./
 COPY src/shared/ /app/src/shared/
 RUN uv sync --frozen --no-default-groups --group api
 
-# Listens on every interface of the container: the compose network is its only client.
-ENV LAPTOP_FINDER_API_HOST=0.0.0.0 LAPTOP_FINDER_API_PORT=8085
+# Listens on every interface of the container: the compose network is its only client. The laptops' storage folder
+# is mounted on /data as it is. Set here, these win over the .env mounted on /app/.env.
+ENV LAPTOP_FINDER_API_HOST=0.0.0.0 LAPTOP_FINDER_API_PORT=8085 \
+    LAPTOP_FINDER_DATA_DIR=/data/Laptop-Finder/data
 EXPOSE 8085
 CMD ["/app/src/backend/.venv/bin/laptopfinder-api"]

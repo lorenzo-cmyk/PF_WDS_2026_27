@@ -1,8 +1,23 @@
 # Phone Finder and Laptop Finder behind one Caddy: HTTPS and a login (the portal) in front, nothing else exposed.
-# Setup: cp .env.example .env, fill it in, put the datasets in data/ (see data/README.md), then `docker compose up -d --build`.
+# Setup: cp .env.example .env and fill it in, copy the datasets' storage into data/ (see data/README.md), then
+# `docker compose up -d --build`.
+#
+# Every app container gets the same two mounts: its storage folder on /data and this folder's .env on /app/.env,
+# where the app reads its settings as it does outside a container. Host, port and data paths are fixed by the images.
 
-x-backend: &backend
+x-phones: &phones
   restart: unless-stopped
+  volumes:
+    - ./data/gsmarena-datasheets:/data:ro,z
+    - ./.env:/app/.env:ro,z
+
+x-laptops: &laptops
+  restart: unless-stopped
+  volumes:
+    - ./data/notebookcheck-datasheets:/data:ro,z
+    - ./.env:/app/.env:ro,z
+
+x-healthcheck: &healthcheck
   healthcheck:
     test:
       [
@@ -16,28 +31,15 @@ x-backend: &backend
     retries: 5
     start_period: 60s
 
-x-frontend: &frontend
-  restart: unless-stopped
-
 services:
   phones-backend:
-    <<: *backend
+    <<: [*phones, *healthcheck]
     build:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/phones/backend.Dockerfile
-    environment:
-      PHONE_FINDER_PROVIDER: opencode
-      PHONE_FINDER_MODEL: ${PHONE_FINDER_MODEL:?set PHONE_FINDER_MODEL in .env}
-      OPENCODE_API_KEY: ${OPENCODE_API_KEY:?set OPENCODE_API_KEY in .env}
-      PHONE_FINDER_DATA_DIR: /data/datasheets
-      PHONE_FINDER_PRICES_DIR: /data/prices/parsed
-      PHONE_FINDER_AMAZON_DIR: /data/prices/extra/amazon/parsed
-    volumes:
-      - ./data/phones/datasheets:/data/datasheets:ro,z
-      - ./data/phones/prices:/data/prices:ro,z
 
   phones-frontend:
-    <<: *frontend
+    <<: *phones
     build:
       context: ../Phones/Phone-Finder
       dockerfile: ../../Deploy/phones/frontend.Dockerfile
@@ -47,20 +49,13 @@ services:
       phones-backend: { condition: service_healthy }
 
   laptops-backend:
-    <<: *backend
+    <<: [*laptops, *healthcheck]
     build:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/laptops/backend.Dockerfile
-    environment:
-      LAPTOP_FINDER_PROVIDER: opencode
-      LAPTOP_FINDER_MODEL: ${LAPTOP_FINDER_MODEL:?set LAPTOP_FINDER_MODEL in .env}
-      OPENCODE_API_KEY: ${OPENCODE_API_KEY:?set OPENCODE_API_KEY in .env}
-      LAPTOP_FINDER_DATA_DIR: /data
-    volumes:
-      - ./data/laptops/laptop-finder:/data:ro,z
 
   laptops-frontend:
-    <<: *frontend
+    <<: *laptops
     build:
       context: ../Laptops/Laptop-Finder
       dockerfile: ../../Deploy/laptops/frontend.Dockerfile
@@ -69,15 +64,21 @@ services:
     depends_on:
       laptops-backend: { condition: service_healthy }
 
+  portal:
+    build:
+      context: ./portal
+      additional_contexts:
+        design: ../Phones/Phone-Finder/src
+    restart: unless-stopped
+    env_file: .env
+
   caddy:
     image: caddy:2
     restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
-    environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
-      CADDY_GLOBAL: ${CADDY_GLOBAL:-}
+    env_file: .env
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
       - caddy-data:/data
@@ -86,17 +87,6 @@ services:
       - portal
       - phones-frontend
       - laptops-frontend
-
-  portal:
-    build:
-      context: ./portal
-      additional_contexts:
-        design: ../Phones/Phone-Finder/src
-    restart: unless-stopped
-    environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
-      AUTH_USER: ${AUTH_USER:?set AUTH_USER in .env}
-      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:?set AUTH_PASSWORD_HASH in .env}
 
 volumes:
   caddy-data:
