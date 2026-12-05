@@ -26,11 +26,13 @@ You touch only `config/` and `data/`.
    In `phones.env` and `laptops.env` leave the ports as they are (8080, 8085): the compose file and the Caddyfile
    point at them.
 
-2. **Datasets.** Copy the finished datasets (the storage's `Final/` prefix) into `data/`, one folder per half:
+2. **Datasets.** Copy the finished datasets (the storage's `Final/` prefix) into `data/`, one folder per half.
+   `sync` makes each folder the same as the storage's, old files removed (a superseded price snapshot, say);
+   `--exclude .gitkeep` keeps the empty folders' placeholders:
 
    ```
-   rclone copy <remote>:<bucket>/Final/Phones  data/Phones
-   rclone copy <remote>:<bucket>/Final/Laptops data/Laptops
+   rclone sync <remote>:<bucket>/Final/Phones  data/Phones  --exclude .gitkeep
+   rclone sync <remote>:<bucket>/Final/Laptops data/Laptops --exclude .gitkeep
    ```
 
    | Folder          | What the apps read                                                                                                                                                        |
@@ -54,7 +56,7 @@ You touch only `config/` and `data/`.
 
 ## Running it
 
-- **New data:** copy it into `data/` as above and `docker compose restart phones-backend` (or `laptops-backend`):
+- **New data:** sync `data/` as above and `docker compose restart phones-backend` (or `laptops-backend`):
   the APIs read the datasets once, at start.
 - **New settings:** `docker compose up -d --force-recreate <services>`, the ones that read the file you changed (see
   Setup): the apps read their `.env` once, at start, and a recreated container is sure to see the new file.
