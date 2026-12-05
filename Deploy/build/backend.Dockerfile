@@ -19,14 +19,15 @@ RUN : "${APP_DIR:?build argument missing}" "${APP_COMMAND:?build argument missin
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR ${APP_DIR}/src/backend
-# Dependencies first: cached until pyproject.toml or uv.lock change.
+# Dependencies first: cached until pyproject.toml or uv.lock change. --locked stops the build when uv.lock no
+# longer matches pyproject.toml.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=src/backend/pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=src/backend/uv.lock,target=uv.lock \
-    uv sync --frozen --no-default-groups --group api --no-install-project
+    uv sync --locked --no-default-groups --group api --no-install-project
 COPY src/backend/ ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-default-groups --group api \
+    uv sync --locked --no-default-groups --group api \
     && ln -s "${APP_DIR}/src/backend/.venv/bin/${APP_COMMAND}" /usr/local/bin/finder-api
 
 # --- runtime: Python, the code and its environment; no uv, no build tools, not root
