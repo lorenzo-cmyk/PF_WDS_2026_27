@@ -1,0 +1,6 @@
+{# Line icons, 24×24, drawn with the text colour. #}
+{% macro svg() %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ caller() }}</svg>{% endmacro %}
+{% macro search() %}{% call svg() %}<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>{% endcall %}{% endmacro %}
+{% macro phone() %}{% call svg() %}<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>{% endcall %}{% endmacro %}
+{% macro laptop() %}{% call svg() %}<rect x="4" y="4.5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/>{% endcall %}{% endmacro %}
+{% macro arrow() %}{% call svg() %}<path d="M5 12h14M13 6l6 6-6 6"/>{% endcall %}{% endmacro %}

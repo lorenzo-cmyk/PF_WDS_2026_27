@@ -1,21 +1,26 @@
 {% extends "layout.html" %}
-{% set title = "Choose a finder" %}
-{% block main %}
-    <header>
-      <h1>Choose a finder</h1>
-      <form class="who" method="post" action="/logout">
-        <span>Signed in as <strong>{{ user }}</strong></span>
-        <button class="signout">Sign out</button>
+{% import "_icons.html" as icons %}
+{% set title = "" %}
+{% block account %}
+      <form class="account" method="post" action="/logout">
+        <span>{{ user }}</span>
+        <button>Sign out</button>
       </form>
-    </header>
-    <nav class="apps" aria-label="Finders">
-      <a class="pf-starter" href="https://phones.{{ domain }}/">
-        <span class="pf-starter-label">Phone Finder</span>
-        <span class="pf-starter-hint">Find a phone from a catalogue of datasheets and idealo.it prices.</span>
-      </a>
-      <a class="pf-starter" href="https://laptops.{{ domain }}/">
-        <span class="pf-starter-label">Laptop Finder</span>
-        <span class="pf-starter-hint">Find a laptop from Notebookcheck datasheets and idealo.it prices.</span>
-      </a>
-    </nav>
+{% endblock %}
+{% block main %}
+      <h1>What are you looking for?</h1>
+      <nav class="apps" aria-label="Finders">
+        <a class="app" href="https://phones.{{ domain }}/">
+          <span class="app-icon">{{ icons.phone() }}</span>
+          <span class="app-name">Phone Finder</span>
+          <span class="app-hint">GSMArena datasheets, idealo.it prices.</span>
+          <span class="app-go">{{ icons.arrow() }}</span>
+        </a>
+        <a class="app" href="https://laptops.{{ domain }}/">
+          <span class="app-icon">{{ icons.laptop() }}</span>
+          <span class="app-name">Laptop Finder</span>
+          <span class="app-hint">Notebookcheck datasheets, idealo.it prices.</span>
+          <span class="app-go">{{ icons.arrow() }}</span>
+        </a>
+      </nav>
 {% endblock %}

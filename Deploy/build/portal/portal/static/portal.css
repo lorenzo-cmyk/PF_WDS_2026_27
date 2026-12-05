@@ -1,4 +1,4 @@
-/* The portal's own layout, on top of the finders' design system (tokens.css, components.css). */
+/* The portal's own look, on top of the finders' design system (tokens.css, components.css). */
 
 @font-face {
   font-family: "Instrument Sans";
@@ -23,26 +23,65 @@
   --font-sans: "Instrument Sans", var(--font-sans-fallback);
 }
 
-/* One narrow column, high on the page: a third of the way down on a tall screen, not lost in the middle. */
+/* A soft glow of the brand's volt green at the top of the page. */
 body {
+  background:
+    radial-gradient(48rem 24rem at 50% -8rem, color-mix(in srgb, var(--volt) 28%, transparent), transparent 70%),
+    var(--surface);
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Brand bar, page, credit: one column, the page high rather than lost in the middle. */
+
+.shell {
   min-height: 100dvh;
-  margin: 0;
-  padding: clamp(var(--space-6), 18vh, 160px) var(--space-4) var(--space-8);
+  max-width: 600px;
+  margin: 0 auto;
+  padding: var(--space-4);
   box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+.top {
+  min-height: var(--tap-min);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: var(--type-heading-size);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.mark {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--volt);
+  color: var(--on-volt);
 }
 
 main {
-  max-width: 400px;
-  margin: 0 auto;
+  padding: clamp(var(--space-8), 12vh, 120px) 0 var(--space-12);
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-}
-
-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
 }
 
 h1 {
@@ -53,9 +92,33 @@ h1 {
   letter-spacing: var(--type-title-tracking);
 }
 
-.lead,
-.who {
-  margin: 0;
+.credit {
+  padding: var(--space-4) 0;
+  text-align: center;
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
+  color: var(--ink-muted);
+}
+
+/* Sign in: a card, narrower than the page. */
+
+.panel {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: var(--space-6);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-card);
+}
+
+.lead {
+  margin: calc(var(--space-2) * -1) 0 0;
   color: var(--ink-muted);
 }
 
@@ -66,8 +129,6 @@ h1 {
   background: var(--danger-soft);
   color: var(--danger);
 }
-
-/* Sign in */
 
 .login {
   display: flex;
@@ -100,51 +161,118 @@ h1 {
   box-shadow: 0 0 0 1px var(--focus);
 }
 
-/* The two apps, and the way out: a quiet link next to who is signed in. */
+.login .pf-btn {
+  margin-top: var(--space-2);
+}
+
+/* The two apps: side by side when there is room. */
 
 .apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+}
+
+.app {
+  position: relative;
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-}
-
-.apps a {
-  text-decoration: none;
-}
-
-.who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
-.who strong {
+  gap: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-card);
   color: var(--ink);
-  font-weight: 500;
+  text-decoration: none;
+  transition:
+    border-color 150ms ease-out,
+    transform 150ms ease-out;
 }
 
-.signout {
-  font: inherit;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--link);
-  cursor: pointer;
+.app:hover {
+  border-color: var(--pine);
+  transform: translateY(-2px);
 }
 
-.signout::before {
-  content: "·";
-  margin-right: var(--space-2);
+.app:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app-icon {
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--space-3);
+  padding: 10px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--pine-soft);
+  color: var(--pine);
+}
+
+.app-name {
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+  font-weight: 600;
+}
+
+.app-hint {
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
   color: var(--ink-muted);
 }
 
-.signout:hover {
-  text-decoration: underline;
+.app-go {
+  position: absolute;
+  top: var(--space-6);
+  right: var(--space-6);
+  width: 20px;
+  height: 20px;
+  color: var(--ink-muted);
+  transition:
+    transform 150ms ease-out,
+    color 150ms ease-out;
 }
 
-.signout:focus-visible {
+.app:hover .app-go {
+  color: var(--pine);
+  transform: translateX(3px);
+}
+
+/* Who is signed in, and the way out: quiet, in the brand bar. */
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--type-body-sm-size);
+  color: var(--ink-muted);
+}
+
+.account button {
+  font: inherit;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.account button:hover {
+  background: var(--surface-sunken);
+}
+
+.account button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .app-go {
+    transition: none;
+  }
 }
