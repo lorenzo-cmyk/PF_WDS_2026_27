@@ -29,10 +29,13 @@ RUN npm run build && npm prune --omit=dev
 FROM node:${NODE_VERSION}-slim
 ARG APP_NAME
 ARG APP_DIR
+ARG BACKEND_URL
 LABEL org.opencontainers.image.title="${APP_NAME} web" \
       org.opencontainers.image.description="${APP_NAME}'s web app (Next.js)"
-# No BACKEND_URL here: the build wrote it into .next (routes-manifest.json).
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+# BACKEND_URL twice: the build wrote it into the /api and /images rewrites (routes-manifest.json), and the pages
+# rendered on the server (a datasheet, the catalogue's first page) read it at run time (lib/api.ts). Without it
+# they fall back to localhost:8085, which in this container is nothing.
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 BACKEND_URL=${BACKEND_URL}
 WORKDIR ${APP_DIR}/src/frontend
 COPY --from=build ${APP_DIR}/src/frontend/package.json ${APP_DIR}/src/frontend/next.config.ts ./
 COPY --from=build ${APP_DIR}/src/frontend/scripts/run.mjs scripts/run.mjs
