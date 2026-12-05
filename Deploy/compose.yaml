@@ -5,91 +5,159 @@
 #      phones.env and laptops.env are the apps' own .env (their examples are the repository's).
 #   2. data/: copy the datasets in (see data/README.md).
 #   3. docker compose up -d --build
-# build/ holds the images and the Caddyfile: nothing there to configure.
+# build/ holds the images and the Caddyfile: nothing there to configure. The apps keep their default ports (8085 the
+# API, 8080 the web app): BACKEND_URL below, the images' healthchecks and the Caddyfile point at them.
+#
+# Networks: Caddy reaches only the portal and the web apps (edge); each web app reaches only its own API (phones,
+# laptops). Every container runs unprivileged on a read-only filesystem, logs rotated.
 
-x-healthcheck: &healthcheck
-  healthcheck:
-    test:
-      [
-        "CMD",
-        "python3",
-        "-c",
-        "import urllib.request as u; u.urlopen('http://127.0.0.1:8085/api/health', timeout=3)",
-      ]
-    interval: 15s
-    timeout: 5s
-    retries: 5
-    start_period: 60s
+name: finders
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-hardened: &hardened
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
 
 services:
   phones-backend:
-    <<: *healthcheck
-    restart: unless-stopped
+    <<: *hardened
+    image: finders/phones-backend
     build:
       context: ../Phones/Phone-Finder
-      dockerfile: ../../Deploy/build/phones/backend.Dockerfile
+      dockerfile: ../../Deploy/build/backend.Dockerfile
+      args:
+        APP_DIR: /Phones/Phone-Finder
+        APP_PREFIX: PHONE_FINDER
+        APP_COMMAND: phonefinder-api
     volumes:
       - ./config/phones.env:/Phones/Phone-Finder/.env:ro,z
       - ./data/Phones/Datasheets:/Phones/Datasheets:ro,z
       - ./data/Phones/Prices:/Phones/Prices:ro,z
+    networks:
+      - phones
 
   phones-frontend:
-    restart: unless-stopped
+    <<: *hardened
+    image: finders/phones-frontend
     build:
       context: ../Phones/Phone-Finder
-      dockerfile: ../../Deploy/build/phones/frontend.Dockerfile
+      dockerfile: ../../Deploy/build/frontend.Dockerfile
       args:
+        APP_DIR: /Phones/Phone-Finder
         BACKEND_URL: http://phones-backend:8085
+    tmpfs:
+      - /tmp
+      - /Phones/Phone-Finder/src/frontend/.next/cache:uid=1000,gid=1000
     volumes:
       - ./config/phones.env:/Phones/Phone-Finder/.env:ro,z
+    networks:
+      - edge
+      - phones
     depends_on:
-      phones-backend: { condition: service_healthy }
+      phones-backend:
+        condition: service_healthy
 
   laptops-backend:
-    <<: *healthcheck
-    restart: unless-stopped
+    <<: *hardened
+    image: finders/laptops-backend
     build:
       context: ../Laptops/Laptop-Finder
-      dockerfile: ../../Deploy/build/laptops/backend.Dockerfile
+      dockerfile: ../../Deploy/build/backend.Dockerfile
+      args:
+        APP_DIR: /Laptops/Laptop-Finder
+        APP_PREFIX: LAPTOP_FINDER
+        APP_COMMAND: laptopfinder-api
     volumes:
       - ./config/laptops.env:/Laptops/Laptop-Finder/.env:ro,z
       - ./data/Laptops/Laptop-Finder/data:/Laptops/Laptop-Finder/data:ro,z
+    networks:
+      - laptops
 
   laptops-frontend:
-    restart: unless-stopped
+    <<: *hardened
+    image: finders/laptops-frontend
     build:
       context: ../Laptops/Laptop-Finder
-      dockerfile: ../../Deploy/build/laptops/frontend.Dockerfile
+      dockerfile: ../../Deploy/build/frontend.Dockerfile
       args:
+        APP_DIR: /Laptops/Laptop-Finder
         BACKEND_URL: http://laptops-backend:8085
+    tmpfs:
+      - /tmp
+      - /Laptops/Laptop-Finder/src/frontend/.next/cache:uid=1000,gid=1000
     volumes:
       - ./config/laptops.env:/Laptops/Laptop-Finder/.env:ro,z
+    networks:
+      - edge
+      - laptops
     depends_on:
-      laptops-backend: { condition: service_healthy }
+      laptops-backend:
+        condition: service_healthy
 
   portal:
+    <<: *hardened
+    image: finders/portal
     build:
       context: ./build/portal
       additional_contexts:
         design: ../Phones/Phone-Finder/src
-    restart: unless-stopped
     env_file: config/proxy.env
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   caddy:
-    image: caddy:2
-    restart: unless-stopped
+    <<: *hardened
+    image: caddy:2.11.9
+    cap_add:
+      - NET_BIND_SERVICE
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"
     env_file: config/proxy.env
     volumes:
       - ./build/Caddyfile:/etc/caddy/Caddyfile:ro,z
       - caddy-data:/data
       - caddy-config:/config
+    networks:
+      - edge
     depends_on:
-      - portal
-      - phones-frontend
-      - laptops-frontend
+      portal:
+        condition: service_healthy
+      phones-frontend:
+        condition: service_healthy
+      laptops-frontend:
+        condition: service_healthy
+
+networks:
+  edge:
+  phones:
+  laptops:
 
 volumes:
   caddy-data:

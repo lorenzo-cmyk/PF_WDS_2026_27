@@ -5,4 +5,5 @@
 **/.next
 **/.env
 **/data
+src/backend/tests
 src/frontend
