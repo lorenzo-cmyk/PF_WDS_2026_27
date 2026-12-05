@@ -6,13 +6,29 @@
 	{$CADDY_GLOBAL}
 }
 
+# On every response: HTTPS only from now on (HSTS), no MIME sniffing, no framing by other sites, a referrer cut to
+# the origin elsewhere, and no Server header saying what answers.
+(headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Content-Security-Policy "frame-ancestors 'none'"
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+		defer
+	}
+}
+
 (app) {
+	import headers
 	forward_auth portal:8000 {
 		uri /verify
 	}
 }
 
 {$DOMAIN} {
+	import headers
 	reverse_proxy portal:8000
 }
 

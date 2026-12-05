@@ -41,7 +41,8 @@ You touch only `config/` and `data/`.
    The paths inside are the repository's, so the same folders work for development too. The storage's other
    prefixes (`Intermediate/`, `Evaluation/`) are not needed here.
 
-3. **Start.** Point `<DOMAIN>`, `phones.<DOMAIN>` and `laptops.<DOMAIN>` at the machine, open ports 80 and 443, then
+3. **Start.** Point `<DOMAIN>`, `phones.<DOMAIN>` and `laptops.<DOMAIN>` at the machine, open ports 80 and 443
+   (443 on UDP too, for HTTP/3), then
 
    ```
    docker compose up -d --build
@@ -60,7 +61,8 @@ You touch only `config/` and `data/`.
 - **New code:** `docker compose up -d --build`.
 - **Logs:** `docker compose logs -f <service>`; they rotate at 10 MB, three files per container.
 
-Every container runs as an unprivileged user on a read-only filesystem, and restarts by itself.
+Every container runs on a read-only filesystem without Linux capabilities, and restarts by itself. All but Caddy run
+as unprivileged users; Caddy stays root inside its container, with only the right to bind ports 80 and 443.
 
 ## What is where
 
