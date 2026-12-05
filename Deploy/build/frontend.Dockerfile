@@ -40,7 +40,8 @@ COPY --from=build ${APP_DIR}/src/frontend/node_modules node_modules
 COPY --from=build ${APP_DIR}/src/frontend/.next .next
 USER 1000:1000
 EXPOSE 8080
+# A failed fetch is an unhandled rejection: Node exits with 1, unhealthy, as for a status that is not ok.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD ["node", "-e", "fetch('http://127.0.0.1:8080/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    CMD ["node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
 # Straight to Node, not through npm: run.mjs passes the stop signal on to Next.js.
 CMD ["node", "scripts/run.mjs", "start"]

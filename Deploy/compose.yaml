@@ -140,6 +140,21 @@ services:
       - caddy-config:/config
     networks:
       - edge
+    # Caddy's admin API, which listens only inside the container: it answers once the configuration is loaded.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:2019/config/",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       portal:
         condition: service_healthy
