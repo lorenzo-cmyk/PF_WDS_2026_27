@@ -1,12 +1,14 @@
 # Datasets
 
-A copy of the datasets' storage, folder for folder; mounted read-only, never committed (only the empty folders
-are). Copy the whole storage here (e.g. `rclone copy <remote>:<bucket> data`): each half's folder is mounted on
-`/data` in all of that half's containers.
+The finished datasets the apps serve, one folder per half, mounted read-only on `/data` in all of that half's
+containers; never committed (only the empty folders are). Fill them from the storage's `Final/` prefix, e.g.
+`rclone copy <remote>:<bucket>/Final/Phones data/Phones` and the same for `Laptops`. The scrapers' intermediate files
+and the Evaluation runs live under their own prefixes there (`Intermediate/`, `Evaluation/`): production needs neither.
 
-| Folder                      | Mounted in  | What the apps read                                                                                 |
-| --------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
-| `gsmarena-datasheets/`      | `phones-*`  | `Datasheets/data` (`parsed/`, `images/`), `Prices/data` (`parsed/<date>/`, `extra/amazon/parsed/`) |
-| `notebookcheck-datasheets/` | `laptops-*` | `Laptop-Finder/data` (`laptops.jsonl`, `images/`)                                                  |
+| Folder     | What the apps read                                                                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Phones/`  | `Datasheets/data/parsed/{datasheets,combos}.jsonl`, `Datasheets/data/images/`, `Prices/data/parsed/<date>/` and `Prices/data/extra/amazon/parsed/` (`products.jsonl`, `matches.jsonl`) |
+| `Laptops/` | `Laptop-Finder/data/laptops.jsonl` and `Laptop-Finder/data/images/`                                                                                                                    |
 
-The rest (Evaluation runs, scraper snapshots, the laptops' build inputs) comes along with the copy and is not read.
+The paths inside each folder are the repository's: `Final/Phones` copied into the repository's `Phones/` is a working
+dataset for development too.

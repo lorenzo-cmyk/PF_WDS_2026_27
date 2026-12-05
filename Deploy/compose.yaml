@@ -8,13 +8,13 @@
 x-phones: &phones
   restart: unless-stopped
   volumes:
-    - ./data/gsmarena-datasheets:/data:ro,z
+    - ./data/Phones:/data:ro,z
     - ./.env:/app/.env:ro,z
 
 x-laptops: &laptops
   restart: unless-stopped
   volumes:
-    - ./data/notebookcheck-datasheets:/data:ro,z
+    - ./data/Laptops:/data:ro,z
     - ./.env:/app/.env:ro,z
 
 x-healthcheck: &healthcheck
