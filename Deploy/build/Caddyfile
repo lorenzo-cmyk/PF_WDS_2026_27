@@ -1,9 +1,11 @@
-# `DOMAIN` is the portal (login and the two-choice page); `phones.DOMAIN` and `laptops.DOMAIN` are the apps, and Caddy
-# asks the portal about the login cookie before it proxies a request (forward_auth). The backends are not reachable
-# from outside: they are on the compose network, behind their own frontend. HTTPS is automatic: a public DOMAIN gets
-# a Let's Encrypt certificate; with CADDY_GLOBAL=local_certs, Caddy's own local CA signs instead.
+# `DOMAIN` is the portal (login and the two-choice page); `phones.DOMAIN` and `laptops.DOMAIN` are the apps, and
+# Caddy asks the portal about the login cookie before it proxies a request (forward_auth). The backends are not
+# reachable from outside: they are on the compose network, behind their own frontend. HTTPS is automatic: a public
+# DOMAIN gets a Let's Encrypt certificate; with CADDY_GLOBAL=local_certs, Caddy's own local CA signs instead.
 {
 	{$CADDY_GLOBAL}
+	# The local CA is never installed in the container's own trust store (read-only, and of no use there).
+	skip_install_trust
 }
 
 # On every response: HTTPS only from now on (HSTS), no MIME sniffing, no framing by other sites, a referrer cut to
@@ -20,29 +22,28 @@
 	}
 }
 
+# An app behind the login: `import app <frontend>:<port>`. No compression here: Next.js compresses its own
+# responses, and the chat's stream (SSE) must reach the browser as it is written (flush_interval -1).
 (app) {
 	import headers
 	forward_auth portal:8000 {
 		uri /verify
 	}
+	reverse_proxy {args[0]} {
+		flush_interval -1
+	}
 }
 
 {$DOMAIN} {
 	import headers
+	encode zstd gzip
 	reverse_proxy portal:8000
 }
 
 phones.{$DOMAIN} {
-	import app
-	# flush_interval -1: the chat streams its answer (SSE), nothing may buffer it.
-	reverse_proxy phones-frontend:8080 {
-		flush_interval -1
-	}
+	import app phones-frontend:8080
 }
 
 laptops.{$DOMAIN} {
-	import app
-	reverse_proxy laptops-frontend:8080 {
-		flush_interval -1
-	}
+	import app laptops-frontend:8080
 }
