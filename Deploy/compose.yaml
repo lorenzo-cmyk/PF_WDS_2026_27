@@ -1,9 +1,11 @@
 # Phone Finder and Laptop Finder behind one Caddy: HTTPS and a login (the portal) in front, nothing else exposed.
-# Setup: copy .env.example to .env here (Caddy, portal), in phones/ and in laptops/ (each app's own, linked from the
-# repository) and fill them in; copy the datasets into data/ (see data/README.md); then `docker compose up -d --build`.
 #
-# The images keep the repository's layout, so each app finds its .env and its data where it does outside a container:
-# compose mounts them there and nothing else needs configuring.
+# Setup, touching only config/ and data/:
+#   1. config/: copy each *.env.example to *.env and fill it in. proxy.env is Caddy's and the portal's;
+#      phones.env and laptops.env are the apps' own .env (their examples are the repository's).
+#   2. data/: copy the datasets in (see data/README.md).
+#   3. docker compose up -d --build
+# build/ holds the images and the Caddyfile: nothing there to configure.
 
 x-healthcheck: &healthcheck
   healthcheck:
@@ -25,9 +27,9 @@ services:
     restart: unless-stopped
     build:
       context: ../Phones/Phone-Finder
-      dockerfile: ../../Deploy/phones/backend.Dockerfile
+      dockerfile: ../../Deploy/build/phones/backend.Dockerfile
     volumes:
-      - ./phones/.env:/Phones/Phone-Finder/.env:ro,z
+      - ./config/phones.env:/Phones/Phone-Finder/.env:ro,z
       - ./data/Phones/Datasheets:/Phones/Datasheets:ro,z
       - ./data/Phones/Prices:/Phones/Prices:ro,z
 
@@ -35,11 +37,11 @@ services:
     restart: unless-stopped
     build:
       context: ../Phones/Phone-Finder
-      dockerfile: ../../Deploy/phones/frontend.Dockerfile
+      dockerfile: ../../Deploy/build/phones/frontend.Dockerfile
       args:
         BACKEND_URL: http://phones-backend:8085
     volumes:
-      - ./phones/.env:/Phones/Phone-Finder/.env:ro,z
+      - ./config/phones.env:/Phones/Phone-Finder/.env:ro,z
     depends_on:
       phones-backend: { condition: service_healthy }
 
@@ -48,30 +50,30 @@ services:
     restart: unless-stopped
     build:
       context: ../Laptops/Laptop-Finder
-      dockerfile: ../../Deploy/laptops/backend.Dockerfile
+      dockerfile: ../../Deploy/build/laptops/backend.Dockerfile
     volumes:
-      - ./laptops/.env:/Laptops/Laptop-Finder/.env:ro,z
+      - ./config/laptops.env:/Laptops/Laptop-Finder/.env:ro,z
       - ./data/Laptops/Laptop-Finder/data:/Laptops/Laptop-Finder/data:ro,z
 
   laptops-frontend:
     restart: unless-stopped
     build:
       context: ../Laptops/Laptop-Finder
-      dockerfile: ../../Deploy/laptops/frontend.Dockerfile
+      dockerfile: ../../Deploy/build/laptops/frontend.Dockerfile
       args:
         BACKEND_URL: http://laptops-backend:8085
     volumes:
-      - ./laptops/.env:/Laptops/Laptop-Finder/.env:ro,z
+      - ./config/laptops.env:/Laptops/Laptop-Finder/.env:ro,z
     depends_on:
       laptops-backend: { condition: service_healthy }
 
   portal:
     build:
-      context: ./portal
+      context: ./build/portal
       additional_contexts:
         design: ../Phones/Phone-Finder/src
     restart: unless-stopped
-    env_file: .env
+    env_file: config/proxy.env
 
   caddy:
     image: caddy:2
@@ -79,9 +81,9 @@ services:
     ports:
       - "80:80"
       - "443:443"
-    env_file: .env
+    env_file: config/proxy.env
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - ./build/Caddyfile:/etc/caddy/Caddyfile:ro,z
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

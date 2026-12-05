@@ -1,1 +1,2 @@
-.env
+# The filled-in settings (they hold the keys and the password hash): only the .example files are tracked.
+config/*.env
