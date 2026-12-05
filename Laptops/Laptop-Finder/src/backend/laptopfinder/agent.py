@@ -139,6 +139,11 @@ def trim_history(messages: list[ModelMessage]) -> list[ModelMessage]:
 # something (`show_chart`, `show_versions`) hand back what they drew, and the model speaks after it has the figures.
 SHOWS = frozenset({"show_picks", "compare", "show_table", "show_meter", "ask_range", "ask_choice"})
 CHROME = "suggest_followups"  # quick replies: no part of what the model said
+# What an answer shows once: some models call the same card again and again until the turn times out.
+ONCE = frozenset({"picks", "compare", "table"})
+REPEATED = (
+    "Already shown in this answer, so not shown again. Your answer is complete: call no more tools, write nothing."
+)
 
 
 class Voice:
@@ -228,6 +233,7 @@ class Deps:
     followups: list[str] = field(default_factory=list)
     picks: list[str] = field(default_factory=list)
     tool_calls: list[dict] = field(default_factory=list)
+    shown: set[str] = field(default_factory=set)  # the kinds of event this turn has shown
 
     @property
     def cat(self):
@@ -236,11 +242,14 @@ class Deps:
     def ui(self, build) -> str:
         """Run a component builder and show its event. A bad call is sent back to the model to fix."""
         ev = _guard(build)()
+        if ev["type"] in ONCE and ev["type"] in self.shown:
+            return REPEATED
+        self.shown.add(ev["type"])
         self.emit(ev)
         if ev["type"] == "picks":
             self.picks = [i["slug"] for i in ev["items"]]
-        shown = [f"{i['slug']}: {i['version']['label']}, {i['version']['price']}" for i in _shown(ev) if "version" in i]
-        return "Shown to the user." + (" Products shown: " + "; ".join(shown) + "." if shown else "")
+        named = [f"{i['slug']}: {i['version']['label']}, {i['version']['price']}" for i in _shown(ev) if "version" in i]
+        return "Shown to the user." + (" Products shown: " + "; ".join(named) + "." if named else "")
 
 
 def _shown(ev: dict) -> list[dict]:
@@ -438,6 +447,8 @@ def build_pydantic_agent(model: Model | str) -> Agent[Deps, str | dict]:
     @agent.tool
     def suggest_followups(ctx: RunContext[Deps], suggestions: list[str]) -> str:
         """Two or three short things the user may want next, shown as quick replies."""
+        if ctx.deps.followups:
+            return REPEATED
         ctx.deps.followups = [s.strip()[:80] for s in suggestions if s.strip()][:3]
         return "Shown."
 

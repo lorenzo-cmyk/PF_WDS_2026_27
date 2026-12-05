@@ -570,6 +570,19 @@ def test_a_comparison_and_a_table_can_name_a_configuration(store, catalogue):
     assert all(t.endswith("acme_one-101: 512 GB · 8 GB RAM, €1,159.") for t in told)
 
 
+def test_a_card_or_quick_replies_shown_again_in_one_answer_are_refused(store):
+    slug = "acme_one-101"
+    picks = ToolCallPart("show_picks", {"items": [{"slug": slug, "note": "n"}]})
+    replies = ToolCallPart("suggest_followups", {"suggestions": ["Cheaper?"]})
+    again = ToolCallPart("suggest_followups", {"suggestions": ["Other"]})
+    m = scripted([[picks], [picks], [replies], [again], [TextPart("ok")]])
+    r = Assistant(store, m).run_sync(Conversation(), "x")
+    assert [e["type"] for e in r.events].count("picks") == 1
+    told = [c["result"] for c in r.tool_calls]
+    assert told[1] == told[3] == agent_module.REPEATED and told[2] == "Shown."
+    assert next(e for e in r.events if e["type"] == "done")["suggestions"] == ["Cheaper?"]
+
+
 def _told(steps, store, text="x"):
     """What the tools returned to the model, and the events, for a scripted run."""
     r = Assistant(store, scripted(steps)).run_sync(Conversation(), text)

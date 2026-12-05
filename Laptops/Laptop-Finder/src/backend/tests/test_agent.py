@@ -190,6 +190,19 @@ def test_the_model_is_told_the_products_it_showed(store):
     assert told == f"Shown to the user. Products shown: {lp.rec['slug']}: {v['label']}, {v['price']}."
 
 
+def test_a_card_or_quick_replies_shown_again_in_one_answer_are_refused(store):
+    slug = first_slugs(store, 1)[0]
+    picks = ToolCallPart("show_picks", {"items": [{"slug": slug, "note": "n"}]})
+    replies = ToolCallPart("suggest_followups", {"suggestions": ["Cheaper?"]})
+    again = ToolCallPart("suggest_followups", {"suggestions": ["Other"]})
+    m = scripted([[picks], [picks], [replies], [again], [TextPart("ok")]])
+    r = Assistant(store, m).run_sync(Conversation(), "x")
+    assert [e["type"] for e in r.events].count("picks") == 1
+    told = [c["result"] for c in r.tool_calls]
+    assert told[1] == told[3] == agent_module.REPEATED and told[2] == "Shown."
+    assert next(e for e in r.events if e["type"] == "done")["suggestions"] == ["Cheaper?"]
+
+
 def test_picks_limits(store):
     four = first_slugs(store, 4)
     m = scripted(
