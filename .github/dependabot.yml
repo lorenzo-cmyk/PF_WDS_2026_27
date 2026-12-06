@@ -1,0 +1,163 @@
+version: 2
+
+# One entry per part: every uv project has its own pyproject.toml and uv.lock,
+# and every frontend its own package.json and package-lock.json.
+# Minor and patch updates are grouped per dependency type so a week's bumps
+# arrive as at most two pull requests per part; majors stay separate.
+
+updates:
+  # ---------------------------------------------------------------- uv (Python)
+  - package-ecosystem: "uv"
+    directory: "/Laptops/Datasheets"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Laptops/Prices"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Laptops/Evaluation"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Laptops/Laptop-Finder/src/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Phones/Datasheets"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Phones/Prices"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Phones/Evaluation"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Phones/Phone-Finder/src/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "uv"
+    directory: "/Deploy/build/portal"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  # ---------------------------------------------------------------- npm (frontend)
+  - package-ecosystem: "npm"
+    directory: "/Laptops/Laptop-Finder/src/frontend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/Phones/Phone-Finder/src/frontend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      prod-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  # ---------------------------------------------------------------- GitHub Actions
+  # One entry: scans every workflow under .github/workflows (directory must be "/").
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
