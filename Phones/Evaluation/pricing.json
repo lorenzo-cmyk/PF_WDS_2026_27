@@ -120,6 +120,13 @@
       "cache_read": 0.002,
       "cache_write": null
     },
+    "opencode@qwen3.8-flash": {
+      "name": "Qwen3.8 Flash",
+      "input": 0.15,
+      "output": 0.47,
+      "cache_read": 0.016,
+      "cache_write": 0.2
+    },
     "opencode@subq-savant-1.4-free": {
       "name": "SubQ Savant 1.4 Free",
       "input": 0,
