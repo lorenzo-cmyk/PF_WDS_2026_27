@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import statistics
 from typing import Iterable, Sequence
 
@@ -118,6 +119,307 @@ def summary_rows(records: Iterable[dict]) -> list[list[str]]:
             ]
         )
     return out
+
+
+VERBOSITY_COLUMNS = [
+    "arm",
+    "n",
+    "tokens in",
+    "cached in",
+    "cache writes",
+    "tokens out",
+    "out median",
+    "out max",
+    "reasoning",
+    "answer",
+    "requests",
+    "tool calls",
+    "words/reply",
+    "list $/dialogue",
+    "list $ total",
+]
+
+
+def _mean(values: Sequence[float]) -> str:
+    return f"{statistics.fmean(values):,.0f}" if values else "-"
+
+
+def _replies(r: dict) -> list[dict]:
+    return [t for t in r.get("turns") or [] if t.get("role") == "interface" and not t.get("error")]
+
+
+def interface_tokens(r: dict) -> dict | None:
+    """What the interface of a dialogue read and wrote, in tokens: `in` (the cached ones included), `cached` (served
+    from the cache), `writes` (written to it), `out` and, of them, `reasoning` (None where the provider does not say),
+    and the `requests` and `tools` (calls) it made. The record's `interface_usage` has the totals; the saved
+    conversation has the usage of every request, with the cache and the reasoning, for every arm. None for a dialogue
+    whose interface recorded no usage (it failed before answering)."""
+    u = r.get("interface_usage") or {}
+    if u.get("input_tokens") is None:
+        return None
+    out = {
+        "in": u["input_tokens"],
+        "cached": u.get("cache_read_tokens"),
+        "writes": u.get("cache_write_tokens"),
+        "out": u.get("output_tokens", 0),
+        "reasoning": None,
+        "requests": u.get("requests"),
+        "tools": u.get("tool_calls"),
+    }
+    sent = [
+        m.get("usage") or {}
+        for m in (r.get("messages") or {}).get("interface") or []
+        if isinstance(m, dict) and m.get("kind") == "response"
+    ]
+    if sent:
+        out["cached"] = sum(x.get("cache_read_tokens", 0) for x in sent)
+        out["writes"] = sum(x.get("cache_write_tokens", 0) for x in sent)
+        out["reasoning"] = sum(x.get("output_reasoning_tokens", 0) for x in sent)
+    return out
+
+
+def _verbosity_cells(rows: Sequence[dict], prices=None) -> list[str]:
+    """The verbosity of a group of dialogues of one arm: `n`, then the columns of VERBOSITY_COLUMNS after it."""
+    used = [t for r in rows if (t := interface_tokens(r)) is not None]
+
+    def col(key: str) -> list[float]:
+        return [t[key] for t in used if t[key] is not None]
+
+    reasoning = col("reasoning") if sum(col("reasoning")) else []
+    answers = [t["out"] - t["reasoning"] for t in used if t["reasoning"] is not None] if reasoning else []
+    words = [len(t.get("text", "").split()) for r in rows for t in _replies(r)]
+    costs = [c for r in rows if prices is not None and (c := prices.cost(r)) is not None]
+    return [
+        str(len(used)),
+        _mean(col("in")),
+        _mean(col("cached")),
+        _mean(col("writes")),
+        _mean(col("out")),
+        f"{statistics.median(col('out')):,.0f}" if used else "-",
+        f"{max(col('out')):,.0f}" if used else "-",
+        _mean(reasoning),
+        _mean(answers),
+        _mean(col("requests")),
+        _mean(col("tools")),
+        _mean(words),
+        f"{statistics.fmean(costs):.4f}" if costs else "-",
+        f"{sum(costs):.2f}" if costs else "-",
+    ]
+
+
+def verbosity_rows(records: Iterable[dict], prices=None) -> list[list[str]]:
+    """Per arm, how much the interface reads and says (the simulated user and the reader of replies are not in it): the
+    means per dialogue of the tokens in, of those served from the cache and written to it, of the tokens out (with
+    their median and maximum), split into the model's reasoning and the rest (`answer`: the reply and the arguments of
+    its tool calls), of the requests and the tool calls; and the words of each reply the user sees. A column is `-`
+    where the provider does not report it (an arm whose reasoning is zero in every dialogue). A dialogue whose
+    interface recorded no usage (it failed before answering) is left out of the token columns (`n` counts the
+    others). With a price list (`pricing.Pricing`), the equivalent list price of those tokens, per dialogue and in
+    all; `-` for a model the list lacks."""
+    return [[arm, *_verbosity_cells(rows, prices)] for arm, rows in by_arm(records).items()]
+
+
+def verbosity_scenario_rows(records: Iterable[dict], prices=None) -> tuple[list[str], list[list[str]]]:
+    """The same, one row per scenario and arm (the scenario's repeats together), by the scenario's `tests` label."""
+    groups = by_arm(records)
+    scenarios: dict[str, str] = {}
+    for rows in groups.values():
+        for r in rows:
+            scenarios.setdefault(r["scenario"], r.get("tests") or "-")
+    out = []
+    for sid, tests in sorted(scenarios.items(), key=lambda kv: (kv[1], kv[0])):
+        for arm, rows in groups.items():
+            mine = [r for r in rows if r["scenario"] == sid]
+            if mine:
+                out.append([sid, tests, arm, *_verbosity_cells(mine, prices)])
+    return ["scenario", "tests", *VERBOSITY_COLUMNS], out
+
+
+PERFORMANCE_COLUMNS = [
+    "arm",
+    "n",
+    "interface s",
+    "median s",
+    "max s",
+    "request median s",
+    "request p95 s",
+    "reply median s",
+    "reply p95 s",
+    "out tokens/s",
+    "errors",
+]
+DURATION = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?")
+
+
+def _seconds_of(duration: str | None) -> float | None:
+    """A request's `duration` as the saved conversation writes it (ISO 8601: `PT3.5S`, `PT1M2S`), in seconds."""
+    found = DURATION.fullmatch(duration or "")
+    if not found or not any(found.groups()):
+        return None
+    hours, minutes, seconds = (float(x or 0) for x in found.groups())
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def _percentile(values: Sequence[float], p: float) -> float:
+    """Nearest rank: the smallest value that `p` of them do not exceed."""
+    ranked = sorted(values)
+    return ranked[max(math.ceil(p * len(ranked)) - 1, 0)]
+
+
+def _requests(r: dict) -> list[tuple[float, int]]:
+    """Each request of the interface in a dialogue: (its seconds, its output tokens), from the saved conversation."""
+    out = []
+    for m in (r.get("messages") or {}).get("interface") or []:
+        if isinstance(m, dict) and m.get("kind") == "response":
+            seconds = _seconds_of(m.get("duration"))
+            if seconds is not None:
+                out.append((seconds, (m.get("usage") or {}).get("output_tokens") or 0))
+    return out
+
+
+def _reply_seconds(r: dict) -> list[float]:
+    """The seconds the user waited for each reply: a reply is the requests of one run (the assistant's tool calls
+    make several), their durations added."""
+    runs: dict[str, float] = {}
+    for m in _sent(r):
+        seconds = _seconds_of(m.get("duration"))
+        if seconds is not None:
+            runs[m.get("run_id")] = runs.get(m.get("run_id"), 0.0) + seconds
+    return list(runs.values())
+
+
+def _performance_cells(rows: Sequence[dict]) -> list[str]:
+    """The time of a group of dialogues of one arm: `n`, then the columns of PERFORMANCE_COLUMNS after it."""
+    used = [r for r in rows if (r.get("interface_usage") or {}).get("input_tokens") is not None]
+    whole = [r["interface_usage"]["seconds"] for r in used if r["interface_usage"].get("seconds") is not None]
+    requests = [q for r in used for q in _requests(r)]
+    replies = [s for r in used for s in _reply_seconds(r)]
+    spent = sum(s for s, _ in requests)
+    return [
+        str(len(used)),
+        f"{statistics.fmean(whole):.1f}" if whole else "-",
+        f"{statistics.median(whole):.1f}" if whole else "-",
+        f"{max(whole):.1f}" if whole else "-",
+        f"{statistics.median(s for s, _ in requests):.1f}" if requests else "-",
+        f"{_percentile([s for s, _ in requests], 0.95):.1f}" if requests else "-",
+        f"{statistics.median(replies):.1f}" if replies else "-",
+        f"{_percentile(replies, 0.95):.1f}" if replies else "-",
+        f"{sum(t for _, t in requests) / spent:,.0f}" if spent else "-",
+        share(rows, lambda r: r.get("end") == "error"),
+    ]
+
+
+def performance_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm, how long the interface takes (the simulated user and the reader of replies are not in it): the seconds
+    it spent in a dialogue (mean, median, maximum), and, over all its requests, the median and the 95th percentile of
+    one request's seconds, the median and 95th percentile of the seconds a reply took (the user waits for all the
+    requests of a turn), the output tokens (reasoning included) per second it spent on them, and the share of its
+    dialogues that ended in an error (the interface failed the user: a timeout, a refused call). Arms differ in how
+    they ask (the assistant makes many short requests with tool calls, a bare arm few long ones): read the request
+    columns within an arm. A dialogue whose interface recorded no usage (it failed before answering) is left out (`n`
+    counts the others)."""
+    return [[arm, *_performance_cells(rows)] for arm, rows in by_arm(records).items()]
+
+
+def performance_scenario_rows(records: Iterable[dict]) -> tuple[list[str], list[list[str]]]:
+    """The same, one row per scenario and arm (the scenario's repeats together), by the scenario's `tests` label."""
+    groups = by_arm(records)
+    scenarios: dict[str, str] = {}
+    for rows in groups.values():
+        for r in rows:
+            scenarios.setdefault(r["scenario"], r.get("tests") or "-")
+    out = []
+    for sid, tests in sorted(scenarios.items(), key=lambda kv: (kv[1], kv[0])):
+        for arm, rows in groups.items():
+            mine = [r for r in rows if r["scenario"] == sid]
+            if mine:
+                out.append([sid, tests, arm, *_performance_cells(mine)])
+    return ["scenario", "tests", *PERFORMANCE_COLUMNS], out
+
+
+REQUEST_COLUMNS = [
+    "arm",
+    "n",
+    "requests",
+    "in median",
+    "in max",
+    "out median",
+    "out p95",
+    "reasoning %",
+    "cache hit %",
+    "words median",
+    "words max",
+]
+
+
+def _sent(r: dict) -> list[dict]:
+    """The requests of the interface in a dialogue, from the saved conversation: each response with its usage."""
+    return [
+        m
+        for m in (r.get("messages") or {}).get("interface") or []
+        if isinstance(m, dict) and m.get("kind") == "response" and m.get("usage")
+    ]
+
+
+def _request_cells(rows: Sequence[dict]) -> list[str]:
+    """What one request and one reply of a group of dialogues of one arm carried: `n`, the requests, then the columns
+    of REQUEST_COLUMNS after them."""
+    used = [r for r in rows if (r.get("interface_usage") or {}).get("input_tokens") is not None]
+    asks = [m["usage"] for r in used for m in _sent(r)]
+    ins = [u.get("input_tokens") or 0 for u in asks]
+    outs = [u.get("output_tokens") or 0 for u in asks]
+    reasoning = sum(u.get("output_reasoning_tokens") or 0 for u in asks)
+    words = [len(t.get("text", "").split()) for r in rows for t in _replies(r)]
+    return [
+        str(len(used)),
+        str(len(asks)),
+        f"{statistics.median(ins):,.0f}" if asks else "-",
+        f"{max(ins):,.0f}" if asks else "-",
+        f"{statistics.median(outs):,.0f}" if asks else "-",
+        f"{_percentile(outs, 0.95):,.0f}" if asks else "-",
+        f"{reasoning / sum(outs):.0%}" if reasoning and sum(outs) else "-",
+        f"{sum(u.get('cache_read_tokens') or 0 for u in asks) / sum(ins):.0%}" if sum(ins) else "-",
+        f"{statistics.median(words):,.0f}" if words else "-",
+        f"{max(words):,.0f}" if words else "-",
+    ]
+
+
+def request_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per arm, what one request of the interface carried (the saved conversation has each): the tokens it read (its
+    median and the largest, the context at its fullest) and wrote (median and 95th percentile, the reasoning included),
+    the share of the output that was reasoning (`-` where the provider does not say) and of the input served from the
+    cache; and the words of a reply the user sees (median and longest). A dialogue whose interface recorded no usage (it
+    failed before answering) is left out (`n` counts the others)."""
+    return [[arm, *_request_cells(rows)] for arm, rows in by_arm(records).items()]
+
+
+def request_scenario_rows(records: Iterable[dict]) -> tuple[list[str], list[list[str]]]:
+    """The same, one row per scenario and arm (the scenario's repeats together), by the scenario's `tests` label."""
+    groups = by_arm(records)
+    scenarios: dict[str, str] = {}
+    for rows in groups.values():
+        for r in rows:
+            scenarios.setdefault(r["scenario"], r.get("tests") or "-")
+    out = []
+    for sid, tests in sorted(scenarios.items(), key=lambda kv: (kv[1], kv[0])):
+        for arm, rows in groups.items():
+            mine = [r for r in rows if r["scenario"] == sid]
+            if mine:
+                out.append([sid, tests, arm, *_request_cells(mine)])
+    return ["scenario", "tests", *REQUEST_COLUMNS], out
+
+
+def model_cost_rows(records: Iterable[dict], prices) -> list[list[str]]:
+    """Per model, the equivalent list price of what the interface of all its arms read and wrote: the dialogues it
+    could be priced for, the mean per dialogue and the total; `-` for a model the list lacks."""
+    models: dict[str, list[float]] = {}
+    for r in records:
+        if prices is not None and (c := prices.cost(r)) is not None:
+            models.setdefault(r["arm"].split(":", 1)[-1], []).append(c)
+    return [[m, str(len(v)), f"{statistics.fmean(v):.4f}", f"{sum(v):.2f}"] for m, v in sorted(models.items())]
+
+
+MODEL_COST_COLUMNS = ["model", "dialogues", "list $/dialogue", "list $ total"]
 
 
 PAIRED_COLUMNS = [

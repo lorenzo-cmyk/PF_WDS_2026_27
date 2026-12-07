@@ -22,7 +22,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Sequence
 
-from . import dialogue, models, report, simuser
+from . import dialogue, models, pricing, report, simuser
 from .scenario import Oracle, Scenario, ScenarioError, load as load_scenarios, slug
 # pylint: disable=too-many-lines  # one command per function, and the domain's catalogue loading
 
@@ -840,6 +840,20 @@ def cmd_compare(a) -> None:
         )
         records = [r for r in records if (r["scenario"], r.get("repeat", 0)) in keep]
     print(report.table(report.COLUMNS, report.summary_rows(records)))
+    prices = pricing.Pricing.load(ROOT / "pricing.json")
+    print(
+        "\nverbosity of the interface (tokens, means per dialogue; answer: the reply and its tool calls' arguments;"
+        " list $: the equivalent list price, not a bill)"
+    )
+    print(report.table(report.VERBOSITY_COLUMNS, report.verbosity_rows(records, prices)))
+    print("\nwhat a request and a reply of the interface carried (tokens per request, words per reply)")
+    print(report.table(report.REQUEST_COLUMNS, report.request_rows(records)))
+    models = report.model_cost_rows(records, prices)
+    if models:
+        print("\nthe equivalent list price by model (all its arms)")
+        print(report.table(report.MODEL_COST_COLUMNS, models))
+    print("\nperformance of the interface (seconds; request: one call to the model, out tokens/s over all of them)")
+    print(report.table(report.PERFORMANCE_COLUMNS, report.performance_rows(records)))
     print("\nwhy the phone bought was wrong (share of the wrong choices; one can break several clauses)")
     print(report.table(report.WHY_COLUMNS, report.why_wrong_rows(records)))
     print("\nwhere the phone bought lands (the author's top phones, other graded phones, right but not graded)")
@@ -848,11 +862,23 @@ def cmd_compare(a) -> None:
         print("\nby scenario: the score of the phone bought, and which phone it was")
         header, rows = report.scenario_rows(records)
         print(report.table(header, rows))
+        print("\nby scenario: the interface's verbosity (tokens, means over the repeats)")
+        header, rows = report.verbosity_scenario_rows(records, prices)
+        print(report.table(header, rows))
+        print("\nby scenario: what a request and a reply of the interface carried")
+        header, rows = report.request_scenario_rows(records)
+        print(report.table(header, rows))
+        print("\nby scenario: the interface's performance (seconds, over the repeats)")
+        header, rows = report.performance_scenario_rows(records)
+        print(report.table(header, rows))
     if a.by_tests:
         for tag in sorted({r.get("tests") or "-" for r in records}):
             print(f"\ntests: {tag}")
             part = [r for r in records if (r.get("tests") or "-") == tag]
             print(report.table(report.COLUMNS, report.summary_rows(part)))
+            print(report.table(report.VERBOSITY_COLUMNS, report.verbosity_rows(part, prices)))
+            print(report.table(report.REQUEST_COLUMNS, report.request_rows(part)))
+            print(report.table(report.PERFORMANCE_COLUMNS, report.performance_rows(part)))
     pairs = pairs_of(a, arms)
     if pairs:
         measured = {

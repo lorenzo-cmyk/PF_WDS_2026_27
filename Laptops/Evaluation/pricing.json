@@ -1,0 +1,131 @@
+{
+  "source": "https://opencode.ai/console/go#pricing",
+  "retrieved": "2026-12-07",
+  "unit": "USD per 1M tokens, as OpenCode Go counts them toward its limits",
+  "notes": [
+    "Equivalent list price, not a bill: Go is a subscription and the provider reports no cost per call.",
+    "Keyed by the model part of an arm's name (`assistant:opencode@hy4-flash` -> `opencode@hy4-flash`).",
+    "`cache_write` null: no separate price listed, charged as input. `tiers`: the price of a request whose input is over the threshold. `peak`: the price on those UTC weekdays and hours [from, to).",
+    "Free models are listed as Free: 0."
+  ],
+  "models": {
+    "opencode@beam-contributor": {
+      "name": "Beam Contributor",
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "opencode@claude-haiku-5-5": {
+      "name": "Claude Haiku 5.5",
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "tiers": [
+        {
+          "over": 100000,
+          "input": 0.5,
+          "output": 2.5,
+          "cache_read": 0.05,
+          "cache_write": 0.625
+        }
+      ]
+    },
+    "opencode@deepseek-v4.1-flash": {
+      "name": "DeepSeek V4.1 Flash 1017",
+      "input": 0.15,
+      "output": 0.6,
+      "cache_read": 0.003,
+      "cache_write": null,
+      "peak": {
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "hours": [
+          [
+            1,
+            4
+          ],
+          [
+            6,
+            10
+          ]
+        ],
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": 0.006,
+        "cache_write": null
+      }
+    },
+    "opencode@glm-5.3-flash": {
+      "name": "GLM-5.3-Flash",
+      "input": 0.15,
+      "output": 0.5,
+      "cache_read": 0.03,
+      "cache_write": null
+    },
+    "opencode@gpt-6-luna": {
+      "name": "GPT-6 Luna",
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "tiers": [
+        {
+          "over": 272000,
+          "input": 0.2,
+          "output": 0.75,
+          "cache_read": 0.02,
+          "cache_write": 0.25
+        }
+      ]
+    },
+    "opencode@hy4-flash": {
+      "name": "Hy4 flash",
+      "input": 0.07,
+      "output": 0.281,
+      "cache_read": 0.003,
+      "cache_write": null
+    },
+    "opencode@longcat-2.5": {
+      "name": "LongCat-2.5",
+      "input": 0.3,
+      "output": 1.2,
+      "cache_read": 0.006,
+      "cache_write": 0
+    },
+    "opencode@mimo-v2.6-flash": {
+      "name": "MiMo-V2.6-Flash",
+      "input": 0.14,
+      "output": 0.28,
+      "cache_read": 0.0028,
+      "cache_write": null
+    },
+    "opencode@minimax-m3.1-flash": {
+      "name": "MiniMax M3.1 Flash",
+      "input": 0.15,
+      "output": 0.6,
+      "cache_read": 0.015,
+      "cache_write": null
+    },
+    "opencode@muse-spark-1.3-contributor": {
+      "name": "Muse Spark 1.3 Contributor",
+      "input": 0.1,
+      "output": 0.2,
+      "cache_read": 0.002,
+      "cache_write": null
+    },
+    "opencode@subq-savant-1.4-free": {
+      "name": "SubQ Savant 1.4 Free",
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    }
+  }
+}

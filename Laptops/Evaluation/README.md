@@ -298,7 +298,11 @@ The harness is the same; the domain changed, and so did these parts:
 - `assistant_arm.py`, `llm_arms.py`: the arms (`prompts/bare.md` and `prompts/curated_intro.md`: the bare arms' instructions); `names.py` places the laptop names an LLM writes on the catalogue
   (by the words of the name: "Dell XPS 13" is never an "HP XPS 13", and a model code the catalogue lacks is another laptop).
 - `models.py`: a model by `provider@model`, with the retries long runs need.
-- `report.py`: per-arm table with 95% Wilson intervals, the paired tests, the brand and position bias, and where the
+- `report.py`: per-arm table with 95% Wilson intervals, the interface's verbosity (tokens in, cached and written to the cache, tokens out (mean, median, maximum) split into reasoning and
+  answer where the provider reports it, requests, tool calls, words per reply, and the equivalent list price of those tokens from `pricing.json`), what a request and a reply carried
+  (tokens per request, reasoning and cache shares, words per reply) and its performance (seconds per dialogue,
+  request and reply, output tokens per second, share of dialogues that ended in an error); the list price also by
+  model; all also per `tests` label and, with `--by-scenario`, per scenario and arm), the paired tests, the brand and position bias, and where the
   bare LLM's names land (the catalogue, laptops idealo doesn't sell, nowhere).
 - The catalogue comes from Laptop Finder's library (`../Laptop-Finder/src/backend`), so the facts are the same
   definitions as the filters and the assistant's `laptops` table.

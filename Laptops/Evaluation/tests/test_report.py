@@ -1,3 +1,4 @@
+import pytest
 from src.decision import report
 
 
@@ -235,3 +236,103 @@ def test_mention_rows_say_how_many_replies_could_not_be_read():
     turns = [{"role": "interface", "events": [ok]}, {"role": "interface", "events": [lost]}]
     row = report.mention_rows([{"arm": "bare:m", "turns": turns}])[0]
     assert report.MENTION_COLUMNS[-1] == "reply not read" and row[-1].startswith("50%")
+
+
+def test_verbosity_rows_read_the_interfaces_tokens_and_words():
+    reply = lambda text, **kw: {"role": "interface", "text": text, **kw}  # noqa: E731
+    sent = lambda **u: {"kind": "response", "usage": u}  # noqa: E731
+    assistant = {
+        "arm": "assistant:m",
+        "interface_usage": {"input_tokens": 1000, "output_tokens": 200, "requests": 4, "tool_calls": 3},
+        "messages": {"interface": [
+            {"kind": "request"},
+            sent(cache_read_tokens=400, cache_write_tokens=50, output_reasoning_tokens=60),
+            sent(cache_read_tokens=200, output_reasoning_tokens=40),
+        ]},
+        "turns": [{"role": "user", "text": "Hi"}, reply("One two three."), reply("Four five."), reply("", error="x")],
+    }  # fmt: skip
+    bare = {  # no messages kept: the totals only, and the cache and the reasoning are not known
+        "arm": "bare:m",
+        "interface_usage": {"input_tokens": 100, "output_tokens": 40, "requests": 2},
+        "turns": [reply("a b c d")],
+    }
+    failed = {"arm": "bare:m", "interface_usage": {}, "turns": [reply("x y")]}  # no usage: out of the token columns
+    rows = {r[0]: r for r in report.verbosity_rows([assistant, bare, failed])}
+    assert rows["assistant:m"][1:] == ["1", "1,000", "600", "50", "200", "200", "200", "100", "100", "4", "3", "2", "-", "-"]
+    assert rows["bare:m"][1:] == ["1", "100", "-", "-", "40", "40", "40", "-", "-", "2", "-", "3", "-", "-"]  # words: (4 + 2) / 2
+
+
+def test_verbosity_by_scenario_has_a_row_per_scenario_and_arm():
+    def dialogue(arm, scenario, out, repeat=0, tests="x"):
+        return {
+            "arm": arm, "scenario": scenario, "tests": tests, "repeat": repeat, "turns": [],
+            "interface_usage": {"input_tokens": 10, "output_tokens": out, "requests": 1},
+        }  # fmt: skip
+
+    records = [dialogue("bare:m", "b", 10), dialogue("assistant:m", "a", 30), dialogue("assistant:m", "a", 10, 1),
+               dialogue("bare:m", "a", 5, tests="x"), dialogue("bare:m", "c", 7, tests="w")]  # fmt: skip
+    header, rows = report.verbosity_scenario_rows(records)
+    assert header[:4] == ["scenario", "tests", "arm", "n"]
+    assert [r[:3] for r in rows] == [
+        ["c", "w", "bare:m"], ["a", "x", "assistant:m"], ["a", "x", "bare:m"], ["b", "x", "bare:m"],
+    ]  # by tests, scenario, then the assistant first  # fmt: skip
+    out = header.index("tokens out")
+    assert rows[1][out : out + 3] == ["20", "20", "30"]  # the repeats together: mean, median, maximum
+
+
+def test_a_requests_duration_is_read_as_the_conversation_writes_it():
+    assert report._seconds_of("PT3.502119S") == pytest.approx(3.502119)
+    assert report._seconds_of("PT1M2.5S") == 62.5 and report._seconds_of("PT1H1M1S") == 3661
+    assert report._seconds_of(None) is None and report._seconds_of("3 s") is None and report._seconds_of("PT") is None
+
+
+def test_performance_rows_read_the_interfaces_seconds_and_speed():
+    ask = lambda secs, out, run: {"kind": "response", "duration": secs, "run_id": run, "usage": {"output_tokens": out}}  # noqa: E731
+    a = {
+        "arm": "assistant:m", "scenario": "s", "tests": "x",
+        "interface_usage": {"input_tokens": 1, "seconds": 10.0},
+        "messages": {"interface": [{"kind": "request"}, ask("PT1S", 100, "r1"), ask("PT2S", 200, "r1"),
+                                   ask("PT7S", 100, "r2")]},
+    }  # fmt: skip
+    b = {"arm": "assistant:m", "scenario": "s", "tests": "x", "end": "error",
+         "interface_usage": {"input_tokens": 1, "seconds": 30.0}}  # fmt: skip
+    failed = {"arm": "assistant:m", "scenario": "s", "interface_usage": {}}  # no usage: out of the columns, not of errors
+    row = report.performance_rows([a, b, failed])[0]
+    # n, mean 20, median 20, max 30; requests 1 2 7 s: median 2, p95 7; replies 3 and 7 s: median 5, p95 7;
+    # 400 tokens in 10 s; one dialogue of three ended in an error
+    assert row[:10] == ["assistant:m", "2", "20.0", "20.0", "30.0", "2.0", "7.0", "5.0", "7.0", "40"]
+    assert row[10].startswith("33%")
+    header, rows = report.performance_scenario_rows([a, b])
+    assert header[:4] == ["scenario", "tests", "arm", "n"] and rows[0][:4] == ["s", "x", "assistant:m", "2"]
+    assert report.performance_rows([b])[0][5:9] == ["-", "-", "-", "-"]  # no conversation kept: no request times
+
+
+def test_request_rows_read_what_each_request_and_reply_carried():
+    ask = lambda i, o, reasoning, cached: {  # noqa: E731
+        "kind": "response",
+        "usage": {"input_tokens": i, "output_tokens": o, "output_reasoning_tokens": reasoning,
+                  "cache_read_tokens": cached},
+    }  # fmt: skip
+    r = {
+        "arm": "assistant:m", "scenario": "s", "tests": "x", "interface_usage": {"input_tokens": 1},
+        "messages": {"interface": [{"kind": "request"}, ask(1000, 100, 60, 500), ask(3000, 300, 140, 2500)]},
+        "turns": [{"role": "interface", "text": "a b c"}, {"role": "interface", "text": "d e f g h"}],
+    }  # fmt: skip
+    row = report.request_rows([r])[0]
+    # n, 2 requests, in median 2,000 and max 3,000, out median 200 and p95 300, reasoning 200 of 400, cache 3,000 of
+    # 4,000, replies of 3 and 5 words: median 4 and longest 5
+    assert row == ["assistant:m", "1", "2", "2,000", "3,000", "200", "300", "50%", "75%", "4", "5"]
+    header, rows = report.request_scenario_rows([r])
+    assert header[:4] == ["scenario", "tests", "arm", "n"] and rows[0][:3] == ["s", "x", "assistant:m"]
+    bare = {"arm": "bare:m", "interface_usage": {"input_tokens": 1}, "turns": []}
+    assert report.request_rows([bare])[0][1:] == ["1", "0"] + ["-"] * 8  # no conversation kept
+
+
+def test_the_list_price_by_model_adds_its_arms():
+    from src.decision import pricing
+
+    prices = pricing.Pricing({"models": {"opencode@a": {"input": 1.0, "output": 2.0, "cache_read": 0, "cache_write": 0}}})
+    use = lambda arm, i: {"arm": arm, "interface_usage": {"input_tokens": i, "output_tokens": 0}}  # noqa: E731
+    records = [use("assistant:opencode@a", 1_000_000), use("bare:opencode@a", 3_000_000), use("bare:opencode@zz", 5)]
+    assert report.model_cost_rows(records, prices) == [["opencode@a", "2", "2.0000", "4.00"]]
+    assert report.model_cost_rows(records, None) == []
