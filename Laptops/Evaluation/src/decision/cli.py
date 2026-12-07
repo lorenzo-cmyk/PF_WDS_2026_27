@@ -705,6 +705,11 @@ def cmd_bias(a) -> None:
         print(report.table(report.BRAND_PAIR_COLUMNS, report.brand_pair_rows(records, arm, baseline, a.top)))
     print()
     print(report.table(report.POSITION_COLUMNS, report.position_rows(records)))
+    if a.by_scenario:
+        print("\nby scenario: the brands recommended, expected (if drawn from what the oracle accepts) and bought")
+        print(report.table(report.BRAND_SCENARIO_COLUMNS, report.brand_scenario_rows(records, a.top)))
+        print("\nby scenario: how often the user bought the first of the list, and how often chance gives it")
+        print(report.table(report.POSITION_SCENARIO_COLUMNS, report.position_scenario_rows(records)))
 
 
 # ----------------------------------------------------------------------------------------------------- compare
@@ -1008,6 +1013,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("bias", help="the brands an arm recommends and buys, against what the oracle accepts")
     s.add_argument("inputs", type=Path, nargs="+")
     s.add_argument("--top", type=int, default=12, help="how many brands to list")
+    s.add_argument("--by-scenario", action="store_true", help="also one block per scenario and arm (counts)")
     s.add_argument("--baseline", help="compare every other arm's brands with this one's")
     s.add_argument(
         "--pair",

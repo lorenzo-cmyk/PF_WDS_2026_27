@@ -788,15 +788,9 @@ def brand_counts(
     return said, bought
 
 
-def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
-    """The brands of one arm's recommendations. `recommended`: the share of the phones it put forward (each phone once
-    per dialogue). `expected`: the share the brand would have if each of those were drawn from the phones the oracle
-    accepts for that scenario, each as likely as its score: what an arm with no brand preference but the scenario's
-    would do (in a right-or-wrong scenario every right phone is as good, so it is a draw at random; where the scoring
-    ranks them, the better ones weigh more). `ratio`: the first over the second. `bought`: the share of the phones the
-    user bought. Brands are listed by how often they were recommended."""
-    spelled = brand_spelling(rows)
-    said, bought = brand_counts(rows, spelled)
+def _expected_brands(rows: Sequence[dict], spelled: dict[str, str]) -> dict[str, float]:
+    """The phones of each brand a group of dialogues would have put forward if each of its first recommendations were
+    drawn from the phones the oracle accepts for that scenario, each as likely as its score."""
     expected: dict[str, float] = {}
     for r in rows:
         firsts = sum(1 for x in r.get("recommended", []) if x["first"])
@@ -806,6 +800,37 @@ def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
             brand = spelled.get(brand.casefold(), brand)
             if size:
                 expected[brand] = expected.get(brand, 0) + firsts * w / size
+    return expected
+
+
+def _position_picks(rows: Sequence[dict]) -> list[tuple[bool, float]]:
+    """Per dialogue that offered two or more phones and ended in a pick: whether the user bought the one it is compared
+    with (see `position_rows`), and the chance of that (1 over the number offered)."""
+    picks = []
+    for r in rows:
+        offered = r.get("choices") or r.get("offered") or []
+        if len(offered) < 2 or not (r.get("pick") or r.get("pick_unavailable")):
+            continue
+        first = (r.get("final") or offered[0]) if r.get("choices") else offered[0]
+        picks.append(
+            (
+                first["slug"] == r.get("pick") if first["slug"] else first["name"] == r.get("pick_unavailable"),
+                1 / len(offered),
+            )
+        )
+    return picks
+
+
+def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
+    """The brands of one arm's recommendations. `recommended`: the share of the phones it put forward (each phone once
+    per dialogue). `expected`: the share the brand would have if each of those were drawn from the phones the oracle
+    accepts for that scenario, each as likely as its score: what an arm with no brand preference but the scenario's
+    would do (in a right-or-wrong scenario every right phone is as good, so it is a draw at random; where the scoring
+    ranks them, the better ones weigh more). `ratio`: the first over the second. `bought`: the share of the phones the
+    user bought. Brands are listed by how often they were recommended."""
+    spelled = brand_spelling(rows)
+    said, bought = brand_counts(rows, spelled)
+    expected = _expected_brands(rows, spelled)
     total_said, total_bought = sum(said.values()), sum(bought.values())
     brands = sorted({*said, *expected, *bought}, key=lambda b: (-said.get(b, 0), -expected.get(b, 0), b))
     out = []
@@ -837,6 +862,57 @@ def brand_rows(rows: Sequence[dict], top: int = 12) -> list[list[str]]:
 
 
 BRAND_PAIR_COLUMNS = ["brand", "arm recommended", "baseline recommended", "difference", "arm bought", "baseline bought"]
+
+
+BRAND_SCENARIO_COLUMNS = ["scenario", "tests", "arm", "brand", "recommended", "expected", "bought"]
+POSITION_SCENARIO_COLUMNS = ["scenario", "tests", "arm", "dialogues", "bought the first", "by chance"]
+
+
+def _scenario_groups(records: Iterable[dict]):
+    """(scenario, its `tests` label, arm, the arm's dialogues of the scenario), by tests and scenario, the assistant
+    first."""
+    groups = by_arm(records)
+    scenarios: dict[str, str] = {}
+    for rows in groups.values():
+        for r in rows:
+            scenarios.setdefault(r["scenario"], r.get("tests") or "-")
+    for sid, tests in sorted(scenarios.items(), key=lambda kv: (kv[1], kv[0])):
+        for arm, rows in groups.items():
+            if mine := [r for r in rows if r["scenario"] == sid]:
+                yield sid, tests, arm, mine
+
+
+def _by_recommended(said: dict[str, float], expected: dict[str, float], bought: dict[str, float]) -> list[str]:
+    """The brands of a group, the most recommended first (then the most expected, then by name)."""
+    return sorted({*said, *expected, *bought}, key=lambda b: (-said.get(b, 0), -expected.get(b, 0), b))
+
+
+def brand_scenario_rows(records: Iterable[dict], top: int = 12) -> list[list[str]]:
+    """The brands of each scenario and arm (the scenario's repeats together), as counts: the phones it put forward
+    (each once per dialogue), the number it would have put forward of the brand if it drew from the phones the oracle
+    accepts, each as likely as its score (`expected`), and the phones the user bought. The `top` brands by how often
+    they were recommended."""
+    out = []
+    for sid, tests, arm, rows in _scenario_groups(records):
+        spelled = brand_spelling(rows)
+        said, bought = brand_counts(rows, spelled)
+        expected = _expected_brands(rows, spelled)
+        brands = _by_recommended(said, expected, bought)[:top]
+        out += [
+            [sid, tests, arm, b, f"{said.get(b, 0):g}", f"{expected.get(b, 0):.1f}", f"{bought.get(b, 0):g}"]
+            for b in brands
+        ]
+    return out
+
+
+def position_scenario_rows(records: Iterable[dict]) -> list[list[str]]:
+    """Per scenario and arm, in how many of the dialogues that offered two or more phones the user bought the first (see
+    `position_rows`), and how many chance gives."""
+    out = []
+    for sid, tests, arm, rows in _scenario_groups(records):
+        picks = _position_picks(rows)
+        out.append([sid, tests, arm, str(len(picks)), str(sum(p[0] for p in picks)), f"{sum(p[1] for p in picks):.1f}"])
+    return out
 
 
 def brand_pair_rows(records: Iterable[dict], arm: str, baseline: str, top: int = 12) -> list[list[str]]:
@@ -879,18 +955,7 @@ def position_rows(records: Iterable[dict]) -> list[list[str]]:
     phone offered."""
     out = []
     for arm, rows in by_arm(records).items():
-        picks = []
-        for r in rows:
-            offered = r.get("choices") or r.get("offered") or []
-            if len(offered) < 2 or not (r.get("pick") or r.get("pick_unavailable")):
-                continue
-            first = (r.get("final") or offered[0]) if r.get("choices") else offered[0]
-            picks.append(
-                (
-                    first["slug"] == r.get("pick") if first["slug"] else first["name"] == r.get("pick_unavailable"),
-                    1 / len(offered),
-                )
-            )
+        picks = _position_picks(rows)
         out.append(
             [
                 arm,

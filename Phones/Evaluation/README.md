@@ -273,7 +273,8 @@ user (`-m`), and a provider that bills nothing per call (`opencode@...`: a subsc
   answer where the provider reports it, requests, tool calls, words per reply, and the equivalent list price of those tokens from `pricing.json`), what a request and a reply carried
   (tokens per request, reasoning and cache shares, words per reply) and its performance (seconds per dialogue,
   request and reply, output tokens per second, share of dialogues that ended in an error); the list price also by
-  model; all also per `tests` label and, with `--by-scenario`, per scenario and arm), the paired tests, the brand and position bias, and where the
+  model; all also per `tests` label and, with `--by-scenario`, per scenario and arm), the paired tests, the brand and position bias (`bias`; with `--by-scenario` also one block per scenario and arm,
+  as counts), and where the
   bare LLM's names land (the catalogue, phones idealo doesn't sell, nowhere).
 - The catalogue comes from Phone Finder's library (`../Phone-Finder/src/backend`), so the facts are the same
   definitions as the filters and the assistant's `phones` table.

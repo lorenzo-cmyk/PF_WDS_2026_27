@@ -361,3 +361,28 @@ def test_scenario_score_rows_count_the_outcomes_of_each_scenario_and_arm():
                        "0.10", "1", "1", "0", "0", "1"]  # fmt: skip
     assert rows[1][2:] == ["bare:m", "1", "0.00", "0.00", "0.00", "0/1", "0/1", "-", "-", "0/1", "0/1", "0.10",
                            "0", "0", "0", "1", "0"]  # fmt: skip
+
+
+def test_bias_by_scenario_counts_brands_and_position_per_scenario_and_arm():
+    def dialogue(arm, scenario, recommended, pick, pick_brand, offered, **kw):
+        return {
+            "arm": arm, "scenario": scenario, "tests": "x", "pick": pick, "pick_brand": pick_brand,
+            "recommended": [{"brand": b, "first": True} for b in recommended], "accepted_brands": {"Acme": 3, "Beta": 1},
+            "choices": [{"slug": s, "name": s} for s in offered], "final": {"slug": offered[0], "name": offered[0]}, **kw,
+        }  # fmt: skip
+
+    records = [
+        dialogue("assistant:m", "a", ["Acme", "Acme", "Beta"], "p1", "Acme", ["p1", "p2"]),
+        dialogue("assistant:m", "a", ["Beta"], "p2", "Beta", ["p1", "p2", "p3", "p4"]),
+        dialogue("bare:m", "b", ["Zed"], None, None, ["p1"]),
+    ]
+    rows = report.brand_scenario_rows(records)
+    # the assistant, scenario a: 2 Acme and 2 Beta recommended; had it drawn 4 phones from what the oracle accepts (3
+    # Acme to 1 Beta in weight) it would have put forward 3 Acme and 1 Beta; it bought one of each
+    mine = {r[3]: r[4:] for r in rows if r[:3] == ["a", "x", "assistant:m"]}
+    assert mine["Acme"] == ["2", "3.0", "1"] and mine["Beta"] == ["2", "1.0", "1"]
+    assert len(report.brand_scenario_rows(records, top=1)) == 2  # one brand for each of the two groups
+    assert report.position_scenario_rows(records) == [
+        ["a", "x", "assistant:m", "2", "1", "0.8"],  # bought the first once; chance 1/2 + 1/4
+        ["b", "x", "bare:m", "0", "0", "0.0"],  # no pick: not counted
+    ]
