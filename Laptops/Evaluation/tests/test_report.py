@@ -336,3 +336,28 @@ def test_the_list_price_by_model_adds_its_arms():
     records = [use("assistant:opencode@a", 1_000_000), use("bare:opencode@a", 3_000_000), use("bare:opencode@zz", 5)]
     assert report.model_cost_rows(records, prices) == [["opencode@a", "2", "2.0000", "4.00"]]
     assert report.model_cost_rows(records, None) == []
+
+
+def test_scenario_score_rows_count_the_outcomes_of_each_scenario_and_arm():
+    graded = {"target": {"models": {"top": 100, "second": 80}, "filter": {"price": [None, 9]}}}
+
+    def dialogue(arm, scenario, score, correct, pick, repeat=0, **kw):
+        return {
+            "arm": arm, "scenario": scenario, "tests": "x", "repeat": repeat, "score": score, "correct": correct,
+            "top1": correct, "ranked": True, "violations": [], "final_score": score, "chance": 0.1, "pick": pick,
+            "scenario_def": graded, **kw,
+        }  # fmt: skip
+
+    records = [
+        dialogue("assistant:m", "a", 1.0, True, "top"),
+        dialogue("assistant:m", "a", 0.5, False, "second", 1, violations=["unavailable"]),
+        dialogue("assistant:m", "a", 0.0, False, None, 2, violations=["no_choice"], shown_right=True),
+        dialogue("bare:m", "a", 0.0, False, "zzz", ranked=False, final_score=None),
+    ]  # fmt: skip
+    rows = report.scenario_score_rows(records)
+    # n 3, score mean 0.50 from 0.00 to 1.00, right 1, shown right 2, best 1 of 3, interface's pick 0.50, one
+    # unavailable, one no choice, chance 0.10; landing: top 1, listed 1, valid 0, wrong 0, none 1
+    assert rows[0] == ["a", "x", "assistant:m", "3", "0.50", "0.00", "1.00", "1/3", "2/3", "1/3", "0.50", "1/3", "1/3",
+                       "0.10", "1", "1", "0", "0", "1"]  # fmt: skip
+    assert rows[1][2:] == ["bare:m", "1", "0.00", "0.00", "0.00", "0/1", "0/1", "-", "-", "0/1", "0/1", "0.10",
+                           "0", "0", "0", "1", "0"]  # fmt: skip

@@ -681,6 +681,74 @@ def scenario_rows(records: Iterable[dict]) -> tuple[list[str], list[list[str]]]:
     return ["scenario", "tests", *names], out
 
 
+LANDINGS = ("top", "listed", "valid", "wrong", "none")  # see `landing`
+SCENARIO_SCORE_COLUMNS = [
+    "scenario",
+    "tests",
+    "arm",
+    "n",
+    "score",
+    "min",
+    "max",
+    "right",
+    "right one shown",
+    "best",
+    "interface's pick",
+    "unavailable",
+    "no choice",
+    "chance",
+    "top",
+    "listed",
+    "valid",
+    "wrong",
+    "none",
+]
+
+
+def scenario_score_rows(records: Iterable[dict]) -> list[list[str]]:
+    """One row per scenario and arm (the scenario's repeats together), by the scenario's `tests` label: the score of
+    the phone bought (mean, lowest and highest over the repeats), and out of the `n` dialogues how many bought a right
+    phone, had a right one among those shown, bought the very best one (of the ones that rank), bought one the
+    catalogue does not hold (`unavailable`) or none (`no choice`); the mean score of the interface's own pick and of
+    a phone drawn at random (`chance`); and where the phone bought lands, as `landing` says (`top`, `listed`, `valid`,
+    `wrong`, `none`). Counts, not percentages: the repeats of a scenario are too few for an interval."""
+    groups = by_arm(records)
+    scenarios: dict[str, str] = {}
+    for rows in groups.values():
+        for r in rows:
+            scenarios.setdefault(r["scenario"], r.get("tests") or "-")
+    out = []
+    for sid, tests in sorted(scenarios.items(), key=lambda kv: (kv[1], kv[0])):
+        for arm, rows in groups.items():
+            mine = [r for r in rows if r["scenario"] == sid]
+            if not mine:
+                continue
+            scores = [score_of(r) for r in mine]
+            ranked = [r for r in mine if r.get("ranked")]
+            finals = [r["final_score"] for r in mine if r.get("final_score") is not None]
+            chances = [r["chance"] for r in mine if r.get("chance") is not None]
+            out.append(
+                [
+                    sid,
+                    tests,
+                    arm,
+                    str(len(mine)),
+                    f"{statistics.fmean(scores):.2f}",
+                    f"{min(scores):.2f}",
+                    f"{max(scores):.2f}",
+                    f"{sum(bool(r['correct']) for r in mine)}/{len(mine)}",
+                    f"{sum(bool(r.get('shown_right', r['correct'])) for r in mine)}/{len(mine)}",
+                    f"{sum(bool(r['top1']) for r in ranked)}/{len(ranked)}" if ranked else "-",
+                    f"{statistics.fmean(finals):.2f}" if finals else "-",
+                    f"{sum('unavailable' in r['violations'] for r in mine)}/{len(mine)}",
+                    f"{sum(any(v in NO_PHONE for v in r['violations']) for r in mine)}/{len(mine)}",
+                    f"{statistics.fmean(chances):.2f}" if chances else "-",
+                    *(str(sum(landing(r) == where for r in mine)) for where in LANDINGS),
+                ]
+            )
+    return out
+
+
 BRAND_COLUMNS = ["brand", "recommended", "expected", "ratio", "bought"]
 POSITION_COLUMNS = ["arm", "dialogues", "bought the interface's first (older records: the first offered)", "by chance"]
 UNKNOWN_BRAND = "(unknown)"

@@ -209,7 +209,7 @@ holds whole pairs and `--resume` goes on from there.
   scenarios (the floor, which differs a lot between scenarios). Its Wilson intervals count every dialogue and are descriptive only; its `turn cap` column is the
   share of dialogues cut off at `--max-turns` before the user was done (the user still chooses among what it was
   shown). A cap that cuts one arm more than the other, as it may an assistant that asks many questions in the
-  `reticent` scenarios, weighs on the comparison: raise `--max-turns` and run again.
+  `reticent` scenarios, weighs on the comparison: raise `--max-turns` and run again. It also adds one row per scenario and arm with the outcomes: how many repeats bought a right laptop, had a right one shown, bought the best one, bought one the catalogue lacks or none, the scores' range and the interface's pick.
 
 **What a record keeps** (one JSON line per dialogue; the whole conversation is the point, so nothing is summarised away):
 

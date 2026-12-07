@@ -861,6 +861,8 @@ def cmd_compare(a) -> None:
         print("\nby scenario: the score of the laptop bought, and which laptop it was")
         header, rows = report.scenario_rows(records)
         print(report.table(header, rows))
+        print("\nby scenario: the outcomes (how many of the repeats bought a right laptop, and so on)")
+        print(report.table(report.SCENARIO_SCORE_COLUMNS, report.scenario_score_rows(records)))
         print("\nby scenario: the interface's verbosity (tokens, means over the repeats)")
         header, rows = report.verbosity_scenario_rows(records, prices)
         print(report.table(header, rows))
