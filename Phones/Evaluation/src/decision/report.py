@@ -906,8 +906,8 @@ def brand_scenario_rows(records: Iterable[dict], top: int = 12) -> list[list[str
 
 
 def position_scenario_rows(records: Iterable[dict]) -> list[list[str]]:
-    """Per scenario and arm, in how many of the dialogues that offered two or more phones the user bought the first (see
-    `position_rows`), and how many chance gives."""
+    """Per scenario and arm, in how many of the dialogues that offered two or more phones the user bought the first
+    (see `position_rows`), and how many chance gives."""
     out = []
     for sid, tests, arm, rows in _scenario_groups(records):
         picks = _position_picks(rows)

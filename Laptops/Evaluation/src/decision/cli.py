@@ -5,7 +5,7 @@ run      simulated users talk to interfaces on a scenario file, and the dialogue
          assistant (the harness), a plain LLM with Laptop Finder's curated knowledge of laptops
          (`bare-curated-knowledge`) and a plain LLM with nothing (`bare`), on the same scenarios; `--dry-run` shows
          the plan
-compare  summaries and the paired tests over result files
+compare  summaries, the paired tests and the interface's verbosity, cost and performance over result files
 rescore  judge saved dialogues again with another oracle or scoring (no LLM)
 bias     which brands an arm recommends and buys, against what the oracle accepts, and where in the list it buys
 """
@@ -993,9 +993,11 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="leave out every dialogue that ended in an error, the interface's too",
     )
-    s.add_argument("--by-tests", action="store_true", help="one more table per `tests` label of the scenarios")
+    s.add_argument("--by-tests", action="store_true", help="more tables per `tests` label of the scenarios")
     s.add_argument(
-        "--by-scenario", action="store_true", help="one more table: each scenario's score and laptop bought, per arm"
+        "--by-scenario",
+        action="store_true",
+        help="more tables, one row per scenario and arm: score and what was bought, outcomes, verbosity, performance",
     )
     s.add_argument("--mixed-code", action="store_true", help="compare records of different harness versions")
     s.set_defaults(fn=cmd_compare)
