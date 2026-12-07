@@ -244,6 +244,8 @@ def test_weighted_models(small):
         ({"models": {"a": 101}}, "weight above 0"),
         ({"models": {"a": "x"}}, "weight above 0"),
         ({"models": {"a": 100}, "filter": {"price": [None, 1]}, "floor": 101}, "from 0 to 100"),
+        ({"models": {"a": 100, "b": 10}, "filter": {"price": [None, 1]}}, "below the lowest weight"),
+        ({"models": {"a": 100}, "filter": {"price": [None, 1]}, "floor": 100}, "below the lowest weight"),
     ],
 )
 def test_weighted_models_rejected(target, message):

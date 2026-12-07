@@ -226,3 +226,12 @@ def test_mention_rows_say_how_many_replies_could_not_be_read():
     turns = [{"role": "interface", "events": [ok]}, {"role": "interface", "events": [lost]}]
     row = report.mention_rows([{"arm": "bare:m", "turns": turns}])[0]
     assert report.MENTION_COLUMNS[-1] == "reply not read" and row[-1].startswith("50%")
+
+
+def test_brand_rows_fold_a_brand_spelled_in_another_case_into_the_catalogues_spelling():
+    rows = [
+        {"recommended": [{"brand": "Xiaomi", "first": True}, {"brand": "XIAOMI", "first": True}],
+         "accepted_brands": {"XIAOMI": 1}, "pick": "x", "pick_brand": "Xiaomi"},
+    ]  # fmt: skip
+    table = {r[0]: r for r in report.brand_rows(rows)}
+    assert "Xiaomi" not in table and table["XIAOMI"][1:] == ["100%", "100%", "1.0x", "100%"]

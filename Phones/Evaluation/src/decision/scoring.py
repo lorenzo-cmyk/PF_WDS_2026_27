@@ -17,9 +17,10 @@ Terms (`kind`):
   accepted   1 if the target accepts the phone, else 0
   clauses    the share of the filter's clauses the phone meets (a missing value fails its clause); 1 if a listed model
   rank       with `best_by`: 1 for the best accepted phone, down to 0 for the worst accepted one; 0 if not accepted
-  fact       `fact`: a catalogue fact (price, battery, weight, ...; `-weight` for lower is better, price and weight
-             are by default), scaled linearly between `lo` and `hi` (default: the least and most in the whole catalogue,
-             which rugged phones stretch: give `lo` and `hi` for a sensible scale)
+  fact       `fact`: a catalogue fact (price, battery, weight, ...; price and weight are lower-is-better, and
+             `-weight` or `-price` flips one to higher-is-better), scaled linearly between `lo` and
+             `hi` (default: the least and most in the whole catalogue, which the extremes stretch: give `lo` and
+             `hi` for a sensible scale)
   near       `key`: a clause of the target's filter (price, year, screen, battery, refresh, charging, ram, storage,
              weight); 1 inside it, falling to 0 at `tolerance` (default 0.1) of the limit beyond it
   soft       `tolerance: {price: 0.1}`: 1 for a phone the target accepts, and for one that breaks only the listed

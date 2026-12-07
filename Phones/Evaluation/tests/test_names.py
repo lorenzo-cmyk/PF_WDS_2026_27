@@ -182,3 +182,33 @@ def test_a_year_an_interface_adds_is_dropped_only_when_nothing_matches_with_it(m
 @pytest.mark.parametrize("name", ["Samsung Galaxy A-series", "Apple iPhone series", "Fairphone 5-type model"])
 def test_a_family_is_no_phone(matcher, name):
     assert matcher.not_a_phone(name)
+
+
+def test_a_short_name_is_the_one_shown_phone_it_can_mean(matcher):
+    assert matcher.match("Honor Lite").where == "unknown"  # on its own it is nothing
+    assert matcher.among("Honor Lite", ["magic7lite"]).slug == "magic7lite"  # the brand and words of the name
+    assert matcher.match("Honor Lite", ["magic7lite"]).slugs == ["magic7lite"]
+    assert matcher.among("Honor Lite", ["x15"]) is None  # only what the conversation showed
+    assert matcher.among("Honor", ["magic7lite"]) is None  # a brand alone
+    assert matcher.among("Samsung A17", ["a17", "a17_5g"]) is None  # either
+    assert matcher.among("Samsung A17", ["a17_5g"]).slug == "a17_5g"
+    assert matcher.among("Xiaomi 15", ["op15"]) is None  # another brand's
+
+
+VERSIONS = {
+    "type": "versions",
+    "slug": "x15",
+    "versions": [
+        {"label": "256 GB · 12 GB RAM", "listings": [{"name": "Xiaomi 15 Verde Salvia"}]},
+        {"label": "Xiaomi 15 Nero", "listings": []},
+    ],
+}
+
+
+def test_a_listing_of_the_versions_shown_is_their_phone(matcher):
+    assert names.version_of("Verde Salvia", VERSIONS) == "x15"
+    assert names.version_of("Nero", VERSIONS) == "x15"
+    assert names.version_of("Rosso", VERSIONS) is None  # words no listing has
+    assert names.version_of("Nero", None) is None
+    assert matcher.match("Verde Salvia", versions=VERSIONS).slugs == ["x15"]
+    assert matcher.match("Verde Salvia").where == "unknown"

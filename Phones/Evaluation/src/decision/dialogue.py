@@ -28,6 +28,7 @@ from typing import Any, Protocol
 
 from phonefinder.catalogue import Catalogue
 
+from . import names
 from .simuser import SimulatedUser, dump_messages
 
 MAX_TURNS = 16  # user turns, the opening included
@@ -309,6 +310,10 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
             catalogue_phone(slug, ev["type"], position, shown.get(slug))
         return
     for position, named in enumerate(ev["named"]):
+        if named["where"] == "unknown" and (hit := shown_before(cat, d, named["name"])):
+            named = {**named, "where": "catalogue", "slugs": [hit.slug], "brand": hit.brand}
+        elif named["where"] == "unknown" and (of := names.version_of(named["name"], last_versions(d.turns))):
+            named = {**named, "where": "catalogue", "slugs": [of], "brand": cat.by_slug[of].rec["brand"]}
         if named["where"] == "catalogue":
             for slug in named["slugs"]:
                 catalogue_phone(slug, "mentions", position)
@@ -317,6 +322,22 @@ def offer(cat: Catalogue, d: Dialogue, ev: dict, turn: int = 0) -> None:
         if named["name"] not in d.unavailable:
             d.unavailable.append(named["name"])
             d.offered.append({"name": named["name"], "slug": None, "brand": named.get("brand")})
+
+
+def last_versions(turns: list[dict]) -> dict | None:
+    """The last `versions` event of a conversation (the products of one phone), if it showed any."""
+    found = [e for t in turns for e in t.get("events") or () if e.get("type") == "versions"]
+    return found[-1] if found else None
+
+
+def shown_before(cat: Catalogue, d: Dialogue, name: str) -> names.Known | None:
+    """The phone the conversation showed that a short name means ("Honor Lite": see `names.among`)."""
+    shown = [
+        names.Known(ph.rec["brand"], ph.rec["name"], slug, bool(ph.facts.get("5g")))
+        for slug in d.shown
+        if (ph := cat.by_slug.get(slug))
+    ]
+    return names.among(name, shown)
 
 
 def final_set(d: Dialogue) -> tuple[list[dict], dict | None]:

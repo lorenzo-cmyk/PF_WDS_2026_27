@@ -35,8 +35,8 @@ class AssistantInterface:
         """One turn. A turn the provider refused for credit or load is run again (the conversation is as it was: the
         assistant keeps a turn only when it ends well) after a wait, like the other arms; what a refused attempt
         spent is not reported back by the assistant, so it is not in the record (the key's spend has it)."""
-        turn = {"text": text, "context": {"lastPicks": self.last_picks}}
         pending = self.conv.pending_question  # the assistant clears it at the start of a turn
+        turn = {"text": text, "context": {"lastPicks": self.last_picks}}
         for attempt in range(RETRIES + 1):
             self.conv.pending_question = pending
             sink = RunResult([], "", {}, [])

@@ -113,6 +113,8 @@ class Target:
             raise ScenarioError("target floor: for weighted models together with a filter")
         if not (_number(floor) and 0 <= floor <= 100):
             raise ScenarioError("target floor: a number from 0 to 100")
+        if weights and flt and floor >= min(weights.values()):  # an unlisted phone must not beat a hand-graded one
+            raise ScenarioError(f"target floor: below the lowest weight ({min(weights.values()):g})")
         t = cls(tuple(models), weights, dict(flt), d.get("best_by"), float(floor))
         t.query()  # raises on a bad filter
         return t

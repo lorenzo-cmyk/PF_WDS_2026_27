@@ -86,18 +86,19 @@ def label(spec: str) -> str:
 
 def tool_choice_forced(model) -> bool:
     """Whether a structured output may be asked for by forcing a tool call. OpenCode Go's models take only
-    `tool_choice: auto` (some of them reject anything else with a 400), so they return it as a JSON schema instead."""
+    `tool_choice: auto` (some of them reject anything else with a 400), so they return it as a JSON schema instead.
+    Told by the endpoint the model talks to (Phone Finder's `OPENCODE_BASE_URL`), so another one is OpenCode too."""
+    from phonefinder import config
+
     client = getattr(model, "client", None)
-    return not (client is not None and "opencode.ai" in str(client.base_url))
+    return not (client is not None and str(client.base_url).startswith(config.OPENCODE_BASE_URL))
 
 
 def make_model(spec: str):
     from phonefinder import agent, config
 
     provider, name = split_spec(spec)
-    if (
-        provider != DEFAULT_PROVIDER
-    ):  # Ollama, Alibaba, OpenCode: Phone Finder's own settings and check for that provider
+    if provider != DEFAULT_PROVIDER:  # Ollama, Alibaba, OpenCode: Phone Finder's own settings and check for it
         return agent.make_model(name, provider=provider)
     from pydantic_ai.models.openrouter import OpenRouterModel
     from pydantic_ai.providers.openrouter import OpenRouterProvider

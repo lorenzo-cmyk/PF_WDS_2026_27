@@ -109,3 +109,14 @@ def test_an_opencode_model_is_phone_finders(monkeypatch):
     monkeypatch.delenv("OPENCODE_API_KEY")
     with pytest.raises(RuntimeError, match="OPENCODE_API_KEY"):
         models.make_model("opencode@ds")
+
+
+def test_another_opencode_endpoint_is_opencode_too(monkeypatch):
+    from phonefinder import config, opencode
+
+    monkeypatch.setattr(opencode, "models_list", lambda base: {})  # no network
+    monkeypatch.setenv("OPENCODE_API_KEY", "k-test")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k-test")
+    monkeypatch.setattr(config, "OPENCODE_BASE_URL", "https://pay-as-you-go.example/zen")
+    assert not models.tool_choice_forced(models.make_model("opencode@ds"))
+    assert models.tool_choice_forced(models.make_model("deepseek/deepseek-v4"))  # OpenRouter: a forced tool

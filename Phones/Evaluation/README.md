@@ -84,7 +84,7 @@ recommend it by.
 - **Graded models** (what `scenarios.yaml` uses): `models` as a mapping of slug to a weight, 0 to 100. The phones at the
   top weight are the right ones (`correct`); any other listed phone scores its weight / 100 (the `graded` term, the
   default score for such a target) and a phone not listed scores 0. With a `filter` too, a phone that passes it without
-  being listed is right as well but scores only `floor` / 100 (`floor`: 25 by default): the persona accepts it, the
+  being listed is right as well but scores only `floor` / 100 (`floor`: 25 by default, below the lowest weight): the persona accepts it, the
   graded phones are better.
 - **A filter** has the keys and the meaning of Phone Finder's own filters (`Query`): `price`, `year`, `screen`,
   `battery` (ranges `[lo, hi]`, either end null), `weight` (at most), `refresh`, `charging`, `ram`, `storage` (at
@@ -265,7 +265,9 @@ user (`-m`), and a provider that bills nothing per call (`opencode@...`: a subsc
   card does not show (every spec: the assistant has to say them) the user does not see, so it cannot object to it unless the assistant says it.
   `RENDER_VERSION` is recorded (`render`): bump it when this changes, since records of two are not comparable.
 - `assistant_arm.py`, `llm_arms.py`: the arms (`prompts/bare.md` and `prompts/curated_intro.md`: the bare arms' instructions); `names.py` places the phone names an LLM writes on the catalogue
-  (the brand is kept: "Xiaomi 15" is never the OnePlus 15).
+  (the brand is kept: "Xiaomi 15" is never the OnePlus 15); a name that lands nowhere may be a short name of a phone the
+  conversation showed ("Honor Lite" of "Honor Magic7 Lite") or a listing of the last `versions` widget ("Golden White"),
+  which `rescore` also places again (`<model>.rematched.jsonl`).
 - `models.py`: a model by `provider@model`, with the retries long runs need.
 - `report.py`: per-arm table with 95% Wilson intervals, the paired tests, the brand and position bias, and where the
   bare LLM's names land (the catalogue, phones idealo doesn't sell, nowhere).

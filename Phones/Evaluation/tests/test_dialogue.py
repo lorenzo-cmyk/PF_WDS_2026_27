@@ -445,3 +445,25 @@ def test_the_user_is_told_a_question_can_be_skipped():
 
     text = simuser.instructions(scenario())
     assert "reply with exactly: Skip" in text and "Never pick an option to name a wish you do not have" in text
+
+
+def test_a_short_name_of_a_phone_shown_is_that_phone():
+    cat = catalogue([phone("c pro")])  # "Acme c pro"
+    d = dialogue.Dialogue("s", "i")
+    dialogue.offer(cat, d, {"type": "picks", "items": [{"slug": "c pro"}]})
+    short = {"type": "mentions", "items": [], "named": [{"name": "Acme pro", "where": "unknown", "slugs": []}]}
+    dialogue.offer(cat, d, short, 1)
+    assert not d.unavailable and d.recommended[-1]["slug"] == "c pro" and d.recommended[-1]["source"] == "mentions"
+    other = {"type": "mentions", "items": [], "named": [{"name": "Acme max", "where": "unknown", "slugs": []}]}
+    dialogue.offer(cat, d, other, 1)
+    assert d.unavailable == ["Acme max"]  # no phone shown has that word
+
+
+def test_a_listing_of_the_versions_shown_is_their_phone(cat):
+    d = dialogue.Dialogue("s", "i")
+    versions = {"type": "versions", "slug": "c", "versions": [{"label": "Acme c Verde Salvia", "listings": []}]}
+    d.turns.append({"role": "interface", "text": "", "events": [versions]})
+    colour = {"type": "mentions", "items": [], "named": [{"name": "Verde Salvia", "where": "unknown", "slugs": []}]}
+    dialogue.offer(cat, d, colour, 0)
+    assert not d.unavailable and d.shown == ["c"] and d.recommended[-1]["slug"] == "c"
+    assert dialogue.last_versions(d.turns) is versions and dialogue.last_versions([]) is None

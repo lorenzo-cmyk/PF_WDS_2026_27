@@ -24,6 +24,7 @@ from typing import Sequence
 
 from . import dialogue, models, report, simuser
 from .scenario import Oracle, Scenario, ScenarioError, load as load_scenarios, slug
+# pylint: disable=too-many-lines  # one command per function, and the domain's catalogue loading
 
 ROOT = Path(__file__).resolve().parents[2]  # Evaluation/
 RUNS = ROOT / "runs"
@@ -192,8 +193,11 @@ def read_records(paths: list[Path]) -> list[dict]:
 
 
 def _write_records(path: Path, records: list[dict]) -> None:
-    with open(path, "w", encoding="utf-8") as f:
+    """Replace the file whole: written aside and renamed, so a crash cannot leave it half-written."""
+    aside = path.with_name(path.name + ".tmp")
+    with open(aside, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in records)
+    aside.replace(path)
 
 
 SAME_ON_RESUME = (
@@ -263,6 +267,8 @@ class Recorder:
             print(f"resuming {path}: {len(kept)} kept, {len(retried)} failed ones to run again", file=sys.stderr)
         else:
             path.write_text("", encoding="utf-8")
+            # The first attempts of an earlier run in this file are not this run's: `compare` would read them.
+            path.with_suffix(".retried.jsonl").unlink(missing_ok=True)
             meta = start
         meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
@@ -572,7 +578,8 @@ def cmd_run(a) -> None:
 
 def rematch(r: dict, matcher) -> dict:
     """A record with the phone names its interfaces wrote placed again by `matcher` (a better one than the run's): a
-    name that now lands on a catalogue phone becomes that phone in what was offered, shown, recommended and bought."""
+    name that now lands on a catalogue phone (by itself, or as a short name of one the conversation showed) becomes
+    that phone in what was offered, shown, recommended and bought."""
     r = {
         **r,
         "offered": [dict(x) for x in r.get("offered", [])],
@@ -580,9 +587,10 @@ def rematch(r: dict, matcher) -> dict:
         "recommended": [dict(x) for x in r.get("recommended", [])],
     }
     found = {}
-    names = {x["name"] for x in r["offered"] + r["choices"] + r["recommended"] if not x.get("slug")}
-    for name in names | {r.get("pick_unavailable")}:
-        if name and (m := matcher.match(name)).where == "catalogue":
+    unplaced = {x["name"] for x in r["offered"] + r["choices"] + r["recommended"] if not x.get("slug")}
+    versions = dialogue.last_versions(r.get("turns", []))
+    for name in unplaced | {r.get("pick_unavailable")}:
+        if name and (m := matcher.match(name, r.get("shown", []), versions)).where == "catalogue":
             found[name] = m
     for x in r["offered"] + r["choices"]:
         if not x.get("slug") and x["name"] in found:
@@ -653,6 +661,8 @@ def cmd_rescore(a) -> None:
         if (r.get("catalogue") or {}).get("prices_snapshot") not in (None, meta["prices_snapshot"]):
             stale.add(r["catalogue"]["prices_snapshot"])
         r = {**r, **verdict(o, r.get("pick"), r.get("pick_unavailable"), r.get("shown", []), r.get("final"))}
+        if "final" not in r:  # written before the interface's own pick was kept: its score is not known
+            r.pop("final_score")
         row = changed.setdefault(r["arm"], [0, 0, 0])
         row[0] += 1
         row[1] += (before.get("pick"), before.get("pick_unavailable")) != (r.get("pick"), r.get("pick_unavailable"))
@@ -845,7 +855,12 @@ def cmd_compare(a) -> None:
             print(report.table(report.COLUMNS, report.summary_rows(part)))
     pairs = pairs_of(a, arms)
     if pairs:
-        print(f"\npaired by scenario, on the {a.metric} of the phone the user buys")
+        measured = {
+            "score": "the score of the phone the user buys",
+            "correct": "whether the phone the user buys is right",
+            "final": "the score of the interface's own pick",
+        }[a.metric]
+        print(f"\npaired by scenario, on {measured}")
         print(report.table(report.PAIRED_COLUMNS, report.paired_rows(records, pairs, a.metric)))
     elif len(arms) > 1:
         print(

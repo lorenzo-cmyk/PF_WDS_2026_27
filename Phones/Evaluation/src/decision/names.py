@@ -88,6 +88,32 @@ class Known:
     has_5g: bool
 
 
+def among(name: str, shown: list[Known]) -> Known | None:
+    """The one phone of `shown` a short name means: of the brand it starts with, with its other words in the phone's
+    name ("Honor Lite" of "Honor Magic7 Lite"); with two shown phones that fit, it means neither."""
+    ws = words(name)
+    found = []
+    for k in shown:
+        brand = words(k.brand)
+        rest = ws[len(brand) :]
+        if ws[: len(brand)] == brand and rest and set(rest) <= set(words(k.name)):
+            found.append(k)
+    return found[0] if len({k.slug for k in found}) == 1 else None
+
+
+def version_of(name: str, versions: dict | None) -> str | None:
+    """The phone of a `versions` event (the products of one phone the conversation showed) whose listing a name is by
+    its words: "Golden White" of "Honor 600 Pro Golden White"."""
+    ws = set(words(name))
+    if not ws or not versions:
+        return None
+    for v in versions.get("versions", []):
+        for listing in [v.get("label", ""), *(x.get("name", "") for x in v.get("listings", []))]:
+            if ws <= set(words(listing)):
+                return versions.get("slug")
+    return None
+
+
 @dataclass
 class Match:
     name: str
@@ -185,7 +211,13 @@ class Matcher:
             return True  # a family or a description, not a phone
         return len(ws) == 1 and not self.candidates(name) and not self.products.get(ws[0])
 
-    def match(self, name: str) -> Match:
+    def among(self, name: str, slugs: list[str]) -> Known | None:
+        """The one phone of `slugs` (what the conversation showed) a short name means (see `among`)."""
+        return among(name, [self.by_slug[s] for s in slugs if s in self.by_slug])
+
+    def match(self, name: str, shown: Iterable[str] = (), versions: dict | None = None) -> Match:
+        """Where a name lands; with `shown` (the slugs a conversation showed), a name that lands nowhere may be a short
+        name of one of them (`among`), and with `versions` (the last versions it showed) one of their listings."""
         found = self.version(name, self.candidates(name))
         if not found and (short := self.phone_part(name)) != name.strip():
             found = self.version(short, self.candidates(short))  # a version of a phone: the phone
@@ -195,6 +227,10 @@ class Matcher:
             # an idealo product's name (the versions widget shows them): the phone it is a version of
             found = [self.by_slug[next(iter(owned))]]
         if not found:
+            if (hit := self.among(name, list(shown)) or self.by_slug.get(version_of(name, versions) or "")) and (
+                hit.slug in self.prices
+            ):
+                return Match(name, "catalogue", [hit.slug], hit.brand)
             written, _ = self.split(name)
             return Match(name, "unknown", brand=self.spelled.get(written or ""))
         in_cat = [p for p in found if p.slug in self.prices]

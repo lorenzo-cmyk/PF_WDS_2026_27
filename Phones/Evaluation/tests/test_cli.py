@@ -580,7 +580,7 @@ def test_compare_pairs_each_assistant_with_its_bare_arm(tmp_path, capsys):
         ["compare", str(f), "--pair", "assistant:ollama@q=bare:b", "--pair", "bare:b=bare:a", "--metric", "correct"]
     )
     out = capsys.readouterr().out
-    assert "on the correct of the phone" in out and "assistant:ollama@q" in out.split("difference")[1]
+    assert "on whether the phone the user buys is right" in out and "assistant:ollama@q" in out.split("difference")[1]
     with pytest.raises(SystemExit, match="no arm 'zzz'"):
         cli.main(["compare", str(f), "--pair", "zzz=bare:a"])
     only = write(tmp_path, [rec("bare:a", "s1", True), rec("bare:b", "s1", True)], "two.jsonl")
@@ -757,3 +757,45 @@ def test_the_interfaces_own_pick_is_scored_apart_from_the_users_choice(big):
     )  # the user bought a wrong phone; the interface put a right one first
     assert cli.verdict(o, None, None, ["p01"], {"name": "Nokia", "slug": None})["final_score"] == 0.0
     assert cli.verdict(o, None, None, [])["final_score"] == 0.0
+
+
+def test_rematch_places_a_listing_of_the_versions_shown(big):
+    versions = {"type": "versions", "slug": "p03", "versions": [{"label": "Acme p03 Verde Salvia", "listings": []}]}
+    r = {
+        "pick": None, "pick_unavailable": "Verde Salvia", "pick_brand": None, "shown": [],
+        "unavailable": ["Verde Salvia"], "offered": [{"name": "Verde Salvia", "slug": None, "brand": None}],
+        "recommended": [], "turns": [{"role": "interface", "text": "", "events": [versions]}],
+    }  # fmt: skip
+    out = cli.rematch(r, acme_matcher(catalogue(big)))
+    assert out["pick"] == "p03" and out["shown"] == ["p03"]
+
+
+def test_a_fresh_run_does_not_inherit_the_first_attempts_of_an_earlier_one(setup, tmp_path, monkeypatch):
+    path, _ = setup
+    fake_models(monkeypatch, [])
+    monkeypatch.setattr(assistant_arm, "AssistantInterface", FakeAssistant)
+    out = tmp_path / "r.jsonl"
+    stale = out.with_suffix(".retried.jsonl")
+    stale.write_text("{}\n", encoding="utf-8")
+    cli.main(run_args(path, out, "-a", "good", "--only", "cheap"))
+    assert not stale.exists() and out.read_text()
+
+
+def test_a_phone_nobody_sells_here_lands_as_none():
+    r = rec("bare:m", "a", False, tests="x", **graded(None, 0.0, ["unavailable"]))
+    r["pick_unavailable"] = "Nokia 3210"
+    assert report.landing(r) == "none" and report.bought_name(r) == "(none)"
+    _, rows = report.scenario_rows([r])
+    assert rows[0][2] == "0.00 (none)"
+
+
+def test_scenario_columns_name_the_models_when_they_differ():
+    rows = [rec("assistant:m1", "a", True, tests="x", **graded("top", 1.0)), rec("bare:m2", "a", True, tests="x")]
+    assert report.scenario_rows(rows)[0] == ["scenario", "tests", "assistant:m1", "bare:m2"]
+    same = [rec("assistant:m", "a", True, tests="x", **graded("top", 1.0)), rec("bare:m", "a", True, tests="x")]
+    assert report.scenario_rows(same)[0] == ["scenario", "tests", "assistant", "bare"]
+
+
+def test_the_final_metric_leaves_out_records_without_it():
+    rows = [{"scenario": "a", "final_score": 1.0}, {"scenario": "a"}, {"scenario": "b"}]
+    assert report.scenario_rates(rows, "final") == {"a": 1.0}
